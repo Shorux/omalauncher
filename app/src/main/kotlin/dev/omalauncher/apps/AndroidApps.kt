@@ -349,8 +349,8 @@ class AndroidAppCatalog(
                     Intent(Intent.ACTION_MAIN)
                         .addCategory(Intent.CATEGORY_LAUNCHER)
                         .setComponent(component)
-                        .setSourceBounds(LaunchOrigin.bounds())
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                        .apply { sourceBounds = LaunchOrigin.bounds() },
                         LaunchOrigin.options(),
                 )
             } else {

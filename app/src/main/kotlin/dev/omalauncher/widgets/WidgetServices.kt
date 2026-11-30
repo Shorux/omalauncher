@@ -997,7 +997,7 @@ class WidgetServices(
             apps.open(app)
             return
         }
-        context.packageManager.getLaunchIntentForPackage(arg)?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).setSourceBounds(dev.omalauncher.apps.LaunchOrigin.bounds()), dev.omalauncher.apps.LaunchOrigin.options()) }
+        context.packageManager.getLaunchIntentForPackage(arg)?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply { sourceBounds = dev.omalauncher.apps.LaunchOrigin.bounds() }, dev.omalauncher.apps.LaunchOrigin.options()) }
     }
 
     /**
