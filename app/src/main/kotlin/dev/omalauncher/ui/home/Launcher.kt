@@ -245,10 +245,11 @@ private fun DesktopScreen(
                 val slide =
                     Modifier.graphicsLayer {
                         val progress = state.drawer.value
-                        alpha = progress.coerceAtMost(1f)
+                        // Fork: as on Pixel, the list stays solid and slides with the finger instead of fading over home.
+                        alpha = (progress * 3f).coerceAtMost(1f)
                         // ModulateAlpha took a Galaxy Tab A8's slide from 40 ms a frame to 21.
                         compositingStrategy = CompositingStrategy.ModulateAlpha
-                        translationY = (1f - progress) * size.height * 0.6f
+                        translationY = (1f - progress) * size.height
                     }
                 val release = remember(state) { { state.promptRequest = PromptRequest.Release } }
                 // Composing and measuring the drawer's list on each opening held a Galaxy Tab A8's first frame for 120-220 ms.

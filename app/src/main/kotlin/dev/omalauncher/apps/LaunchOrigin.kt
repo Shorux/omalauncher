@@ -51,6 +51,13 @@ object LaunchOrigin {
         return Rect(x - h, y - h, x + h, y + h)
     }
 
+    /** Sends the soft keyboard away at once, straight through Android: the drawer closing doesn't wait for the prompt bar to let go. */
+    fun hideKeyboard() {
+        val v = view?.get() ?: return
+        if (android.os.Build.VERSION.SDK_INT >= 30) v.windowInsetsController?.hide(android.view.WindowInsets.Type.ime())
+        v.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(v.windowToken, 0)
+    }
+
     private fun fresh(): View? = view?.get()?.takeIf { SystemClock.uptimeMillis() - at < FRESH_MS && it.isAttachedToWindow }
 
     /** About an icon's size around the tap, in pixels. */
