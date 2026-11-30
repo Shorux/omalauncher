@@ -147,7 +147,6 @@ private fun DesktopScreen(
     }
 
     val panelShown by remember(state) { derivedStateOf { state.drawer.value > 0.01f } }
-    val drawerOpen by remember(state) { derivedStateOf { state.drawer.value >= 1f } }
     LaunchedEffect(panelShown) { if (!panelShown) state.query = "" }
 
     fun launch(hit: AppHit) {
@@ -267,11 +266,11 @@ private fun DesktopScreen(
                 Column(Modifier.graphicsLayer { if (!panelShown) translationX = state.barShift() * size.width }) {
                     CompositionLocalProvider(LocalBackdrop provides backdrop) {
                         // Compose's focus search doesn't go between the strip and home's tiles.
-                        if (LauncherStyle.recentApps && !drawerOpen) {
+                        // Fork: the dock stays put, drawer open or not, and takes no part in its animation.
+                        if (LauncherStyle.recentApps) {
                             RecentStrip(
                                 runtime,
                                 Modifier
-                                    .leavesWith(state)
                                     .homeSwipe(runtime, state, enabled = !locked)
                                     .lockedTaps(locked)
                                     .focusRequester(state.stripEntry)
@@ -427,13 +426,3 @@ private fun Modifier.placedWhile(shown: () -> Boolean): Modifier {
     }
 }
 
-private fun Modifier.leavesWith(state: LauncherState): Modifier =
-    layout { measurable, constraints ->
-        val placeable = measurable.measure(constraints)
-        val height = if (state.drawer.value > 0.01f) 0 else placeable.height
-        layout(placeable.width, height) { placeable.place(0, height - placeable.height) }
-    }.graphicsLayer {
-        val out = (state.drawer.value * 2f).coerceIn(0f, 1f)
-        alpha = 1f - out
-        translationY = out * size.height
-    }
