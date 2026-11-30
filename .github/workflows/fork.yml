@@ -44,7 +44,7 @@ jobs:
           before=$(git rev-parse HEAD)
           git merge --no-edit upstream/main
           git push -q origin HEAD:custom
-          last=$(gh release view --json targetCommitish -q .targetCommitish 2>/dev/null || true)
+          last=$(gh release view -R "$GITHUB_REPOSITORY" --json targetCommitish -q .targetCommitish 2>/dev/null || true)
           if [ "$(git rev-parse HEAD)" != "$last" ] || [ "${{ inputs.build }}" = "true" ]; then
             echo "build=true" >> "$GITHUB_OUTPUT"
           fi
@@ -95,5 +95,5 @@ jobs:
           apk="omalauncher-plus-$name.apk"
           cp app/build/outputs/apk/foss/release/app-foss-release.apk "$apk"
           upstream=$(git log -1 --format='%h %s' upstream/main | cut -c1-200)
-          gh release create "v$name" "$apk" --target "$(git rev-parse HEAD)" --title "Omalauncher+ $name" \
+          gh release create -R "$GITHUB_REPOSITORY" "v$name" "$apk" --target "$(git rev-parse HEAD)" --title "Omalauncher+ $name" \
             --notes "Сборка форка на основе версии $(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts | head -1) автора. Последнее изменение автора: $upstream"
