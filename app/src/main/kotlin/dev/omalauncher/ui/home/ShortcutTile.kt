@@ -65,7 +65,8 @@ fun ShortcutTile(
             .pointerInput(shortcut.key) { detectTapGestures(onTap = { onTap() }) }
             .padding(4.dp),
     ) {
-        val showLabel = showsLabel()
+        // Fork: bare icons go without names, as on Pixel.
+        val showLabel = showsLabel() && !bare
         val iconSize = tileIconSize(showLabel)
         Column(
             Modifier.fillMaxSize(),
@@ -115,7 +116,11 @@ internal fun BoxWithConstraintsScope.showsLabel() = maxHeight > 64.dp
 internal fun BoxWithConstraintsScope.tileIconSize(
     label: Boolean,
     full: Boolean = LauncherStyle.bareAppIcons,
-) = min(maxWidth, maxHeight - if (label) 18.dp else 0.dp) * if (full) 0.95f else 0.85f
+): Dp {
+    val room = min(maxWidth, maxHeight - if (label) 18.dp else 0.dp)
+    // Fork: a bare icon takes about 70% of its cell, as on Pixel, with air between icons.
+    return if (full) min(maxWidth * 0.72f, room) else room * 0.85f
+}
 
 internal const val PausedAlpha = 0.4f
 

@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -87,17 +88,22 @@ fun FolderTile(
             .pointerInput(folder.key) { detectTapGestures(onTap = { onTap() }) }
             .padding(4.dp),
     ) {
-        val showLabel = showsLabel()
+        val showLabel = showsLabel() && !LauncherStyle.bareAppIcons
         val badge = tileIconSize(showLabel, full = true)
         Column(
             Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {
-            val mini = badge * 0.47f
-            Column(Modifier.notificationDot(dot), verticalArrangement = Arrangement.spacedBy(badge * 0.06f)) {
+            // Fork: as on Pixel, a round badge the size of an app icon with four small icons inside.
+            val mini = badge * 0.32f
+            Column(
+                Modifier.notificationDot(dot).size(badge).clip(LauncherStyle.shape(badge / 2)).background(Palette.surface.copy(alpha = 0.9f)),
+                verticalArrangement = Arrangement.spacedBy(badge * 0.05f, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 for (row in 0 until 2) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(badge * 0.06f)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(badge * 0.05f)) {
                         for (col in 0 until 2) {
                             val i = row * 2 + col
                             Box(Modifier.size(mini), contentAlignment = Alignment.Center) {
@@ -187,7 +193,7 @@ internal fun FolderPanel(
             Modifier
                 .offset { IntOffset(p.left, p.top) }
                 .size(with(density) { p.width.toDp() }, with(density) { p.height.toDp() })
-                .frame(2.dp, Palette.accent, Palette.background, radius = 20.dp),
+                .frame(0.dp, Palette.accent, Palette.surface, radius = 28.dp),
         )
         val hd = geometry.header
         Box(
