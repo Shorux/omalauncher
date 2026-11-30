@@ -617,11 +617,14 @@ private fun HomeTile(
     val engine = runtime.widgets
     val terminals = runtime.terminals
     val density = LocalDensity.current
+    // Fork: where this tile is on screen, so the app it opens grows out of its icon (LaunchOrigin).
+    val iconBounds = remember(item.key) { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
     val open: () -> Unit =
         when (item) {
             is WidgetItem -> { -> engine.tap(item.spec) }
             is Shortcut -> { ->
                 arrange.folder = null
+                iconBounds[0]?.let { dev.omalauncher.apps.LaunchOrigin.mark(it.left, it.top, it.right, it.bottom) }
                 runtime.open(item)
             }
             is Folder -> { -> arrange.folder = item.key }
@@ -666,7 +669,7 @@ private fun HomeTile(
                 label = runtime.shortcutLabel(item),
                 icon = runtime.shortcutIcon(item, LauncherStyle.monochromeIcons),
                 focused = highlighted,
-                modifier = tile,
+                modifier = tile.onGloballyPositioned { iconBounds[0] = it.boundsInWindow() },
                 onTap = open,
                 paused = runtime.androidApps.paused(item.profile),
                 clone = runtime.androidApps.cloned(item.profile),

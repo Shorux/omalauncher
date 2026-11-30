@@ -19,6 +19,10 @@ object LaunchOrigin {
     private var y = 0
     private var at = 0L
 
+    // The tapped icon's own rectangle, when the tile knows it; else a square around the touch.
+    private var icon: Rect? = null
+    private var iconAt = 0L
+
     /** A tap older than this didn't open the app (a voice command, a script): open it the system's default way. */
     private const val FRESH_MS = 2_000L
 
@@ -30,6 +34,23 @@ object LaunchOrigin {
         at = SystemClock.uptimeMillis()
     }
 
+    /** The tile [left], [top], [right], [bottom] (window pixels) is about to open an app: it grows from the icon in it. */
+    fun mark(left: Float, top: Float, right: Float, bottom: Float) {
+        val side = minOf(right - left, bottom - top) * 0.72f
+        val cx = (left + right) / 2
+        val cy = (top + bottom) / 2
+        icon = Rect((cx - side / 2).toInt(), (cy - side / 2).toInt(), (cx + side / 2).toInt(), (cy + side / 2).toInt())
+        iconAt = SystemClock.uptimeMillis()
+    }
+
+    /** The icon's rectangle if a tile marked it after the last touch, else a square around the touch. */
+    private fun origin(v: View): Rect {
+        val mine = icon
+        if (mine != null && iconAt >= at) return mine
+        val h = half(v)
+        return Rect(x - h, y - h, x + h, y + h)
+    }
+
     private fun fresh(): View? = view?.get()?.takeIf { SystemClock.uptimeMillis() - at < FRESH_MS && it.isAttachedToWindow }
 
     /** About an icon's size around the tap, in pixels. */
@@ -38,8 +59,7 @@ object LaunchOrigin {
     /** The tapped icon's rectangle on screen, roughly; null without a recent tap. */
     fun bounds(): Rect? {
         val v = fresh() ?: return null
-        val h = half(v)
-        return Rect(x - h, y - h, x + h, y + h)
+        return origin(v)
     }
 
     /** The app's window scales up from the tapped icon; null without a recent tap, for the system's own animation. */
@@ -47,7 +67,7 @@ object LaunchOrigin {
         val v = fresh() ?: return null
         val loc = IntArray(2)
         v.getLocationOnScreen(loc)
-        val h = half(v)
-        return ActivityOptions.makeScaleUpAnimation(v, x - loc[0] - h, y - loc[1] - h, 2 * h, 2 * h).toBundle()
+        val r = origin(v)
+        return ActivityOptions.makeScaleUpAnimation(v, r.left - loc[0], r.top - loc[1], r.width(), r.height()).toBundle()
     }
 }
