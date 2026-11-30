@@ -193,7 +193,7 @@ internal fun FolderPanel(
             Modifier
                 .offset { IntOffset(p.left, p.top) }
                 .size(with(density) { p.width.toDp() }, with(density) { p.height.toDp() })
-                .frame(0.dp, Palette.accent, Palette.surface, radius = 28.dp),
+                .frame(2.dp, Palette.accent, Palette.background, radius = 20.dp),
         )
         val hd = geometry.header
         Box(
