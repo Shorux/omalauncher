@@ -46,6 +46,12 @@ import dev.omalauncher.system.AppLanguage
 
 /** The home screen: widgets, pinned apps and the drawer; Linux windows open as their own tasks. */
 class MainActivity : ComponentActivity() {
+    // Remembers where home was touched, so an app opens out of the tapped icon (LaunchOrigin).
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        dev.omalauncher.apps.LaunchOrigin.record(window.decorView, ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
     private val runtime get() = (application as App).runtime
     private val state = LauncherState()
     private val imagePicker = ImagePicker(this) { runtime }

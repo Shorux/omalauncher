@@ -1,0 +1,99 @@
+name: fork
+
+# Shorux fork: every day, takes upstream's changes (main mirrors SimonSchubert/omalauncher, custom is main plus our
+# changes), and when anything changed builds a signed APK and publishes it as a release (tag v1.14.0.N), which
+# Obtainium on the phone installs. A merge conflict fails the run, and GitHub emails about it.
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      build:
+        description: 'Build even if nothing changed'
+        type: boolean
+        default: false
+  push:
+    branches: [custom]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork
+  cancel-in-progress: false
+
+jobs:
+  sync-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: custom
+          fetch-depth: 0
+          # Pushing upstream's own workflow changes needs a token with the workflow scope, which GITHUB_TOKEN lacks.
+          token: ${{ secrets.FORK_TOKEN }}
+
+      - name: Merge upstream
+        id: sync
+        run: |
+          git config user.name "fork-bot"
+          git config user.email "fork-bot@users.noreply.github.com"
+          git remote add upstream https://github.com/SimonSchubert/omalauncher.git
+          git fetch -q upstream main
+          git push -q origin upstream/main:refs/heads/main
+          before=$(git rev-parse HEAD)
+          git merge --no-edit upstream/main
+          git push -q origin HEAD:custom
+          last=$(gh release view --json targetCommitish -q .targetCommitish 2>/dev/null || true)
+          if [ "$(git rev-parse HEAD)" != "$last" ] || [ "${{ inputs.build }}" = "true" ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - uses: actions/setup-java@v6
+        if: steps.sync.outputs.build == 'true'
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v6
+        if: steps.sync.outputs.build == 'true'
+
+      - name: Fetch proot
+        if: steps.sync.outputs.build == 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq libarchive-tools
+          ndk=$(sed -n 's/^NDK_VERSION=//p' scripts/fetch-proot.sh)
+          [ -d "$ANDROID_HOME/ndk/$ndk" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" >/dev/null
+          scripts/fetch-proot.sh
+
+      - name: Build libghostty-vt
+        if: steps.sync.outputs.build == 'true'
+        run: scripts/fetch-ghostty-vt.sh
+
+      - name: Write the signing key
+        if: steps.sync.outputs.build == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/fork.p12"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/fork.p12" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEYSTORE_PASSWORD" > keystore.properties
+
+      - name: Build
+        if: steps.sync.outputs.build == 'true'
+        run: ./gradlew :app:assembleFossRelease -PforkBuild=${{ github.run_number }}
+
+      - name: Release
+        if: steps.sync.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts | head -1).${{ github.run_number }}
+          apk="omalauncher-plus-$name.apk"
+          cp app/build/outputs/apk/foss/release/app-foss-release.apk "$apk"
+          upstream=$(git log -1 --format='%h %s' upstream/main | cut -c1-200)
+          gh release create "v$name" "$apk" --target "$(git rev-parse HEAD)" --title "Omalauncher+ $name" \
+            --notes "Сборка форка на основе версии $(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts | head -1) автора. Последнее изменение автора: $upstream"

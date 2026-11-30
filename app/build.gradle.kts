@@ -172,3 +172,17 @@ dependencies {
     // android.jar only has stubs of org.json.
     testImplementation(libs.org.json)
 }
+
+// ---- Shorux fork (FORK.md): its own app beside the official one, so installing it never touches the official
+// launcher or its Linux. Kept at the end of the file so merges from upstream stay clean. CI passes -PforkBuild=N:
+// version 1.14.0.N, after every 1.14.0 build of ours and before upstream's 1.14.1.
+android {
+    defaultConfig {
+        applicationId = "dev.omalauncher.my"
+        val forkBuild = (project.findProperty("forkBuild") as String?)?.toIntOrNull()
+        if (forkBuild != null) {
+            versionCode = versionCode!! * 1000 + forkBuild
+            versionName = "$versionName.$forkBuild"
+        }
+    }
+}

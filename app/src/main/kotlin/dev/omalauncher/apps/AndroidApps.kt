@@ -344,15 +344,17 @@ class AndroidAppCatalog(
         // Uninstalled or disabled since the list was loaded.
         runCatching {
             if (user == Process.myUserHandle()) {
-                // As Launcher3 does for its own profile; only an intent can ask for no open-an-app animation.
+                // As Launcher3 does for its own profile. The app grows out of the tapped icon (LaunchOrigin).
                 context.startActivity(
                     Intent(Intent.ACTION_MAIN)
                         .addCategory(Intent.CATEGORY_LAUNCHER)
                         .setComponent(component)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or Intent.FLAG_ACTIVITY_NO_ANIMATION),
+                        .setSourceBounds(LaunchOrigin.bounds())
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
+                        LaunchOrigin.options(),
                 )
             } else {
-                launcherApps.startMainActivity(component, user, null, null)
+                launcherApps.startMainActivity(component, user, LaunchOrigin.bounds(), LaunchOrigin.options())
             }
         }.onFailure { Log.w(TAG, "cannot open $component in $user", it) }
     }
@@ -379,7 +381,7 @@ class AndroidAppCatalog(
     ) {
         if (resume(user)) return
         // Removed or turned off by its app since the list was loaded, or this isn't the default home app anymore.
-        runCatching { launcherApps.startShortcut(ref.packageName, ref.id, null, null, user) }
+        runCatching { launcherApps.startShortcut(ref.packageName, ref.id, LaunchOrigin.bounds(), LaunchOrigin.options(), user) }
             .onFailure { Log.w(TAG, "cannot open shortcut $ref in $user", it) }
     }
 
