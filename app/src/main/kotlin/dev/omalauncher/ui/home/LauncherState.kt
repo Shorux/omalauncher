@@ -90,7 +90,11 @@ class LauncherState {
 
     fun open() = animate(1f, Spring.StiffnessMediumLow)
 
-    fun close() = animate(0f, Spring.StiffnessMedium)
+    // Fork: the keyboard leaves together with the drawer, not after it.
+    fun close() = run {
+        if (drawer.value > 0f) promptRequest = PromptRequest.Release
+        animate(0f, Spring.StiffnessMedium)
+    }
 
     /** Compose animations pause while the launcher is in the background, and could leave an invisible drawer catching touches. */
     fun closeNow() =
@@ -110,6 +114,8 @@ class LauncherState {
 
     fun dragBy(fraction: Float) = scope.launch {
         if (fraction != 0f) lastDragUp = fraction > 0
+        // Fork: pulling an open drawer down sends the keyboard away at once, so both slide together.
+        if (fraction < 0f && drawer.value >= 0.99f) promptRequest = PromptRequest.Release
         drawer.snapTo((drawer.value + fraction).coerceIn(0f, 1f)) }
 
     val pull = Animatable(0f)
