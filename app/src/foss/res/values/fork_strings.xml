@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Shorux fork: its own name, to tell it from the official launcher. -->
+<!-- Shorux fork: its own name, to tell it from the official launcher, and its own features' words. -->
 <resources>
     <string name="app_name">Omalauncher+</string>
 </resources>

@@ -113,6 +113,11 @@ fun HomeMenu(
             state.homeMenuOpen = false
             state.show(SettingsPage.Store)
         }
+        // Fork: other apps' widgets, as Pixel's launcher offers.
+        MenuItem(stringResource(R.string.fork_android_widget)) {
+            state.homeMenuOpen = false
+            runtime.widgets.appWidgets.picking = state.currentPage
+        }
         Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             ThemeStrip(
                 runtime.themes,

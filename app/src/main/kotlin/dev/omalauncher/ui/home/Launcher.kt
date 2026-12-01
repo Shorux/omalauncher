@@ -364,6 +364,7 @@ private fun DesktopScreen(
     }
 
     HomeMenu(runtime, state)
+    AndroidWidgetPicker(runtime)
     PulledPanel(runtime, state)
     ThemesOverlay(runtime, state)
     FileErrors(listOf(StyleStore.FILE to runtime.style.errors, HomeStore.FILE to runtime.widgets.home.errors) + runtime.gestureProblems())

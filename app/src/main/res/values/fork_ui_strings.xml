@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shorux fork: words for its own features. -->
+<resources>
+    <string name="fork_android_widget">add an Android widget</string>
+    <string name="fork_widgets_title">Widgets</string>
+    <string name="fork_widget_unavailable">widget unavailable</string>
+</resources>

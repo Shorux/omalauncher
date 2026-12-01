@@ -279,6 +279,7 @@ fun HomeScreen(
         when (item) {
             is WidgetItem -> engine.removeWidget(item.spec)
             is Shortcut, is Folder -> engine.shortcuts.remove(item.key)
+            is dev.omalauncher.widgets.AndroidWidget -> engine.appWidgets.remove(item.key)
         }
         engine.layout.remove(item.key)
     }
@@ -635,6 +636,7 @@ private fun HomeTile(
                 runtime.open(item)
             }
             is Folder -> { -> arrange.folder = item.key }
+            is dev.omalauncher.widgets.AndroidWidget -> { -> }
         }
     var keyed by remember(item.key) { mutableStateOf(false) }
     val inside = remember(item.key) { FocusRequester() }
@@ -692,6 +694,8 @@ private fun HomeTile(
                 onTap = open,
                 dot = item.apps.any(runtime::hasDot),
             )
+        is dev.omalauncher.widgets.AndroidWidget ->
+            AndroidWidgetTile(item, engine.appWidgets, highlighted, tile)
     }
 }
 

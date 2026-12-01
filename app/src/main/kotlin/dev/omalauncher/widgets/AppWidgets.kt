@@ -1,0 +1,156 @@
+package dev.omalauncher.widgets
+
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.UserManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.ceil
+
+/** Fork: a widget of another app (Android's AppWidget) placed on home's grid. */
+data class AndroidWidget(
+    override val key: String,
+    override val page: Int,
+    val id: Int,
+    val cells: Pair<Int, Int>,
+) : HomeItem {
+    override val size get() = cells
+    override val minSize get() = 1 to 1
+}
+
+/**
+ * Fork: hosts other apps' widgets, as Pixel's launcher does. They're kept apart from layout.toml (which lists owl
+ * widgets, apps and folders); their cells live in the layout like any tile's.
+ */
+class AppWidgets(
+    private val context: Context,
+    private val layout: WidgetLayout,
+) {
+    val manager: AppWidgetManager = AppWidgetManager.getInstance(context)
+    val host = AppWidgetHost(context.applicationContext, HOST_ID)
+    private val prefs = context.getSharedPreferences("appwidgets", Context.MODE_PRIVATE)
+    val items = mutableStateListOf<AndroidWidget>()
+
+    /** The page a picker was asked for from, while it shows. */
+    var picking by mutableStateOf<Int?>(null)
+
+    init {
+        runCatching {
+            val array = JSONArray(prefs.getString(ITEMS, "[]"))
+            for (i in 0 until array.length()) {
+                val o = array.getJSONObject(i)
+                val id = o.getInt("id")
+                items += AndroidWidget(PREFIX + id, o.optInt("page", 1), id, o.optInt("w", 2) to o.optInt("h", 2))
+            }
+        }
+    }
+
+    fun onGrid(screen: Screen = layout.screen): List<HomeItem> {
+        if (screen == Screen.MAIN) return items.toList()
+        layout.pageStamp
+        return items.map { it.copy(page = layout.page(it.key, screen) ?: screen.fromMain(it.page)) }
+    }
+
+    fun providers(): List<AppWidgetProviderInfo> {
+        val users = runCatching { context.getSystemService(UserManager::class.java).userProfiles }.getOrNull().orEmpty()
+        val all = if (users.isEmpty()) manager.installedProviders else users.flatMap { runCatching { manager.getInstalledProvidersForProfile(it) }.getOrNull().orEmpty() }
+        return all.filter { it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0 }
+    }
+
+    fun allocate(): Int = host.allocateAppWidgetId()
+
+    /** False when Android wants the user to allow this launcher to show the provider's widgets (the bind intent). */
+    fun bind(
+        id: Int,
+        info: AppWidgetProviderInfo,
+    ): Boolean = runCatching { manager.bindAppWidgetIdIfAllowed(id, info.profile, info.provider, null) }.getOrDefault(false)
+
+    fun bindIntent(
+        id: Int,
+        info: AppWidgetProviderInfo,
+    ): Intent =
+        Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, info.profile)
+
+    /** The provider's setup screen, when it has one it doesn't let skip. */
+    fun configureIntent(
+        id: Int,
+        info: AppWidgetProviderInfo,
+    ): Intent? {
+        val configure = info.configure ?: return null
+        if (Build.VERSION.SDK_INT >= 28 && info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0) return null
+        return Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).setComponent(configure).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+    }
+
+    fun add(
+        id: Int,
+        page: Int,
+    ) {
+        val info = manager.getAppWidgetInfo(id)
+        items += AndroidWidget(PREFIX + id, page, id, info?.let(::cellsFor) ?: (2 to 2))
+        save()
+    }
+
+    fun discard(id: Int) {
+        runCatching { host.deleteAppWidgetId(id) }
+    }
+
+    fun remove(key: String) {
+        val item = items.firstOrNull { it.key == key } ?: return
+        discard(item.id)
+        items.remove(item)
+        save()
+    }
+
+    fun move(
+        key: String,
+        page: Int,
+        screen: Screen = layout.screen,
+    ) {
+        if (screen != Screen.MAIN) {
+            layout.setPage(key, page, screen)
+            return
+        }
+        val i = items.indexOfFirst { it.key == key }
+        if (i < 0) return
+        items[i] = items[i].copy(page = page)
+        save()
+    }
+
+    fun started() = runCatching { host.startListening() }
+
+    fun stopped() = runCatching { host.stopListening() }
+
+    private fun cellsFor(info: AppWidgetProviderInfo): Pair<Int, Int> {
+        val cols = layout.columnsOf(Screen.MAIN)
+        if (Build.VERSION.SDK_INT >= 31 && info.targetCellWidth > 0 && info.targetCellHeight > 0) {
+            return info.targetCellWidth.coerceIn(1, cols) to info.targetCellHeight.coerceIn(1, 8)
+        }
+        val density = context.resources.displayMetrics.density
+        val w = ceil((info.minWidth / density + 16f) / 96f).toInt().coerceIn(1, cols)
+        val h = ceil((info.minHeight / density + 16f) / 84f).toInt().coerceIn(1, 8)
+        return w to h
+    }
+
+    private fun save() {
+        val array = JSONArray()
+        for (w in items) array.put(JSONObject().put("id", w.id).put("page", w.page).put("w", w.cells.first).put("h", w.cells.second))
+        prefs.edit().putString(ITEMS, array.toString()).apply()
+    }
+
+    companion object {
+        const val PREFIX = "appwidget:"
+        private const val HOST_ID = 0x6f6d61
+        private const val ITEMS = "items"
+    }
+}
