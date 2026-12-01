@@ -467,7 +467,11 @@ private fun LazyNodes(
     val gridState = rememberLazyGridState()
     val hidden = LocalScreenHidden.current
     LaunchedEffect(hidden) {
+        // Fork: back to the top whenever the screen hides and again as it shows, so the drawer always opens scrolled up.
+        // request* lands on the next measure even while the list is kept composed but not placed; scrollTo* stops a fling.
         snapshotFlow { hidden() }.collect {
+            listState.requestScrollToItem(0)
+            gridState.requestScrollToItem(0)
             if (it) {
                 listState.scrollToItem(0)
                 gridState.scrollToItem(0)
