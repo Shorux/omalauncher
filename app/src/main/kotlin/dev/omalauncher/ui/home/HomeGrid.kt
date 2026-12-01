@@ -657,12 +657,12 @@ internal fun HomeGrid(
             }
 
             val openFolder = arrange.folder?.let { key -> pagesAt(pager.currentPage, slots).firstNotNullOfOrNull { p -> itemsOn(p).firstOrNull { it.key == key } as? Folder } }
-            // Fork: the folder opens and closes with a fade and a slight zoom, as on Pixel, instead of popping in and out.
+            // Fork: the folder grows out of its icon and shrinks back into it, as on Pixel, with a touch of spring.
             var shownFolder by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Folder?>(null) }
             androidx.compose.runtime.LaunchedEffect(openFolder) { if (openFolder != null) shownFolder = openFolder }
             val folderOpen by androidx.compose.animation.core.animateFloatAsState(
                 targetValue = if (openFolder != null) 1f else 0f,
-                animationSpec = androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+                animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 420f),
                 label = "folder",
                 finishedListener = { if (it == 0f) shownFolder = null },
             )
@@ -681,6 +681,7 @@ internal fun HomeGrid(
                     onName = { onRenameFolder(drawnFolder, it) },
                     onNamed = { arrange.naming = false },
                     open = folderOpen,
+                    origin = layout.cell(drawnFolder.key)?.let { grid.rect(it) },
                 )
             }
 

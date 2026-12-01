@@ -188,24 +188,39 @@ internal fun FolderPanel(
     onNamed: () -> Unit = {},
     // Fork: 0..1 while the folder opens or closes: the dimming fades in place, only the panel zooms.
     open: Float = 1f,
+    // Fork: the folder's icon on home; the panel grows out of it and shrinks back into it, as on Pixel.
+    origin: IntRect? = null,
 ) {
     val density = LocalDensity.current
-    Box(Modifier.fillMaxSize().zIndex(4f).background(Palette.overlay.copy(alpha = 0.6f * open)).holdsKeys()) {
-    Box(
-        Modifier.fillMaxSize().graphicsLayer {
-            alpha = open
-            val s = 0.88f + 0.12f * open
+    val p = geometry.panel
+    val o = open.coerceIn(0f, 1f)
+    // The panel starts as a disc the icon's size at the icon and grows into place; its apps show once it has room.
+    val icon = with(density) { origin?.let { minOf(60.dp.toPx(), it.width.toFloat(), it.height.toFloat()) } ?: (p.width * 0.88f) }
+    val from = (icon / p.width.coerceAtLeast(1)).coerceIn(0.05f, 1f)
+    val start = origin?.center ?: p.center
+    val grow =
+        Modifier.graphicsLayer {
+            val s = from + (1f - from) * open
             scaleX = s
             scaleY = s
-        },
-    ) {
-        val p = geometry.panel
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(p.center.x / size.width, p.center.y / size.height)
+            translationX = (start.x - p.center.x) * (1f - open)
+            translationY = (start.y - p.center.y) * (1f - open)
+        }
+    val scale = LauncherStyle.cornerScale.takeIf { it > 0f } ?: 1f
+    val round = with(density) { (minOf(p.width, p.height) / 2f).toDp() } / scale
+    val radius = round + (20.dp - round) * o
+    Box(Modifier.fillMaxSize().zIndex(4f).background(Palette.overlay.copy(alpha = 0.6f * o)).holdsKeys()) {
+    Box(Modifier.fillMaxSize().then(grow)) {
         Box(
             Modifier
                 .offset { IntOffset(p.left, p.top) }
                 .size(with(density) { p.width.toDp() }, with(density) { p.height.toDp() })
-                .frame(2.dp, Palette.accent, Palette.background, radius = 20.dp),
+                .graphicsLayer { alpha = (o * 5f).coerceAtMost(1f) }
+                .frame(2.dp, Palette.accent, Palette.background, radius = radius),
         )
+    }
+    Box(Modifier.fillMaxSize().then(grow).graphicsLayer { alpha = ((open - 0.35f) / 0.5f).coerceIn(0f, 1f) }) {
         val hd = geometry.header
         Box(
             Modifier
