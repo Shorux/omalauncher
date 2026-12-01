@@ -509,17 +509,17 @@ internal fun HomeGrid(
                                     displace = emptyMap()
                                     when {
                                         hit.isEmpty() -> n
-                                        // A widget may land on apps (not on other widgets) when they all find free cells,
-                                        // the ones it leaves first, then the nearest.
-                                        !item.isFace && (cell.w > 1 || cell.h > 1) &&
-                                            hit.all { (o, c) -> (o is Shortcut || o is Folder) && c.w == 1 && c.h == 1 } -> {
-                                            val taken = others.filter { o -> hit.none { it.first.key == o.first.key } }.map { it.second } + n
-                                            val free = (0 until g.rows).flatMap { fy -> (0 until g.cols).map { fx -> Cell(fx, fy, 1, 1) } }
-                                                .filter { c -> taken.none { it.overlaps(c) } }.toMutableList()
+                                        // A widget may land on apps and other widgets when each finds a free spot of its size
+                                        // nearest to where it was (bigger ones placed first, so they get room).
+                                        !item.isFace && (cell.w > 1 || cell.h > 1) && hit.none { it.first.isFace } -> {
+                                            val taken = (others.filter { o -> hit.none { it.first.key == o.first.key } }.map { it.second } + n).toMutableList()
                                             val plan = mutableMapOf<String, Cell>()
-                                            for ((o, c) in hit.sortedBy { it.second.y * g.cols + it.second.x }) {
-                                                val best = free.minByOrNull { (it.x - c.x) * (it.x - c.x) + (it.y - c.y) * (it.y - c.y) } ?: break
-                                                free.remove(best)
+                                            for ((o, c) in hit.sortedWith(compareByDescending<Pair<HomeItem, Cell>> { it.second.w * it.second.h }.thenBy { it.second.y * g.cols + it.second.x })) {
+                                                val best =
+                                                    (0..(g.rows - c.h)).flatMap { fy -> (0..(g.cols - c.w)).map { fx -> Cell(fx, fy, c.w, c.h) } }
+                                                        .filter { s -> taken.none { it.overlaps(s) } }
+                                                        .minByOrNull { (it.x - c.x) * (it.x - c.x) + (it.y - c.y) * (it.y - c.y) } ?: break
+                                                taken += best
                                                 plan[o.key] = best
                                             }
                                             if (plan.size == hit.size) {
