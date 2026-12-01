@@ -118,8 +118,8 @@ internal fun BoxWithConstraintsScope.tileIconSize(
     full: Boolean = LauncherStyle.bareAppIcons,
 ): Dp {
     val room = min(maxWidth, maxHeight - if (label) 18.dp else 0.dp)
-    // Fork: a bare icon takes about 70% of its cell, as on Pixel, with air between icons.
-    return if (full) min(maxWidth * 0.72f, room) else room * 0.85f
+    // Fork: a bare icon is the dock's size (60 dp, as strip.owl draws its apps), smaller only where the cell is.
+    return if (full) min(60.dp, room) else room * 0.85f
 }
 
 internal const val PausedAlpha = 0.4f
