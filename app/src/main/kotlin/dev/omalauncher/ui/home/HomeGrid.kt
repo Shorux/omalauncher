@@ -384,6 +384,8 @@ internal fun HomeGrid(
                         // Fork: live reordering, as Launcher3 does: held at another app's edge, that app moves aside.
                         var reorderKey: String? = null
                         var reorderSince = 0L
+                        // Fork: apps a widget lands on, and the free cells they move to, as Launcher3 pushes icons aside.
+                        var displace = emptyMap<String, Cell>()
                         while (true) {
                             val waiting = atEdgeSince > 0 || aimSince > 0 || outSince > 0 || reorderSince > 0
                             val event = withTimeoutOrNull(if (waiting) 50L else Long.MAX_VALUE) { awaitPointerEvent(PointerEventPass.Initial) }
@@ -497,17 +499,45 @@ internal fun HomeGrid(
                                 if (onlyFaces) {
                                     null
                                 } else if (target != null) {
+                                    displace = emptyMap()
                                     target.second
                                 } else {
                                     val x = g.colLine(at - hold).coerceIn(0, (g.cols - cell.w).coerceAtLeast(0))
                                     val y = g.rowLine(at - hold).coerceIn(0, (g.rows - cell.h).coerceAtLeast(0))
-                                    Cell(x, y, cell.w, cell.h).takeIf { n -> others.none { it.second.overlaps(n) } }
+                                    val n = Cell(x, y, cell.w, cell.h)
+                                    val hit = others.filter { it.second.overlaps(n) }
+                                    displace = emptyMap()
+                                    when {
+                                        hit.isEmpty() -> n
+                                        // A widget may land on apps (not on other widgets) when they all find free cells,
+                                        // the ones it leaves first, then the nearest.
+                                        !item.isFace && (cell.w > 1 || cell.h > 1) &&
+                                            hit.all { (o, c) -> (o is Shortcut || o is Folder) && c.w == 1 && c.h == 1 } -> {
+                                            val taken = others.filter { o -> hit.none { it.first.key == o.first.key } }.map { it.second } + n
+                                            val free = (0 until g.rows).flatMap { fy -> (0 until g.cols).map { fx -> Cell(fx, fy, 1, 1) } }
+                                                .filter { c -> taken.none { it.overlaps(c) } }.toMutableList()
+                                            val plan = mutableMapOf<String, Cell>()
+                                            for ((o, c) in hit.sortedBy { it.second.y * g.cols + it.second.x }) {
+                                                val best = free.minByOrNull { (it.x - c.x) * (it.x - c.x) + (it.y - c.y) * (it.y - c.y) } ?: break
+                                                free.remove(best)
+                                                plan[o.key] = best
+                                            }
+                                            if (plan.size == hit.size) {
+                                                displace = plan
+                                                n
+                                            } else {
+                                                null
+                                            }
+                                        }
+                                        else -> null
+                                    }
                                 }
                         }
                         val page = arrange.page
                         val target = arrange.swapWith?.let { key -> itemsOn(page).firstOrNull { it.key == key } }
                         val drop = arrange.preview
                         val grouping = arrange.grouping
+                        val pushed = displace
                         arrange.drop()
                         when {
                             target != null && grouping && moved -> onGroup(item as Shortcut, target)
@@ -521,6 +551,7 @@ internal fun HomeGrid(
                                     }
                                 }
                             drop != null && moved -> {
+                                for ((key, to) in pushed) layout.set(key, to)
                                 if (!item.isFace) layout.set(item.key, drop)
                                 if (page != from || inFolder) onMove(item, page)
                             }
