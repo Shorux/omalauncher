@@ -207,6 +207,35 @@ private fun DesktopScreen(
         }
     }
 
+    // Fork: the dock is its own layer under the drawer, pinned above the bar's resting place: it doesn't rise with the
+    // keyboard, and the drawer slides over it and covers it instead of stopping above it.
+    if (LauncherStyle.recentApps && homeSide() == null && (!runtime.terminals.typing || runtime.terminals.keyboardLeaving)) {
+        val dockLocked = runtime.terminals.locked
+        val barRoom = with(LocalDensity.current) { state.barHeight.toDp() }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .safePadding()
+                .padding(bottom = barRoom),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Column(Modifier.graphicsLayer { if (!panelShown) translationX = state.barShift() * size.width }) {
+                CompositionLocalProvider(LocalBackdrop provides backdrop) {
+                    // Compose's focus search doesn't go between the strip and home's tiles.
+                    RecentStrip(
+                        runtime,
+                        Modifier
+                            .homeSwipe(runtime, state, enabled = !dockLocked)
+                            .lockedTaps(dockLocked)
+                            .focusRequester(state.stripEntry)
+                            .focusGroup(),
+                        home = state.homeEntry,
+                    )
+                }
+            }
+        }
+    }
+
     if (panelShown) {
         val opacity = drawer?.let { runtime.widgets.panelInstance(it)?.second?.panelOpacity() } ?: 0.97f
         Box(
@@ -266,19 +295,6 @@ private fun DesktopScreen(
             if (!runtime.terminals.typing || runtime.terminals.keyboardLeaving) {
                 Column(Modifier.graphicsLayer { if (!panelShown) translationX = state.barShift() * size.width }) {
                     CompositionLocalProvider(LocalBackdrop provides backdrop) {
-                        // Compose's focus search doesn't go between the strip and home's tiles.
-                        // Fork: the dock stays put, drawer open or not, and takes no part in its animation.
-                        if (LauncherStyle.recentApps) {
-                            RecentStrip(
-                                runtime,
-                                Modifier
-                                    .homeSwipe(runtime, state, enabled = !locked)
-                                    .lockedTaps(locked)
-                                    .focusRequester(state.stripEntry)
-                                    .focusGroup(),
-                                home = state.homeEntry,
-                            )
-                        }
                         PromptBar(runtime, state, modifier = Modifier.homeSwipe(runtime, state, enabled = !locked).lockedTaps(locked))
                     }
                 }
