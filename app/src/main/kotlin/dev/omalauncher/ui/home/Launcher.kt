@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.Canvas
@@ -263,14 +264,19 @@ private fun DesktopScreen(
             }
         }
     } else {
+        // Fork: with the drawer open the prompt bar rises to the top of the screen, above the list, and the list slides
+        // down into the room the bar left; both follow the drawer's progress.
+        var columnHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        var barHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         Column(
             Modifier
                 .fillMaxSize()
                 .safePadding()
                 .imePadding()
+                .onSizeChanged { columnHeight = it.height }
                 .then(if (side != null) Modifier.wrapContentWidth().widthIn(max = ReadingWidth) else Modifier),
         ) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer { translationY = barHeight * state.drawer.value.coerceIn(0f, 1f) }) {
                 val slide =
                     Modifier.graphicsLayer {
                         val progress = state.drawer.value
@@ -293,7 +299,14 @@ private fun DesktopScreen(
                 }
             }
             if (!runtime.terminals.typing || runtime.terminals.keyboardLeaving) {
-                Column(Modifier.graphicsLayer { if (!panelShown) translationX = state.barShift() * size.width }) {
+                Column(
+                    Modifier
+                        .onSizeChanged { barHeight = it.height }
+                        .graphicsLayer {
+                            if (!panelShown) translationX = state.barShift() * size.width
+                            translationY = -(columnHeight - barHeight).coerceAtLeast(0) * state.drawer.value.coerceIn(0f, 1f)
+                        },
+                ) {
                     CompositionLocalProvider(LocalBackdrop provides backdrop) {
                         PromptBar(runtime, state, modifier = Modifier.homeSwipe(runtime, state, enabled = !locked).lockedTaps(locked))
                     }
