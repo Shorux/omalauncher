@@ -144,7 +144,15 @@ private fun DesktopScreen(
     val covered = remember(state) { { state.homeCovered || runtime.widgets.openScreen != null } }
     val backdrop = remember(runtime, state) { Backdrop({ runtime.themes.background }, { state.wallpaperOffset }) }
     CompositionLocalProvider(LocalHomeCovered provides covered, LocalBackdrop provides backdrop) {
-        HomeScreen(runtime, state, Modifier.fillMaxSize())
+        // Fork: home blurs behind the drawer as it opens, as on Android 12 and later.
+        HomeScreen(
+            runtime,
+            state,
+            Modifier.fillMaxSize().graphicsLayer {
+                val r = 28.dp.toPx() * state.drawer.value.coerceIn(0f, 1f)
+                renderEffect = if (r > 0.5f && android.os.Build.VERSION.SDK_INT >= 31) androidx.compose.ui.graphics.BlurEffect(r, r, androidx.compose.ui.graphics.TileMode.Decal) else null
+            },
+        )
     }
 
     val panelShown by remember(state) { derivedStateOf { state.drawer.value > 0.01f } }
@@ -276,7 +284,7 @@ private fun DesktopScreen(
                 .onSizeChanged { columnHeight = it.height }
                 .then(if (side != null) Modifier.wrapContentWidth().widthIn(max = ReadingWidth) else Modifier),
         ) {
-            Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer { translationY = barHeight * state.drawer.value.coerceIn(0f, 1f) }) {
+            Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer { translationY = if (panelShown) barHeight.toFloat() else 0f }) {
                 val slide =
                     Modifier.graphicsLayer {
                         val progress = state.drawer.value
