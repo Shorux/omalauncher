@@ -433,6 +433,13 @@ fun HomeScreen(
                             }
                         }
                         EditAction(stringResource(R.string.home_remove), Palette.red) { remove(item) }
+                        // Fork: uninstall right from home, as Pixel's launcher offers; Android asks to confirm.
+                        if (app != null && !app.system) {
+                            EditAction(stringResource(R.string.store_uninstall), Palette.red) {
+                                state.editing = null
+                                runtime.androidApps.uninstall(app)
+                            }
+                        }
                     }
                 } }
             },
