@@ -230,7 +230,12 @@ private fun DesktopScreen(
                 .padding(bottom = barRoom),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            Column(Modifier.graphicsLayer { if (!panelShown) translationX = state.barShift() * size.width }) {
+            Column(Modifier.graphicsLayer {
+                if (!panelShown) translationX = state.barShift() * size.width
+                // Fork: the dock blurs behind the drawer with the rest of home.
+                val r = 28.dp.toPx() * state.drawer.value.coerceIn(0f, 1f)
+                renderEffect = if (r > 0.5f && android.os.Build.VERSION.SDK_INT >= 31) androidx.compose.ui.graphics.BlurEffect(r, r, androidx.compose.ui.graphics.TileMode.Decal) else null
+            }) {
                 CompositionLocalProvider(LocalBackdrop provides backdrop) {
                     // Compose's focus search doesn't go between the strip and home's tiles.
                     RecentStrip(

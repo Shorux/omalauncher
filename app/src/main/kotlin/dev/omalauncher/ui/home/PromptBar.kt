@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -340,6 +341,15 @@ internal fun PromptBar(
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     },
                 )
+                // Fork: with the drawer open its settings button lives in the bar, right of the mic.
+                if (panelShown) {
+                    Box(
+                        Modifier
+                            .size(PromptBarHeight)
+                            .clickable { state.show() },
+                        contentAlignment = Alignment.Center,
+                    ) { GearIcon(Palette.accent) }
+                }
             }
             if (agentsOpen) AgentsMenu(runtime, onDismiss = { agentsOpen = false }, onManage = ::manageAgents)
             if (listening) {
@@ -539,4 +549,24 @@ internal fun rememberOpensVoice(
         onPauseOrDispose {}
     }
     return remember(agent, linux, resumes) { linux && runtime.voice.opensFor(agent) }
+}
+
+/** Fork: a settings gear, drawn like the mic: a ring with eight teeth around a hole. */
+@Composable
+internal fun GearIcon(color: Color) {
+    Canvas(Modifier.size(22.dp)) {
+        val u = size.width / 24f
+        val c = androidx.compose.ui.geometry.Offset(12f * u, 12f * u)
+        for (i in 0 until 8) {
+            rotate(i * 45f, c) {
+                drawRoundRect(
+                    color,
+                    topLeft = androidx.compose.ui.geometry.Offset(10.2f * u, 1.6f * u),
+                    size = androidx.compose.ui.geometry.Size(3.6f * u, 5f * u),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(1f * u),
+                )
+            }
+        }
+        drawCircle(color, radius = 5.4f * u, center = c, style = Stroke(4.4f * u))
+    }
 }
