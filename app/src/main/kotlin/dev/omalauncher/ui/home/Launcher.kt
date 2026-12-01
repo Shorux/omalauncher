@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.systemBars
@@ -284,8 +285,8 @@ private fun DesktopScreen(
         var barHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         // How far the list slides in: the screen's height, not the room above the keyboard, which jumps as the keyboard leaves.
         val slideDistance = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
-        val imeBottom = androidx.compose.foundation.layout.WindowInsets.ime
-        val navBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        val imeBottom = WindowInsets.ime
+        val navBottom = WindowInsets.navigationBars
         Column(
             Modifier
                 .fillMaxSize()
