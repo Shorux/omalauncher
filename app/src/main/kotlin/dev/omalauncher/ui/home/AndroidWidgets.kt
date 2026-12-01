@@ -82,7 +82,8 @@ internal fun AndroidWidgetTile(
         val h = maxHeight.value
         AndroidView(
             factory = { ctx -> widgets.host.createView(ctx, item.id, info).apply { setPadding(0, 0, 0, 0) } },
-            modifier = Modifier.fillMaxSize(),
+            // Rounded like home's other tiles, as Android 12+ launchers clip widgets to their own corners.
+            modifier = Modifier.fillMaxSize().clip(LauncherStyle.shape(16.dp)),
             update = { view -> resize(view, w, h) },
         )
     }
