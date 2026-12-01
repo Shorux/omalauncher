@@ -488,15 +488,16 @@ internal fun HomeGrid(
                             reorderKey = null
                             reorderSince = 0L
                             val groups = item is Shortcut && (under?.first is Shortcut || under?.first is Folder)
-                            val target = under?.takeIf { groups || (!inFolder && !item.isFace && !it.first.isFace) }
+                            // Fork: only tiles of the same size trade places; an app never swaps with a widget.
+                            val target = under?.takeIf { groups || (!inFolder && !item.isFace && !it.first.isFace && it.second.w == cell.w && it.second.h == cell.h) }
                             val onlyFaces = isFacePage(page) && !item.isFace
                             arrange.grouping = groups
                             arrange.swapWith = target?.first?.key
                             arrange.preview =
                                 if (onlyFaces) {
                                     null
-                                } else if (under != null) {
-                                    target?.second
+                                } else if (target != null) {
+                                    target.second
                                 } else {
                                     val x = g.colLine(at - hold).coerceIn(0, (g.cols - cell.w).coerceAtLeast(0))
                                     val y = g.rowLine(at - hold).coerceIn(0, (g.rows - cell.h).coerceAtLeast(0))
@@ -734,12 +735,12 @@ internal fun HomeGrid(
                             }
                             .size(with(density) { r.width.toDp() }, with(density) { r.height.toDp() })
                             .zIndex(5f)
+                            // Fork: as on Pixel the picked-up tile lifts a little, solid and without a selection ring.
                             .graphicsLayer {
-                                scaleX = 0.96f
-                                scaleY = 0.96f
-                                alpha = 0.85f
+                                scaleX = 1.06f
+                                scaleY = 1.06f
                             },
-                        true,
+                        false,
                     )
                 }
             }
