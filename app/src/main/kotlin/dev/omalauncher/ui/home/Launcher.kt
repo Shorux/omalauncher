@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import dev.omalauncher.linux.ComputerLink
 import dev.omalauncher.ui.settings.LinkComputerScreen
@@ -277,13 +278,8 @@ private fun DesktopScreen(
         // down into the room the bar left; both follow the drawer's progress.
         var columnHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         var barHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-        // The bar moves only once the drawer is fully open (and back as soon as it starts closing): moving it under the
-        // finger mid-drag would eat the drag and leave the drawer stuck half open.
-        val barUp by androidx.compose.animation.core.animateFloatAsState(
-            targetValue = if (drawerOpen) 1f else 0f,
-            animationSpec = androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-            label = "barUp",
-        )
+        // How far the list slides in: the screen's height, not the room above the keyboard, which jumps as the keyboard leaves.
+        val slideDistance = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
         Column(
             Modifier
                 .fillMaxSize()
@@ -292,7 +288,7 @@ private fun DesktopScreen(
                 .onSizeChanged { columnHeight = it.height }
                 .then(if (side != null) Modifier.wrapContentWidth().widthIn(max = ReadingWidth) else Modifier),
         ) {
-            Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer { translationY = if (panelShown) barHeight.toFloat() else 0f }) {
+            Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer { translationY = barHeight * state.drawer.value.coerceIn(0f, 1f) }) {
                 val slide =
                     Modifier.graphicsLayer {
                         val progress = state.drawer.value
@@ -300,7 +296,7 @@ private fun DesktopScreen(
                         alpha = (progress * 3f).coerceAtMost(1f)
                         // ModulateAlpha took a Galaxy Tab A8's slide from 40 ms a frame to 21.
                         compositingStrategy = CompositingStrategy.ModulateAlpha
-                        translationY = (1f - progress) * size.height
+                        translationY = (1f - progress) * slideDistance
                     }
                 val release = remember(state) { { state.promptRequest = PromptRequest.Release } }
                 // Composing and measuring the drawer's list on each opening held a Galaxy Tab A8's first frame for 120-220 ms.
@@ -315,16 +311,24 @@ private fun DesktopScreen(
                 }
             }
             if (!runtime.terminals.typing || runtime.terminals.keyboardLeaving) {
+                // The bar rides up with the drawer. Its swipe is read by this holder, which stays where the bar rests until
+                // the drawer is fully open, so the bar moving under the finger can't eat the drag; once open the holder
+                // goes up too, so the risen bar takes taps where it shows.
+                val rise = (columnHeight - barHeight).coerceAtLeast(0).toFloat()
                 Column(
                     Modifier
                         .onSizeChanged { barHeight = it.height }
                         .graphicsLayer {
                             if (!panelShown) translationX = state.barShift() * size.width
-                            translationY = -(columnHeight - barHeight).coerceAtLeast(0) * barUp
-                        },
+                            translationY = if (drawerOpen) -rise else 0f
+                        }
+                        .homeSwipe(runtime, state, enabled = !locked)
+                        .lockedTaps(locked),
                 ) {
-                    CompositionLocalProvider(LocalBackdrop provides backdrop) {
-                        PromptBar(runtime, state, modifier = Modifier.homeSwipe(runtime, state, enabled = !locked).lockedTaps(locked))
+                    Column(Modifier.graphicsLayer { translationY = if (drawerOpen) 0f else -rise * state.drawer.value.coerceIn(0f, 1f) }) {
+                        CompositionLocalProvider(LocalBackdrop provides backdrop) {
+                            PromptBar(runtime, state)
+                        }
                     }
                 }
             }
