@@ -68,11 +68,17 @@ internal fun WidgetTile(
     keyboard: Float = 0f,
 ) {
     val bare = spec.isFace && waitsForLinux == null && instance != null && needs.isEmpty()
+    // Fork: a widget that declares `background: transparent` goes without the tile's glass and frame, so its own shapes
+    // (a round folder, a header on the wallpaper) don't sit inside a second, rectangular frame.
+    val clear =
+        instance != null && instance.program.background?.let { bg ->
+            runCatching { dev.omalauncher.widgets.lang.Builtins.argb(instance.eval(bg, instance.root, "background"), instance)?.let { (it ushr 24) == 0 } }.getOrNull()
+        } == true
     Box(
         modifier
             .then(
                 when {
-                    !bare -> Modifier.tile(focused)
+                    !bare && !clear -> Modifier.tile(focused)
                     focused -> Modifier.frame(LauncherStyle.focusWidth, LauncherStyle.focusBorder)
                     else -> Modifier
                 },
