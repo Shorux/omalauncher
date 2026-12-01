@@ -381,8 +381,11 @@ internal fun HomeGrid(
                         var aim = -1
                         var aimSince = 0L
                         var outSince = 0L
+                        // Fork: live reordering, as Launcher3 does: held at another app's edge, that app moves aside.
+                        var reorderKey: String? = null
+                        var reorderSince = 0L
                         while (true) {
-                            val waiting = atEdgeSince > 0 || aimSince > 0 || outSince > 0
+                            val waiting = atEdgeSince > 0 || aimSince > 0 || outSince > 0 || reorderSince > 0
                             val event = withTimeoutOrNull(if (waiting) 50L else Long.MAX_VALUE) { awaitPointerEvent(PointerEventPass.Initial) }
                             if (event != null) {
                                 val c = event.changes.firstOrNull { it.id == downId } ?: break
@@ -450,6 +453,40 @@ internal fun HomeGrid(
                             arrange.page = page
                             val others = placedOn(page, g).filter { it.first.key != item.key }
                             val under = others.lastOrNull { (o, r) -> g.rect(o, r).has(at) }
+                            val mine = layout.cell(item.key)
+                            val single = { i: HomeItem, c: Cell -> (i is Shortcut || i is Folder) && !i.isFace && c.w == 1 && c.h == 1 }
+                            if (under != null && page == from && !inFolder && mine != null && single(item, cell) && single(under.first, under.second)) {
+                                val own = g.rect(item, cell)
+                                val center = at - hold + Offset(own.width / 2f, own.height / 2f)
+                                val ur = g.rect(under.first, under.second)
+                                // Dropped right on an app's middle the two make a folder; anywhere else on it, it makes room.
+                                val middle = (center - ur.center.toOffset()).getDistance() < minOf(ur.width, ur.height) * 0.3f
+                                if (middle && item is Shortcut) {
+                                    reorderKey = null
+                                    reorderSince = 0L
+                                    arrange.grouping = true
+                                    arrange.swapWith = under.first.key
+                                    arrange.preview = under.second
+                                    continue
+                                }
+                                arrange.grouping = false
+                                arrange.swapWith = null
+                                arrange.preview = mine
+                                if (reorderKey != under.first.key) {
+                                    reorderKey = under.first.key
+                                    reorderSince = now
+                                } else if (now - reorderSince > REORDER_MS) {
+                                    layout.set(under.first.key, mine)
+                                    layout.set(item.key, under.second)
+                                    arrange.preview = under.second
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    reorderKey = null
+                                    reorderSince = 0L
+                                }
+                                continue
+                            }
+                            reorderKey = null
+                            reorderSince = 0L
                             val groups = item is Shortcut && (under?.first is Shortcut || under?.first is Folder)
                             val target = under?.takeIf { groups || (!inFolder && !item.isFace && !it.first.isFace) }
                             val onlyFaces = isFacePage(page) && !item.isFace
@@ -475,7 +512,7 @@ internal fun HomeGrid(
                             target != null && grouping && moved -> onGroup(item as Shortcut, target)
                             target != null ->
                                 layout.cell(target.key)?.let { other ->
-                                    layout.set(target.key, cell)
+                                    layout.set(target.key, layout.cell(item.key) ?: cell)
                                     layout.set(item.key, other)
                                     if (page != from) {
                                         onMove(target, from)
@@ -794,10 +831,12 @@ private fun TiledPage(
             if (item.key == carried) continue
             val rect = grid.rect(item, cell)
             androidx.compose.runtime.key(item.key) {
+                // Fork: tiles glide to a new cell (another app making room) instead of jumping.
+                val glide = androidx.compose.animation.core.animateIntOffsetAsState(IntOffset(rect.left, rect.top), label = "tile")
                 render(
                     item,
                     Modifier
-                        .offset { IntOffset(rect.left, rect.top) }
+                        .offset { glide.value }
                         .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() }),
                     selected == item.key || arrange.swapWith == item.key,
                 )
