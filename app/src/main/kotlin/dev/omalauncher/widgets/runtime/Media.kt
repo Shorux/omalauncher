@@ -268,16 +268,21 @@ class Media(
             openAccessSettings()
             return
         }
-        val c = controller(shown) ?: return
+        // Fork: with no session at all (the player was closed or frozen long ago), press the system's media key, as
+        // headphones do: Android hands it to the last player, which resumes in the background instead of opening.
+        val c = controller(shown) ?: run {
+            if (command == "play" || command == "toggle") mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
+            return
+        }
         val t = c.transportControls
         val s = c.playbackState
         // A session left in an error state, or one that offers no play action, ignores play(): YouTube without
         // Premium keeps its session around with "Required premium account to perform action in background".
         val canPlay = s?.state != PlaybackState.STATE_ERROR && (s == null || s.actions and (PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PLAY_PAUSE) != 0L)
         when (command) {
-            "play" -> if (canPlay) play(c) else open(c)
+            "play" -> if (canPlay) play(c) else mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
             "pause" -> t.pause()
-            "toggle" -> if (s?.state == PlaybackState.STATE_PLAYING) t.pause() else if (canPlay) play(c) else open(c)
+            "toggle" -> if (s?.state == PlaybackState.STATE_PLAYING) t.pause() else if (canPlay) play(c) else mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
             "next" -> t.skipToNext()
             "previous" -> t.skipToPrevious()
             // A session that can't seek ignores it.
@@ -289,13 +294,23 @@ class Media(
         }
     }
 
-    // Android freezes an app paused for a while, and the play command waits until something thaws it, such as
-    // opening the app (Spotify after a long pause).
+    // Android freezes an app paused for a while, and the play command waits until something thaws it.
+    // Fork: thaw it with the media key (a broadcast to the player's media button receiver) rather than opening the
+    // app over home, so the music starts in the background.
     private fun play(c: MediaController) {
         c.transportControls.play()
         main.postDelayed({
-            if (c.playbackState?.state !in starting) open(c)
-        }, 2000)
+            if (c.playbackState?.state !in starting) mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
+        }, 1500)
+    }
+
+    private fun mediaKey(code: Int) {
+        val audio = context.getSystemService(android.media.AudioManager::class.java) ?: return
+        val now = SystemClock.uptimeMillis()
+        runCatching {
+            audio.dispatchMediaKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, code, 0))
+            audio.dispatchMediaKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, code, 0))
+        }
     }
 
     private val starting = setOf(PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING, PlaybackState.STATE_CONNECTING, PlaybackState.STATE_SKIPPING_TO_NEXT, PlaybackState.STATE_SKIPPING_TO_PREVIOUS, PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM)
