@@ -288,6 +288,9 @@ internal val ACTION_WORDS =
                     forms =
                         plain.associateWith { 1..1 to "media(\"$it\")" } +
                             mapOf(
+                                // Fork: play or toggle may name the player to start, as media("play", "com.spotify.music").
+                                "play" to (1..2 to "media(\"play\") or media(\"play\", package)"),
+                                "toggle" to (1..2 to "media(\"toggle\") or media(\"toggle\", package)"),
                                 "seek" to (2..2 to "media(\"seek\", seconds)"),
                                 "speed" to (2..2 to "media(\"speed\", 1.5)"),
                                 "action" to (2..2 to "media(\"action\", a.id), with a from the source's actions"),

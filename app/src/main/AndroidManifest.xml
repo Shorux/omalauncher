@@ -40,6 +40,10 @@
         android:required="false" />
 
     <queries>
+        <!-- Fork: players' media button receivers, so play can wake a chosen player (Spotify) directly. -->
+        <intent>
+            <action android:name="android.intent.action.MEDIA_BUTTON" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

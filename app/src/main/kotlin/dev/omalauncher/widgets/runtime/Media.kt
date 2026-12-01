@@ -270,6 +270,19 @@ class Media(
         }
         // Fork: with no session at all (the player was closed or frozen long ago), press the system's media key, as
         // headphones do: Android hands it to the last player, which resumes in the background instead of opening.
+        // Fork: media("play", "com.spotify.music") names the player to start: its own session if it has one, else its
+        // media button receiver, so a long-closed Spotify wakes instead of whatever played last (a Telegram voice note).
+        val wanted = if (command == "play" || command == "toggle") value.textOrNull()?.takeIf { it.isNotBlank() } else null
+        if (wanted != null) {
+            val own = runCatching { sessions.getActiveSessions(component) }.getOrNull().orEmpty().firstOrNull { it.packageName == wanted }
+            if (own == null) {
+                mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY, wanted)
+                return
+            }
+            val st = own.playbackState
+            if (command == "toggle" && st?.state == PlaybackState.STATE_PLAYING) own.transportControls.pause() else play(own, wanted)
+            return
+        }
         val c = controller(shown) ?: run {
             if (command == "play" || command == "toggle") mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
             return
@@ -297,14 +310,33 @@ class Media(
     // Android freezes an app paused for a while, and the play command waits until something thaws it.
     // Fork: thaw it with the media key (a broadcast to the player's media button receiver) rather than opening the
     // app over home, so the music starts in the background.
-    private fun play(c: MediaController) {
+    private fun play(c: MediaController, only: String? = null) {
         c.transportControls.play()
         main.postDelayed({
-            if (c.playbackState?.state !in starting) mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
+            if (c.playbackState?.state !in starting) mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY, only ?: c.packageName)
         }, 1500)
     }
 
-    private fun mediaKey(code: Int) {
+    // With a package, the key goes straight to that app's media button receiver; without, Android picks the player.
+    private fun mediaKey(code: Int, pkg: String? = null) {
+        if (pkg != null) {
+            val now = SystemClock.uptimeMillis()
+            val sent =
+                runCatching {
+                    val probe = Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg)
+                    val receivers = context.packageManager.queryBroadcastReceivers(probe, 0)
+                    if (receivers.isEmpty()) return false
+                    val target = receivers.first().activityInfo.let { ComponentName(it.packageName, it.name) }
+                    for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) {
+                        context.sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(target).putExtra(Intent.EXTRA_KEY_EVENT, android.view.KeyEvent(now, now, action, code, 0)))
+                    }
+                    true
+                }.getOrDefault(false)
+            if (sent) return
+            // No receiver: open the app itself as the last resort, since playing something else is worse.
+            context.packageManager.getLaunchIntentForPackage(pkg)?.let { runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+            return
+        }
         val audio = context.getSystemService(android.media.AudioManager::class.java) ?: return
         val now = SystemClock.uptimeMillis()
         runCatching {
