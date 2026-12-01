@@ -595,12 +595,36 @@ class AndroidAppCatalog(
         profile: Long?,
         clone: Boolean,
     ): Pair<ImageBitmap, ImageBitmap> {
-        val bmp = Bitmap.createBitmap(iconPx, iconPx, Bitmap.Config.ARGB_8888)
+        var bmp = Bitmap.createBitmap(iconPx, iconPx, Bitmap.Config.ARGB_8888)
         d.setBounds(0, 0, iconPx, iconPx)
         d.draw(Canvas(bmp))
         var mask = iconMask(d, iconPx)
+        // Fork: a square legacy icon (opaque corners) sits shrunk on a white disc, as Pixel Launcher does, so every
+        // icon on home, in the dock, folders and the drawer is round.
+        if (squareCorners(bmp)) {
+            val round = Bitmap.createBitmap(iconPx, iconPx, Bitmap.Config.ARGB_8888)
+            val half = iconPx / 2f
+            Canvas(round).run {
+                drawCircle(half, half, half, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+                val inset = (iconPx * 0.17f).toInt()
+                d.setBounds(inset, inset, iconPx - inset, iconPx - inset)
+                d.draw(this)
+            }
+            d.setBounds(0, 0, iconPx, iconPx)
+            bmp = round
+            mask = Bitmap.createBitmap(iconPx, iconPx, Bitmap.Config.ALPHA_8).also {
+                Canvas(it).drawCircle(half, half, half, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK })
+            }
+        }
         if (profile != null) mask = addBadge(bmp, mask, if (clone) cloneMark else briefcase)
         return bmp.asImageBitmap() to mask.asImageBitmap()
+    }
+
+    /** Fork: the icon fills its corners (a square or rounded-square legacy icon) rather than being round already. */
+    private fun squareCorners(bmp: Bitmap): Boolean {
+        val e = (bmp.width * 0.08f).toInt()
+        val far = bmp.width - 1 - e
+        return listOf(e to e, far to e, e to far, far to far).count { (x, y) -> Color.alpha(bmp.getPixel(x, y)) > 128 } >= 3
     }
 
     /** Only Android 15 on tells a launcher a profile's kind. */
