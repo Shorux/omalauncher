@@ -657,20 +657,42 @@ internal fun HomeGrid(
             }
 
             val openFolder = arrange.folder?.let { key -> pagesAt(pager.currentPage, slots).firstNotNullOfOrNull { p -> itemsOn(p).firstOrNull { it.key == key } as? Folder } }
-            if (openFolder != null) {
-                val fg = FolderGeometry(width * per, grid.height, grid.cellW, grid.cellH, gap, openFolder.apps.size, density)
-                FolderPanel(
-                    openFolder,
-                    fg,
-                    tile,
-                    arrange.carry?.item?.key,
-                    selected = selected.takeIf { !arrange.holding },
-                    actions = actions,
-                    onBar = { arrange.bar = it },
-                    naming = arrange.naming,
-                    onName = { onRenameFolder(openFolder, it) },
-                    onNamed = { arrange.naming = false },
-                )
+            // Fork: the folder opens and closes with a fade and a slight zoom, as on Pixel, instead of popping in and out.
+            var shownFolder by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Folder?>(null) }
+            androidx.compose.runtime.LaunchedEffect(openFolder) { if (openFolder != null) shownFolder = openFolder }
+            val folderOpen by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = if (openFolder != null) 1f else 0f,
+                animationSpec = androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+                label = "folder",
+                finishedListener = { if (it == 0f) shownFolder = null },
+            )
+            val drawnFolder = openFolder ?: shownFolder
+            if (drawnFolder != null) {
+                val fg = FolderGeometry(width * per, grid.height, grid.cellW, grid.cellH, gap, drawnFolder.apps.size, density)
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .zIndex(4f)
+                        .graphicsLayer {
+                            alpha = folderOpen
+                            val s = 0.88f + 0.12f * folderOpen
+                            scaleX = s
+                            scaleY = s
+                        },
+                ) {
+                    FolderPanel(
+                        drawnFolder,
+                        fg,
+                        tile,
+                        arrange.carry?.item?.key,
+                        selected = selected.takeIf { !arrange.holding },
+                        actions = actions,
+                        onBar = { arrange.bar = it },
+                        naming = arrange.naming,
+                        onName = { onRenameFolder(drawnFolder, it) },
+                        onNamed = { arrange.naming = false },
+                    )
+                }
             }
 
             arrange.carry?.let { carry ->
