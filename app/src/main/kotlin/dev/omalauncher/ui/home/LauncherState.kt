@@ -85,8 +85,20 @@ class LauncherState {
     private fun animate(
         target: Float,
         stiffness: Float,
-    ) = composeScope?.launch { drawer.animateTo(target, spring(stiffness = stiffness)) }
-        ?: scope.launch { drawer.snapTo(target) }
+    ) = composeScope?.launch {
+        // Fork: a timed Material 3 curve instead of a spring. A critically damped spring crawls through its last few
+        // percent, so the prompt bar (riding on this value) seemed to stop short and then creep into place.
+        val opening = target > drawer.value
+        val left = kotlin.math.abs(target - drawer.value)
+        val full = if (opening) 420 else 300
+        val easing =
+            if (opening) {
+                androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+            } else {
+                androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+            }
+        drawer.animateTo(target, androidx.compose.animation.core.tween((full * left).toInt().coerceAtLeast(120), easing = easing))
+    } ?: scope.launch { drawer.snapTo(target) }
 
     fun open() = animate(1f, Spring.StiffnessMediumLow)
 
