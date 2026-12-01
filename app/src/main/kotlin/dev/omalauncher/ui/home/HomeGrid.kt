@@ -719,12 +719,24 @@ private fun DropPreview(
     val cell = arrange.preview ?: return
     val density = LocalDensity.current
     val r = grid.rect(cell)
-    Box(
-        Modifier
-            .offset { IntOffset(r.left, r.top) }
-            .size(with(density) { r.width.toDp() }, with(density) { r.height.toDp() })
-            .frame(2.dp, Palette.accent, Palette.accent.copy(alpha = if (arrange.grouping) 0.35f else 0.12f)),
-    )
+    val fill = Palette.accent.copy(alpha = if (arrange.grouping) 0.35f else 0.16f)
+    // Fork: an app lands in a soft circle the size of its icon; a widget in a rounded tile, not a boxed cell.
+    if (cell.w == 1 && cell.h == 1 && LauncherStyle.bareAppIcons && arrange.carry?.item?.resizable != true) {
+        val d = with(density) { minOf(60.dp.roundToPx(), r.width, r.height) + 8.dp.roundToPx() }
+        Box(
+            Modifier
+                .offset { IntOffset(r.left + (r.width - d) / 2, r.top + (r.height - d) / 2) }
+                .size(with(density) { d.toDp() })
+                .background(fill, androidx.compose.foundation.shape.CircleShape),
+        )
+    } else {
+        Box(
+            Modifier
+                .offset { IntOffset(r.left, r.top) }
+                .size(with(density) { r.width.toDp() }, with(density) { r.height.toDp() })
+                .frame(0.dp, Palette.accent, fill, radius = 24.dp),
+        )
+    }
 }
 
 private const val CLAIM_MS = 100L
@@ -759,22 +771,7 @@ private fun TiledPage(
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val pageWidth = constraints.maxWidth
-        val faceSelected = items.any { it.key == selected && it.isFace }
-        if ((selected != null && !faceSelected) || (carried != null && arrange.folder == null)) {
-            Canvas(Modifier.fillMaxSize()) {
-                for (x in 0 until grid.cols) {
-                    for (y in 0 until grid.rows) {
-                        val r = grid.rect(Cell(x, y, 1, 1))
-                        drawRect(
-                            Palette.border.copy(alpha = 0.35f),
-                            topLeft = Offset(r.left.toFloat(), r.top.toFloat()),
-                            size = androidx.compose.ui.geometry.Size(r.width.toFloat(), r.height.toFloat()),
-                            style = Stroke(1.dp.toPx()),
-                        )
-                    }
-                }
-            }
-        }
+        // Fork: no outlined grid of cells while arranging, as on Pixel; the drop preview shows where a tile lands.
         if (isFacePage(page) && carried == null && items.isEmpty()) {
             feed(page)
         } else if (items.none { it.key != carried } && (carried != null || LauncherStyle.emptyPageRight || page == 1)) {
@@ -811,10 +808,11 @@ private fun TiledPage(
             val handle = with(density) { 14.dp.roundToPx() }
             if (sel.resizable) {
                 Canvas(Modifier.fillMaxSize().zIndex(2f)) {
-                    drawRect(
+                    drawRoundRect(
                         Palette.accent,
                         topLeft = Offset(r.left.toFloat(), r.top.toFloat()),
                         size = androidx.compose.ui.geometry.Size(r.width.toFloat(), r.height.toFloat()),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx() * LauncherStyle.cornerScale),
                         style = Stroke(3.dp.toPx()),
                     )
                     for (p in listOf(

@@ -129,7 +129,22 @@ internal const val PausedAlpha = 0.4f
 internal fun Modifier.tileFrame(focused: Boolean) =
     when {
         !LauncherStyle.bareAppIcons -> tile(focused)
-        focused -> frame(LauncherStyle.focusWidth, LauncherStyle.focusBorder)
+        // Fork: a bare icon is selected by a ring around the icon itself (the cell's own frame looked like a box).
+        focused -> {
+            val color = LauncherStyle.focusBorder
+            val width = maxOf(LauncherStyle.focusWidth, 2.5.dp)
+            drawWithContent {
+                drawContent()
+                val icon = minOf(60.dp.toPx(), size.width, size.height)
+                val stroke = width.toPx()
+                drawCircle(
+                    color,
+                    radius = icon / 2f + 4.dp.toPx() + stroke / 2f,
+                    center = Offset(size.width / 2f, size.height / 2f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(stroke),
+                )
+            }
+        }
         else -> this
     }
 
