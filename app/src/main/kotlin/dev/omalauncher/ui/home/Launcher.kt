@@ -156,6 +156,7 @@ private fun DesktopScreen(
     }
 
     val panelShown by remember(state) { derivedStateOf { state.drawer.value > 0.01f } }
+    val drawerOpen by remember(state) { derivedStateOf { state.drawer.value >= 0.99f } }
     LaunchedEffect(panelShown) { if (!panelShown) state.query = "" }
 
     fun launch(hit: AppHit) {
@@ -276,6 +277,13 @@ private fun DesktopScreen(
         // down into the room the bar left; both follow the drawer's progress.
         var columnHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         var barHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        // The bar moves only once the drawer is fully open (and back as soon as it starts closing): moving it under the
+        // finger mid-drag would eat the drag and leave the drawer stuck half open.
+        val barUp by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (drawerOpen) 1f else 0f,
+            animationSpec = androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+            label = "barUp",
+        )
         Column(
             Modifier
                 .fillMaxSize()
@@ -312,7 +320,7 @@ private fun DesktopScreen(
                         .onSizeChanged { barHeight = it.height }
                         .graphicsLayer {
                             if (!panelShown) translationX = state.barShift() * size.width
-                            translationY = -(columnHeight - barHeight).coerceAtLeast(0) * state.drawer.value.coerceIn(0f, 1f)
+                            translationY = -(columnHeight - barHeight).coerceAtLeast(0) * barUp
                         },
                 ) {
                     CompositionLocalProvider(LocalBackdrop provides backdrop) {
