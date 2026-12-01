@@ -42,7 +42,11 @@ class AppWidgets(
     /** The page a picker was asked for from, while it shows. */
     var picking by mutableStateOf<Int?>(null)
 
+    /** One app's widgets only, when the picker came from that app's menu. */
+    var only by mutableStateOf<String?>(null)
+
     init {
+        Thread { runCatching { providers() } }.start()
         runCatching {
             val array = JSONArray(prefs.getString(ITEMS, "[]"))
             for (i in 0 until array.length()) {
@@ -62,7 +66,7 @@ class AppWidgets(
     fun providers(): List<AppWidgetProviderInfo> {
         val users = runCatching { context.getSystemService(UserManager::class.java).userProfiles }.getOrNull().orEmpty()
         val all = if (users.isEmpty()) manager.installedProviders else users.flatMap { runCatching { manager.getInstalledProvidersForProfile(it) }.getOrNull().orEmpty() }
-        return all.filter { it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0 }
+        return all.filter { it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0 }.also { list -> withWidgets = list.map { it.provider.packageName }.toSet() }
     }
 
     fun allocate(): Int = host.allocateAppWidgetId()
@@ -149,6 +153,12 @@ class AppWidgets(
     }
 
     companion object {
+        /** Apps that have home screen widgets, as last read; the drawer's app menu offers "widgets" for them. */
+        @Volatile
+        private var withWidgets: Set<String> = emptySet()
+
+        fun offers(pkg: String) = pkg in withWidgets
+
         const val PREFIX = "appwidget:"
         private const val HOST_ID = 0x6f6d61
         private const val ITEMS = "items"

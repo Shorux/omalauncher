@@ -139,6 +139,8 @@ internal class AppHandlers(
     val voice: (WidgetSpec) -> Unit,
     val share: (WidgetSpec) -> Unit,
     val removeOwl: (WidgetSpec) -> Unit,
+    // Fork: the app's own Android widgets, in the widget picker.
+    val widgets: (AndroidApp) -> Unit = {},
 )
 
 /** What `android.drawer` and `android.recent` call its kind. */
@@ -163,7 +165,7 @@ internal fun AppHit.actionWords(voice: Boolean = true): List<String> =
     when (this) {
         is AppHit.Linux -> listOf("pin")
         is AppHit.Owl -> listOfNotNull("pin", "edit", if (voice) "voice" else null, "share", "remove")
-        is AppHit.Android -> listOfNotNull("pin", "info", if (app.system) null else "uninstall")
+        is AppHit.Android -> listOfNotNull("pin", "info", if (app.system) null else "uninstall", if (dev.omalauncher.widgets.AppWidgets.offers(app.component.packageName)) "widgets" else null)
         is AppHit.Shortcut -> listOf("pin", "remove")
     }
 
@@ -177,6 +179,7 @@ internal fun AppHit.act(
         "pin" -> handlers.pin(this)
         "info" -> (this as? AppHit.Android)?.let { handlers.info(it.app) }
         "uninstall" -> (this as? AppHit.Android)?.let { handlers.uninstall(it.app) }
+        "widgets" -> (this as? AppHit.Android)?.let { handlers.widgets(it.app) }
         "remove" ->
             when (this) {
                 is AppHit.Shortcut -> handlers.remove(shortcut)

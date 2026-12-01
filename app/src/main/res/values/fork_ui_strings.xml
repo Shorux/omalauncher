@@ -4,4 +4,5 @@
     <string name="fork_android_widget">add an Android widget</string>
     <string name="fork_widgets_title">Widgets</string>
     <string name="fork_widget_unavailable">widget unavailable</string>
+    <string name="fork_widgets_search">search widgets</string>
 </resources>

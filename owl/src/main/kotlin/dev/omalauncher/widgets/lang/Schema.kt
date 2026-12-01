@@ -127,6 +127,7 @@ internal val SINCE =
         listOf("android.calendar", "calendar").associateWith { 18 } +
         mapOf(FRAME_RATE to 19) +
         mapOf("android.motion" to 21) +
+        listOf("android.wellbeing", "wellbeing").associateWith { 21 } +
         mapOf(EVERY_FRAME to 21) +
         mapOf("onTouch" to 22) +
         listOf("scene", "model", "cube", "plane", "sphere", "cylinder", "cone", "terrain", "mesh", "parseObj", "project", "turn", "dot", "cross", "norm", "dist").associateWith { 22 } +
@@ -255,7 +256,7 @@ val SPEECH_ANYWHERE = setOf("stop", "cancel")
 /** Asked for only from a tap, never a press or a trigger: the compiler and WidgetInstance both check. */
 val ASKS = setOf("location", "calendar", "airpods", "volume", "calls")
 
-internal val ANDROID = setOf("battery", "device", "media", "notifications", "volume", "system", "network", "power", "sim", "alarm", "modes", "apps", "agents", "recent", "drawer", "modifiers", "speech", "location", "airpods", "calendar", "motion", "strip", "calls")
+internal val ANDROID = setOf("battery", "device", "media", "notifications", "volume", "system", "network", "power", "sim", "alarm", "modes", "apps", "agents", "recent", "drawer", "modifiers", "speech", "location", "airpods", "calendar", "motion", "strip", "calls", "wellbeing")
 
 internal class Words(
     val words: Set<String>,
@@ -348,6 +349,8 @@ internal val ACTION_WORDS =
                     ),
             ),
         "web" to setOf("back", "forward", "reload", "stop").let { Words(it, "web takes ${it.joinToString()}") },
+        // Fork: wellbeing("usage") opens usage access, wellbeing("steps") asks for Health Connect's steps.
+        "wellbeing" to setOf("usage", "steps").let { Words(it, "wellbeing takes usage or steps") },
         "airpods" to
             Words(
                 AIRPODS_MODES + setOf("next", "request", "connect", "conversation", "oneBud", "earDetection", "adaptiveLevel"),

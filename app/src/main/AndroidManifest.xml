@@ -30,6 +30,9 @@
 
     <!-- Uninstall from the app drawer's long-press menu (ACTION_DELETE). -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Fork: screen time for owl widgets (granted in Settings, usage access) and today's steps from Health Connect. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
 
     <uses-feature
         android:name="android.software.live_wallpaper"
@@ -137,6 +140,17 @@
             android:taskAffinity=""
             android:theme="@style/Theme.Omalauncher.Dialog" />
 
+        <!-- Fork: Health Connect only shows its permission screen to apps that explain their use of it. -->
+        <activity-alias
+            android:name=".HealthPermissionsUsage"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
         <activity-alias
             android:name=".ShareToLinux"
             android:enabled="false"

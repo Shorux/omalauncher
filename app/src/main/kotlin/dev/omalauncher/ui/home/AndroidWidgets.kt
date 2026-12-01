@@ -121,10 +121,15 @@ internal fun AndroidWidgetPicker(runtime: Runtime) {
     val context = LocalContext.current
     var pending by remember { mutableStateOf<Pair<Int, AppWidgetProviderInfo>?>(null) }
 
+    fun close() {
+        widgets.picking = null
+        widgets.only = null
+    }
+
     fun finish(id: Int) {
         pending = null
         widgets.add(id, page)
-        widgets.picking = null
+        close()
     }
 
     val configure =
@@ -176,7 +181,9 @@ internal fun AndroidWidgetPicker(runtime: Runtime) {
         }
     }
 
-    BackHandler { widgets.picking = null }
+    BackHandler { close() }
+    var query by remember { mutableStateOf("") }
+    val only = widgets.only
     val offers by produceState<List<Offer>?>(null) {
         value =
             withContext(Dispatchers.IO) {
@@ -197,15 +204,42 @@ internal fun AndroidWidgetPicker(runtime: Runtime) {
     ) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                BasicText(stringResource(R.string.fork_widgets_title), Modifier.weight(1f), style = title.copy(fontSize = 28.sp, fontWeight = FontWeight.Bold))
+                val heading = only?.let { pkg -> offers?.firstOrNull { it.info.provider.packageName == pkg }?.app } ?: stringResource(R.string.fork_widgets_title)
+                BasicText(heading, Modifier.weight(1f), style = title.copy(fontSize = 28.sp, fontWeight = FontWeight.Bold), maxLines = 1)
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(Palette.surface).clickable { widgets.picking = null },
+                    Modifier.size(48.dp).clip(CircleShape).background(Palette.surface).clickable { close() },
                     contentAlignment = Alignment.Center,
                 ) {
                     BasicText("✕", style = title.copy(fontSize = 18.sp))
                 }
             }
-            val list = offers
+            if (only == null) {
+                // Search by the widget's name or its app's, as the drawer's search does.
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clip(LauncherStyle.shape(28.dp))
+                        .background(Palette.surface)
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                ) {
+                    if (query.isEmpty()) BasicText(stringResource(R.string.fork_widgets_search), style = title.copy(color = Palette.muted, fontSize = 16.sp))
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        textStyle = title.copy(fontSize = 16.sp),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(Palette.accent),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            val words = query.trim().lowercase()
+            val list =
+                offers?.filter { o ->
+                    (only == null || o.info.provider.packageName == only) &&
+                        (words.isEmpty() || o.label.lowercase().contains(words) || o.app.lowercase().contains(words))
+                }
             if (list == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     BasicText("…", style = title.copy(color = Palette.muted, fontSize = 24.sp))
@@ -218,9 +252,10 @@ internal fun AndroidWidgetPicker(runtime: Runtime) {
                 ) {
                     var last: String? = null
                     for (offer in list) {
-                        if (offer.app != last) {
-                            last = offer.app
-                            item(key = "app:" + offer.app) {
+                        val group = offer.info.provider.packageName + "@" + offer.info.profile.hashCode()
+                        if (group != last && only == null) {
+                            last = group
+                            item(key = "app:" + group) {
                                 BasicText(
                                     offer.app,
                                     Modifier.padding(start = 8.dp, top = 14.dp, bottom = 2.dp),

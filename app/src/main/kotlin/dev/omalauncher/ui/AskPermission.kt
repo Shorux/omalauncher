@@ -116,6 +116,9 @@ class WidgetAsks(
     @SuppressLint("InlinedApi")
     private val bluetooth = AskPermission(activity, Manifest.permission.BLUETOOTH_CONNECT, orSettings = true)
 
+    // Fork: today's steps from Health Connect, for android.wellbeing.
+    private val steps = AskPermission(activity, dev.omalauncher.widgets.runtime.Wellbeing.STEPS, orSettings = true)
+
     fun resumed(runtime: Runtime) {
         runtime.dictation.askMic = mic::ask
         runtime.location.ask = place::ask
@@ -124,6 +127,7 @@ class WidgetAsks(
         runtime.calendar.recheck()
         runtime.widgets.airpods.ask = bluetooth::ask
         runtime.widgets.airpods.recheck()
+        runtime.widgets.wellbeing.ask = steps::ask
         runtime.widgets.volume.ask = bluetooth::ask
         runtime.widgets.volume.recheck()
         runtime.widgets.calls.ask = ::askCalls

@@ -4,4 +4,5 @@
     <string name="fork_android_widget">добавить виджет Android</string>
     <string name="fork_widgets_title">Виджеты</string>
     <string name="fork_widget_unavailable">виджет недоступен</string>
+    <string name="fork_widgets_search">поиск виджетов</string>
 </resources>

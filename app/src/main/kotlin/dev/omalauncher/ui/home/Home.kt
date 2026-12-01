@@ -434,6 +434,14 @@ fun HomeScreen(
                             }
                         }
                         EditAction(stringResource(R.string.home_remove), Palette.red) { remove(item) }
+                        // Fork: the app's own Android widgets, in the picker.
+                        if (app != null && dev.omalauncher.widgets.AppWidgets.offers(app.component.packageName)) {
+                            EditAction(stringResource(R.string.fork_widgets_title).lowercase()) {
+                                state.editing = null
+                                engine.appWidgets.only = app.component.packageName
+                                engine.appWidgets.picking = item.page
+                            }
+                        }
                         // Fork: uninstall right from home, as Pixel's launcher offers; Android asks to confirm.
                         if (app != null && !app.system) {
                             EditAction(stringResource(R.string.store_uninstall), Palette.red) {

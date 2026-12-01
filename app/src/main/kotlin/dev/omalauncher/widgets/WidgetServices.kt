@@ -92,6 +92,7 @@ import dev.omalauncher.ui.home.open
 import dev.omalauncher.ui.home.recentApps
 import dev.omalauncher.widgets.runtime.battery
 import dev.omalauncher.widgets.runtime.AirPods
+import dev.omalauncher.widgets.runtime.Wellbeing
 import dev.omalauncher.widgets.runtime.Alarm
 import dev.omalauncher.widgets.runtime.Media
 import dev.omalauncher.widgets.runtime.Modes
@@ -174,6 +175,8 @@ class WidgetServices(
     private val sim = Sim(context)
     private val motion = Motion(context)
     val airpods = AirPods(context, scope)
+    // Fork: screen time and steps.
+    val wellbeing = Wellbeing(context)
     val calls = PhoneCalls(context, media)
     private val panels = SystemPanels(context)
 
@@ -219,6 +222,7 @@ class WidgetServices(
             "modes" -> modes.value()
             "sim" -> sim.value()
             "airpods" -> airpods.value()
+            "wellbeing" -> wellbeing.value()
             "apps" -> apps()
             "agents" -> agents()
             "recent" -> recent()
@@ -246,6 +250,7 @@ class WidgetServices(
             "calendar" -> runtime.calendar.updates()
             "calls" -> calls.updates()
             "airpods" -> airpods.updates()
+            "wellbeing" -> wellbeing.updates()
             "apps" -> snapshotFlow { apps() }.flowOn(Dispatchers.Default)
             "agents" -> snapshotFlow { agents() }
             "recent" -> snapshotFlow { recent() }
@@ -616,6 +621,7 @@ class WidgetServices(
             "notify" -> notify(arg, args.getOrNull(1).textOrNull())
             "torch" -> modes.torch(args[0])
             "airpods" -> airpods.control(arg, args.getOrNull(1))
+            "wellbeing" -> wellbeing.control(arg)
             // Notification access lets the launcher switch it; without it, the setting that grants it. Granted but not
             // bound yet: Android's own DND setting this time, while the listener binds again for the next tap.
             "dnd" ->

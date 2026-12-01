@@ -202,6 +202,11 @@ private fun DesktopScreen(
                     state.sharing = spec
                 },
                 removeOwl = { spec -> runtime.widgets.removeWidget(spec) },
+                widgets = { app ->
+                    state.close()
+                    runtime.widgets.appWidgets.only = app.component.packageName
+                    runtime.widgets.appWidgets.picking = state.currentPage
+                },
             )
         }
 
