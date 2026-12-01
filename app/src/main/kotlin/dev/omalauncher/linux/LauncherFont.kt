@@ -34,11 +34,13 @@ class LauncherFont(
 
     fun restore() {
         val family = style.style[Style.FONT]
+        if (family == SANS) return showSans()
         show(if (family == Style.SYSTEM_FONT) null else cached(family), null)
     }
 
     suspend fun apply() {
         val family = style.style[Style.FONT]
+        if (family == SANS) return showSans()
         if (family == Style.SYSTEM_FONT) return show(null, null)
         val faces = withContext(Dispatchers.IO) { cached(family) ?: find(family).also { save(family, it) } }
         if (faces == shown) return
@@ -53,6 +55,13 @@ class LauncherFont(
         val built = font ?: faces?.let(::load)
         LauncherStyle.font = built ?: system
         shown = faces.takeIf { built != null }
+    }
+
+    // Fork: font = "sans" in style.toml sets the launcher in Android's own sans-serif (Roboto / Google Sans), as Material 3
+    // does; terminals keep their monospace font.
+    private fun showSans() {
+        LauncherStyle.font = FontFamily.SansSerif
+        shown = null
     }
 
     fun forget() {
@@ -149,6 +158,9 @@ class LauncherFont(
 
         /** The file AOSP's fonts.xml names for "monospace". */
         private const val SYSTEM_MONO = "/system/fonts/DroidSansMono.ttf"
+
+        /** Fork: the value of style.toml's `font` that picks Android's sans-serif. */
+        const val SANS = "sans"
 
         /** fontconfig's weights and the CSS weights they are, thin to black. */
         private val WEIGHTS = listOf(0 to 100, 40 to 200, 50 to 300, 80 to 400, 100 to 500, 180 to 600, 200 to 700, 205 to 800, 210 to 900)
