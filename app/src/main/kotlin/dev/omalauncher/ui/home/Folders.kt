@@ -87,7 +87,7 @@ fun FolderTile(
             .tileFrame(focused)
             .clearAndSetSemantics { contentDescription = spoken }
             .pointerInput(folder.key) { detectTapGestures(onTap = { onTap() }) }
-            .padding(4.dp),
+            .padding(if (LauncherStyle.bareAppIcons) 0.dp else 4.dp),
     ) {
         val showLabel = showsLabel() && !LauncherStyle.bareAppIcons
         val badge = tileIconSize(showLabel, full = true)

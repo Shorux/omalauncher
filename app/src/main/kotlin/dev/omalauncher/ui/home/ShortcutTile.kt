@@ -63,7 +63,8 @@ fun ShortcutTile(
             .alpha(if (paused) PausedAlpha else 1f)
             .tileFrame(focused)
             .pointerInput(shortcut.key) { detectTapGestures(onTap = { onTap() }) }
-            .padding(4.dp),
+            // Fork: no inner padding around a bare icon, so it reaches the dock's 60 dp in a short cell.
+            .padding(if (bare) 0.dp else 4.dp),
     ) {
         // Fork: bare icons go without names, as on Pixel.
         val showLabel = showsLabel() && !bare
