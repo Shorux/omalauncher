@@ -122,6 +122,7 @@ class WidgetEngine(
     var view by services::view
 
     val airpods get() = services.airpods
+    val wellbeing get() = services.wellbeing
 
     val volume get() = services.volume
 
