@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -285,15 +284,25 @@ private fun DesktopScreen(
         var barHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         // How far the list slides in: the screen's height, not the room above the keyboard, which jumps as the keyboard leaves.
         val slideDistance = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+        val imeBottom = androidx.compose.foundation.layout.WindowInsets.ime
+        val navBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars
         Column(
             Modifier
                 .fillMaxSize()
                 .safePadding()
-                .imePadding()
+                // Fork: no imePadding here. The keyboard used to squeeze this whole column every frame it slid, so the
+                // list jumped and the bar's rise (read a frame late from this size) shook; now the column keeps its size,
+                // the bar's offset is one continuous formula, and the keyboard only trims the list's bottom.
                 .onSizeChanged { columnHeight = it.height }
                 .then(if (side != null) Modifier.wrapContentWidth().widthIn(max = ReadingWidth) else Modifier),
         ) {
-            Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer { translationY = barHeight * state.drawer.value.coerceIn(0f, 1f) }) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .graphicsLayer { translationY = barHeight * state.drawer.value.coerceIn(0f, 1f) }
+                    .padding(bottom = with(LocalDensity.current) { keyboardLift(imeBottom, navBottom).toDp() }),
+            ) {
                 val slide =
                     Modifier.graphicsLayer {
                         val progress = state.drawer.value
@@ -325,12 +334,25 @@ private fun DesktopScreen(
                         .onSizeChanged { barHeight = it.height }
                         .graphicsLayer {
                             if (!panelShown) translationX = state.barShift() * size.width
-                            translationY = if (drawerOpen) -rise else 0f
+                            // The holder that reads the swipe moves only while nothing slides (closed: above the
+                            // keyboard; open: at the top), so a bar moving under the finger can't eat the drag.
+                            val p = state.drawer.value.coerceIn(0f, 1f)
+                            translationY = if (drawerOpen) -rise else if (p <= 0.001f) -keyboardLift(imeBottom, navBottom) else 0f
                         }
                         .homeSwipe(runtime, state, enabled = !locked)
                         .lockedTaps(locked),
                 ) {
-                    Column(Modifier.graphicsLayer { translationY = if (drawerOpen) 0f else -rise * state.drawer.value.coerceIn(0f, 1f) }) {
+                    Column(
+                        Modifier.graphicsLayer {
+                            // Where the bar shows, continuously: from above the keyboard (or its resting place) to the
+                            // top in step with the drawer, less wherever the holder already is.
+                            val p = state.drawer.value.coerceIn(0f, 1f)
+                            val lift = keyboardLift(imeBottom, navBottom)
+                            val shown = -rise * p - lift * (1f - p)
+                            val holder = if (drawerOpen) -rise else if (p <= 0.001f) -lift else 0f
+                            translationY = shown - holder
+                        },
+                    ) {
                         CompositionLocalProvider(LocalBackdrop provides backdrop) {
                             PromptBar(runtime, state)
                         }
@@ -375,6 +397,12 @@ private fun FileErrors(files: List<Pair<String, List<String>>>) {
 }
 
 private const val MAX_ERRORS = 3
+
+// Fork: how far the keyboard reaches above the navigation bar, which safePadding already keeps clear.
+private fun androidx.compose.ui.unit.Density.keyboardLift(
+    ime: androidx.compose.foundation.layout.WindowInsets,
+    nav: androidx.compose.foundation.layout.WindowInsets,
+): Float = (ime.getBottom(this) - nav.getBottom(this)).coerceAtLeast(0).toFloat()
 
 @Composable
 private fun ThemesOverlay(
