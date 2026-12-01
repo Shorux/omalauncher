@@ -325,7 +325,7 @@ class Media(
                 runCatching {
                     val probe = Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg)
                     val receivers = context.packageManager.queryBroadcastReceivers(probe, 0)
-                    if (receivers.isEmpty()) return false
+                    if (receivers.isEmpty()) return@runCatching false
                     val target = receivers.first().activityInfo.let { ComponentName(it.packageName, it.name) }
                     for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) {
                         context.sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(target).putExtra(Intent.EXTRA_KEY_EVENT, android.view.KeyEvent(now, now, action, code, 0)))
