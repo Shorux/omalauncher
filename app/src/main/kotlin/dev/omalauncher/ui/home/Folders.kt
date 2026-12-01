@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -185,9 +186,19 @@ internal fun FolderPanel(
     naming: Boolean = false,
     onName: (String) -> Unit = {},
     onNamed: () -> Unit = {},
+    // Fork: 0..1 while the folder opens or closes: the dimming fades in place, only the panel zooms.
+    open: Float = 1f,
 ) {
     val density = LocalDensity.current
-    Box(Modifier.fillMaxSize().zIndex(4f).background(Palette.overlay.copy(alpha = 0.6f)).holdsKeys()) {
+    Box(Modifier.fillMaxSize().zIndex(4f).background(Palette.overlay.copy(alpha = 0.6f * open)).holdsKeys()) {
+    Box(
+        Modifier.fillMaxSize().graphicsLayer {
+            alpha = open
+            val s = 0.88f + 0.12f * open
+            scaleX = s
+            scaleY = s
+        },
+    ) {
         val p = geometry.panel
         Box(
             Modifier
@@ -274,5 +285,6 @@ internal fun FolderPanel(
                     .onSizeChanged { onBar(IntRect(at(it), it)) },
             ) { actions(folder.apps[sel]) }
         }
+    }
     }
 }

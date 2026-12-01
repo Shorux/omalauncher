@@ -669,30 +669,19 @@ internal fun HomeGrid(
             val drawnFolder = openFolder ?: shownFolder
             if (drawnFolder != null) {
                 val fg = FolderGeometry(width * per, grid.height, grid.cellW, grid.cellH, gap, drawnFolder.apps.size, density)
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .zIndex(4f)
-                        .graphicsLayer {
-                            alpha = folderOpen
-                            val s = 0.88f + 0.12f * folderOpen
-                            scaleX = s
-                            scaleY = s
-                        },
-                ) {
-                    FolderPanel(
-                        drawnFolder,
-                        fg,
-                        tile,
-                        arrange.carry?.item?.key,
-                        selected = selected.takeIf { !arrange.holding },
-                        actions = actions,
-                        onBar = { arrange.bar = it },
-                        naming = arrange.naming,
-                        onName = { onRenameFolder(drawnFolder, it) },
-                        onNamed = { arrange.naming = false },
-                    )
-                }
+                FolderPanel(
+                    drawnFolder,
+                    fg,
+                    tile,
+                    arrange.carry?.item?.key,
+                    selected = selected.takeIf { !arrange.holding },
+                    actions = actions,
+                    onBar = { arrange.bar = it },
+                    naming = arrange.naming,
+                    onName = { onRenameFolder(drawnFolder, it) },
+                    onNamed = { arrange.naming = false },
+                    open = folderOpen,
+                )
             }
 
             arrange.carry?.let { carry ->
