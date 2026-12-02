@@ -202,11 +202,14 @@ class ChatSession(
     /** A new chat nothing was sent in yet. */
     val unused get() = id == null && process == null && items.isEmpty()
 
-    /** How much of the transcript's end is shown. */
-    private var bytes = ChatThread.TAIL_BYTES
+    /** Where in the transcript what's shown begins; -1 before any is. */
+    private var start = -1L
+    private var follows: String? = null
 
     var hasEarlier by mutableStateOf(false)
         private set
+
+    private var loadingEarlier = false
 
     /** Another window's Claude is at work in this chat. */
     var busyElsewhere by mutableStateOf(false)
@@ -220,19 +223,25 @@ class ChatSession(
         file = from
         loading = true
         val at = from.lastModified()
-        val bytes = bytes
+        val upTo = start
         val stopped = context.getString(R.string.chat_stopped)
         val id = id
         thread(name = "chat-load", isDaemon = true) {
-            val saved = runCatching { ChatThread.load(from, stopped, bytes) }.getOrElse { emptyList() }
+            val page = runCatching { ChatThread.page(from, stopped, upTo = upTo) }.onFailure { Log.w(TAG, "can't read the chat", it) }.getOrNull()
+            val saved = page?.items.orEmpty()
             val held = id != null && store.heldElsewhere(id) != null
             main.post {
                 loading = false
-                hasEarlier = from.length() > bytes
                 val first = readAt == 0L
                 // Something was said meanwhile: what's shown is ahead of what was read.
-                if (!first && (busy || process != null)) return@post
+                // Or more of it was read.
+                if (!first && (busy || process != null || start != upTo)) return@post
                 readAt = at
+                if (page != null) {
+                    start = page.start
+                    follows = page.follows
+                    hasEarlier = start > 0
+                }
                 if (first) {
                     items.addAll(0, saved)
                 } else {
@@ -246,11 +255,30 @@ class ChatSession(
         }
     }
 
+    /** What's before doesn't change, so it can come while Claude works too. */
     fun loadEarlier() {
         val f = file ?: return
-        if (loading || busy || process != null) return
-        bytes *= 4
-        load(f)
+        val end = start
+        if (loading || loadingEarlier || end <= 0) return
+        loadingEarlier = true
+        val stopped = context.getString(R.string.chat_stopped)
+        val follows = follows
+        thread(name = "chat-load", isDaemon = true) {
+            val page = runCatching { ChatThread.page(f, stopped, end, follows = follows) }.onFailure { Log.w(TAG, "can't read the chat", it) }.getOrNull()
+            main.post {
+                loadingEarlier = false
+                // Read anew meanwhile.
+                if (start != end) return@post
+                if (page == null) {
+                    hasEarlier = false
+                    return@post
+                }
+                start = page.start
+                this.follows = page.follows
+                hasEarlier = start > 0
+                items.addAll(0, page.items)
+            }
+        }
     }
 
     /** Another window may have this chat and go on with it: what it says shows here too. */

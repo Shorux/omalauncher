@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.ui.text.style.TextAlign
 import dev.omalauncher.chat.ChatPlan
 import dev.omalauncher.chat.ChatThoughts
 import dev.omalauncher.chat.changes
@@ -236,6 +237,16 @@ private fun Transcript(
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(session.said) { if (session.said > 0) list.scrollToItem(0) }
+    // More of it comes before the top is reached.
+    val nearTop by remember { derivedStateOf { list.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 4 } } }
+    if (nearTop && session.hasEarlier) {
+        LaunchedEffect(Unit) {
+            while (true) {
+                session.loadEarlier()
+                delay(100)
+            }
+        }
+    }
     val away by remember { derivedStateOf { list.firstVisibleItemIndex > 1 } }
     Box(Modifier.fillMaxSize()) {
         // From the bottom, so it stays at the newest words while they come, and where the user scrolled to otherwise.
@@ -259,9 +270,7 @@ private fun Transcript(
                     is ChatItem.Note -> Note(item, if (item.canContinue && i == 0 && !session.busy) session::goOn else null) { session.undoBack(item) }
                 }
             }
-            if (session.hasEarlier && !session.busy && !session.running) {
-                item(key = "earlier") { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Chip(stringResource(if (session.loading) R.string.chat_loading else R.string.chat_show_earlier)) { session.loadEarlier() } } }
-            }
+            if (session.hasEarlier) item(key = "earlier") { BasicText(stringResource(R.string.chat_loading_earlier), Modifier.fillMaxWidth().padding(vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, color = Faint, textAlign = TextAlign.Center)) }
         }
         if (away) {
             Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Container.compositeOver(Palette.background))) {

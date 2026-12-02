@@ -99,6 +99,7 @@ class ChatShots {
             "large" to ::large,
             "rewritten" to ::rewritten,
             "search" to ::search,
+            "earlier" to ::earlier,
             "undo" to ::undo,
             "filesBack" to ::filesBack,
             "times" to ::times,
@@ -363,11 +364,47 @@ class ChatShots {
             text: String,
         ) = JSONObject().put("type", type).put("uuid", id).put("parentUuid", parent ?: JSONObject.NULL).put("message", JSONObject().put("content", if (type == "user") text else JSONArray().put(JSONObject().put("type", "text").put("text", text)))).toString()
         val lines = listOf(line("user", "u1", null, "раз"), line("assistant", "a1", "u1", "ответ один"), line("user", "u2", "a1", "старое"), line("assistant", "a2", "u2", "старый ответ"), line("user", "u3", "a1", "новое"), line("assistant", "a3", "u3", "новый ответ"))
-        assertEquals(setOf(2, 3), ChatThread.rewritten(lines))
-        assertEquals(emptySet<Int>(), ChatThread.rewritten(lines.take(4)))
+        assertEquals(setOf(2, 3), ChatThread.rewritten(lines).first)
+        assertEquals(emptySet<Int>(), ChatThread.rewritten(lines.take(4)).first)
         val file = File(context.filesDir, "t.jsonl").apply { writeText(lines.joinToString("\n", postfix = "\n")) }
-        val shown = ChatThread.load(file, "", 1_000_000).map { (it as? ChatItem.User)?.text ?: (it as ChatItem.Reply).text }
+        val shown = ChatThread.page(file, "").items.map { (it as? ChatItem.User)?.text ?: (it as ChatItem.Reply).text }
         assertEquals(listOf("раз", "ответ один", "новое", "новый ответ"), shown)
+    }
+
+    /** A long chat full of pictures comes in parts, all of it and nothing twice. */
+    private fun earlier() {
+        val picture = "A".repeat(1_500_000)
+        chat(id(8), "Длинный чат", 1) {
+            for (n in 1..40) {
+                user("Вопрос $n", 100 - n)
+                tool("p$n", "Read", JSONObject().put("file_path", "/root/$n.png"), 100 - n)
+                if (n % 3 == 0) picture("p$n", picture, 100 - n) else result("p$n", "ok", 100 - n)
+                say("Ответ $n", 100 - n)
+            }
+        }
+        store.refresh()
+        settle { store.saved.size == 6 }
+        val chat = store.saved.first { it.id == id(8) }
+        assertEquals("Длинный чат", chat.title)
+        println("earlier: " + chat.file.length() / 1_000_000 + " MB")
+        store.openSaved(chat)
+        val s = store.current!!
+        settle { s.items.isNotEmpty() }
+
+        fun asked() = s.items.filterIsInstance<ChatItem.User>().map { it.text }
+        assertEquals((29..40).map { "Вопрос $it" }, asked())
+        assertTrue("can't be written anew in its place", (s.items.first() as ChatItem.User).after != null)
+        // While it works, too.
+        s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"${id(8)}"}"""))
+        stream(s, """{"type":"message_start"}""")
+        settle {
+            s.loadEarlier()
+            !s.hasEarlier
+        }
+        assertEquals((1..40).map { "Вопрос $it" }, asked())
+        assertEquals(s.items.size, s.items.mapTo(HashSet()) { it.key }.size)
+        assertEquals(40, s.items.filterIsInstance<ChatItem.Tools>().count { it.steps.single().result != null })
+        assertEquals(null, (s.items.first() as ChatItem.User).after)
     }
 
     private fun search() {
@@ -682,6 +719,12 @@ class ChatShots {
             input: JSONObject,
             ago: Int,
         ) = add("assistant", block("type" to "tool_use", "id" to id, "name" to name, "input" to input), ago)
+
+        fun picture(
+            id: String,
+            data: String,
+            ago: Int,
+        ) = add("user", block("type" to "tool_result", "tool_use_id" to id, "content" to block("type" to "image", "source" to JSONObject().put("type", "base64").put("data", data))), ago)
 
         fun result(
             id: String,

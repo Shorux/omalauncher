@@ -584,14 +584,20 @@ class ChatStore(
         if (first.isEmpty()) return null
         var title = ""
         var last = ""
-        for (line in ChatThread.tail(file, TITLE_BYTES).asReversed()) {
-            if (last.isEmpty() && "\"type\":\"last-prompt\"" in line) last = runCatching { JSONObject(line).optString("lastPrompt") }.getOrDefault("").let { ChatThread.ownWords(it) }
-            if ("\"type\":\"custom-title\"" in line) {
-                title = JSONObject(line).optString("customTitle")
-                if (last.isNotEmpty()) break
-                continue
+        var named = false
+        // A picture there can be longer than the little that's usually enough.
+        for (bytes in listOf(TITLE_BYTES, TITLE_BYTES * 32)) {
+            if (title.isNotEmpty() && last.isNotEmpty()) break
+            for (line in ChatThread.tail(file, bytes).asReversed()) {
+                if (last.isEmpty() && "\"type\":\"last-prompt\"" in line) last = runCatching { JSONObject(line).optString("lastPrompt") }.getOrDefault("").let { ChatThread.ownWords(it) }
+                // The user's name for it goes before Claude's.
+                if (!named && "\"type\":\"custom-title\"" in line) {
+                    title = JSONObject(line).optString("customTitle")
+                    named = true
+                }
+                if (title.isEmpty() && "\"type\":\"ai-title\"" in line) title = JSONObject(line).optString("aiTitle")
+                if (named && last.isNotEmpty()) break
             }
-            if (title.isEmpty() && "\"type\":\"ai-title\"" in line) title = JSONObject(line).optString("aiTitle")
         }
         return SavedChat(file.name.removeSuffix(".jsonl"), title.ifEmpty { first.lineSequence().first().take(80) }, cwd.ifEmpty { Proot.GUEST_HOME }, at, file, last.ifEmpty { first }.replace('\n', ' ').take(200))
     }

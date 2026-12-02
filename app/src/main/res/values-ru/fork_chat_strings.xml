@@ -114,7 +114,7 @@
     <string name="chat_login">Войти</string>
     <string name="chat_elsewhere">Работает в другом окне</string>
     <string name="chat_message_elsewhere">Отправка остановит другое окно</string>
-    <string name="chat_show_earlier">Показать раньше</string>
+    <string name="chat_loading_earlier">Загружаю, что было раньше…</string>
     <string name="chat_step_question">Спрашивает тебя</string>
     <string name="chat_step_plan_ready">Составляет план</string>
     <string name="chat_step_tools">Ищет нужный инструмент</string>

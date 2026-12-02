@@ -240,7 +240,8 @@ class ChatThread(
 
         const val MAX_DETAIL = 6_000
 
-        const val TAIL_BYTES = 4L * 1024 * 1024
+        private const val PAGE_ASKED = 12
+        private const val PAGE_BYTES = 24L * 1024 * 1024
 
         /** The voice screen's words to Claude, before the user's. */
         private val VOICE_NOTE = Regex("^\\((The user switched to|You are talking with) .*?\\)\\s+", RegexOption.DOT_MATCHES_ALL)
@@ -260,30 +261,71 @@ class ChatThread(
                 else -> ""
             }
 
-        /** The end of a long chat: transcripts grow to tens of megabytes. */
-        fun load(
+        /**
+         * Some of a chat from before [end], back to a question of the user's: transcripts grow to tens of megabytes, most
+         * of it pictures Claude looked at. [upTo]: as far back as that, instead of so many questions. [follows]: where the
+         * part after this one goes on from.
+         */
+        fun page(
             file: File,
             stopped: String,
-            bytes: Long,
-        ): List<ChatItem> {
+            end: Long = file.length(),
+            upTo: Long = -1,
+            follows: String? = null,
+        ): ChatPage {
+            val lines = ArrayDeque<String>()
+            var start = end
+            var asked = 0
+            var before: String? = null
+            RandomAccessFile(file, "r").use { f ->
+                val back = LinesBack(f, end)
+                while (true) {
+                    val line = back.next() ?: break
+                    start = back.end
+                    lines.addFirst(line)
+                    if (upTo >= 0) {
+                        if (start <= upTo) break
+                        continue
+                    }
+                    if (!asks(line)) continue
+                    asked++
+                    if (asked >= PAGE_ASKED || end - start >= PAGE_BYTES) break
+                }
+                // What a question follows is where the chat goes on from when it's written anew.
+                while (before == null) {
+                    val line = back.next() ?: break
+                    if ("\"type\":\"assistant\"" in line) before = runCatching { JSONObject(line).takeIf { !it.optBoolean("isSidechain") && it.optString("type") == "assistant" }?.optString("uuid") }.getOrNull()
+                }
+            }
+            val (gone, from) = rewritten(lines, follows)
             val items = ArrayList<ChatItem>()
             val thread = ChatThread(items)
-            val lines = tail(file, bytes)
-            val gone = rewritten(lines)
+            thread.lastAssistant = before
             lines.forEachIndexed { i, line ->
                 if (i in gone || WANTED.none { it in line }) return@forEachIndexed
                 runCatching { thread.saved(JSONObject(line), stopped) }
             }
             thread.dropEmpty()
-            return items
+            return ChatPage(items, start, from)
+        }
+
+        private fun asks(line: String): Boolean {
+            if ("\"type\":\"user\"" !in line || "\"tool_use_id\"" in line) return false
+            val one = ArrayList<ChatItem>()
+            runCatching { ChatThread(one).saved(JSONObject(line), "") }
+            return one.firstOrNull() is ChatItem.User
         }
 
         /**
          * A message written anew leaves the old one, and all that came of it, in the transcript: each line names the one
          * it follows, so from the last line back there's only what counts. A question off that way takes along what comes
-         * until the next one on it.
+         * until the next one on it. The way back begins at [follows], or at the last line, and what's returned with it is
+         * where it goes on before the first.
          */
-        internal fun rewritten(lines: List<String>): Set<Int> {
+        internal fun rewritten(
+            lines: List<String>,
+            follows: String? = null,
+        ): Pair<Set<Int>, String?> {
             class Link(
                 val index: Int,
                 val uuid: String,
@@ -302,18 +344,20 @@ class ChatThread(
             val byId = links.associateBy { it.uuid }
             val counts = HashSet<String>()
             var first = Int.MAX_VALUE
-            var at = links.lastOrNull()
+            var at = follows?.let(byId::get) ?: links.lastOrNull()
+            var from: String? = null
             while (at != null && counts.add(at.uuid)) {
                 first = minOf(first, at.index)
+                from = at.parent.ifEmpty { null }
                 at = byId[at.parent]
             }
             val asked = links.filter { it.asks && it.index >= first }
-            if (asked.all { it.uuid in counts }) return emptySet()
+            if (asked.all { it.uuid in counts }) return emptySet<Int>() to from
             val out = HashSet<Int>()
             asked.forEachIndexed { n, link ->
                 if (link.uuid !in counts) for (i in link.index until (asked.getOrNull(n + 1)?.index ?: lines.size)) out += i
             }
-            return out
+            return out to from
         }
 
         private val WANTED = listOf("\"type\":\"user\"", "\"type\":\"assistant\"", "\"type\":\"queued_command\"")
@@ -330,6 +374,77 @@ class ChatThread(
                 val lines = String(data, Charsets.UTF_8).split('\n').filter { it.isNotEmpty() }
                 if (from > 0) lines.drop(1) else lines
             }
+    }
+}
+
+/** [start]: where in the transcript it begins. [follows]: for the part before it. */
+class ChatPage(
+    val items: List<ChatItem>,
+    val start: Long,
+    val follows: String?,
+)
+
+/** A transcript's lines from [end] back, without the pictures in them. */
+internal class LinesBack(
+    private val f: RandomAccessFile,
+    var end: Long,
+) {
+    /** What's read and not given yet: the bytes from [at] on. */
+    private var read = ByteArray(0)
+    private var at = end
+
+    fun next(): String? {
+        while (end > 0) {
+            if (at == end) more()
+            val last = if (read[(end - 1 - at).toInt()] == NEWLINE) end - 1 else end
+            var start = last
+            while (true) {
+                if (start == at) {
+                    if (at == 0L) break
+                    more()
+                }
+                if (read[(start - 1 - at).toInt()] == NEWLINE) break
+                start--
+            }
+            val line = String(read, (start - at).toInt(), (last - start).toInt(), Charsets.UTF_8)
+            end = start
+            if (line.isNotEmpty()) return if (line.length > LONG) slim(line) else line
+        }
+        return null
+    }
+
+    private fun more() {
+        val kept = (end - at).toInt()
+        val size = minOf(at, maxOf(BLOCK, kept).toLong()).toInt()
+        val all = ByteArray(size + kept)
+        f.seek(at - size)
+        f.readFully(all, 0, size)
+        System.arraycopy(read, 0, all, size, kept)
+        read = all
+        at -= size
+    }
+
+    companion object {
+        private const val NEWLINE = '\n'.code.toByte()
+        private const val BLOCK = 256 * 1024
+        private const val LONG = 20_000
+
+        /** Pictures are written as text a megabyte long. */
+        fun slim(line: String): String {
+            val out = StringBuilder()
+            var from = 0
+            while (true) {
+                val key = KEYS.mapNotNull { k -> line.indexOf(k, from).takeIf { it >= 0 }?.let { it + k.length } }.minOrNull() ?: break
+                val close = line.indexOf('"', key)
+                if (close < 0) break
+                // A picture's has no quotes or backslashes, so what's cut is a whole value.
+                out.append(line, from, if (close - key > 1000) key else close)
+                from = close
+            }
+            return out.append(line, from, line.length).toString()
+        }
+
+        private val KEYS = listOf("\"data\":\"", "\"base64\":\"")
     }
 }
 

@@ -114,7 +114,7 @@
     <string name="chat_login">Sign in</string>
     <string name="chat_elsewhere">At work in another window</string>
     <string name="chat_message_elsewhere">Sending stops the other window</string>
-    <string name="chat_show_earlier">Show earlier</string>
+    <string name="chat_loading_earlier">Loading what was before…</string>
     <string name="chat_step_question">Asks you</string>
     <string name="chat_step_plan_ready">Makes a plan</string>
     <string name="chat_step_tools">Looks for the right tool</string>
