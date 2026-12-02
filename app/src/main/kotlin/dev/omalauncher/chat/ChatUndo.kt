@@ -448,8 +448,8 @@ class ChatUndo(
                 count++
             }.onFailure { Log.w(TAG, "can't put back ${c.path}", it) }
         }
-        // Those made since, if nothing's left in them.
-        for (c in folders.sortedByDescending { it.path.length }) if (c.before == null) host(c.path)?.delete()
+        // Those made since, if nothing's left in them; a repository that stays needs its empty ones.
+        for (c in folders.sortedByDescending { it.path.length }) if (c.before == null && ("/.git/" !in c.path || all.any { it.path.startsWith(c.path.substringBefore("/.git/") + "/.git/") })) host(c.path)?.delete()
         return count
     }
 
