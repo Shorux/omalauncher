@@ -1,5 +1,8 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.ui.text.style.TextAlign
+import android.text.format.DateUtils
+import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,24 +60,78 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun UserBubble(item: ChatItem.User) {
-    Box(Modifier.fillMaxWidth().padding(start = 40.dp), contentAlignment = Alignment.CenterEnd) {
+    Column(Modifier.fillMaxWidth().padding(start = 40.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Column(
             Modifier.clip(RoundedCornerShape(24.dp, 24.dp, 8.dp, 24.dp)).background(Palette.accent.copy(alpha = 0.2f)).padding(horizontal = 16.dp, vertical = 11.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (item.text.isNotEmpty()) SelectionContainer { BasicText(item.text, style = Sans) }
+            if (item.text.isNotEmpty()) {
+                val long = item.text.length > 700 || item.text.count { it == '\n' } > 12
+                var whole by remember { mutableStateOf(!long) }
+                SelectionContainer { BasicText(item.text, style = Sans, maxLines = if (whole) Int.MAX_VALUE else 10, overflow = TextOverflow.Ellipsis) }
+                if (long) {
+                    Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable { whole = !whole }.padding(vertical = 6.dp)) {
+                        BasicText(stringResource(if (whole) R.string.chat_less else R.string.chat_whole), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Palette.accent))
+                    }
+                }
+            }
             for (file in item.files.filter(::isImage)) Thumbnail(file)
             val openFile = LocalOpenFile.current
             for (file in item.files.filterNot(::isImage)) BasicText("📎 " + shownName(file), Modifier.clickable { openFile(file) }, style = Sans.copy(fontSize = 14.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (item.at > 0) BasicText(clock(item.at), Modifier.padding(end = 6.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
     }
+}
+
+/** With the day, unless it's today. */
+@Composable
+internal fun clock(at: Long): String {
+    val context = LocalContext.current
+    return remember(at) { DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_TIME or if (DateUtils.isToday(at)) 0 else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR) }
+}
+
+@Composable
+internal fun duration(ms: Long): String {
+    val minutes = (ms / 60_000).toInt()
+    return when {
+        minutes < 1 -> stringResource(R.string.chat_seconds, (ms / 1000).toInt().coerceAtLeast(1))
+        minutes < 60 -> stringResource(R.string.chat_minutes, minutes)
+        else -> stringResource(R.string.chat_hours, minutes / 60, minutes % 60)
+    }
+}
+
+/** A finished turn's work, put away behind its answer as Orca does. */
+@Composable
+internal fun WorkFold(
+    fold: TurnRow.Fold,
+    open: Boolean,
+    onClick: () -> Unit,
+) {
+    val steps = fold.items.sumOf { item -> (item as? ChatItem.Tools)?.steps?.count { it.act != null } ?: 0 }
+    val count = if (steps > 0) pluralStringResource(R.plurals.chat_steps, steps, steps) else stringResource(R.string.chat_thoughts)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        BasicText(if (fold.took > 0) stringResource(R.string.chat_worked, duration(fold.took)) + " · " + count else count, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
+        Glyph(if (open) Mark.Up else Mark.Down, Faint, 14)
+        Box(Modifier.weight(1f).height(1.dp).background(Palette.foreground.copy(alpha = 0.12f)))
+    }
+}
+
+@Composable
+internal fun SmallPicture(path: String) {
+    val store = LocalStore.current
+    val image by produceState<ImageBitmap?>(null, path) { value = withContext(Dispatchers.IO) { store.file(path)?.let { f -> runCatching { decodeSampled(f, 160, maxBytes = 8L * 1024 * 1024) }.getOrNull()?.asImageBitmap() } } }
+    Box(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(Container)) { image?.let { Image(it, shownName(path), Modifier.size(64.dp), contentScale = ContentScale.Crop) } }
 }
 
 /** Without the time [ChatSession] puts in front, which keeps two photos of the same name apart. */
 internal fun shownName(path: String) = path.substringAfterLast('/').replace(Regex("^\\d{13}-"), "")
 
 @Composable
-private fun Thumbnail(path: String) {
+internal fun Thumbnail(path: String) {
     val store = LocalStore.current
     val openFile = LocalOpenFile.current
     val image by produceState<ImageBitmap?>(null, path) { value = withContext(Dispatchers.IO) { store.file(path)?.let { f -> runCatching { decodeSampled(f, 400, maxBytes = 16L * 1024 * 1024) }.getOrNull()?.asImageBitmap() } } }
@@ -93,12 +150,21 @@ internal fun Reply(
     Column(Modifier.fillMaxWidth()) {
         SelectionContainer { Markdown(item.text.trim(), Sans) }
         if (answer) {
-            Box(Modifier.padding(top = 2.dp).clip(RoundedCornerShape(20.dp)).clickable { copyText(context, item.text.trim()) }.padding(vertical = 10.dp)) {
-                BasicText(stringResource(R.string.chat_copy), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                val text = item.text.trim()
+                Small(stringResource(R.string.chat_copy)) { copyText(context, text) }
+                Small(stringResource(R.string.chat_share)) { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)) }
+                if (item.at > 0) BasicText(clock(item.at), Modifier.weight(1f), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint, textAlign = TextAlign.End))
             }
         }
     }
 }
+
+@Composable
+private fun Small(
+    text: String,
+    onClick: () -> Unit,
+) = Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 12.dp)) { BasicText(text, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = Faint)) }
 
 @Composable
 internal fun stepLabel(act: Act): String {

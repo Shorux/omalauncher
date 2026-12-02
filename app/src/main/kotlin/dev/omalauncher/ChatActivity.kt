@@ -38,7 +38,7 @@ class ChatActivity : InstantActivity() {
             val text = runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT) }.getOrNull()
             val session = runtime.chats.openNew()
             session.attach(uris)
-            if (!text.isNullOrBlank()) session.draft.edit { replace(0, length, text) }
+            if (!text.isNullOrBlank()) session.draft.edit { append(if (length == 0) text else "\n$text") }
             return
         }
         val id = intent.getStringExtra(EXTRA_ID) ?: return

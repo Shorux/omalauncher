@@ -2,6 +2,11 @@
 
 package dev.omalauncher.ui.chat
 
+import java.io.File
+import dev.omalauncher.voice.isImage
+import androidx.core.content.FileProvider
+import androidx.activity.result.PickVisualMediaRequest
+import android.net.Uri
 import androidx.compose.foundation.content.hasMediaType
 import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.content.consume
@@ -59,9 +64,9 @@ internal fun Composer(
     store: ChatStore,
     session: ChatSession,
     onOptions: () -> Unit,
+    onAttach: () -> Unit,
 ) {
     val context = LocalContext.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { session.attach(it) }
     val speech = remember { Speech(context) }
     DisposableEffect(speech) { onDispose { speech.cancel() } }
     val hear = {
@@ -73,7 +78,9 @@ internal fun Composer(
     val empty = session.draft.text.isBlank() && session.files.isEmpty()
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (session.tasks.isNotEmpty()) Tasks(session)
-        for (message in session.queued.toList()) Queued(session, message)
+        if (session.queued.isNotEmpty()) {
+            Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) { for (message in session.queued.toList()) Queued(session, message) }
+        }
         Commands(store, session.draft)
         speech.error?.let { BasicText(it, Modifier.padding(horizontal = 14.dp), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Palette.red)) }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Container).padding(6.dp)) {
@@ -81,11 +88,11 @@ internal fun Composer(
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (file in session.files.toList()) {
                         Row(
-                            Modifier.clip(RoundedCornerShape(16.dp)).background(Container).clickable { session.files.remove(file) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                            Modifier.clip(RoundedCornerShape(16.dp)).background(Container).clickable { session.files.remove(file) }.padding(if (isImage(file)) 6.dp else 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            BasicText(shownName(file), Modifier.widthIn(max = 180.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (isImage(file)) SmallPicture(file) else BasicText(shownName(file), Modifier.widthIn(max = 180.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Glyph(Mark.Close, Faint, 12)
                         }
                     }
@@ -101,10 +108,10 @@ internal fun Composer(
                 }.padding(horizontal = 14.dp, vertical = 12.dp))
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(Mark.Plus, stringResource(R.string.chat_attach), Palette.foreground) { picker.launch(arrayOf("*/*")) }
+                RoundButton(Mark.Plus, stringResource(R.string.chat_attach), Palette.foreground) { onAttach() }
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Option(stringResource(store.mode.label), store.mode != ChatMode.Ask, onOptions)
-                    Option(store.modelName, false, onOptions)
+                    Option(stringResource(session.mode.label), session.mode != ChatMode.Ask, onOptions)
+                    Option(store.modelName(session.model), false, onOptions)
                 }
                 if (speech.available) {
                     RoundButton(Mark.Mic, stringResource(R.string.chat_dictate), if (speech.listening) Palette.background else Palette.foreground, background = if (speech.listening) Palette.accent else Color.Transparent) {
@@ -214,21 +221,21 @@ internal fun Options(
     onDismiss: () -> Unit,
 ) = Sheet(stringResource(R.string.chat_options), onDismiss) {
     SheetHeading(stringResource(R.string.chat_options_mode))
-    for (mode in ChatMode.entries) Choice(stringResource(mode.label), stringResource(mode.about), store.mode == mode) { session.setMode(mode) }
-    val current = store.models.firstOrNull { it.id == (store.model ?: "default") }
+    for (mode in ChatMode.entries) Choice(stringResource(mode.label), stringResource(mode.about), session.mode == mode) { session.chooseMode(mode) }
+    val current = store.models.firstOrNull { it.id == (session.model ?: "default") }
     val efforts = current?.efforts.orEmpty()
     if (efforts.isNotEmpty()) {
         SheetHeading(stringResource(R.string.chat_options_effort))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip(stringResource(R.string.chat_effort_default), store.effort == null) { session.setEffort(null) }
-            for (effort in efforts) Chip(effortName(effort), store.effort == effort) { session.setEffort(effort) }
+            Chip(stringResource(R.string.chat_effort_default), session.effort == null) { session.chooseEffort(null) }
+            for (effort in efforts) Chip(effortName(effort), session.effort == effort) { session.chooseEffort(effort) }
         }
     }
     SheetHeading(stringResource(R.string.chat_options_model))
     if (store.models.isEmpty()) BasicText(stringResource(R.string.chat_models_later), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
     for (model in store.models) {
         val id = model.id.takeIf { it != "default" }
-        Choice(if (id == null) stringResource(R.string.chat_model_default) else model.name, model.about, store.model == id) { session.setModel(id) }
+        Choice(if (id == null) stringResource(R.string.chat_model_default) else model.name, model.about, session.model == id) { session.chooseModel(id) }
     }
 }
 
@@ -242,3 +249,38 @@ private fun effortName(effort: String) =
         "max" -> stringResource(R.string.chat_effort_max)
         else -> effort
     }
+
+@Composable
+internal fun Attach(
+    session: ChatSession,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    var shot by remember { mutableStateOf<Uri?>(null) }
+    val photos =
+        rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) {
+            session.attach(it)
+            onDismiss()
+        }
+    val files =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
+            session.attach(it)
+            onDismiss()
+        }
+    val camera =
+        rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+            if (taken) shot?.let { session.attach(listOf(it)) }
+            onDismiss()
+        }
+    Sheet(stringResource(R.string.chat_attach), onDismiss) {
+        Action(stringResource(R.string.chat_attach_photos)) { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+        Action(stringResource(R.string.chat_attach_camera)) {
+            val dir = File(context.cacheDir, "share").apply { mkdirs() }
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".files", File(dir, "photo.jpg"))
+            shot = uri
+            // A phone without a camera app.
+            runCatching { camera.launch(uri) }.onFailure { onDismiss() }
+        }
+        Action(stringResource(R.string.chat_attach_files)) { files.launch(arrayOf("*/*")) }
+    }
+}

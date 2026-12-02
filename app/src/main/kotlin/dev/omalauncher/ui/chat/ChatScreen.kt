@@ -1,5 +1,13 @@
 package dev.omalauncher.ui.chat
 
+import kotlinx.coroutines.delay
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import dev.omalauncher.voice.isImage
@@ -84,7 +92,13 @@ fun ChatScreen(
     BackHandler { if (session != null) store.show(null) else onExit() }
     CompositionLocalProvider(LocalStore provides store, LocalOpenFile provides openFile, LocalLogin provides onLogin) {
         Box(Modifier.fillMaxSize().background(Palette.background).windowInsetsPadding(WindowInsets.statusBars)) {
-            if (session == null) ChatList(store) else key(session) { Conversation(store, session) }
+            AnimatedContent(
+                session,
+                transitionSpec = {
+                    val on = if (targetState != null) 1 else -1
+                    (slideInHorizontally(tween(300)) { on * it / 8 } + fadeIn(tween(220, delayMillis = 60))) togetherWith (slideOutHorizontally(tween(300)) { -on * it / 8 } + fadeOut(tween(120)))
+                },
+            ) { shown -> if (shown == null) ChatList(store) else key(shown) { Conversation(store, shown) } }
             picture?.let { Picture(it) { picture = null } }
         }
     }
@@ -111,12 +125,18 @@ private fun ChatList(store: ChatStore) {
     var menu by remember { mutableStateOf<SavedChat?>(null) }
     var renaming by remember { mutableStateOf<SavedChat?>(null) }
     var deleting by remember { mutableStateOf<SavedChat?>(null) }
-    LaunchedEffect(Unit) { store.refresh() }
+    var binned by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            if (store.shown) store.refresh()
+            delay(5000)
+        }
+    }
     val word = search.text.toString().trim()
     val found = store.saved.filter { (folder == null || it.cwd == folder) && (word.isEmpty() || it.title.contains(word, ignoreCase = true) || it.last.contains(word, ignoreCase = true) || it.cwd.contains(word, ignoreCase = true)) }
     val (pinned, others) = found.partition { it.id in store.pins }
     val fresh = if (word.isEmpty() && folder == null) store.open.filter { s -> s.running && store.saved.none { it.id == s.id } } else emptyList()
-    val busy = store.open.filter { it.busy || it.asks.isNotEmpty() }.mapNotNull { it.id }
+    val busy = store.open.filter { it.busy || it.asks.isNotEmpty() }.mapNotNull { it.id } + store.elsewhere
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 128.dp)) {
             item(key = "title") {
@@ -139,15 +159,32 @@ private fun ChatList(store: ChatStore) {
                 }
             }
             if (store.listed && found.isEmpty() && fresh.isEmpty()) item(key = "none") { BasicText(stringResource(if (store.saved.isEmpty()) R.string.chat_none else R.string.chat_not_found), Modifier.padding(12.dp), style = Sans.copy(color = Faint)) }
-            items(fresh) { s -> ChatRow(s.title, "", null, s, false, null) { store.show(s) } }
+            items(fresh) { s -> ChatRow(store, null, s.title, "", null, s, null) { store.show(s) } }
             if (pinned.isNotEmpty()) item(key = "pinned") { Heading(stringResource(R.string.chat_pinned)) }
-            items(pinned, key = { it.id }) { chat -> ChatRow(chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, chat.id in store.cut, { menu = chat }) { store.openSaved(chat) } }
+            items(pinned, key = { it.id }) { chat -> ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, { menu = chat }) { store.openSaved(chat) } }
             val (working, rest) = others.partition { it.id in busy }
             if (working.isNotEmpty()) item(key = "working") { Heading(stringResource(R.string.chat_now)) }
-            items(working, key = { it.id }) { chat -> ChatRow(chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, chat.id in store.cut, { menu = chat }) { store.openSaved(chat) } }
+            items(working, key = { it.id }) { chat -> ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, { menu = chat }) { store.openSaved(chat) } }
             for ((day, chats) in rest.groupBy { dayOf(it.at) }) {
                 item(key = "day$day") { Heading(stringResource(day)) }
-                items(chats, key = { it.id }) { chat -> ChatRow(chat.title, chat.last, chat.at, null, chat.id in store.cut, { menu = chat }) { store.openSaved(chat) } }
+                items(chats, key = { it.id }) { chat -> ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, { menu = chat }) { store.openSaved(chat) } }
+            }
+            if (store.deleted.isNotEmpty() && word.isEmpty()) {
+                item(key = "deleted") { Action(stringResource(R.string.chat_deleted) + " · " + store.deleted.size, Faint) { binned = true } }
+            }
+        }
+        if (binned) {
+            Sheet(stringResource(R.string.chat_deleted), { binned = false }) {
+                BasicText(stringResource(R.string.chat_deleted_about), Modifier.padding(start = 8.dp, bottom = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
+                for (chat in store.deleted) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                            BasicText(chat.title, style = Sans, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            BasicText(chat.last, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Pill(stringResource(R.string.chat_restore)) { store.restore(chat) }
+                    }
+                }
             }
         }
         Row(
@@ -205,11 +242,12 @@ private fun Heading(text: String) = BasicText(text, Modifier.padding(start = 12.
 
 @Composable
 private fun ChatRow(
+    store: ChatStore,
+    id: String?,
     title: String,
     last: String,
     at: Long?,
     session: ChatSession?,
-    cut: Boolean,
     onMenu: (() -> Unit)?,
     onOpen: () -> Unit,
 ) {
@@ -218,18 +256,21 @@ private fun ChatRow(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            BasicText(title.ifEmpty { stringResource(R.string.chat_new) }, Modifier.weight(1f), style = Sans.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val unread = id in store.unread
+            BasicText(title.ifEmpty { stringResource(R.string.chat_new) }, Modifier.weight(1f), style = Sans.copy(fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (at != null) {
                 val today = DateUtils.isToday(at)
-                BasicText(DateUtils.formatDateTime(LocalContext.current, at, if (today) DateUtils.FORMAT_SHOW_TIME else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+                BasicText(DateUtils.formatDateTime(LocalContext.current, at, if (today) DateUtils.FORMAT_SHOW_TIME else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (unread) Palette.accent else Faint))
             }
+            if (unread) Box(Modifier.size(10.dp).clip(CircleShape).background(Palette.accent))
         }
         val state =
             when {
-                cut -> stringResource(R.string.chat_cut_short)
-                session == null -> null
-                session.asks.isNotEmpty() -> stringResource(R.string.chat_waits)
-                session.busy -> stringResource(R.string.chat_working)
+                id in store.cut -> stringResource(R.string.chat_cut_short)
+                session != null && session.asks.isNotEmpty() -> stringResource(R.string.chat_waits)
+                session != null && session.busy -> doing(session)
+                id in store.elsewhere -> stringResource(R.string.chat_elsewhere)
+                session != null && session.draft.text.isNotBlank() -> stringResource(R.string.chat_draft, session.draft.text.toString().replace('\n', ' ').take(120))
                 else -> null
             }
         BasicText(

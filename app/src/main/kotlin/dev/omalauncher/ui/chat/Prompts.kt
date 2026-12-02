@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.chat
 
+import dev.omalauncher.chat.ChatMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,11 +63,27 @@ internal fun Permission(
                 }
             }
         }
+        val instead = rememberTextFieldState()
+        Field(instead, stringResource(if (plan) R.string.chat_plan_change else R.string.chat_instead), Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Container).padding(horizontal = 16.dp, vertical = 13.dp), lines = 4)
+        val told = instead.text.isNotBlank()
+        if (plan) {
+            if (told) {
+                Pill(stringResource(R.string.chat_plan_send_back), Modifier.fillMaxWidth(), filled = true) { session.deny(ask, instead.text.toString()) }
+            } else {
+                Pill(stringResource(R.string.chat_plan_edits), Modifier.fillMaxWidth(), filled = true) { session.begin(ask, ChatMode.Edits) }
+                Pill(stringResource(R.string.chat_plan_asking), Modifier.fillMaxWidth()) { session.begin(ask, ChatMode.Ask) }
+            }
+            return@Card
+        }
+        if (told) {
+            Pill(stringResource(R.string.chat_deny_and_say), Modifier.fillMaxWidth(), filled = true) { session.deny(ask, instead.text.toString()) }
+            return@Card
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill(stringResource(R.string.chat_deny), Modifier.weight(1f)) { session.deny(ask) }
             Pill(stringResource(R.string.chat_allow), Modifier.weight(1f), filled = true) { session.allow(ask, always = false) }
         }
-        if (!plan && ask.offersAlways) Pill(stringResource(R.string.chat_allow_always), Modifier.fillMaxWidth()) { session.allow(ask, always = true) }
+        if (ask.offersAlways) Pill(stringResource(R.string.chat_allow_always), Modifier.fillMaxWidth()) { session.allow(ask, always = true) }
     }
 }
 

@@ -9,6 +9,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.RandomAccessFile
+import java.time.Instant
 
 /** Fork: what a chat with Claude shows, built the same way from its live stream and from its saved transcript. */
 @Immutable
@@ -19,11 +20,14 @@ sealed interface ChatItem {
         override val key: Long,
         val text: String,
         val files: List<String>,
+        val at: Long = 0,
     ) : ChatItem
 
     data class Reply(
         override val key: Long,
         val text: String,
+        /** Of its last words. */
+        val at: Long = 0,
     ) : ChatItem
 
     /** Thoughts and tool calls in a row are one card that opens, as in Orca's chat. */
@@ -59,6 +63,9 @@ class ChatThread(
 
     /** Keys of what was read from a transcript come from its lines, so reading it again, or more of it, keeps them. */
     private var line = 0L
+    private var lineAt = 0L
+
+    private fun now() = if (line == 0L) System.currentTimeMillis() else lineAt
     private val used = HashSet<Long>()
 
     private fun key(): Long {
@@ -71,7 +78,7 @@ class ChatThread(
     fun user(text: String) {
         val parts = text.split(FILES_MARK, limit = 2)
         val files = parts.getOrNull(1)?.lines()?.filter { it.startsWith("/") }.orEmpty()
-        items += ChatItem.User(key(), parts[0].trim(), files)
+        items += ChatItem.User(key(), parts[0].replace(VOICE_NOTE, "").trim().ifEmpty { parts[0].trim() }, files, now())
     }
 
     /** A new paragraph: the reply goes on after a pause for thought, or starts. */
@@ -81,14 +88,14 @@ class ChatThread(
         if (last is ChatItem.Reply) {
             if (last.text.isNotBlank()) items[items.lastIndex] = last.copy(text = last.text.trimEnd() + "\n\n")
         } else {
-            items += ChatItem.Reply(key(), "")
+            items += ChatItem.Reply(key(), "", now())
         }
     }
 
     fun text(more: String) {
         if (more.isEmpty()) return
         val last = items.lastOrNull()
-        if (last is ChatItem.Reply) items[items.lastIndex] = last.copy(text = last.text + more) else items += ChatItem.Reply(key(), more)
+        if (last is ChatItem.Reply) items[items.lastIndex] = last.copy(text = last.text + more, at = now()) else items += ChatItem.Reply(key(), more, now())
     }
 
     fun newThought(at: Long = 0) = step(ChatStep("thought${++thoughts}", null, "", at = at))
@@ -162,6 +169,7 @@ class ChatThread(
         stopped: String,
     ) {
         this.line = -(line.optString("uuid").hashCode().toLong() and 0xffffffffL) * 1000 - 1
+        lineAt = runCatching { Instant.parse(line.optString("timestamp")).toEpochMilli() }.getOrDefault(0L)
         if (line.optBoolean("isMeta") || line.optBoolean("isSidechain") || line.optBoolean("isCompactSummary")) return
         when (line.optString("type")) {
             "user" -> userContent(line.optJSONObject("message")?.opt("content"), stopped)
@@ -217,6 +225,9 @@ class ChatThread(
         const val MAX_DETAIL = 6_000
 
         const val TAIL_BYTES = 4L * 1024 * 1024
+
+        /** The voice screen's words to Claude, before the user's. */
+        private val VOICE_NOTE = Regex("^\\((The user switched to|You are talking with) .*?\\)\\s+", RegexOption.DOT_MATCHES_ALL)
 
         private val REMINDER = Regex("<system-reminder>.*?</system-reminder>", RegexOption.DOT_MATCHES_ALL)
 

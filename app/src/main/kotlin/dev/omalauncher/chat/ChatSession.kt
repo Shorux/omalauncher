@@ -112,6 +112,19 @@ class ChatSession(
 
     var title by mutableStateOf(title)
 
+    private val kept = store.optionsOf(id)
+
+    /** Each chat has its own; a new one begins with what was chosen last. */
+    var mode by mutableStateOf(kept.mode)
+        private set
+
+    /** Null is Claude Code's own choice, and so for [effort]. */
+    var model by mutableStateOf(kept.model)
+        private set
+
+    var effort by mutableStateOf(kept.effort)
+        private set
+
     val items = mutableStateListOf<ChatItem>()
     val asks = mutableStateListOf<ChatAsk>()
     val files = mutableStateListOf<String>()
@@ -166,6 +179,9 @@ class ChatSession(
     private val answers = HashMap<String, (JSONObject?) -> Unit>()
 
     val running get() = process != null
+
+    /** A new chat nothing was sent in yet. */
+    val unused get() = id == null && process == null && items.isEmpty()
 
     /** How much of the transcript's end is shown. */
     private var bytes = ChatThread.TAIL_BYTES
@@ -323,6 +339,12 @@ class ChatSession(
         main.postDelayed({ if (process === p && stopping) end() }, STOP_MS)
     }
 
+    /** Lets it carry out its plan, in [mode] from there on. */
+    fun begin(
+        ask: ChatAsk,
+        mode: ChatMode,
+    ) = respond(ask, json("behavior" to "allow", "updatedInput" to ask.input, "updatedPermissions" to JSONArray().put(json("type" to "setMode", "mode" to mode.flag, "destination" to "session"))))
+
     fun allow(
         ask: ChatAsk,
         always: Boolean,
@@ -337,7 +359,24 @@ class ChatSession(
         respond(ask, response)
     }
 
-    fun deny(ask: ChatAsk) = respond(ask, json("behavior" to "deny", "message" to "The user said no to this. Don't do it another way: say what you'd do instead, or ask."))
+    fun deny(
+        ask: ChatAsk,
+        instead: String = "",
+    ) {
+        val said = instead.trim()
+        val message =
+            when {
+                said.isEmpty() -> "The user said no to this. Don't do it another way: say what you'd do instead, or ask."
+                ask.tool == "ExitPlanMode" -> "The user wants the plan changed: $said"
+                else -> "The user said no to this, and: $said"
+            }
+        respond(ask, json("behavior" to "deny", "message" to message))
+    }
+
+    /** From a notification. */
+    internal fun sendWords(text: String) {
+        if (text.isNotBlank()) say(text.trim())
+    }
 
     fun answer(
         ask: ChatAsk,
@@ -356,18 +395,21 @@ class ChatSession(
         write(json("type" to "control_response", "response" to json("subtype" to "success", "request_id" to ask.id, "response" to response)))
     }
 
-    fun setMode(mode: ChatMode) {
-        store.mode = mode
+    fun chooseMode(mode: ChatMode) {
+        this.mode = mode
+        store.keepOptions(this)
         if (process != null) request(json("subtype" to "set_permission_mode", "mode" to mode.flag))
     }
 
-    fun setModel(model: String?) {
-        store.model = model
+    fun chooseModel(model: String?) {
+        this.model = model
+        store.keepOptions(this)
         if (process != null) request(json("subtype" to "set_model", "model" to (model ?: "default")))
     }
 
-    fun setEffort(effort: String?) {
-        store.effort = effort
+    fun chooseEffort(effort: String?) {
+        this.effort = effort
+        store.keepOptions(this)
         // Its own choice can't be asked for while it runs: the next message starts it anew.
         if (effort == null && !busy && asks.isEmpty() && tasks.isEmpty()) end()
         if (process != null && effort != null) request(json("subtype" to "apply_flag_settings", "settings" to json("effortLevel" to effort)))
@@ -447,8 +489,8 @@ class ChatSession(
         val resume = id?.let { " --resume ${shellQuote(it)}" }.orEmpty()
         return "cd ${shellQuote(cwd)} 2>/dev/null || cd; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
             "--include-partial-messages --replay-user-messages --thinking-display summarized " +
-            "--permission-prompt-tool stdio --permission-mode ${store.mode.flag} " +
-            (store.model?.let { "--model ${shellQuote(it)} " } ?: "") + (store.effort?.let { "--effort ${shellQuote(it)} " } ?: "") +
+            "--permission-prompt-tool stdio --permission-mode ${mode.flag} " +
+            (model?.let { "--model ${shellQuote(it)} " } ?: "") + (effort?.let { "--effort ${shellQuote(it)} " } ?: "") +
             "--append-system-prompt ${shellQuote(PROMPT)} --allowedTools Read,Glob,Grep,WebSearch$resume"
     }
 
@@ -553,10 +595,16 @@ class ChatSession(
     }
 
     private fun system(ev: JSONObject) {
+        // It changes by itself too, when a plan is agreed to.
+        ChatMode.entries.firstOrNull { it.flag == ev.optString("permissionMode") }?.takeIf { it != mode }?.let {
+            mode = it
+            store.keepOptions(this)
+        }
         when (ev.optString("subtype")) {
             "init" -> {
                 ev.optString("session_id").takeIf { it.isNotEmpty() && it != id }?.let {
                     id = it
+                    store.keepOptions(this)
                     if (busy) store.working(this, true)
                     store.refresh()
                 }

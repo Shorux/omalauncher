@@ -72,11 +72,16 @@ internal sealed interface Block {
         val rows: List<List<String>>,
     ) : Block
 
+    data class Picture(
+        val path: String,
+    ) : Block
+
     data object Rule : Block
 }
 
 private val HEADING = Regex("^(#{1,6})\\s+(.*?)\\s*#*$")
 private val ITEM = Regex("^(\\s*)([-*+]|\\d{1,3}[.)])\\s+(.*)$")
+private val PICTURE = Regex("^\\s*!\\[[^\\]]*\\]\\(((?:/|~/)[^)\\s]+)\\)\\s*$")
 private val RULE = Regex("^\\s*([-*_])(\\s*\\1){2,}\\s*$")
 private val FENCE = Regex("^\\s*(```+|~~~+)\\s*([^`\\s]*).*$")
 private val TABLE_LINE = Regex("^\\s*\\|?\\s*:?-{2,}:?\\s*(\\|\\s*:?-{2,}:?\\s*)*\\|?\\s*$")
@@ -113,6 +118,12 @@ internal fun blocks(source: String): List<Block> {
             out += Block.Heading(heading.groupValues[1].length, heading.groupValues[2])
             continue
         }
+        val picture = PICTURE.find(line)
+        if (picture != null) {
+            flush()
+            out += Block.Picture(picture.groupValues[1].replaceFirst(Regex("^~"), "/root"))
+            continue
+        }
         if (RULE.matches(line)) {
             flush()
             out += Block.Rule
@@ -138,7 +149,8 @@ internal fun blocks(source: String): List<Block> {
             flush()
             val (indent, mark, text) = item.destructured
             val depth = (indent.replace("\t", "    ").length / 2).coerceAtMost(4)
-            out += Block.Item(if (mark[0].isDigit()) mark else "•", depth, text)
+            val box = if (text.startsWith("[ ] ")) "☐" else if (text.startsWith("[x] ", ignoreCase = true)) "☑" else null
+            out += Block.Item(box ?: if (mark[0].isDigit()) mark else "•", depth, if (box == null) text else text.drop(4))
             continue
         }
         val last = out.lastOrNull()
@@ -160,7 +172,7 @@ private fun cells(line: String): List<String> =
         .removeSuffix("|")
         .replace("\\|", "\u0000")
         .split('|')
-        .map { it.trim().replace('\u0000', '|') }
+        .map { it.trim().replace('\u0000', '|').replace(Regex("<br\\s*/?>"), "\n") }
 
 private val INLINE =
     Regex(
@@ -253,6 +265,7 @@ internal fun Markdown(
                         Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(accent))
                         Inline(block.text, style.copy(color = style.color.copy(alpha = 0.8f)), accent, code, Modifier.padding(start = 12.dp))
                     }
+                is Block.Picture -> Thumbnail(block.path)
                 is Block.Code -> CodeCard(block.language, block.text)
                 is Block.Table -> TableCard(block.rows, style, accent, code)
                 Block.Rule -> Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(Palette.foreground.copy(alpha = 0.15f)))

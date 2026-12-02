@@ -8,6 +8,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.RemoteInput
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -81,36 +82,26 @@ class ChatStore(
     var pins by mutableStateOf(prefs.getStringSet(PINS, null)?.toSet().orEmpty())
         private set
 
-    private var savedMode by mutableStateOf(ChatMode.entries.firstOrNull { it.flag == prefs.getString(MODE, null) } ?: ChatMode.Ask)
+    internal class Options(
+        val mode: ChatMode,
+        val model: String?,
+        val effort: String?,
+    )
 
-    var mode: ChatMode
-        get() = savedMode
-        set(value) {
-            savedMode = value
-            prefs.edit { putString(MODE, value.flag) }
+    internal fun optionsOf(id: String?): Options {
+        val (mode, model, effort) = (id?.let { prefs.getString(OPTIONS + it, null) } ?: prefs.getString(OPTIONS, null) ?: listOf("mode", "model", "effort").joinToString("|") { prefs.getString(it, null).orEmpty() }).split('|') + listOf("", "")
+        return Options(ChatMode.entries.firstOrNull { it.flag == mode } ?: ChatMode.Ask, model.ifEmpty { null }, effort.ifEmpty { null })
+    }
+
+    internal fun keepOptions(session: ChatSession) {
+        val options = listOf(session.mode.flag, session.model.orEmpty(), session.effort.orEmpty()).joinToString("|")
+        prefs.edit {
+            putString(OPTIONS, options)
+            session.id?.let { putString(OPTIONS + it, options) }
         }
+    }
 
-    private var savedModel by mutableStateOf(prefs.getString(MODEL, null))
-
-    /** Null is Claude Code's own choice, and so for [effort]. */
-    var model: String?
-        get() = savedModel
-        set(value) {
-            savedModel = value
-            prefs.edit { putString(MODEL, value) }
-        }
-
-    private var savedEffort by mutableStateOf(prefs.getString(EFFORT, null))
-
-    var effort: String?
-        get() = savedEffort
-        set(value) {
-            savedEffort = value
-            prefs.edit { putString(EFFORT, value) }
-        }
-
-    val modelName: String
-        get() = models.firstOrNull { it.id == (model ?: "default") }?.let { if (model == null) it.about.substringBefore(" · ") else it.name } ?: model ?: "Claude"
+    fun modelName(model: String?) = models.firstOrNull { it.id == (model ?: "default") }?.let { if (model == null) it.about.substringBefore(" · ") else it.name } ?: model ?: "Claude"
 
     @WorkerThread
     fun file(guestPath: String): File? = proot.guestFile(guestPath)?.takeIf { it.isFile }
@@ -132,7 +123,25 @@ class ChatStore(
     var commands by mutableStateOf(prefs.getString(COMMANDS, null)?.let(::parseCommands).orEmpty())
         private set
 
-    var limits by mutableStateOf<List<ChatLimit>>(emptyList())
+    /** As last said; one that has begun anew since says nothing. */
+    var limits by mutableStateOf(prefs.getString(LIMITS, null)?.let(::parseLimits).orEmpty().filter { it.resetsAt > System.currentTimeMillis() })
+        private set
+
+    /** Chats with an answer the user hasn't seen. */
+    var unread by mutableStateOf(prefs.getStringSet(UNREAD, null)?.toSet().orEmpty())
+        private set
+
+    private fun read(
+        id: String,
+        read: Boolean,
+    ) {
+        if ((id in unread) != read) return
+        unread = if (read) unread - id else unread + id
+        prefs.edit { putStringSet(UNREAD, unread) }
+    }
+
+    /** Ids of chats other windows are at work in. */
+    var elsewhere by mutableStateOf<Set<String>>(emptySet())
         private set
 
     internal fun learned(init: JSONObject) {
@@ -157,12 +166,18 @@ class ChatStore(
     private fun parseCommands(json: String) = runCatching { JSONArray(json).objects().map { ChatCommand(it.optString("name"), it.optString("description")) } }.getOrElse { emptyList() }
 
     internal fun limited(o: JSONObject) {
-        limits =
+        limits = parseLimits(o.toString())
+        prefs.edit { putString(LIMITS, o.toString()) }
+    }
+
+    private fun parseLimits(json: String): List<ChatLimit> =
+        runCatching {
+            val o = JSONObject(json)
             listOf("five_hour" to R.string.chat_limit_5h, "seven_day" to R.string.chat_limit_7d).mapNotNull { (key, label) ->
                 val l = o.optJSONObject(key) ?: return@mapNotNull null
                 ChatLimit(label, l.optInt("utilization"), runCatching { OffsetDateTime.parse(l.optString("resets_at")).toInstant().toEpochMilli() }.getOrDefault(0L))
             }
-    }
+        }.getOrElse { emptyList() }
 
     /** Where chats were held, the latest first, for a new one to begin in. */
     val folders get() = (listOf(home()) + saved.map { it.cwd }).distinct()
@@ -191,8 +206,22 @@ class ChatStore(
         pin(chat.id, false)
         files.execute {
             closeElsewhere(chat.id)
-            val bin = File(proot.rootfs, "root/.claude/deleted-chats").apply { mkdirs() }
+            val bin = File(deletedDir, chat.file.parentFile?.name.orEmpty()).apply { mkdirs() }
             chat.file.renameTo(File(bin, chat.file.name))
+            refresh()
+        }
+    }
+
+    private val deletedDir get() = File(proot.rootfs, "root/.claude/deleted-chats")
+
+    var deleted by mutableStateOf<List<SavedChat>>(emptyList())
+        private set
+
+    fun restore(chat: SavedChat) {
+        deleted = deleted.filter { it.id != chat.id }
+        files.execute {
+            val project = File(projects, chat.file.parentFile?.name.orEmpty()).apply { mkdirs() }
+            chat.file.renameTo(File(project, chat.file.name))
             refresh()
         }
     }
@@ -217,17 +246,35 @@ class ChatStore(
     fun show(session: ChatSession?) {
         keepDrafts()
         current = session
-        // A new chat nothing was said in isn't kept.
-        open.removeAll { it !== session && !it.running && !it.loading && it.id == null && it.items.isEmpty() }
+        // A new chat nothing was written in isn't kept.
+        open.removeAll { it !== session && it.unused && it.draft.text.isBlank() && it.files.isEmpty() }
         session?.let(::seen)
     }
 
     private fun seen(session: ChatSession) {
         session.follow()
+        session.id?.let { read(it, true) }
         session.id?.let { context.getSystemService(NotificationManager::class.java).cancel(CHANNEL, it.hashCode()) }
     }
 
-    fun openNew(): ChatSession = ChatSession(context, proot, null, "", home(), this).also { open += it }.also(::show)
+    /** The one begun and left without sending is still there. */
+    fun openNew(): ChatSession {
+        val session =
+            open.firstOrNull { it.unused }
+                ?: ChatSession(context, proot, null, "", home(), this).also {
+                    open += it
+                    restoreDraft(it)
+                }
+        show(session)
+        return session
+    }
+
+    private fun restoreDraft(session: ChatSession) {
+        val kept = prefs.getString(DRAFT + session.id.orEmpty(), null) ?: return
+        val parts = kept.split(ChatThread.FILES_MARK, limit = 2)
+        session.draft.edit { replace(0, length, parts[0]) }
+        session.files += parts.getOrNull(1)?.lines()?.filter { it.startsWith("/") }.orEmpty()
+    }
 
     private fun home() = if (proot.guestFile(WORK_DIR)?.isDirectory == true) WORK_DIR else Proot.GUEST_HOME
 
@@ -241,13 +288,7 @@ class ChatStore(
             session.files += there.files
             open -= there
         }
-        if (there == null) {
-            prefs.getString(DRAFT + chat.id, null)?.let { kept ->
-                val (text, files) = kept.split(ChatThread.FILES_MARK, limit = 2).let { it[0] to it.getOrNull(1)?.lines().orEmpty() }
-                session.draft.edit { replace(0, length, text) }
-                session.files += files.filter { it.startsWith("/") }
-            }
-        }
+        if (there == null) restoreDraft(session)
         cut -= chat.id
         session.load(chat.file)
         open += session
@@ -257,8 +298,9 @@ class ChatStore(
     /** The launcher can go at any time, for its update too: what wasn't sent, or read by Claude, is there again after. */
     private fun keepDrafts() =
         prefs.edit {
+            if (open.none { it.unused }) remove(DRAFT)
             for (s in open) {
-                val id = s.id ?: continue
+                val id = s.id ?: if (s.unused) "" else continue
                 val text = (s.queued.map { it.message } + s.draft.text.toString()).filter { it.isNotBlank() }.joinToString("\n\n")
                 val all = if (s.files.isEmpty()) text else text + ChatThread.FILES_MARK + s.files.joinToString("\n")
                 if (all.isBlank()) remove(DRAFT + id) else putString(DRAFT + id, all)
@@ -302,8 +344,12 @@ class ChatStore(
         files.execute {
             // A chat that moved to another folder has a transcript in each, the newest with all of it.
             val list = transcripts().sortedByDescending { it.lastModified() }.distinctBy { it.name }.take(MAX_CHATS).mapNotNull(::describe)
+            val busyThere = allWindows().filter { it.optString("status") == "busy" }.map { it.optString("sessionId") }.toSet()
+            val gone = deletedDir.listFiles().orEmpty().flatMap { it.listFiles { f -> f.name.endsWith(".jsonl") }.orEmpty().toList() }.sortedByDescending { it.lastModified() }.take(MAX_CHATS).mapNotNull(::describe)
             main.post {
                 saved = list
+                deleted = gone
+                elsewhere = busyThere - open.filter { it.running }.mapNotNull { it.id }.toSet()
                 listed = true
                 for (s in open) list.firstOrNull { it.id == s.id }?.let { s.title = it.title }
             }
@@ -367,10 +413,13 @@ class ChatStore(
 
     /** Claude Code keeps ~/.claude/sessions/<pid>.json for each window; one that was killed leaves its file behind. */
     @WorkerThread
-    private fun windows(id: String): List<JSONObject> =
+    private fun windows(id: String) = allWindows().filter { it.optString("sessionId") == id }
+
+    @WorkerThread
+    private fun allWindows(): List<JSONObject> =
         File(proot.rootfs, "root/.claude/sessions").listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { file ->
             val o = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return@mapNotNull null
-            o.takeIf { it.optInt("pid") > 1 && it.optString("sessionId") == id && statFields(File("/proc/${it.optInt("pid")}"))?.getOrNull(START_TIME) == it.optString("procStart") }
+            o.takeIf { it.optInt("pid") > 1 && statFields(File("/proc/${it.optInt("pid")}"))?.getOrNull(START_TIME) == it.optString("procStart") }
         }
 
     private fun holders(id: String) = windows(id).map { it.optInt("pid") }
@@ -397,6 +446,7 @@ class ChatStore(
         ask: ChatAsk? = null,
     ) {
         if (shown && current === session) return
+        session.id?.let { read(it, false) }
         post(session.id, session.title, what, text, ask)
     }
 
@@ -433,14 +483,29 @@ class ChatStore(
                 n.addAction(action.build())
             }
         }
+        // An answer takes the next words right there; what it waits for leave with takes buttons.
+        if (ask == null && id != null && open.any { it.id == id && it.asks.isEmpty() }) {
+            answerer
+            val words = RemoteInput.Builder(WORDS).setLabel(context.getString(R.string.chat_message)).build()
+            val intent = Intent(REPLY).setPackage(context.packageName).putExtra("id", id)
+            val send = PendingIntent.getBroadcast(context, code, intent, (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0) or PendingIntent.FLAG_UPDATE_CURRENT)
+            val action = Notification.Action.Builder(null, context.getString(R.string.chat_reply), send).addRemoteInput(words)
+            if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
+            n.addAction(action.build())
+        }
         nm.notify(CHANNEL, code, n.build())
     }
 
     private val answerer by lazy {
-        context.registerNotExported(IntentFilter(ANSWER)) { intent ->
+        context.registerNotExported(IntentFilter(ANSWER).apply { addAction(REPLY) }) { intent ->
             val id = intent.getStringExtra("id") ?: return@registerNotExported
             context.getSystemService(NotificationManager::class.java).cancel(CHANNEL, id.hashCode())
             val session = open.firstOrNull { it.id == id } ?: return@registerNotExported
+            if (intent.action == REPLY) {
+                session.sendWords(RemoteInput.getResultsFromIntent(intent)?.getCharSequence(WORDS)?.toString().orEmpty())
+                read(id, true)
+                return@registerNotExported
+            }
             val ask = session.asks.firstOrNull { it.id == intent.getStringExtra("ask") } ?: return@registerNotExported
             if (intent.getBooleanExtra("allow", false)) session.allow(ask, always = false) else session.deny(ask)
         }
@@ -450,10 +515,12 @@ class ChatStore(
         const val PINS = "pins"
         const val DRAFT = "draft:"
         const val WORKING = "working"
+        const val WORDS = "words"
         const val ANSWER = "dev.omalauncher.CHAT_ANSWER"
-        const val MODE = "mode"
-        const val MODEL = "model"
-        const val EFFORT = "effort"
+        const val OPTIONS = "options:"
+        const val LIMITS = "limits"
+        const val UNREAD = "unread"
+        const val REPLY = "dev.omalauncher.CHAT_REPLY"
         const val THOUGHTS = "thoughts"
         const val MODELS = "models"
         const val COMMANDS = "commands"

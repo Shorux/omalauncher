@@ -1,5 +1,10 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -212,11 +217,14 @@ internal fun Sheet(
     val focus = LocalFocusManager.current
     LaunchedEffect(Unit) { focus.clearFocus() }
     BackHandler(onBack = onDismiss)
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)).clickable(interactionSource = null, indication = null, onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
+    val away = remember { Animatable(1f) }
+    LaunchedEffect(Unit) { away.animateTo(0f, tween(280, easing = FastOutSlowInEasing)) }
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.4f * (1 - away.value)) }.clickable(interactionSource = null, indication = null, onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .padding(top = 48.dp)
+                .graphicsLayer { translationY = away.value * size.height }
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                 .background(Container.compositeOver(Palette.background))
                 .clickable(interactionSource = null, indication = null) {}

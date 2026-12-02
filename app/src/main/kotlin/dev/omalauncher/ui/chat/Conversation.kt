@@ -1,5 +1,7 @@
 package dev.omalauncher.ui.chat
 
+import dev.omalauncher.chat.ChatMode
+import androidx.compose.runtime.mutableStateMapOf
 import android.text.format.DateUtils
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -75,6 +77,7 @@ internal fun Conversation(
 ) {
     var options by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
+    var attaching by remember { mutableStateOf(false) }
     LaunchedEffect(session) {
         while (true) {
             if (store.shown) session.follow()
@@ -100,11 +103,56 @@ internal fun Conversation(
             }
             Box(Modifier.weight(1f).fillMaxWidth()) { Transcript(store, session) }
             val ask = session.asks.firstOrNull()
-            if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session) { options = true }
+            if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, onOptions = { options = true }, onAttach = { attaching = true })
         }
         if (options) Options(store, session) { options = false }
+        if (attaching) Attach(session) { attaching = false }
         if (details) Details(store, session) { details = false }
     }
+}
+
+internal sealed interface TurnRow {
+    data class One(
+        val item: ChatItem,
+        /** The turn's last words. */
+        val answer: Boolean = false,
+    ) : TurnRow
+
+    data class Fold(
+        val key: String,
+        val items: List<ChatItem>,
+        val took: Long,
+    ) : TurnRow
+}
+
+/** A turn that's over shows its question and answer; what led there is one line between them. */
+internal fun turnRows(
+    items: List<ChatItem>,
+    busy: Boolean,
+): List<TurnRow> {
+    val out = ArrayList<TurnRow>()
+    var i = 0
+    while (i < items.size) {
+        var began = 0L
+        (items[i] as? ChatItem.User)?.let {
+            out += TurnRow.One(it)
+            began = it.at
+            i++
+        }
+        var end = i
+        while (end < items.size && items[end] !is ChatItem.User) end++
+        val turn = items.subList(i, end)
+        val answer = if (busy && end == items.size) -1 else turn.indexOfLast { it is ChatItem.Reply }
+        val head = if (answer > 0) turn.subList(0, answer) else emptyList()
+        val folds = head.any { it is ChatItem.Tools } && head.none { it is ChatItem.Note && it.error }
+        if (folds) {
+            val ended = (turn[answer] as ChatItem.Reply).at
+            out += TurnRow.Fold("fold${head.first().key}", head.toList(), if (began in 1 until ended) ended - began else 0)
+        }
+        for (n in (if (folds) answer else 0) until turn.size) out += TurnRow.One(turn[n], answer = n == answer)
+        i = end
+    }
+    return out
 }
 
 @Composable
@@ -112,7 +160,11 @@ private fun Transcript(
     store: ChatStore,
     session: ChatSession,
 ) {
-    val shown = session.items.asReversed().toList()
+    val opened = remember { mutableStateMapOf<String, Boolean>() }
+    val shown =
+        turnRows(session.items.toList(), session.busy)
+            .flatMap { row -> if (row is TurnRow.Fold && opened[row.key] == true) listOf(row) + row.items.map { TurnRow.One(it) } else listOf(row) }
+            .asReversed()
     if (shown.isEmpty()) {
         if (session.loading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { BasicText(stringResource(R.string.chat_loading), style = Sans.copy(color = Faint)) }
@@ -135,10 +187,14 @@ private fun Transcript(
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
         ) {
             if (session.busy) item(key = "working") { Working(session) }
-            itemsIndexed(shown, key = { _, item -> item.key }) { i, item ->
-                when (item) {
+            itemsIndexed(shown, key = { _, row -> if (row is TurnRow.One) row.item.key else (row as TurnRow.Fold).key }) { i, row ->
+                if (row is TurnRow.Fold) {
+                    WorkFold(row, opened[row.key] == true) { opened[row.key] = opened[row.key] != true }
+                    return@itemsIndexed
+                }
+                when (val item = (row as TurnRow.One).item) {
                     is ChatItem.User -> UserBubble(item)
-                    is ChatItem.Reply -> Reply(item, answer = if (i == 0) !session.busy else shown[i - 1] is ChatItem.User)
+                    is ChatItem.Reply -> Reply(item, answer = row.answer)
                     is ChatItem.Tools -> WorkRun(item, live = i == 0 && session.busy, openThoughts = store.openThoughts)
                     is ChatItem.Note -> Note(item, if (item.canContinue && i == 0 && !session.busy) session::goOn else null)
                 }
@@ -189,7 +245,7 @@ private fun Welcome(
 }
 
 @Composable
-private fun doing(session: ChatSession): String {
+internal fun doing(session: ChatSession): String {
     val act = (session.items.lastOrNull() as? ChatItem.Tools)?.steps?.lastOrNull()?.act
     return when {
         session.stopping -> stringResource(R.string.chat_stopping)
@@ -218,7 +274,9 @@ private fun Working(session: ChatSession) {
     val step = (session.items.lastOrNull() as? ChatItem.Tools)?.steps?.lastOrNull()?.takeIf { session.doing == ChatDoing.Tool && it.at > 0 }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(10.dp).alpha(pulse).clip(CircleShape).background(Palette.accent))
-        BasicText(doing(session) + (step?.let { " · " + since(it.at) } ?: ""), Modifier.weight(1f), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        // The card right above names the step.
+        val named = session.items.lastOrNull() is ChatItem.Tools && !session.stopping && session.asks.isEmpty() && !session.retrying
+        BasicText(if (named) stringResource(R.string.chat_step_time, since(step?.at ?: session.startedAt)) else doing(session), Modifier.weight(1f), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 2, overflow = TextOverflow.Ellipsis)
         BasicText(stringResource(R.string.chat_total, since(session.startedAt)), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
     }
 }
@@ -243,6 +301,7 @@ private fun Details(
             Meter(stringResource(limit.label), stringResource(R.string.chat_limit_value, limit.percent, reset), limit.percent)
         }
         if (session.context100 < 0 && store.limits.isEmpty()) BasicText(stringResource(R.string.chat_context_later), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
+        if (session.model != null || session.effort != null || session.mode != ChatMode.Ask) BasicText(listOfNotNull(store.modelName(session.model), stringResource(session.mode.label)).joinToString(" · "), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
         Switch(stringResource(R.string.chat_open_thoughts), store.openThoughts) { store.openThoughts = it }
         if (chat != null) {
             val pinned = chat.id in store.pins
