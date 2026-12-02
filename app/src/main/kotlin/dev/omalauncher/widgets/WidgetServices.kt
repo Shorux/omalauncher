@@ -99,6 +99,7 @@ import dev.omalauncher.widgets.runtime.Modes
 import dev.omalauncher.widgets.runtime.Motion
 import dev.omalauncher.widgets.runtime.Notifications
 import dev.omalauncher.widgets.runtime.PhoneCalls
+import dev.omalauncher.widgets.runtime.PhoneSms
 import dev.omalauncher.widgets.runtime.Services
 import dev.omalauncher.widgets.runtime.Sim
 import dev.omalauncher.widgets.runtime.Streams
@@ -178,6 +179,7 @@ class WidgetServices(
     // Fork: screen time and steps.
     val wellbeing = Wellbeing(context)
     val calls = PhoneCalls(context, media)
+    val sms = PhoneSms(context)
     private val panels = SystemPanels(context)
 
     var launcherAction: ((String) -> Unit)? = null
@@ -249,6 +251,7 @@ class WidgetServices(
             "location" -> runtime.location.updates()
             "calendar" -> runtime.calendar.updates()
             "calls" -> calls.updates()
+            "sms" -> sms.updates()
             "airpods" -> airpods.updates()
             "wellbeing" -> wellbeing.updates()
             "apps" -> snapshotFlow { apps() }.flowOn(Dispatchers.Default)
@@ -603,6 +606,15 @@ class WidgetServices(
                     "contact" -> calls.contact(args.getOrNull(1))
                     "delete" -> calls.delete(args.getOrNull(1))
                     "undo" -> calls.undo()
+                    else -> Unit
+                }
+            }
+            "sms" -> {
+                if (args.getOrNull(1) == Null) return
+                return when (arg) {
+                    "request" -> sms.request()
+                    "send" -> sms.send(args.getOrNull(1), args.getOrNull(2))
+                    "open" -> sms.open(args.getOrNull(1))
                     else -> Unit
                 }
             }

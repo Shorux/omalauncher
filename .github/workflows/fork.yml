@@ -72,6 +72,21 @@ jobs:
         if: steps.sync.outputs.build == 'true'
         run: scripts/fetch-ghostty-vt.sh
 
+      # sherpa-onnx, the library voice runs on: the app doesn't compile without it. Kept until the script changes.
+      - uses: actions/cache@v6
+        if: steps.sync.outputs.build == 'true'
+        id: sherpa
+        with:
+          path: app/libs
+          key: sherpa-onnx-${{ runner.os }}-${{ hashFiles('scripts/fetch-sherpa.sh') }}
+
+      - name: Build sherpa-onnx
+        if: steps.sync.outputs.build == 'true' && steps.sherpa.outputs.cache-hit != 'true'
+        run: |
+          cmake=$(sed -n 's/^CMAKE_VERSION=//p' scripts/fetch-sherpa.sh)
+          [ -d "$ANDROID_HOME/cmake/$cmake" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmake;$cmake" >/dev/null
+          JAVA_HOME=$JAVA_HOME_17_X64 scripts/fetch-sherpa.sh
+
       - name: Write the signing key
         if: steps.sync.outputs.build == 'true'
         env:
