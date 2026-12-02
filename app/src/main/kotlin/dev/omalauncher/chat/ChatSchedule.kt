@@ -202,7 +202,7 @@ class ChatSchedule(
     val past get() = kept.values.flatMapTo(HashSet()) { it.chats.drop(1) }
 
     fun put(plan: ChatPlan) {
-        val text = plan.toJson().toString(2) + "\n"
+        val text = plan.toJson().toString(2).replace("\\/", "/") + "\n"
         val old = plans.firstOrNull { it.name == plan.name }
         plans = if (old == null) plans + plan else plans.map { if (it.name == plan.name) plan else it }
         if (old == null || plan.retimed(old)) kept = kept + (plan.name to (kept[plan.name] ?: Kept(0)).copy(since = System.currentTimeMillis()))
