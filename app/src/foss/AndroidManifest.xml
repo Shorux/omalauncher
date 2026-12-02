@@ -14,6 +14,8 @@
     <!-- Fork: the launcher installs its own releases from GitHub (ApkInstall), without a question from Android 12 on. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- Fork: scheduled chats with Claude (ChatSchedule) run while the phone sleeps. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-feature
         android:name="android.hardware.telephony"
         android:required="false" />
@@ -22,6 +24,10 @@
         <!-- Fork: the buttons of the notification about a new build. -->
         <receiver
             android:name=".UpdateNoticeReceiver"
+            android:exported="false" />
+        <!-- Fork: wakes the launcher for a scheduled chat. -->
+        <receiver
+            android:name=".chat.ChatSchedule$Receiver"
             android:exported="false" />
     </application>
 </manifest>

@@ -1,0 +1,355 @@
+package dev.omalauncher.ui.chat
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.text.format.DateUtils
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.omalauncher.R
+import dev.omalauncher.chat.ChatMode
+import dev.omalauncher.chat.ChatPlan
+import dev.omalauncher.chat.ChatStore
+import dev.omalauncher.ui.Palette
+import kotlinx.coroutines.delay
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZonedDateTime
+import java.time.format.TextStyle
+import java.util.Locale
+
+/** Fork: what Claude does by itself, and when ([ChatPlan]). */
+@Composable
+internal fun PlanList(
+    store: ChatStore,
+    onBack: () -> Unit,
+) {
+    val schedule = store.schedule
+    val context = LocalContext.current
+    var edited by remember { mutableStateOf<ChatPlan?>(null) }
+    var held by remember { mutableStateOf(schedule.held()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2000)
+            held = schedule.held()
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 128.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item(key = "title") {
+                Row(Modifier.padding(top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground, onClick = onBack)
+                    BasicText(stringResource(R.string.chat_plans), Modifier.padding(start = 8.dp), style = Sans.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold))
+                }
+            }
+            if (schedule.plans.isEmpty()) {
+                item(key = "about") { BasicText(stringResource(R.string.chat_plans_about), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = Sans.copy(color = Faint)) }
+                items(listOf(R.string.chat_plan_idea_morning to 8, R.string.chat_plan_idea_updates to 12, R.string.chat_plan_idea_files to 20)) { (idea, hour) ->
+                    val text = stringResource(idea)
+                    BasicText(
+                        text,
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).clickable { edited = newPlan(text).copy(time = LocalTime.of(hour, 0), days = if (hour == 8) emptySet() else setOf(DayOfWeek.SUNDAY)) }.padding(16.dp),
+                        style = Sans,
+                    )
+                }
+            }
+            if (schedule.plans.isNotEmpty() && held) {
+                item(key = "held") {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Palette.accent.copy(alpha = 0.16f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        BasicText(stringResource(R.string.chat_plans_held), style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp))
+                        Pill(stringResource(R.string.chat_allow), filled = true) { letRun(context) }
+                    }
+                }
+            }
+            if (schedule.waitsForCharge) item(key = "charge") { BasicText(stringResource(R.string.chat_plans_charge), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Palette.accent)) }
+            items(schedule.plans, key = { it.name }) { plan -> PlanRow(store, plan) { edited = plan } }
+        }
+        Row(
+            Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.navigationBars).padding(20.dp).clip(RoundedCornerShape(20.dp)).background(Palette.accent).clickable { edited = newPlan("") }.padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Glyph(Mark.Plus, Palette.background, 20)
+            BasicText(stringResource(R.string.chat_plan_new), style = Sans.copy(color = Palette.background, fontWeight = FontWeight.SemiBold))
+        }
+        edited?.let { PlanSheet(store, it) { edited = null } }
+    }
+}
+
+private fun letRun(context: Context) {
+    val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + context.packageName))
+    runCatching { context.startActivity(ask) }.onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } }
+}
+
+internal fun newPlan(
+    message: String,
+    folder: String? = null,
+): ChatPlan = ChatPlan("task-" + (System.currentTimeMillis() / 1000).toString(36), "", message).let { if (folder == null) it else it.copy(folder = folder) }
+
+@Composable
+private fun PlanRow(
+    store: ChatStore,
+    plan: ChatPlan,
+    onClick: () -> Unit,
+) {
+    val kept = store.schedule.kept[plan.name]
+    val working = store.open.any { it.plan?.name == plan.name && it.busy }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).clickable(onClick = onClick).padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            BasicText(plan.title, style = Sans.copy(fontWeight = FontWeight.Medium, color = if (plan.on) Palette.foreground else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(whenOf(plan), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val next = store.schedule.nextOf(plan)
+            val state =
+                when {
+                    working -> stringResource(R.string.chat_working)
+                    next != null -> stringResource(R.string.chat_plan_next, dayAndTime(next))
+                    kept != null && kept.ranAt > 0 -> stringResource(R.string.chat_plan_ran, clock(kept.ranAt))
+                    else -> stringResource(R.string.chat_plan_off)
+                }
+            BasicText(state, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (working || next != null) Palette.accent else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        // One whose day is past has nothing to turn on.
+        if (plan.repeat != ChatPlan.Repeat.Once || next(plan)) Toggle(plan.on) { store.schedule.put(plan.copy(on = !plan.on)) }
+    }
+}
+
+private fun next(plan: ChatPlan) = plan.next(ZonedDateTime.now()) != null
+
+@Composable
+internal fun whenOf(plan: ChatPlan): String {
+    val time = "%d:%02d".format(plan.time.hour, plan.time.minute)
+    return when (plan.repeat) {
+        ChatPlan.Repeat.Hours -> pluralStringResource(R.plurals.chat_plan_hours, plan.hours, plan.hours)
+        ChatPlan.Repeat.Once -> stringResource(R.string.chat_plan_once_at, plan.date?.let { dayName(it) }.orEmpty(), time)
+        ChatPlan.Repeat.Days ->
+            when (plan.days) {
+                emptySet<DayOfWeek>(), DayOfWeek.entries.toSet() -> stringResource(R.string.chat_plan_daily_at, time)
+                WEEKDAYS -> stringResource(R.string.chat_plan_weekdays_at, time)
+                else -> stringResource(R.string.chat_plan_days_at, plan.days.sorted().joinToString(", ", transform = ::shortDay), time)
+            }
+    }
+}
+
+private val WEEKDAYS = DayOfWeek.entries.take(5).toSet()
+
+private fun shortDay(day: DayOfWeek) = day.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+
+@Composable
+private fun dayName(day: LocalDate): String {
+    val context = LocalContext.current
+    return when (day) {
+        LocalDate.now() -> stringResource(R.string.chat_day_today)
+        LocalDate.now().plusDays(1) -> stringResource(R.string.chat_day_tomorrow)
+        else -> DateUtils.formatDateTime(context, day.atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_ALL or DateUtils.FORMAT_NO_YEAR)
+    }
+}
+
+@Composable
+private fun dayAndTime(at: ZonedDateTime) = stringResource(R.string.chat_plan_once_at, dayName(at.toLocalDate()), "%d:%02d".format(at.hour, at.minute))
+
+/** A new one, or one there is: then with the chats it began. */
+@Composable
+internal fun PlanSheet(
+    store: ChatStore,
+    from: ChatPlan,
+    onDismiss: () -> Unit,
+) {
+    val schedule = store.schedule
+    val there = remember { schedule.plans.any { it.name == from.name } }
+    var plan by remember { mutableStateOf(from.copy(days = from.days.ifEmpty { DayOfWeek.entries.toSet() }, date = from.date ?: LocalDate.now().plusDays(1))) }
+    val message = rememberTextFieldState(from.message)
+    val title = rememberTextFieldState(from.title)
+    var how by remember { mutableStateOf(false) }
+
+    fun whole(): ChatPlan {
+        val words = message.text.toString().trim()
+        val now = plan.copy(
+            message = words,
+            title = title.text.toString().trim().ifEmpty { ChatPlan.titleOf(words) },
+            days = if (plan.days.size == 7) emptySet() else plan.days,
+            date = plan.date.takeIf { plan.repeat == ChatPlan.Repeat.Once },
+        )
+        // A new time is meant to be kept.
+        return if (now.retimed(from)) now.copy(on = true) else now
+    }
+    Sheet(stringResource(if (there) R.string.chat_plan else R.string.chat_plan_new), onDismiss) {
+        val box = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Container).padding(16.dp)
+        Field(message, stringResource(R.string.chat_plan_message), box)
+        Box(Modifier.height(8.dp))
+        Field(title, stringResource(R.string.chat_plan_title), box, lines = 1)
+        SheetHeading(stringResource(R.string.chat_plan_when))
+        Chips {
+            for ((repeat, name) in listOf(ChatPlan.Repeat.Days to R.string.chat_plan_by_days, ChatPlan.Repeat.Hours to R.string.chat_plan_by_hours, ChatPlan.Repeat.Once to R.string.chat_plan_once)) {
+                Chip(stringResource(name), plan.repeat == repeat) { plan = plan.copy(repeat = repeat) }
+            }
+        }
+        when (plan.repeat) {
+            ChatPlan.Repeat.Days ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    for (day in DayOfWeek.entries) {
+                        val on = day in plan.days
+                        Box(
+                            Modifier.size(42.dp).clip(CircleShape).background(if (on) Palette.accent else Container).clickable { plan = plan.copy(days = if (!on) plan.days + day else if (plan.days.size > 1) plan.days - day else plan.days) },
+                            contentAlignment = Alignment.Center,
+                        ) { BasicText(shortDay(day), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (on) Palette.background else Palette.foreground), maxLines = 1) }
+                    }
+                }
+            ChatPlan.Repeat.Hours -> Chips { for (n in listOf(1, 2, 3, 4, 6, 12)) Chip(pluralStringResource(R.plurals.chat_plan_hours, n, n), plan.hours == n) { plan = plan.copy(hours = n) } }
+            ChatPlan.Repeat.Once ->
+                Chips {
+                    val today = LocalDate.now()
+                    val days = (0L..6L).map(today::plusDays)
+                    for (day in days + listOfNotNull(plan.date?.takeIf { it !in days && it > today })) Chip(dayName(day), plan.date == day) { plan = plan.copy(date = day) }
+                }
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            if (plan.repeat == ChatPlan.Repeat.Hours) BasicText(stringResource(R.string.chat_plan_counted_from), Modifier.padding(end = 12.dp), style = Sans.copy(fontSize = 15.sp, color = Faint))
+            Wheel((0..23).toList(), plan.time.hour) { plan = plan.copy(time = plan.time.withHour(it)) }
+            BasicText(":", style = Sans.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold))
+            Wheel(((0..55 step 5) + from.time.minute).distinct().sorted(), plan.time.minute) { plan = plan.copy(time = plan.time.withMinute(it)) }
+        }
+        val next = plan.next(ZonedDateTime.now())
+        BasicText(
+            if (next == null) stringResource(R.string.chat_plan_past) else stringResource(R.string.chat_plan_next, dayAndTime(next)),
+            Modifier.padding(horizontal = 14.dp, vertical = 4.dp).align(Alignment.CenterHorizontally),
+            style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (next == null) Palette.red else Palette.accent),
+        )
+        Switch(stringResource(R.string.chat_plan_quiet), plan.quiet) { plan = plan.copy(quiet = it) }
+        if (plan.repeat != ChatPlan.Repeat.Once) Switch(stringResource(R.string.chat_plan_same_chat), plan.sameChat) { plan = plan.copy(sameChat = it) }
+        Choice(stringResource(R.string.chat_options), listOf(stringResource(plan.mode.label), store.modelName(plan.model), folderName(plan.folder)).joinToString(" · "), false) { how = !how }
+        if (how) {
+            SheetHeading(stringResource(R.string.chat_options_mode))
+            for (mode in ChatMode.entries) Choice(stringResource(mode.label), stringResource(mode.about), plan.mode == mode) { plan = plan.copy(mode = mode) }
+            SheetHeading(stringResource(R.string.chat_options_model))
+            Chips {
+                Chip(stringResource(R.string.chat_model_default), plan.model == null) { plan = plan.copy(model = null) }
+                for (model in store.models.filter { it.id != "default" && !it.id.startsWith("claude-") || it.id == plan.model }) Chip(model.name, plan.model == model.id) { plan = plan.copy(model = model.id) }
+            }
+            SheetHeading(stringResource(R.string.chat_folder))
+            Chips { for (folder in (listOf(plan.folder) + store.folders).distinct().sorted().take(10)) Chip(if (folder == "/root") stringResource(R.string.chat_home) else folderName(folder), plan.folder == folder) { plan = plan.copy(folder = folder) } }
+        }
+        Row(Modifier.padding(top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill(stringResource(R.string.chat_cancel), Modifier.weight(1f), onClick = onDismiss)
+            Pill(stringResource(R.string.chat_save), Modifier.weight(1f), filled = true, enabled = message.text.isNotBlank() && next != null) {
+                schedule.put(whole())
+                onDismiss()
+            }
+        }
+        if (!there) return@Sheet
+        Action(stringResource(R.string.chat_plan_run), icon = ChatIcons.Play) {
+            schedule.run(whole())
+            onDismiss()
+        }
+        Action(stringResource(R.string.chat_plan_remove), Palette.red, ChatIcons.Delete) {
+            schedule.remove(plan)
+            onDismiss()
+        }
+        val chats = schedule.kept[plan.name]?.chats.orEmpty().mapNotNull { id -> store.saved.firstOrNull { it.id == id } }
+        if (chats.isNotEmpty()) SheetHeading(stringResource(R.string.chat_plan_chats))
+        for (chat in chats) {
+            Choice(clock(chat.at), chat.title, false) {
+                onDismiss()
+                store.openSaved(chat)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Chips(content: @Composable () -> Unit) = FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+
+/** What's left of its scrolling isn't the sheet's to move by. */
+private object Keeps : NestedScrollConnection {
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ) = available
+
+    override suspend fun onPostFling(
+        consumed: Velocity,
+        available: Velocity,
+    ) = available
+}
+
+@Composable
+private fun Wheel(
+    values: List<Int>,
+    value: Int,
+    onChange: (Int) -> Unit,
+) {
+    val list = rememberLazyListState(values.indexOf(value).coerceAtLeast(0))
+    val change by rememberUpdatedState(onChange)
+    val middle by remember { derivedStateOf { (list.firstVisibleItemIndex + if (list.firstVisibleItemScrollOffset * 2 > (list.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: Int.MAX_VALUE / 4)) 1 else 0).coerceIn(values.indices) } }
+    LaunchedEffect(list) { snapshotFlow { middle }.collect { change(values[it]) } }
+    Box(Modifier.nestedScroll(Keeps), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(76.dp, 48.dp).clip(RoundedCornerShape(16.dp)).background(Container))
+        LazyColumn(Modifier.width(84.dp).height(144.dp), state = list, contentPadding = PaddingValues(vertical = 48.dp), flingBehavior = rememberSnapFlingBehavior(list), horizontalAlignment = Alignment.CenterHorizontally) {
+            items(values.size) { i ->
+                Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
+                    BasicText("%02d".format(values[i]), style = Sans.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold, color = if (i == middle) Palette.foreground else Palette.foreground.copy(alpha = 0.3f)))
+                }
+            }
+        }
+    }
+}
+
+/** Beside a chat's name: a task began it. */
+@Composable
+internal fun ClockMark() = Image(ChatIcons.Clock, stringResource(R.string.chat_plans), Modifier.size(16.dp), colorFilter = ColorFilter.tint(Faint))

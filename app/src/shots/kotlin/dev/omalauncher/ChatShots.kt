@@ -1,5 +1,12 @@
 package dev.omalauncher
 
+import dev.omalauncher.ui.chat.PlanSheet
+import dev.omalauncher.ui.chat.PlanList
+import dev.omalauncher.ui.chat.FilesBack
+import dev.omalauncher.chat.ChatThoughts
+import dev.omalauncher.chat.ChatPlan
+import dev.omalauncher.chat.ChatUndone
+import dev.omalauncher.chat.ChatUndo
 import org.junit.Assert.assertEquals
 import dev.omalauncher.ui.chat.MessageMenu
 import dev.omalauncher.ui.chat.Changes
@@ -88,6 +95,12 @@ class ChatShots {
             "large" to ::large,
             "rewritten" to ::rewritten,
             "search" to ::search,
+            "undo" to ::undo,
+            "filesBack" to ::filesBack,
+            "times" to ::times,
+            "plans" to ::plans,
+            "noThoughts" to ::noThoughts,
+            "pulled" to ::pulled,
         )) {
             runCatching {
                 chats()
@@ -102,6 +115,8 @@ class ChatShots {
 
     private fun chats() {
         File(context.filesDir, "arch").deleteRecursively()
+        File(context.noBackupFilesDir, "chat-undo").deleteRecursively()
+        context.getSharedPreferences("chat-schedule", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("chat", Context.MODE_PRIVATE).edit().clear().commit()
         Palette.apply(DARK)
         context.applicationInfo.nativeLibraryDir = File(context.filesDir, "native").path
@@ -310,7 +325,7 @@ class ChatShots {
         val s = opened()
         val item = s.items.filterIsInstance<ChatItem.User>().last()
         assertTrue("no id to go back to", item.uuid.isNotEmpty() && item.after != null)
-        shot("21-message") { Over { MessageMenu(s, item, {}) {} } }
+        shot("21-message") { Over { MessageMenu(s, item, {}, {}) {} } }
     }
 
     private fun editing() {
@@ -356,12 +371,163 @@ class ChatShots {
         println("search: " + store.hits.values)
     }
 
+    /** All that was done for a message goes, by whatever it was done, and comes back. */
+    private fun undo() {
+        val home = File(context.filesDir, "undo-home").apply { deleteRecursively() }
+        val kept = File(context.filesDir, "undo-kept").apply { deleteRecursively() }
+        val old = now - 3_600_000
+
+        fun put(
+            path: String,
+            text: String,
+        ) = File(home, path).apply {
+            parentFile!!.mkdirs()
+            writeText(text)
+        }
+        for ((path, text) in listOf("a.txt" to "one", "b.txt" to "two", "run.sh" to "x", "repo/.git/HEAD" to "ref: refs/heads/main", "repo/.git/refs/heads/main" to "c1", "repo/.git/index" to "i1", "repo/f.txt" to "f")) put(path, text).setLastModified(old)
+        File(home, "run.sh").setExecutable(true)
+        java.nio.file.Files.createSymbolicLink(File(home, "link").toPath(), File("a.txt").toPath())
+        val undo = ChatUndo({ listOf("/root" to home) }, kept)
+
+        fun begin(id: String) {
+            var sent = false
+            undo.begin(this, id, false) { sent = true }
+            settle { sent }
+        }
+
+        fun since(vararg ids: String): List<ChatUndone> {
+            var found: List<ChatUndone>? = null
+            undo.since(ids.toSet(), false) { list, whole ->
+                assertTrue("not all known", whole)
+                found = list
+            }
+            settle { found != null }
+            return found!!
+        }
+
+        fun tree() = home.walkTopDown().filter { !it.isDirectory }.associate { it.relativeTo(home).path to it.readText() }
+        val was = tree()
+        begin("m1")
+        assertEquals(emptyList<ChatUndone>(), since("m1"))
+        begin("m2")
+        put("a.txt", "ONE")
+        File(home, "b.txt").delete()
+        File(home, "run.sh").delete()
+        File(home, "link").delete()
+        put("new/deep/c.txt", "three")
+        put("new/node_modules/lib.js", "lib")
+        put("repo/.git/refs/heads/main", "c2")
+        put("repo/.git/index", "i2")
+        undo.end(this, false)
+        val found = since("m2")
+        println("undo: " + found.joinToString { it.path + " " + it.what })
+        assertEquals(setOf("a.txt", "b.txt", "run.sh", "link", "new/deep/c.txt", "new/node_modules", "repo/.git/refs/heads/main", "repo/.git/index"), found.mapTo(HashSet()) { it.path.removePrefix("/root/") })
+        assertTrue(found.none { it.later || it.shared || it.lost })
+        assertEquals(1, ChatUndo.grouped(found).count { it.first.what == ChatUndone.What.Commits && it.second.size == 2 })
+        assertEquals(found.size, since("m1", "m2").size)
+        val did = tree()
+        var token = ""
+        undo.back(setOf("m2"), found.mapTo(HashSet()) { it.path }, false) { _, t -> token = t }
+        settle { token.isNotEmpty() }
+        assertEquals(was, tree())
+        assertTrue("isn't a program any more", File(home, "run.sh").canExecute())
+        assertTrue("an empty folder stayed", !File(home, "new").exists())
+        assertEquals(emptyList<ChatUndone>(), since("m2"))
+        // And back again.
+        val again = HashSet<String>()
+        var known = false
+        undo.since(setOf(token), false) { list, _ ->
+            assertTrue(list.none { it.lost })
+            list.mapTo(again) { it.path }
+            known = true
+        }
+        settle { known }
+        var last = ""
+        undo.back(setOf(token), again, false) { _, t -> last = t }
+        settle { last.isNotEmpty() }
+        assertEquals(did, tree())
+        // Changed by somebody else since, and read by another launcher.
+        begin("m3")
+        put("a.txt", "Claude's")
+        undo.end(this, false)
+        begin("m4")
+        since("m4")
+        val fresh = ChatUndo({ listOf("/root" to home) }, kept)
+        var after: List<ChatUndone>? = null
+        fresh.since(setOf("m3"), false) { list, whole ->
+            assertTrue("forgotten", whole)
+            after = list
+        }
+        settle { after != null }
+        assertEquals(listOf("/root/a.txt"), after!!.map { it.path })
+    }
+
+    private fun filesBack() {
+        val s = opened()
+        val item = s.items.filterIsInstance<ChatItem.User>().last()
+        val home = File(context.filesDir, "arch/root/claude").apply { mkdirs() }
+        File(home, "notes.md").writeText("x")
+        File(home, "old.txt").writeText("x")
+        var sent = false
+        store.undo.begin(this, item.uuid, false) { sent = true }
+        settle { sent }
+        File(home, "notes.md").writeText("yy")
+        File(home, "old.txt").delete()
+        File(home, "report.html").writeText("new")
+        store.undo.end(this, false)
+        shot("25-files-back") { Over { FilesBack(s, item) {} } }
+    }
+
+    private fun times() {
+        val zone = java.time.ZoneId.of("Asia/Tashkent")
+        // A Thursday.
+        val from = java.time.ZonedDateTime.of(2026, 12, 3, 10, 0, 0, 0, zone)
+
+        fun next(json: String) = ChatPlan.parse("t", json).next(from)?.toLocalDateTime().toString()
+        assertEquals("2026-12-04T09:00", next("""{"message":"m","time":"9:00"}"""))
+        assertEquals("2026-12-03T11:30", next("""{"message":"m","time":"11:30","days":"daily"}"""))
+        assertEquals("2026-12-07T09:00", next("""{"message":"m","time":"09:00","days":["mon","thu"]}"""))
+        assertEquals("2026-12-03T12:00", next("""{"message":"m","every_hours":3}"""))
+        assertEquals("2026-12-05T08:15", next("""{"message":"m","date":"2026-12-05","time":"08:15"}"""))
+        assertEquals("null", next("""{"message":"m","date":"2026-12-01","time":"08:15"}"""))
+        for (wrong in listOf("{}", """{"message":"m"}""", """{"message":"m","time":"25:00"}""", """{"message":"m","time":"09:00","days":["xx"]}""", """{"message":"m","every_hours":0}""")) assertTrue(wrong, runCatching { ChatPlan.parse("t", wrong) }.isFailure)
+        val plan = ChatPlan.parse("t", """{"message":"m","time":"09:00","days":["mon","thu"],"quiet":true,"model":"haiku"}""")
+        assertEquals(plan, ChatPlan.parse("t", plan.toJson().toString()))
+    }
+
+    private fun plans() {
+        shot("26-plans-empty") { PlanList(store) {} }
+        val morning = ChatPlan("morning", "Утренняя сводка", "Собери утреннюю сводку: погода, календарь на сегодня и заряд телефона", days = emptySet())
+        store.schedule.put(morning)
+        store.schedule.put(ChatPlan("updates", "Обновления Linux", "Проверь обновления", days = setOf(java.time.DayOfWeek.SUNDAY), on = false))
+        store.schedule.put(ChatPlan("builds", "Новые сборки лаунчера", "Проверь сборки", repeat = ChatPlan.Repeat.Hours))
+        store.schedule.began(morning, id(2))
+        store.schedule.began(morning, WORK)
+        shot("27-plans") { PlanList(store) {} }
+        shot("28-plan") { Box(Modifier.fillMaxSize()) { PlanSheet(store, morning) {} } }
+        shot("29-list-plans") { App() }
+        assertTrue(File(context.filesDir, "arch/root/.config/omalauncher/schedule/morning.json").isFile)
+    }
+
+    private fun noThoughts() {
+        store.thoughts = ChatThoughts.Never
+        working()
+        shot("30-no-thoughts") { App() }
+    }
+
+    /** A sheet goes with the finger. */
+    private fun pulled() {
+        opened()
+        shot("31-pulled", MORE, pull = 700f) { App() }
+    }
+
     @Composable
     private fun App() = ChatScreen(store, onEdit = {}, onFolder = {}, onLogin = {}, onExit = {})
 
     private fun shot(
         name: String,
         touch: Touch? = null,
+        pull: Float = 0f,
         content: @Composable () -> Unit,
     ) {
         shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
@@ -412,6 +578,23 @@ class ChatShots {
             }
             send(MotionEvent.ACTION_UP, SystemClock.uptimeMillis())
             pass(25)
+            if (pull > 0) {
+                fun finger(
+                    action: Int,
+                    y: Float,
+                ) = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, 500f, y, 0).let {
+                    view.dispatchTouchEvent(it)
+                    it.recycle()
+                }
+                finger(MotionEvent.ACTION_DOWN, 1000f)
+                for (i in 1..14) {
+                    pass(1)
+                    finger(MotionEvent.ACTION_MOVE, 1000f + pull * i / 14)
+                }
+                pass(3)
+                finger(MotionEvent.ACTION_UP, 1000f + pull)
+                pass(25)
+            }
         }
         assertTrue("$name has no size", view.width > 0 && view.height > 0)
         val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)

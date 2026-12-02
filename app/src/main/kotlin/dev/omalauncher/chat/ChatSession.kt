@@ -66,6 +66,19 @@ enum class ChatMode(
     Plan("plan", R.string.chat_mode_plan, R.string.chat_mode_plan_about),
 }
 
+/** What goes back with a message: [files] by what's shown of them and what that stands for, and [edited], which only Claude Code knows of. */
+@Immutable
+class ChatBack(
+    val files: List<Pair<ChatUndone, List<String>>>,
+    val edited: List<String>,
+    named: (String) -> Boolean,
+) {
+    /** Without what may be another's. */
+    val usual = files.map { it.first }.filter { !it.lost && !it.later && (!it.shared || it.what != ChatUndone.What.Commits && named(it.path)) }.mapTo(HashSet()) { it.path }
+
+    val count = usual.size + edited.size
+}
+
 /** Said while Claude works: it reads it at its next step. */
 @Immutable
 data class ChatQueued(
@@ -104,6 +117,8 @@ class ChatSession(
     title: String,
     cwd: String,
     private val store: ChatStore,
+    /** The scheduled task it was begun by. */
+    val plan: ChatPlan? = null,
 ) {
     /** Can change until the chat begins. */
     var cwd by mutableStateOf(cwd)
@@ -113,7 +128,7 @@ class ChatSession(
 
     var title by mutableStateOf(title)
 
-    private val kept = store.optionsOf(id)
+    private val kept = if (plan != null) ChatStore.Options(plan.mode, plan.model, plan.effort) else store.optionsOf(id)
 
     /** Each chat has its own; a new one begins with what was chosen last. */
     var mode by mutableStateOf(kept.mode)
@@ -269,7 +284,8 @@ class ChatSession(
     var editing by mutableStateOf<ChatItem.User?>(null)
         private set
 
-    var editingHasFiles by mutableStateOf(false)
+    /** What would go back with it, once that's known. */
+    var editingBack by mutableStateOf<ChatBack?>(null)
         private set
 
     /** Whether the files go back with it. */
@@ -281,8 +297,9 @@ class ChatSession(
     fun edit(item: ChatItem.User) {
         if (busy || item.uuid.isEmpty()) return
         editing = item
-        editingHasFiles = changes(items.dropWhile { it.key != item.key }).isNotEmpty()
-        editingFiles = editingHasFiles
+        editingBack = null
+        editingFiles = true
+        filesSince(item, ask = changes(items.dropWhile { it.key != item.key }).isNotEmpty()) { if (editing === item) editingBack = it }
         draft.edit {
             replace(0, length, item.text)
             placeCursorAtEnd()
@@ -293,6 +310,7 @@ class ChatSession(
 
     fun stopEditing() {
         editing = null
+        editingBack = null
         draft.clearText()
         files.clear()
     }
@@ -304,55 +322,99 @@ class ChatSession(
     ) {
         if (busy) return
         val after = old.after
+        val back = editingBack
+        stopEditing()
 
-        fun go() {
-            stopEditing()
+        fun go(note: () -> Unit = {}) {
             if (after == null) return store.beginAnew(this, message)
             end()
             val from = items.indexOfFirst { it.key == old.key }
             if (from >= 0) items.removeRange(from, items.size)
+            note()
             talk.lastAssistant = after
             resumeAt = after
             say(message)
         }
-        if (editingFiles) bringBack(old) { go() } else go()
+        if (editingFiles && back != null && back.count > 0) bringBack(old, back, back.usual) { count, token -> go { noteFilesBack(count, token) } } else go()
     }
 
     /** With Claude running, started if it isn't. */
-    private fun withClaude(then: () -> Unit) {
+    private fun withClaude(
+        cant: () -> Unit,
+        then: () -> Unit,
+    ) {
         val id = id
         if (process != null) return then()
-        if (id == null || waiting != null) return
+        if (id == null || waiting != null) return cant()
         thread(name = "chat-take", isDaemon = true) {
             store.closeElsewhere(id)
             main.post {
-                if (process != null || start()) then()
+                if (process != null || start()) then() else cant()
                 scheduleIdle()
             }
         }
     }
 
-    /** What going back to before [item] would do to files; null if that can't be. */
+    /** The messages from [item] on: what was done for any of them goes. */
+    private fun messagesFrom(item: ChatItem.User) = items.dropWhile { it.key != item.key }.filterIsInstance<ChatItem.User>().mapTo(HashSet()) { it.uuid }
+
+    /** What going back to before [item] would do to files; null if that can't be known. */
     fun filesSince(
         item: ChatItem.User,
-        then: (List<String>?) -> Unit,
-    ) = withClaude {
-        request(json("subtype" to "rewind_files", "user_message_id" to item.uuid, "dry_run" to true)) { answer ->
-            val list = answer?.takeIf { it.optBoolean("canRewind") }?.optJSONArray("filesChanged")
-            then(list?.let { l -> (0 until l.length()).map(l::optString) })
+        ask: Boolean = true,
+        then: (ChatBack?) -> Unit,
+    ) {
+        val messages = messagesFrom(item)
+        store.undo.since(messages, store.elsewhere.isNotEmpty()) { found, whole ->
+            val rows = ChatUndo.grouped(found)
+            if (whole || !ask) return@since then(ChatBack(rows, emptyList(), named(item)))
+            // Said before the launcher kept files, or in another window: Claude Code knows of its own edits.
+            withClaude({ then(ChatBack(rows, emptyList(), named(item)).takeIf { rows.isNotEmpty() }) }) {
+                request(json("subtype" to "rewind_files", "user_message_id" to item.uuid, "dry_run" to true)) { answer ->
+                    val list = answer?.takeIf { it.optBoolean("canRewind") }?.optJSONArray("filesChanged")?.let { l -> (0 until l.length()).map(l::optString) }
+                    then(if (list == null && rows.isEmpty()) null else ChatBack(rows, list.orEmpty().filter { path -> found.none { it.path == path } }, named(item)))
+                }
+            }
         }
+    }
+
+    /** Names of files this chat spoke of in its work, to tell its own from another's. */
+    private fun named(item: ChatItem.User): (String) -> Boolean {
+        val steps = items.dropWhile { it.key != item.key }.filterIsInstance<ChatItem.Tools>().flatMap { it.steps }.map { it.detail }
+        return { path -> path.substringAfterLast('/').let { name -> steps.any { name in it } } }
     }
 
     fun bringBack(
         item: ChatItem.User,
-        then: (Boolean) -> Unit,
-    ) = withClaude {
-        request(json("subtype" to "rewind_files", "user_message_id" to item.uuid)) { answer ->
-            then(answer?.optBoolean("canRewind") == true)
-        }
+        back: ChatBack,
+        rows: Set<String>,
+        then: (Int, String) -> Unit,
+    ) {
+        val paths = back.files.filter { it.first.path in rows }.flatMapTo(HashSet()) { it.second }
+        val claudes: ((() -> Unit) -> Unit)? =
+            if (back.edited.isEmpty()) {
+                null
+            } else {
+                { done -> withClaude(done) { request(json("subtype" to "rewind_files", "user_message_id" to item.uuid)) { done() } } }
+            }
+        store.undo.back(messagesFrom(item), paths, store.elsewhere.isNotEmpty(), claudes) { _, token -> then(rows.size + back.edited.size, token) }
     }
 
-    fun noteFilesBack(count: Int) = talk.note(context.resources.getQuantityString(R.plurals.chat_files_back, count, count))
+    fun noteFilesBack(
+        count: Int,
+        token: String,
+    ) = talk.note(context.resources.getQuantityString(R.plurals.chat_files_back, count, count), undo = token)
+
+    /** As they were before they went back. */
+    fun undoBack(note: ChatItem.Note) {
+        val token = note.undo ?: return
+        items.indexOfFirst { it.key == note.key }.takeIf { it >= 0 }?.let { items[it] = note.copy(undo = null) }
+        store.undo.since(setOf(token), false) { found, _ ->
+            store.undo.back(setOf(token), found.mapTo(HashSet()) { it.path }, false) { count, _ ->
+                talk.note(context.getString(if (count > 0) R.string.chat_files_back_undone else R.string.chat_files_back_none))
+            }
+        }
+    }
 
     fun goOn() {
         say(context.getString(R.string.chat_continue_message))
@@ -385,7 +447,15 @@ class ChatSession(
         return true
     }
 
-    private fun tell(message: ChatQueued) = write(json("type" to "user", "uuid" to message.uuid, "message" to json("role" to "user", "content" to message.message)))
+    private fun tell(message: ChatQueued) {
+        val p = process
+
+        fun send() {
+            if (process === p) write(json("type" to "user", "uuid" to message.uuid, "message" to json("role" to "user", "content" to message.message)))
+        }
+        // What's read later is looked at when it's read.
+        if (queued.any { it.uuid == message.uuid }) send() else store.undo.begin(this, message.uuid, store.elsewhere.isNotEmpty(), ::send)
+    }
 
     /** Claude has read it. */
     private fun heard(uuid: String) {
@@ -394,6 +464,7 @@ class ChatSession(
         queued -= message
         talk.dropEmpty()
         talk.user(message.message, message.uuid)
+        store.undo.begin(this, uuid, store.elsewhere.isNotEmpty())
     }
 
     /** Two Claudes in one chat would write over each other's turns, so the other window's ends and this one goes on. */
@@ -605,7 +676,7 @@ class ChatSession(
             "--include-partial-messages --replay-user-messages --thinking-display summarized " +
             "--permission-prompt-tool stdio --permission-mode ${mode.flag} " +
             (model?.let { "--model ${shellQuote(it)} " } ?: "") + (effort?.let { "--effort ${shellQuote(it)} " } ?: "") +
-            "--append-system-prompt ${shellQuote(PROMPT)} --allowedTools Read,Glob,Grep,WebSearch$resume"
+            "--append-system-prompt ${shellQuote(PROMPT + (if (plan == null) "" else ChatPlan.PROMPT + (if (plan.quiet) ChatPlan.QUIET_PROMPT else "")))} --allowedTools Read,Glob,Grep,WebSearch$resume"
     }
 
     private fun start(): Boolean {
@@ -721,6 +792,10 @@ class ChatSession(
                 ev.optString("session_id").takeIf { it.isNotEmpty() && it != id }?.let {
                     id = it
                     store.keepOptions(this)
+                    if (plan != null) {
+                        store.schedule.began(plan, it)
+                        rename(title)
+                    }
                     if (busy) store.working(this, true)
                     store.refresh()
                 }
@@ -731,6 +806,7 @@ class ChatSession(
             "background_tasks_changed" -> {
                 tasks.clear()
                 tasks += ev.optJSONArray("tasks")?.objects().orEmpty().map { ChatTask(it.optString("task_id"), it.optString("description")) }
+                if (!busy && tasks.isEmpty()) store.undo.end(this, store.elsewhere.isNotEmpty())
                 scheduleIdle()
             }
         }
@@ -742,6 +818,7 @@ class ChatSession(
                 // A turn Claude starts by itself, when a background task ended, too.
                 if (!busy) {
                     busy = true
+                    (items.lastOrNull { it is ChatItem.User } as? ChatItem.User)?.let { store.undo.begin(this, it.uuid, store.elsewhere.isNotEmpty()) }
                     store.working(this, true)
                     startedAt = System.currentTimeMillis()
                 }
@@ -817,8 +894,9 @@ class ChatSession(
         }
         answered = false
         talk.dropEmpty()
+        if (tasks.isEmpty()) store.undo.end(this, store.elsewhere.isNotEmpty())
         measure()
-        if (!wasStopped) store.tell(this, context.getString(R.string.chat_notify_done), said)
+        if (!wasStopped && !said.trimStart().startsWith(ChatPlan.QUIET)) store.tell(this, context.getString(R.string.chat_notify_done), said)
         store.refresh()
         scheduleIdle()
         sayAfterStop()
@@ -871,6 +949,7 @@ class ChatSession(
 
     private fun settle() {
         flush()
+        store.undo.end(this, store.elsewhere.isNotEmpty())
         main.removeCallbacks(idle)
         busy = false
         store.working(this, false)
@@ -934,6 +1013,6 @@ class ChatSession(
         const val PROMPT =
             "The user reads your replies in a chat app on their phone, not in a terminal. It renders markdown, but the screen is " +
                 "narrow: keep tables to two or three short columns and code lines short where you can. It also shows the description of each " +
-                "command and task you run: write those in the user's language."
+                "command and task you run: write those in the user's language. " + ChatPlan.HOW
     }
 }

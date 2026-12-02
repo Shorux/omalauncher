@@ -1,5 +1,7 @@
 package dev.omalauncher.ui.chat
 
+import dev.omalauncher.chat.ChatPlan
+import dev.omalauncher.chat.ChatThoughts
 import dev.omalauncher.chat.FileChange
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -153,16 +155,16 @@ internal fun Reply(
     changes: List<FileChange>,
     onChanges: () -> Unit,
 ) {
-    if (item.text.isBlank()) return
+    val words = item.text.trim().removePrefix(ChatPlan.QUIET).trim()
+    if (words.isEmpty()) return
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth()) {
-        SelectionContainer { Markdown(item.text.trim(), Sans) }
+        SelectionContainer { Markdown(words, Sans) }
         if (changes.isNotEmpty()) Changed(changes, onChanges)
         if (answer) {
             Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                val text = item.text.trim()
-                Small(stringResource(R.string.chat_copy)) { copyText(context, text) }
-                Small(stringResource(R.string.chat_share)) { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)) }
+                Small(stringResource(R.string.chat_copy)) { copyText(context, words) }
+                Small(stringResource(R.string.chat_share)) { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, words), null)) }
                 if (item.at > 0) BasicText(clock(item.at), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
             }
         }
@@ -211,7 +213,7 @@ internal fun stepLabel(act: Act): String {
 internal fun WorkRun(
     item: ChatItem.Tools,
     live: Boolean,
-    openThoughts: Boolean,
+    showThoughts: ChatThoughts,
 ) {
     var open by remember { mutableStateOf(false) }
     val opened = remember { mutableStateMapOf<String, Boolean>() }
@@ -260,7 +262,7 @@ internal fun WorkRun(
                 }
             // What it has in mind stays in sight while it acts on it.
             live -> thoughts.lastOrNull()?.let { Thought(it.detail) }
-            openThoughts -> thoughts.forEach { Thought(it.detail) }
+            showThoughts == ChatThoughts.Always -> thoughts.forEach { Thought(it.detail) }
         }
     }
 }
@@ -305,9 +307,13 @@ internal fun Change(detail: String) {
 internal fun Note(
     item: ChatItem.Note,
     onContinue: (() -> Unit)?,
+    onUndo: () -> Unit,
 ) {
     if (!item.error) {
-        BasicText(item.text, style = Sans.copy(fontSize = 14.sp, color = Faint))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            BasicText(item.text, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
+            if (item.undo != null) Chip(stringResource(R.string.chat_undo), onClick = onUndo)
+        }
         return
     }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Palette.red.copy(alpha = 0.14f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

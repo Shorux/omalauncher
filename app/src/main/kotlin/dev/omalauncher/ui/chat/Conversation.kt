@@ -1,5 +1,7 @@
 package dev.omalauncher.ui.chat
 
+import dev.omalauncher.chat.ChatPlan
+import dev.omalauncher.chat.ChatThoughts
 import dev.omalauncher.chat.changes
 import dev.omalauncher.chat.FileChange
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -87,6 +89,7 @@ internal fun Conversation(
     var filesBack by remember { mutableStateOf<ChatItem.User?>(null) }
     var changed by remember { mutableStateOf<List<FileChange>?>(null) }
     var allChanged by remember { mutableStateOf(false) }
+    var planned by remember { mutableStateOf<ChatPlan?>(null) }
     LaunchedEffect(session) {
         while (true) {
             if (store.shown) session.follow()
@@ -128,8 +131,13 @@ internal fun Conversation(
                     held = null
                     filesBack = item
                 },
+                onPlan = {
+                    held = null
+                    planned = newPlan(item.text, session.cwd)
+                },
             ) { held = null }
         }
+        planned?.let { PlanSheet(store, it) { planned = null } }
         filesBack?.let { FilesBack(session, it) { filesBack = null } }
         if (details) {
             Details(
@@ -163,6 +171,17 @@ internal sealed interface TurnRow {
         val took: Long,
     ) : TurnRow
 }
+
+/** That Claude thinks is still to be seen, but not what. */
+internal fun withoutThoughts(
+    items: List<ChatItem>,
+    busy: Boolean,
+): List<ChatItem> =
+    items.mapIndexedNotNull { i, item ->
+        if (item !is ChatItem.Tools) return@mapIndexedNotNull item
+        val steps = item.steps.filterIndexed { n, step -> step.act != null || busy && i == items.lastIndex && n == item.steps.lastIndex }.map { if (it.act == null) it.copy(detail = "") else it }
+        if (steps.isEmpty()) null else item.copy(steps = steps)
+    }
 
 /** A turn that's over shows its question and answer; what led there is one line between them. */
 internal fun turnRows(
@@ -203,7 +222,7 @@ private fun Transcript(
 ) {
     val opened = remember { mutableStateMapOf<String, Boolean>() }
     val shown =
-        turnRows(session.items.toList(), session.busy)
+        turnRows(if (store.thoughts == ChatThoughts.Never) withoutThoughts(session.items.toList(), session.busy) else session.items.toList(), session.busy)
             .flatMap { row -> if (row is TurnRow.Fold && opened[row.key] == true) listOf(row) + row.items.map { TurnRow.One(it) } else listOf(row) }
             .asReversed()
     if (shown.isEmpty()) {
@@ -236,8 +255,8 @@ private fun Transcript(
                 when (val item = (row as TurnRow.One).item) {
                     is ChatItem.User -> UserBubble(item) { onHold(item) }
                     is ChatItem.Reply -> Reply(item, row.answer, row.changes) { onChanges(row.changes) }
-                    is ChatItem.Tools -> WorkRun(item, live = i == 0 && session.busy, openThoughts = store.openThoughts)
-                    is ChatItem.Note -> Note(item, if (item.canContinue && i == 0 && !session.busy) session::goOn else null)
+                    is ChatItem.Tools -> WorkRun(item, live = i == 0 && session.busy, showThoughts = store.thoughts)
+                    is ChatItem.Note -> Note(item, if (item.canContinue && i == 0 && !session.busy) session::goOn else null) { session.undoBack(item) }
                 }
             }
             if (session.hasEarlier && !session.busy && !session.running) {
@@ -341,13 +360,6 @@ internal fun Details(
         val openFolder = LocalOpenFolder.current
         Action(stringResource(R.string.chat_changes), icon = ChatIcons.Changes, onClick = onChanges)
         Action(stringResource(R.string.chat_open_folder), icon = ChatIcons.Folder) { openFolder(session.cwd) }
-        SheetHeading(stringResource(R.string.chat_text_size))
-        FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((scale, name) in listOf(0.88f to R.string.chat_text_small, 1f to R.string.chat_text_normal, 1.15f to R.string.chat_text_large, 1.3f to R.string.chat_text_largest)) {
-                Chip(stringResource(name), store.textScale == scale) { store.textScale = scale }
-            }
-        }
-        Switch(stringResource(R.string.chat_open_thoughts), store.openThoughts) { store.openThoughts = it }
         if (chat != null) {
             val pinned = chat.id in store.pins
             if (!session.busy) {
@@ -359,6 +371,18 @@ internal fun Details(
             Action(stringResource(if (pinned) R.string.chat_unpin else R.string.chat_pin), icon = ChatIcons.Pin) { store.pin(chat.id, !pinned) }
             Action(stringResource(R.string.chat_rename), icon = ChatIcons.Edit) { renaming = true }
             Action(stringResource(R.string.chat_delete), Palette.red, ChatIcons.Delete) { deleting = true }
+        }
+        SheetHeading(stringResource(R.string.chat_text_size))
+        FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((scale, name) in listOf(0.88f to R.string.chat_text_small, 1f to R.string.chat_text_normal, 1.15f to R.string.chat_text_large, 1.3f to R.string.chat_text_largest)) {
+                Chip(stringResource(name), store.textScale == scale) { store.textScale = scale }
+            }
+        }
+        SheetHeading(stringResource(R.string.chat_show_thoughts))
+        FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((show, name) in listOf(ChatThoughts.Never to R.string.chat_thoughts_never, ChatThoughts.Live to R.string.chat_thoughts_live, ChatThoughts.Always to R.string.chat_thoughts_always)) {
+                Chip(stringResource(name), store.thoughts == show) { store.thoughts = show }
+            }
         }
     }
 }

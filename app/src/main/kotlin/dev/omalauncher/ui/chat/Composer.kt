@@ -2,6 +2,10 @@
 
 package dev.omalauncher.ui.chat
 
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
@@ -80,9 +84,11 @@ internal fun Composer(
     val askMic = rememberAskPermission(android.Manifest.permission.RECORD_AUDIO) { if (it) hear() }
     val empty = session.draft.text.isBlank() && session.files.isEmpty()
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (session.tasks.isNotEmpty()) Tasks(session)
-        if (session.queued.isNotEmpty()) {
-            Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) { for (message in session.queued.toList()) Queued(session, message) }
+        if (session.tasks.isNotEmpty() || session.queued.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(vertical = 2.dp)) {
+                Tasks(session)
+                for (message in session.queued.toList()) Queued(session, message)
+            }
         }
         Commands(store, session.draft)
         Paths(store, session)
@@ -148,50 +154,62 @@ private fun Option(
     BasicText(text, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (on) Palette.accent else Faint), maxLines = 1)
 }
 
-/** What Claude will read at its next step, or now if the user says so; a tap on the words has the other ways. */
+/** A line each: what Claude will read at its next step, or now if the user says so. A tap on the words has the rest. */
 @Composable
 private fun Queued(
     session: ChatSession,
     message: ChatQueued,
 ) {
     var more by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(vertical = 6.dp)) {
-        Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { more = !more }.padding(vertical = 5.dp)) {
-                BasicText(stringResource(if (message.urgent) R.string.chat_queued_now else R.string.chat_queued), style = Sans.copy(fontSize = 12.sp, lineHeight = 17.sp, color = Palette.accent))
-                BasicText(message.message.substringBefore(ChatThread.FILES_MARK), style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp), maxLines = if (more) 8 else 2, overflow = TextOverflow.Ellipsis)
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        BasicText(
+            buildAnnotatedString {
+                withStyle(SpanStyle(color = Palette.accent)) { append(stringResource(if (message.urgent) R.string.chat_queued_now else R.string.chat_queued) + "  ") }
+                append(message.message.substringBefore(ChatThread.FILES_MARK))
+            },
+            Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { more = !more }.padding(vertical = 10.dp),
+            style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp),
+            maxLines = if (more) 8 else 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (!message.urgent) {
+            Box(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).clickable { session.readNow(message) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                BasicText(stringResource(R.string.chat_now), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
             }
-            if (!message.urgent) {
-                Box(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(20.dp)).background(Palette.accent).clickable { session.readNow(message) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    BasicText(stringResource(R.string.chat_now), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = Palette.background))
-                }
-            }
-            RoundButton(Mark.Close, stringResource(R.string.chat_take_back), Faint) { session.takeBack(message) }
         }
-        if (more) {
-            Box(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(20.dp)).background(Palette.red.copy(alpha = 0.2f)).clickable { session.stopAndSend(message) }.padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) { BasicText(stringResource(R.string.chat_stop_and_send), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)) }
-        }
+        RoundButton(Mark.Close, stringResource(R.string.chat_take_back), Faint, size = 40) { session.takeBack(message) }
+    }
+    if (more) {
+        Box(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(20.dp)).background(Palette.red.copy(alpha = 0.2f)).clickable { session.stopAndSend(message) }.padding(vertical = 11.dp),
+            contentAlignment = Alignment.Center,
+        ) { BasicText(stringResource(R.string.chat_stop_and_send), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)) }
     }
 }
 
+/** One is named at once, more are counted until opened. */
 @Composable
 private fun Tasks(session: ChatSession) {
     var open by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Container)) {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }.heightIn(min = 44.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicText(stringResource(R.string.chat_background, session.tasks.size), Modifier.weight(1f), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp))
+    val tasks: List<ChatTask> = session.tasks.toList()
+    if (tasks.isEmpty()) return
+    if (tasks.size > 1) {
+        Row(Modifier.fillMaxWidth().clickable { open = !open }.heightIn(min = 40.dp).padding(start = 16.dp, end = 17.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(stringResource(R.string.chat_background, tasks.size), Modifier.weight(1f), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
             Glyph(if (open) Mark.Down else Mark.Up, Faint, 14)
         }
-        if (open) {
-            for (task: ChatTask in session.tasks.toList()) {
-                Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BasicText(task.about, Modifier.weight(1f), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    RoundButton(Mark.Stop, stringResource(R.string.chat_stop), Palette.foreground) { session.stopTask(task) }
-                }
-            }
+        if (!open) return
+    }
+    for (task in tasks) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(
+                if (tasks.size == 1) stringResource(R.string.chat_background_one, task.about) else task.about,
+                Modifier.weight(1f),
+                style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            RoundButton(Mark.Stop, stringResource(R.string.chat_stop), Faint, size = 40) { session.stopTask(task) }
         }
     }
 }
@@ -238,7 +256,8 @@ private fun Editing(session: ChatSession) {
             }
             RoundButton(Mark.Close, stringResource(R.string.chat_cancel), Faint) { session.stopEditing() }
         }
-        if (session.editingHasFiles) Switch(stringResource(R.string.chat_editing_files), session.editingFiles) { session.editingFiles = it }
+        val files = session.editingBack?.count ?: 0
+        if (files > 0) Switch(pluralStringResource(R.plurals.chat_editing_files, files, files), session.editingFiles) { session.editingFiles = it }
     }
 }
 

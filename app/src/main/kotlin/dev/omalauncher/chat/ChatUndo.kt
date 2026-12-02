@@ -1,0 +1,565 @@
+package dev.omalauncher.chat
+
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import androidx.annotation.MainThread
+import androidx.annotation.WorkerThread
+import androidx.compose.runtime.Immutable
+import dev.omalauncher.upgrade.writeAtomically
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.PosixFilePermission
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.zip.DeflaterOutputStream
+import java.util.zip.InflaterInputStream
+
+private const val TAG = "chat-undo"
+
+/** A file that would go back to what it was before a message. */
+@Immutable
+data class ChatUndone(
+    val path: String,
+    val what: What,
+    /** Somebody changed it after Claude did: going back loses that too. */
+    val later: Boolean = false,
+    /** Another chat worked at the same time, so it may be that one's. */
+    val shared: Boolean = false,
+    /** Too big to have been kept. */
+    val lost: Boolean = false,
+) {
+    enum class What { Changed, Created, Deleted, Commits }
+}
+
+/**
+ * Fork: what the files were before each message, so that going back in a chat takes back all that Claude did to them, by
+ * commands too; Claude Code's own rewind knows only of its edits.
+ *
+ * The files under [roots] are looked at when a message goes to Claude and when its turn ends. Contents are kept once
+ * each, packed, in [dir], outside Linux; the log has what changed between two looks and which messages were worked on
+ * meanwhile. Folders that only hold what can be made again are one thing, without what's in them.
+ */
+class ChatUndo(
+    /** Guest paths and where they are. */
+    private val roots: () -> List<Pair<String, File>>,
+    private val dir: File,
+) {
+    /** [kind]: f a file, l a link, b a file too big to keep, d a folder taken as one. [text]: its hash, or where it leads. */
+    private class Held(
+        val kind: Char,
+        val mode: Int,
+        val size: Long,
+        val text: String,
+    ) {
+        fun same(other: Held?) = other != null && kind == other.kind && text == other.text && size == other.size
+
+        override fun toString() = "$kind:$mode:$size:$text"
+    }
+
+    private fun held(s: String): Held {
+        val (kind, mode, size, text) = s.split(':', limit = 4)
+        return Held(kind[0], mode.toInt(), size.toLong(), text)
+    }
+
+    /** [stamp] is empty when the file could have been written again in the same moment. */
+    private class Entry(
+        val stamp: String,
+        val held: Held,
+    )
+
+    private class Change(
+        val path: String,
+        val before: Held?,
+        val after: Held?,
+    )
+
+    private class Look(
+        val at: Long,
+        /** Messages worked on since the look before. */
+        val tags: Set<String>,
+        /** The message that went to Claude right after. */
+        val begins: String?,
+        val changes: List<Change>,
+    )
+
+    private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor { Thread(it, TAG).apply { isDaemon = true } }
+
+    // All on the worker.
+    private val index = HashMap<String, Entry>()
+    private val log = ArrayList<Look>()
+    private val working = HashMap<Any, String>()
+
+    /** Worked on when the launcher went away. */
+    private var left = emptySet<String>()
+    private var loaded = false
+
+    private val indexFile = File(dir, "index")
+    private val logFile = File(dir, "log")
+    private val workingFile = File(dir, "working")
+    private val blobs = File(dir, "blobs")
+    private val asides = File(dir, "aside")
+
+    /** The first look reads everything, so it's better before there's a message to send. */
+    fun prepare() =
+        worker.execute {
+            runCatching {
+                if (!indexFile.isFile) look(emptySet(), null)
+            }.onFailure { Log.w(TAG, "can't look at the files", it) }
+        }
+
+    /** [who] is about to work on the message [uuid]; [then] sends it. Other windows' Claudes at work are [others]. */
+    @MainThread
+    fun begin(
+        who: Any,
+        uuid: String,
+        others: Boolean,
+        then: () -> Unit = {},
+    ) {
+        val sent = AtomicBoolean()
+
+        fun send() {
+            if (sent.compareAndSet(false, true)) main.post(then)
+        }
+        // A message doesn't wait for long; going back to it is then left to Claude Code.
+        val late = Runnable { if (sent.compareAndSet(false, true)) then() }
+        main.postDelayed(late, WAIT_MS)
+        worker.execute {
+            runCatching { look(now(others), uuid) { !sent.get() } }.onFailure { Log.w(TAG, "can't look at the files", it) }
+            working[who] = uuid
+            saveWorking()
+            main.removeCallbacks(late)
+            send()
+        }
+    }
+
+    @MainThread
+    fun end(
+        who: Any,
+        others: Boolean,
+    ) = worker.execute {
+        if (who !in working) return@execute
+        runCatching { look(now(others), null) }.onFailure { Log.w(TAG, "can't look at the files", it) }
+        working -= who
+        saveWorking()
+    }
+
+    /** [then] gets what would go back, and whether that's all there is to know of these messages. */
+    @MainThread
+    fun since(
+        messages: Set<String>,
+        others: Boolean,
+        then: (List<ChatUndone>, Boolean) -> Unit,
+    ) = worker.execute {
+        val found =
+            runCatching {
+                look(now(others), null)
+                undone(messages).map { it.first }
+            }.onFailure { Log.w(TAG, "can't tell what changed", it) }.getOrDefault(emptyList())
+        val whole = log.mapNotNullTo(HashSet()) { it.begins }.containsAll(messages)
+        main.post { then(found, whole) }
+    }
+
+    /**
+     * Puts [paths] back, then lets [more] do its part. [then] gets how many went back and what to call [since] and this
+     * with to undo it.
+     */
+    @MainThread
+    fun back(
+        messages: Set<String>,
+        paths: Set<String>,
+        others: Boolean,
+        more: ((() -> Unit) -> Unit)? = null,
+        then: (Int, String) -> Unit,
+    ) {
+        val token = BACK + UUID.randomUUID()
+        worker.execute {
+            val count =
+                runCatching {
+                    look(now(others), null)
+                    putBack(messages, paths, token)
+                }.onFailure { Log.w(TAG, "can't put files back", it) }.getOrDefault(0)
+
+            fun done() =
+                worker.execute {
+                    val all = runCatching { look(setOf(token), null) }.getOrDefault(0)
+                    main.post { then(maxOf(count, all), token) }
+                }
+            if (more == null) done() else main.post { more(::done) }
+        }
+    }
+
+    private fun now(others: Boolean): Set<String> = working.values.toSet() + left + (if (others) setOf(OTHERS) else emptySet())
+
+    private fun saveWorking() {
+        left = emptySet()
+        runCatching { if (working.isEmpty()) workingFile.delete() else workingFile.writeText(working.values.joinToString("\n")) }
+    }
+
+    @WorkerThread
+    private fun load() {
+        if (loaded) return
+        loaded = true
+        blobs.mkdirs()
+        runCatching {
+            left = workingFile.takeIf { it.isFile }?.readLines()?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+            if (indexFile.isFile) {
+                indexFile.forEachLine { line ->
+                    val (path, stamp, what) = line.split('\t', limit = 3)
+                    index[path] = Entry(stamp, held(what))
+                }
+            }
+            if (logFile.isFile) logFile.forEachLine { line -> runCatching { log += look(JSONObject(line)) } }
+        }.onFailure {
+            // Without its whole index it would take what's missing for new.
+            Log.w(TAG, "begins anew", it)
+            index.clear()
+            log.clear()
+            logFile.delete()
+            indexFile.delete()
+        }
+    }
+
+    private fun look(o: JSONObject): Look {
+        fun set(a: JSONArray) = (0 until a.length()).mapTo(HashSet()) { a.getString(it) }
+        val ch = o.getJSONArray("ch")
+        return Look(
+            o.getLong("at"),
+            set(o.getJSONArray("tags")),
+            o.optString("begins").ifEmpty { null },
+            (0 until ch.length()).map { i ->
+                val c = ch.getJSONArray(i)
+                Change(c.getString(0), if (c.isNull(1)) null else held(c.getString(1)), if (c.isNull(2)) null else held(c.getString(2)))
+            },
+        )
+    }
+
+    private fun write(look: Look): String {
+        val ch = JSONArray()
+        for (c in look.changes) ch.put(JSONArray().put(c.path).put(c.before?.toString() ?: JSONObject.NULL).put(c.after?.toString() ?: JSONObject.NULL))
+        return JSONObject().put("at", look.at).put("tags", JSONArray(look.tags.toList())).put("begins", look.begins ?: "").put("ch", ch).toString() + "\n"
+    }
+
+    /** How many changed since the last look. [inTime]: whether the message it's for still waits. */
+    @WorkerThread
+    private fun look(
+        tags: Set<String>,
+        begins: String?,
+        inTime: () -> Boolean = { true },
+    ): Int {
+        load()
+        val first = index.isEmpty()
+        val began = System.currentTimeMillis()
+        val seen = HashSet<String>(index.size * 2)
+        val changes = ArrayList<Change>()
+        var touched = first
+
+        fun found(
+            path: String,
+            stamp: String,
+            mtime: Long,
+            hold: () -> Held?,
+        ) {
+            seen += path
+            val old = index[path]
+            if (old != null && old.stamp.isNotEmpty() && old.stamp == stamp) return
+            val held = hold() ?: return
+            val sure = if (mtime < began - SAME_MOMENT_MS) stamp else ""
+            if (old != null && held.same(old.held) && old.stamp == sure) return
+            if (!first && !held.same(old?.held)) changes += Change(path, old?.held, held)
+            index[path] = Entry(sure, held)
+            touched = true
+        }
+        for ((guest, host) in roots()) {
+            if (!host.isDirectory) {
+                // Not there now is not the same as emptied.
+                index.keys.filterTo(seen) { it.startsWith("$guest/") }
+                continue
+            }
+            walk(guest, host, ::found)
+        }
+        for (path in index.keys.filter { it !in seen }) {
+            changes += Change(path, index.remove(path)!!.held, null)
+            touched = true
+        }
+        val known = begins?.takeIf { inTime() }
+        if (changes.isNotEmpty() || known != null) {
+            val look = Look(began, tags, known, changes)
+            log += look
+            logFile.appendText(write(look))
+        }
+        if (touched) writeAtomically(indexFile, index.entries.joinToString("\n") { (path, e) -> path + "\t" + e.stamp + "\t" + e.held }.toByteArray())
+        Log.i(TAG, "${changes.size} of ${index.size} changed, looked for ${System.currentTimeMillis() - began} ms")
+        tidy()
+        return changes.size
+    }
+
+    private fun walk(
+        guest: String,
+        host: File,
+        found: (String, String, Long, () -> Held?) -> Unit,
+    ) {
+        val top = host.toPath()
+        val inRepo = HashMap<Path, Boolean>()
+        val mounts = roots().mapTo(HashSet()) { it.first }
+
+        fun name(path: Path) = guest + "/" + top.relativize(path).toString()
+        Files.walkFileTree(
+            top,
+            object : SimpleFileVisitor<Path>() {
+                override fun preVisitDirectory(
+                    folder: Path,
+                    attrs: BasicFileAttributes,
+                ): FileVisitResult {
+                    if (folder == top) return FileVisitResult.CONTINUE
+                    val path = name(folder)
+                    // Where another of them is mounted in Linux.
+                    if (ignored(path) || path in mounts) return FileVisitResult.SKIP_SUBTREE
+                    if (madeAgain(folder, path)) {
+                        found(path, "d", 0) { Held('d', 0, 0, "") }
+                        return FileVisitResult.SKIP_SUBTREE
+                    }
+                    inRepo[folder] = inRepo[folder.parent] == true || File(folder.toFile(), ".git").exists()
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFile(
+                    file: Path,
+                    attrs: BasicFileAttributes,
+                ): FileVisitResult {
+                    val path = name(file)
+                    if (ignored(path) || path.any { it < ' ' }) return FileVisitResult.CONTINUE
+                    var about = attrs
+                    if (attrs.isSymbolicLink) {
+                        val target = runCatching { Files.readSymbolicLink(file).toString() }.getOrNull() ?: return FileVisitResult.CONTINUE
+                        // proot makes hard links of these.
+                        if ("/l2s/" !in target && !target.substringAfterLast('/').startsWith(".l2s.")) {
+                            found(path, "l" + attrs.lastModifiedTime().toMillis() + "/" + attrs.fileKey().hashCode(), attrs.lastModifiedTime().toMillis()) { Held('l', 0, 0, target) }
+                            return FileVisitResult.CONTINUE
+                        }
+                        about = runCatching { Files.readAttributes(file, BasicFileAttributes::class.java) }.getOrNull() ?: return FileVisitResult.CONTINUE
+                    }
+                    if (!about.isRegularFile) return FileVisitResult.CONTINUE
+                    val mtime = about.lastModifiedTime().toMillis()
+                    val limit = if (inRepo[file.parent] == true && "/.git/" !in path) REPO_BYTES else MAX_BYTES
+                    found(path, "${about.size()}/$mtime/${about.fileKey().hashCode()}", mtime) { hold(file, about.size(), mtime, limit) }
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFileFailed(
+                    file: Path,
+                    e: java.io.IOException,
+                ) = FileVisitResult.CONTINUE
+
+                override fun postVisitDirectory(
+                    folder: Path,
+                    e: java.io.IOException?,
+                ) = FileVisitResult.CONTINUE
+            },
+        )
+    }
+
+    private fun hold(
+        file: Path,
+        size: Long,
+        mtime: Long,
+        limit: Long,
+    ): Held? {
+        val mode = runCatching { Files.getPosixFilePermissions(file).sumOf { 1 shl (8 - it.ordinal) } }.getOrDefault(420)
+        if (size > limit || dir.usableSpace < KEEP_FREE) return Held('b', mode, size, mtime.toString())
+        val bytes = runCatching { Files.readAllBytes(file) }.getOrNull() ?: return null
+        val hash = MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) }
+        val blob = blob(hash)
+        if (!blob.isFile) {
+            blob.parentFile!!.mkdirs()
+            val tmp = File(dir, "tmp")
+            DeflaterOutputStream(tmp.outputStream()).use { it.write(bytes) }
+            if (!tmp.renameTo(blob)) return null
+        }
+        return Held('f', mode, bytes.size.toLong(), hash)
+    }
+
+    private fun blob(hash: String) = File(blobs, hash.take(2) + "/" + hash.drop(2))
+
+    @WorkerThread
+    private fun undone(messages: Set<String>): List<Pair<ChatUndone, Change>> {
+        val before = LinkedHashMap<String, Held?>()
+        val later = HashSet<String>()
+        val shared = HashSet<String>()
+        for (look in log) {
+            val ours = look.tags.any { it in messages }
+            for (c in look.changes) {
+                if (ours) {
+                    if (c.path !in before) before[c.path] = c.before
+                    if (look.tags.any { it !in messages }) shared += c.path
+                } else if (c.path in before && look.tags.none { it.startsWith(BACK) }) {
+                    later += c.path
+                }
+            }
+        }
+        return before.mapNotNull { (path, then) ->
+            val now = index[path]?.held
+            if (then == null && now == null || then != null && then.same(now)) return@mapNotNull null
+            val what = if (then == null) ChatUndone.What.Created else if (now == null) ChatUndone.What.Deleted else ChatUndone.What.Changed
+            val lost = then != null && (if (then.kind == 'f') !blob(then.text).isFile else then.kind != 'l' && aside(path) == null)
+            ChatUndone(path, what, path in later, path in shared, lost) to Change(path, then, now)
+        }
+    }
+
+    private fun aside(path: String) = asides.listFiles().orEmpty().sortedByDescending { it.lastModified() }.map { File(it, path) }.firstOrNull { it.exists() }
+
+    private fun host(path: String): File? = roots().filter { path.startsWith(it.first + "/") }.maxByOrNull { it.first.length }?.let { (guest, host) -> File(host, path.removePrefix("$guest/")) }
+
+    @WorkerThread
+    private fun putBack(
+        messages: Set<String>,
+        paths: Set<String>,
+        token: String,
+    ): Int {
+        val all = undone(messages).filter { (it, _) -> !it.lost && it.path in paths }.map { it.second }
+        var count = 0
+        // What was made since goes first: a folder may stand where a file was.
+        for (c in all.sortedBy { it.before != null }) {
+            val file = host(c.path) ?: continue
+            runCatching {
+                val now = c.after
+                val then = c.before
+                if (now != null && (now.kind == 'b' || now.kind == 'd')) {
+                    val to = File(File(asides, token), c.path)
+                    to.parentFile!!.mkdirs()
+                    if (!file.renameTo(to)) error("can't set it aside")
+                } else if (then == null) {
+                    Files.deleteIfExists(file.toPath())
+                }
+                if (then == null) dropEmpty(file.parentFile, c.path) else write(file, then, c.path)
+                count++
+            }.onFailure { Log.w(TAG, "can't put back ${c.path}", it) }
+        }
+        return count
+    }
+
+    private fun write(
+        file: File,
+        then: Held,
+        path: String,
+    ) {
+        if (Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS)) file.delete()
+        file.parentFile!!.mkdirs()
+        when (then.kind) {
+            'l' -> {
+                Files.deleteIfExists(file.toPath())
+                Files.createSymbolicLink(file.toPath(), File(then.text).toPath())
+            }
+            'f' -> {
+                val tmp = File(file.parentFile, ".${file.name}.back")
+                InflaterInputStream(blob(then.text).inputStream()).use { from -> tmp.outputStream().use { from.copyTo(it) } }
+                runCatching { Files.setPosixFilePermissions(tmp.toPath(), PosixFilePermission.entries.filterTo(HashSet()) { then.mode and (1 shl (8 - it.ordinal)) != 0 }) }
+                if (!tmp.renameTo(file)) {
+                    tmp.delete()
+                    error("can't write it")
+                }
+            }
+            else -> if (!aside(path)!!.renameTo(file)) error("can't take it back")
+        }
+    }
+
+    /** Folders that held only what's gone now, but none of those right under a root. */
+    private fun dropEmpty(
+        folder: File?,
+        path: String,
+    ) {
+        var dir = folder ?: return
+        var name = path.substringBeforeLast('/')
+        while (roots().none { name == it.first || name.substringBeforeLast('/') == it.first } && dir.list()?.isEmpty() == true && dir.delete()) {
+            dir = dir.parentFile ?: return
+            name = name.substringBeforeLast('/')
+        }
+    }
+
+    private var tidied = 0L
+
+    private fun tidy() {
+        val now = System.currentTimeMillis()
+        if (now - tidied < DAY_MS) return
+        tidied = now
+        if (log.removeAll { now - it.at > KEEP_DAYS * DAY_MS }) writeAtomically(logFile, log.joinToString("") { write(it) }.toByteArray())
+        for (f in asides.listFiles().orEmpty()) if (now - f.lastModified() > ASIDE_DAYS * DAY_MS) f.deleteRecursively()
+        val wanted = HashSet<String>()
+        for (e in index.values) if (e.held.kind == 'f') wanted += e.held.text
+        for (look in log) for (c in look.changes) for (h in listOfNotNull(c.before, c.after)) if (h.kind == 'f') wanted += h.text
+        for (part in blobs.listFiles().orEmpty()) for (f in part.listFiles().orEmpty()) if (part.name + f.name !in wanted) f.delete()
+    }
+
+    internal companion object {
+        const val BACK = "back:"
+        private const val OTHERS = "others"
+
+        private const val WAIT_MS = 4_000L
+        private const val SAME_MOMENT_MS = 2_000L
+        private const val DAY_MS = 24 * 3_600_000L
+        private const val KEEP_DAYS = 14
+        private const val ASIDE_DAYS = 3
+
+        private const val MAX_BYTES = 8L * 1024 * 1024
+
+        /** Big files in a repository are pictures and the like, which git has. */
+        private const val REPO_BYTES = 256L * 1024
+        private const val KEEP_FREE = 400L * 1024 * 1024
+
+        /** Programs' own business, and what Claude Code writes all the time. */
+        private val OWN =
+            setOf(
+                "/root/.cache", "/root/.local/state", "/root/.local/share/mise", "/root/.local/share/omarchy", "/root/.local/share/Trash", "/root/.claude.json",
+                "/root/.bash_history", "/root/.codex", "/root/.npm", "/root/.gradle", "/root/Downloads/chat", "/etc/ld.so.cache", "/etc/resolv.conf", "/etc/pacman.d/gnupg", "/etc/ssl", "/etc/ca-certificates",
+            )
+
+        /** Of ~/.claude. */
+        private val CLAUDE = setOf("CLAUDE.md", "settings.json", "settings.local.json", "skills", "commands", "agents", "rules", "output-styles", "projects")
+
+        private val MADE_AGAIN = setOf("node_modules", "__pycache__", ".venv", "venv", ".gradle", ".cache", ".npm", ".cargo", ".rustup", ".m2", ".bun", ".tmp")
+        private val BUILT_BY = listOf("build.gradle", "build.gradle.kts", "Cargo.toml", "pom.xml", "package.json", "CMakeLists.txt")
+
+        fun ignored(path: String): Boolean {
+            if (path in OWN) return true
+            if (path.startsWith("/root/.claude/")) {
+                val parts = path.removePrefix("/root/.claude/").split('/')
+                return parts[0] !in CLAUDE || parts[0] == "projects" && parts.size > 2 && parts[2] != "memory"
+            }
+            val git = path.substringAfter("/.git/", "")
+            // What was pushed stays pushed, and git's own log is the way back from all this.
+            return git.isNotEmpty() && (git == "logs" || git.startsWith("refs/remotes") || git.endsWith(".lock") || git == "FETCH_HEAD" || git == "lfs" || git.endsWith("/logs"))
+        }
+
+        private fun madeAgain(
+            folder: Path,
+            path: String,
+        ): Boolean {
+            val name = path.substringAfterLast('/')
+            return name in MADE_AGAIN || path.endsWith("/.git/objects") || (name == "build" || name == "target" || name == "dist") && BUILT_BY.any { File(folder.parent.toFile(), it).isFile }
+        }
+
+        /** Files of a repository's .git are one line: the commits. */
+        fun grouped(files: List<ChatUndone>): List<Pair<ChatUndone, List<String>>> {
+            val (git, plain) = files.partition { "/.git/" in it.path }
+            val rows = plain.map { it to listOf(it.path) }
+            return rows +
+                git.groupBy { it.path.substringBefore("/.git/") }.mapNotNull { (repo, parts) ->
+                    // git rewrites the rest of it when it's only asked something.
+                    if (parts.none { it.path.substringAfter("/.git/").let { p -> p == "HEAD" || p == "packed-refs" || p.startsWith("refs/") } }) return@mapNotNull null
+                    // Made since, and gone whole with the rest.
+                    val what = if (parts.any { it.path.endsWith("/.git/HEAD") && it.what == ChatUndone.What.Created }) ChatUndone.What.Created else ChatUndone.What.Commits
+                    ChatUndone(if (what == ChatUndone.What.Created) "$repo/.git" else repo, what, parts.any { it.later && "/refs/" in it.path }, parts.any { it.shared }, parts.any { it.lost }) to parts.map { it.path }
+                }
+        }
+    }
+}

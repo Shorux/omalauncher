@@ -44,6 +44,8 @@ sealed interface ChatItem {
         val text: String,
         val error: Boolean = false,
         val canContinue: Boolean = false,
+        /** Takes back what it says. */
+        val undo: String? = null,
     ) : ChatItem
 }
 
@@ -159,9 +161,10 @@ class ChatThread(
         text: String,
         error: Boolean = false,
         canContinue: Boolean = false,
+        undo: String? = null,
     ) {
         dropEmpty()
-        items += ChatItem.Note(key(), text, error, canContinue)
+        items += ChatItem.Note(key(), text, error, canContinue, undo)
     }
 
     /** Replies that came to nothing, and thoughts Claude keeps to itself. */

@@ -1,5 +1,9 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.foundation.Image
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.union
@@ -108,20 +112,30 @@ fun ChatScreen(
     val folder = remember { mutableStateOf<String?>(null) }
     val density = LocalDensity.current
     val session = store.current
-    BackHandler { if (session != null) store.show(null) else onExit() }
+    var plans by remember { mutableStateOf(false) }
+    BackHandler { if (session != null) store.show(null) else if (plans) plans = false else onExit() }
     CompositionLocalProvider(LocalStore provides store, LocalOpenFile provides openFile, LocalLogin provides onLogin, LocalOpenFolder provides onFolder, LocalDensity provides Density(density.density, density.fontScale * store.textScale)) {
         Box(Modifier.fillMaxSize().background(Palette.background)) {
             AnimatedContent(
-                session,
+                session ?: if (plans) Plans else null,
                 transitionSpec = {
-                    val on = if (targetState != null) 1 else -1
+                    val on = if (targetState != null && initialState !is ChatSession) 1 else -1
                     (slideInHorizontally(tween(300)) { on * it / 8 } + fadeIn(tween(220, delayMillis = 60))) togetherWith (slideOutHorizontally(tween(300)) { -on * it / 8 } + fadeOut(tween(120)))
                 },
-            ) { shown -> if (shown == null) ChatList(store, search, list, folder) else key(shown) { Conversation(store, shown) } }
+            ) { shown ->
+                when (shown) {
+                    is ChatSession -> key(shown) { Conversation(store, shown) }
+                    Plans -> PlanList(store) { plans = false }
+                    else -> ChatList(store, search, list, folder) { plans = true }
+                }
+            }
             picture?.let { Picture(it) { picture = null } }
         }
     }
 }
+
+/** The screen of what Claude does by itself. */
+private object Plans
 
 @Composable
 private fun Picture(
@@ -143,6 +157,7 @@ private fun ChatList(
     search: TextFieldState,
     list: LazyListState,
     chosen: MutableState<String?>,
+    onPlans: () -> Unit,
 ) {
     var folder by chosen
     var menu by remember { mutableStateOf<SavedChat?>(null) }
@@ -156,7 +171,8 @@ private fun ChatList(
         }
     }
     val word = search.text.toString().trim()
-    val found = store.saved.filter { (folder == null || it.cwd == folder) && (word.isEmpty() || it.title.contains(word, ignoreCase = true) || it.last.contains(word, ignoreCase = true) || it.id in store.hits || it.cwd.contains(word, ignoreCase = true)) }
+    val past = store.schedule.past
+    val found = store.saved.filter { (word.isNotEmpty() || it.id !in past) && (folder == null || it.cwd == folder) && (word.isEmpty() || it.title.contains(word, ignoreCase = true) || it.last.contains(word, ignoreCase = true) || it.id in store.hits || it.cwd.contains(word, ignoreCase = true)) }
     LaunchedEffect(word) {
         delay(400)
         store.search(word)
@@ -167,7 +183,11 @@ private fun ChatList(
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.ime)), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 128.dp)) {
             item(key = "title") {
-                BasicText(stringResource(R.string.chat_title), Modifier.padding(start = 12.dp, top = 16.dp, bottom = 12.dp), style = Sans.copy(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold))
+                Row(Modifier.padding(start = 12.dp, top = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BasicText(stringResource(R.string.chat_title), Modifier.weight(1f), style = Sans.copy(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold))
+                    val about = stringResource(R.string.chat_plans)
+                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onPlans).semantics { contentDescription = about }, contentAlignment = Alignment.Center) { Image(ChatIcons.Clock, null, Modifier.size(26.dp), colorFilter = ColorFilter.tint(Palette.foreground)) }
+                }
             }
             item(key = "search") {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Container).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -287,6 +307,7 @@ private fun ChatRow(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (id != null && store.schedule.kept.values.any { id in it.chats }) ClockMark()
             val unread = id in store.unread
             BasicText(title.ifEmpty { stringResource(R.string.chat_new) }, Modifier.weight(1f), style = Sans.copy(fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (at != null) {

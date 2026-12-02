@@ -468,6 +468,7 @@ class Runtime(
             toldCut = true
             chats.tellCut()
         }
+        chats.schedule.start()
         refreshApps()
         withContext(Dispatchers.IO) { updates.load() }
         scope.launch {

@@ -1,5 +1,16 @@
 package dev.omalauncher.ui.chat
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.core.animate
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -123,12 +134,13 @@ internal fun RoundButton(
     color: Color,
     background: Color = Color.Transparent,
     enabled: Boolean = true,
+    size: Int = 48,
     onClick: () -> Unit,
 ) {
     Box(
-        Modifier.size(48.dp).clip(CircleShape).background(background).clickable(enabled = enabled, onClick = onClick).semantics { contentDescription = about },
+        Modifier.size(size.dp).clip(CircleShape).background(background).clickable(enabled = enabled, onClick = onClick).semantics { contentDescription = about },
         contentAlignment = Alignment.Center,
-    ) { Glyph(mark, color, 20) }
+    ) { Glyph(mark, color, if (size < 48) 14 else 20) }
 }
 
 /** Drawn rather than from a font, so each sits in the middle of its button. */
@@ -216,6 +228,46 @@ internal fun Field(
 }
 
 
+/** A sheet at its top goes down with the finger, and away when let go of far enough or fast. */
+private class Pull : NestedScrollConnection {
+    var by by mutableFloatStateOf(0f)
+        private set
+
+    var gone by mutableStateOf(false)
+        private set
+
+    var height = 1
+
+    private fun move(y: Float): Offset {
+        val to = (by + y).coerceIn(0f, height.toFloat())
+        val used = to - by
+        by = to
+        return Offset(0f, used)
+    }
+
+    override fun onPreScroll(
+        available: Offset,
+        source: NestedScrollSource,
+    ) = if (by > 0 && available.y < 0) move(available.y) else Offset.Zero
+
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ) = if (source == NestedScrollSource.UserInput && available.y > 0) move(available.y) else Offset.Zero
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if (by == 0f) return Velocity.Zero
+        if (available.y > 1200 || by > height * 0.35f && available.y > -600) leave() else animate(by, 0f, animationSpec = tween(200)) { value, _ -> by = value }
+        return available
+    }
+
+    suspend fun leave() {
+        animate(by, height.toFloat(), animationSpec = tween(180)) { value, _ -> by = value }
+        gone = true
+    }
+}
+
 /** From the bottom, over the whole screen: call it last in a Box that fills it. */
 @Composable
 internal fun Sheet(
@@ -228,16 +280,25 @@ internal fun Sheet(
     BackHandler(onBack = onDismiss)
     val away = remember { Animatable(1f) }
     LaunchedEffect(Unit) { away.animateTo(0f, tween(280, easing = FastOutSlowInEasing)) }
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.4f * (1 - away.value)) }.clickable(interactionSource = null, indication = null, onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
+    val pull = remember { Pull() }
+    val scope = rememberCoroutineScope()
+    val dismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(pull.gone) { if (pull.gone) dismiss() }
+    Box(
+        Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.4f * (1 - away.value) * (1 - pull.by / pull.height)) }.clickable(interactionSource = null, indication = null) { scope.launch { pull.leave() } },
+        contentAlignment = Alignment.BottomCenter,
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(top = 24.dp)
-                .graphicsLayer { translationY = away.value * size.height }
+                .onSizeChanged { pull.height = it.height.coerceAtLeast(1) }
+                .graphicsLayer { translationY = away.value * size.height + pull.by }
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                 .background(Container.compositeOver(Palette.background))
                 .clickable(interactionSource = null, indication = null) {}
+                .nestedScroll(pull)
                 .verticalScroll(rememberScrollState())
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
@@ -278,12 +339,24 @@ internal fun Switch(
     onChange: (Boolean) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { onChange(!on) }.heightIn(min = 56.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        BasicText(title, Modifier.weight(1f), style = Sans)
-        Box(Modifier.size(52.dp, 32.dp).clip(CircleShape).background(if (on) Palette.accent else Palette.foreground.copy(alpha = 0.18f)).padding(4.dp), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-            Box(Modifier.size(24.dp).clip(CircleShape).background(Palette.background))
-        }
+        BasicText(title, Modifier.weight(1f).padding(end = 12.dp), style = Sans)
+        Toggle(on, null)
     }
 }
+
+@Composable
+internal fun Toggle(
+    on: Boolean,
+    onClick: (() -> Unit)?,
+) = Box(
+    Modifier
+        .size(52.dp, 32.dp)
+        .clip(CircleShape)
+        .background(if (on) Palette.accent else Palette.foreground.copy(alpha = 0.18f))
+        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .padding(4.dp),
+    contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
+) { Box(Modifier.size(24.dp).clip(CircleShape).background(Palette.background)) }
 
 @Composable
 internal fun Pulse() {

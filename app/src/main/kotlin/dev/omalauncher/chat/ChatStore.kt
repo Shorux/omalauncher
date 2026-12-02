@@ -57,6 +57,9 @@ data class ChatModel(
     val efforts: List<String>,
 )
 
+/** Which of Claude's thoughts are shown: none, the one it has now, or all. */
+enum class ChatThoughts { Never, Live, Always }
+
 /** [changed]: files not committed; [ahead]: commits not pushed. */
 @Immutable
 data class ChatGit(
@@ -111,10 +114,41 @@ class ChatStore(
         return Options(ChatMode.entries.firstOrNull { it.flag == mode } ?: ChatMode.Ask, model.ifEmpty { null }, effort.ifEmpty { null })
     }
 
+    /** Fork: the files as they were before each message. */
+    val undo =
+        ChatUndo(
+            {
+                (listOf(Proot.GUEST_HOME, "/usr/local/bin", "/etc", "/sdcard/Download", "/sdcard/Documents") + listOf("omalauncher/widgets", "omalauncher/style", "omalauncher/home", "omarchy/themes").map { "${Proot.GUEST_HOME}/.config/$it" })
+                    .map { it to proot.hostFile(it) }
+            },
+            File(context.noBackupFilesDir, "chat-undo"),
+        )
+
+    val schedule by lazy { ChatSchedule(context, proot, this) }
+
+    /** Begins a chat by itself, for [plan]; the last one of it goes on if it's all one chat. */
+    internal fun begin(
+        plan: ChatPlan,
+        last: String?,
+    ) {
+        files.execute {
+            val file = last?.takeIf { plan.sameChat }?.let { id -> transcripts().filter { it.name == "$id.jsonl" }.maxByOrNull { it.lastModified() } }
+            main.post {
+                val id = if (file != null) last else null
+                if (id != null) open.firstOrNull { it.id == id }?.let { return@post if (it.busy) Unit else it.sendWords(plan.message) }
+                val session = ChatSession(context, proot, id, plan.chatTitle(), plan.folder, this, plan)
+                if (file != null) session.load(file)
+                open += session
+                session.sendWords(plan.message)
+            }
+        }
+    }
+
     internal fun keepOptions(session: ChatSession) {
         val options = listOf(session.mode.flag, session.model.orEmpty(), session.effort.orEmpty()).joinToString("|")
         prefs.edit {
-            putString(OPTIONS, options)
+            // A task's own aren't what the user chose last.
+            if (session.plan == null) putString(OPTIONS, options)
             session.id?.let { putString(OPTIONS + it, options) }
         }
     }
@@ -124,14 +158,15 @@ class ChatStore(
     @WorkerThread
     fun file(guestPath: String): File? = proot.guestFile(guestPath)?.takeIf { it.isFile }
 
-    private var savedThoughts by mutableStateOf(prefs.getBoolean(THOUGHTS, false))
+    private var savedThoughts by mutableStateOf(
+        prefs.getString(SHOW_THOUGHTS, null)?.let { kept -> ChatThoughts.entries.firstOrNull { it.name == kept } } ?: if (prefs.getBoolean(THOUGHTS, false)) ChatThoughts.Always else ChatThoughts.Live,
+    )
 
-    /** Whether thoughts stay open once they're over. */
-    var openThoughts: Boolean
+    var thoughts: ChatThoughts
         get() = savedThoughts
         set(value) {
             savedThoughts = value
-            prefs.edit { putBoolean(THOUGHTS, value) }
+            prefs.edit { putString(SHOW_THOUGHTS, value.name) }
         }
 
     /** Claude Code says these when it starts; kept, so they're there before it does. */
@@ -361,6 +396,7 @@ class ChatStore(
         set(value) {
             field = value
             if (!value) return keepDrafts()
+            undo.prepare()
             refresh()
             current?.let(::seen)
         }
@@ -682,6 +718,7 @@ class ChatStore(
         val SKIPPED = setOf("node_modules", "build", "target", "dist", "__pycache__", "venv")
         const val REPLY = "dev.omalauncher.CHAT_REPLY"
         const val THOUGHTS = "thoughts"
+        const val SHOW_THOUGHTS = "showThoughts"
         const val MODELS = "models"
         const val COMMANDS = "commands"
         const val CHANNEL = "chat"
