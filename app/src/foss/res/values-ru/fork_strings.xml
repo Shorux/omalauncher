@@ -14,4 +14,8 @@
     <string name="fork_update_open">открыть</string>
     <string name="fork_update_failed">не обновилось: %1$s</string>
     <string name="fork_update_cancel">отмена</string>
+    <string name="fork_update_channel">обновление лаунчера</string>
+    <string name="fork_update_out">Вышла сборка %1$s</string>
+    <string name="fork_update_current">Сейчас стоит %1$s</string>
+    <string name="fork_update_no_github">GitHub недоступен</string>
 </resources>

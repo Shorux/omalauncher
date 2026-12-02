@@ -2,7 +2,9 @@ package dev.omalauncher
 
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
+import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import androidx.activity.result.ActivityResultLauncher
@@ -13,6 +15,7 @@ import androidx.compose.runtime.setValue
 import dev.omalauncher.net.httpGet
 import dev.omalauncher.system.installerOf
 import dev.omalauncher.system.openUrl
+import dev.omalauncher.system.registerNotExported
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -62,8 +65,16 @@ class LauncherUpdates(
     private var job: Job? = null
     private var hurry = false
 
-    var step by mutableStateOf<UpdateStep?>(null)
-        private set
+    private val notice = UpdateNotice(context)
+    private var watching = false
+
+    private val shownStep = mutableStateOf<UpdateStep?>(null)
+    var step: UpdateStep?
+        get() = shownStep.value
+        private set(value) {
+            shownStep.value = value
+            notice.follow(value, version.orEmpty())
+        }
 
     var unreachable by mutableStateOf(false)
         private set
@@ -84,7 +95,53 @@ class LauncherUpdates(
     var version by mutableStateOf<String?>(null)
         private set
 
+    /** Looks for new builds now and then while the phone is in use, and tells of one in a notification. */
+    fun watch() {
+        if (!installs || watching) return
+        watching = true
+        if (job?.isActive != true) notice.restarted()
+        context.registerNotExported(IntentFilter(Intent.ACTION_SCREEN_ON)) {
+            scope.launch {
+                // The network comes back a moment after the screen.
+                delay(SCREEN_ON_WAIT_MS)
+                checkQuietly()
+            }
+        }
+        scope.launch {
+            delay(FIRST_WATCH_MS)
+            while (true) {
+                checkQuietly()
+                delay(WATCH_EVERY)
+            }
+        }
+    }
+
+    private fun checkQuietly() {
+        val power = context.getSystemService(PowerManager::class.java)
+        if (!power.isInteractive || power.isPowerSaveMode) return
+        // A little less than the loop's pause, or every other round would come too early.
+        if (System.currentTimeMillis() - checkedAt < WATCH_EVERY - 60_000L) return
+        look(force = true) {
+            val newer = version
+            when {
+                unreachable -> {}
+                newer == null -> notice.cancel()
+                newer != notice.told -> notice.offer(newer)
+            }
+        }
+    }
+
     fun check(force: Boolean = false) {
+        look(force) {
+            // The settings show it.
+            if (!unreachable) version?.let { notice.told = it }
+        }
+    }
+
+    private fun look(
+        force: Boolean,
+        done: () -> Unit,
+    ) {
         if (fromFdroid || checking || job?.isActive == true) return
         if (!force && System.currentTimeMillis() - checkedAt < CHECK_EVERY) return
         checking = true
@@ -104,6 +161,20 @@ class LauncherUpdates(
                 Log.w(TAG, "checking GitHub for a release failed", e)
             } finally {
                 checking = false
+            }
+            done()
+        }
+    }
+
+    /** The notification's button; Android may have ended the launcher since it was shown. */
+    fun updateFromNotice() {
+        notice.following = true
+        if (apk != null) return update()
+        look(force = true) {
+            when {
+                apk != null -> update()
+                unreachable -> step = UpdateStep.Failed(context.getString(R.string.fork_update_no_github))
+                else -> step = null
             }
         }
     }
@@ -125,6 +196,7 @@ class LauncherUpdates(
             return
         }
         hurry = false
+        if (!notice.following) notice.cancel()
         step = UpdateStep.Downloading(0f)
         job =
             scope.launch {
@@ -188,6 +260,9 @@ class LauncherUpdates(
         const val TAG = "LauncherUpdates"
         const val RELEASES = "https://api.github.com/repos/Shorux/omalauncher/releases?per_page=20"
         const val CHECK_EVERY = 5 * 60_000L
+        const val WATCH_EVERY = 15 * 60_000L
+        const val FIRST_WATCH_MS = 60_000L
+        const val SCREEN_ON_WAIT_MS = 5_000L
         const val WAIT_MS = 2_000L
 
         val FDROID_CLIENTS = setOf("org.fdroid.fdroid", "org.fdroid.basic", "com.looker.droidify", "com.machiav3lli.fdroid")

@@ -291,6 +291,7 @@ class Runtime(
     fun start() {
         if (started) return
         started = true
+        launcherUpdates.watch()
         scope.launch {
             withContext(Dispatchers.IO) {
                 launcherFiles.sync()

@@ -14,4 +14,8 @@
     <string name="fork_update_open">open</string>
     <string name="fork_update_failed">It didn\'t update: %1$s</string>
     <string name="fork_update_cancel">cancel</string>
+    <string name="fork_update_channel">launcher updates</string>
+    <string name="fork_update_out">Build %1$s is out</string>
+    <string name="fork_update_current">%1$s is installed</string>
+    <string name="fork_update_no_github">GitHub can\'t be reached</string>
 </resources>
