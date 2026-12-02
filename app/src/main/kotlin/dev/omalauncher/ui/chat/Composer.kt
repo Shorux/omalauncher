@@ -238,7 +238,7 @@ private fun Editing(session: ChatSession) {
             }
             RoundButton(Mark.Close, stringResource(R.string.chat_cancel), Faint) { session.stopEditing() }
         }
-        Switch(stringResource(R.string.chat_editing_files), session.editingFiles) { session.editingFiles = it }
+        if (session.editingHasFiles) Switch(stringResource(R.string.chat_editing_files), session.editingFiles) { session.editingFiles = it }
     }
 }
 

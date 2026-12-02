@@ -269,6 +269,9 @@ class ChatSession(
     var editing by mutableStateOf<ChatItem.User?>(null)
         private set
 
+    var editingHasFiles by mutableStateOf(false)
+        private set
+
     /** Whether the files go back with it. */
     var editingFiles by mutableStateOf(true)
 
@@ -278,7 +281,8 @@ class ChatSession(
     fun edit(item: ChatItem.User) {
         if (busy || item.uuid.isEmpty()) return
         editing = item
-        editingFiles = changes(items.dropWhile { it.key != item.key }).isNotEmpty()
+        editingHasFiles = changes(items.dropWhile { it.key != item.key }).isNotEmpty()
+        editingFiles = editingHasFiles
         draft.edit {
             replace(0, length, item.text)
             placeCursorAtEnd()

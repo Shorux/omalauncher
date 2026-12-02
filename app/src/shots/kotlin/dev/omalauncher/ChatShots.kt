@@ -315,7 +315,7 @@ class ChatShots {
 
     private fun editing() {
         val s = opened()
-        s.edit(s.items.filterIsInstance<ChatItem.User>().last())
+        s.edit(s.items.filterIsInstance<ChatItem.User>().first())
         shot("22-editing") { App() }
     }
 
@@ -405,6 +405,11 @@ class ChatShots {
             }
             send(MotionEvent.ACTION_DOWN, down)
             pass(if (touch.long) 40 else 1)
+            // Compose counts a long press by the real clock.
+            if (touch.long) {
+                Thread.sleep(700)
+                pass(5)
+            }
             send(MotionEvent.ACTION_UP, SystemClock.uptimeMillis())
             pass(25)
         }
