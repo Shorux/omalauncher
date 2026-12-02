@@ -45,7 +45,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
@@ -88,6 +92,10 @@ fun ChatScreen(
 ) {
     var picture by remember { mutableStateOf<String?>(null) }
     val openFile: (String) -> Unit = remember(onEdit) { { path -> if (isImage(path)) picture = path else onEdit(path) } }
+    // Here, so the list is as it was left when a chat is closed.
+    val search = rememberTextFieldState()
+    val list = rememberLazyListState()
+    val folder = remember { mutableStateOf<String?>(null) }
     val session = store.current
     BackHandler { if (session != null) store.show(null) else onExit() }
     CompositionLocalProvider(LocalStore provides store, LocalOpenFile provides openFile, LocalLogin provides onLogin) {
@@ -98,7 +106,7 @@ fun ChatScreen(
                     val on = if (targetState != null) 1 else -1
                     (slideInHorizontally(tween(300)) { on * it / 8 } + fadeIn(tween(220, delayMillis = 60))) togetherWith (slideOutHorizontally(tween(300)) { -on * it / 8 } + fadeOut(tween(120)))
                 },
-            ) { shown -> if (shown == null) ChatList(store) else key(shown) { Conversation(store, shown) } }
+            ) { shown -> if (shown == null) ChatList(store, search, list, folder) else key(shown) { Conversation(store, shown) } }
             picture?.let { Picture(it) { picture = null } }
         }
     }
@@ -119,9 +127,13 @@ private fun Picture(
 }
 
 @Composable
-private fun ChatList(store: ChatStore) {
-    val search = rememberTextFieldState()
-    var folder by remember { mutableStateOf<String?>(null) }
+private fun ChatList(
+    store: ChatStore,
+    search: TextFieldState,
+    list: LazyListState,
+    chosen: MutableState<String?>,
+) {
+    var folder by chosen
     var menu by remember { mutableStateOf<SavedChat?>(null) }
     var renaming by remember { mutableStateOf<SavedChat?>(null) }
     var deleting by remember { mutableStateOf<SavedChat?>(null) }
@@ -138,7 +150,7 @@ private fun ChatList(store: ChatStore) {
     val fresh = if (word.isEmpty() && folder == null) store.open.filter { s -> s.running && store.saved.none { it.id == s.id } } else emptyList()
     val busy = store.open.filter { it.busy || it.asks.isNotEmpty() }.mapNotNull { it.id } + store.elsewhere
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 128.dp)) {
+        LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 128.dp)) {
             item(key = "title") {
                 BasicText(stringResource(R.string.chat_title), Modifier.padding(start = 12.dp, top = 16.dp, bottom = 12.dp), style = Sans.copy(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold))
             }

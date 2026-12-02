@@ -42,7 +42,7 @@ class ChatActivity : InstantActivity() {
             return
         }
         val id = intent.getStringExtra(EXTRA_ID) ?: return
-        if (id == NEW) runtime.chats.openNew() else runtime.chats.openId(id)
+        if (id == NEW) runtime.chats.openNew() else runtime.chats.openId(id, intent.getBooleanExtra(EXTRA_GO_ON, false))
     }
 
     override fun onStart() {
@@ -57,6 +57,7 @@ class ChatActivity : InstantActivity() {
 
     companion object {
         private const val EXTRA_ID = "id"
+        private const val EXTRA_GO_ON = "goOn"
 
         const val NEW = "new"
 
@@ -64,6 +65,13 @@ class ChatActivity : InstantActivity() {
         fun intent(
             context: Context,
             id: String? = null,
-        ): Intent = Intent(context, ChatActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(EXTRA_ID, id)
+            goOn: Boolean = false,
+        ): Intent =
+            Intent(context, ChatActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                // Android tells pending intents apart by this, not by extras.
+                .setAction(if (goOn) "goOn" else null)
+                .putExtra(EXTRA_ID, id)
+                .putExtra(EXTRA_GO_ON, goOn)
     }
 }

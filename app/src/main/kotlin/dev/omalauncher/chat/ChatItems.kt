@@ -77,8 +77,9 @@ class ChatThread(
 
     fun user(text: String) {
         val parts = text.split(FILES_MARK, limit = 2)
-        val files = parts.getOrNull(1)?.lines()?.filter { it.startsWith("/") }.orEmpty()
-        items += ChatItem.User(key(), parts[0].replace(VOICE_NOTE, "").trim().ifEmpty { parts[0].trim() }, files, now())
+        val files = parts.getOrNull(1)?.lines()?.filter { it.startsWith("/") }.orEmpty() + VOICE_PICTURE.findAll(parts[0]).map { it.groupValues[1] }
+        val words = parts[0].replace(VOICE_NOTE, "").replace(VOICE_PICTURE, "").trim()
+        items += ChatItem.User(key(), if (words.isEmpty() && files.isEmpty()) parts[0].trim() else words, files, now())
     }
 
     /** A new paragraph: the reply goes on after a pause for thought, or starts. */
@@ -228,6 +229,8 @@ class ChatThread(
 
         /** The voice screen's words to Claude, before the user's. */
         private val VOICE_NOTE = Regex("^\\((The user switched to|You are talking with) .*?\\)\\s+", RegexOption.DOT_MATCHES_ALL)
+
+        private val VOICE_PICTURE = Regex("\\[The user attached a picture: (\\S+) — look at it\\.\\]")
 
         private val REMINDER = Regex("<system-reminder>.*?</system-reminder>", RegexOption.DOT_MATCHES_ALL)
 

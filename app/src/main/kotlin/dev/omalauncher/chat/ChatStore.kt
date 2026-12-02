@@ -328,15 +328,22 @@ class ChatStore(
         if (cut.isEmpty()) return
         files.execute {
             val chats = transcripts().filter { it.name.removeSuffix(".jsonl") in cut }.mapNotNull(::describe)
-            main.post { for (chat in chats) post(chat.id, chat.title, context.getString(R.string.chat_notify_cut), context.getString(R.string.chat_cut), null) }
+            main.post { for (chat in chats) post(chat.id, chat.title, context.getString(R.string.chat_notify_cut), context.getString(R.string.chat_cut), null, goOn = true) }
         }
     }
 
-    fun openId(id: String) {
+    /** [goOn]: with the work that was cut off. */
+    fun openId(
+        id: String,
+        goOn: Boolean = false,
+    ) {
         files.execute {
             val file = transcripts().filter { it.name == "$id.jsonl" }.maxByOrNull { it.lastModified() }
             val chat = file?.let(::describe)
-            main.post { if (chat != null) openSaved(chat) else show(null) }
+            main.post {
+                if (chat != null) openSaved(chat) else show(null)
+                if (chat != null && goOn) current?.takeIf { it.id == id && !it.busy }?.goOn()
+            }
         }
     }
 
@@ -456,6 +463,7 @@ class ChatStore(
         what: String,
         text: String?,
         ask: ChatAsk?,
+        goOn: Boolean = false,
     ) {
         val nm = context.getSystemService(NotificationManager::class.java)
         if (!nm.areNotificationsEnabled()) return
@@ -482,6 +490,10 @@ class ChatStore(
                 if (allow && Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
                 n.addAction(action.build())
             }
+        }
+        if (goOn && id != null) {
+            val go = PendingIntent.getActivity(context, code + 1, ChatActivity.intent(context, id, goOn = true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            n.addAction(Notification.Action.Builder(null, context.getString(R.string.chat_continue), go).build())
         }
         // An answer takes the next words right there; what it waits for leave with takes buttons.
         if (ask == null && id != null && open.any { it.id == id && it.asks.isEmpty() }) {

@@ -2,6 +2,7 @@
 
 package dev.omalauncher.ui.chat
 
+import androidx.compose.foundation.layout.Spacer
 import java.io.File
 import dev.omalauncher.voice.isImage
 import androidx.core.content.FileProvider
@@ -113,7 +114,7 @@ internal fun Composer(
                     Option(stringResource(session.mode.label), session.mode != ChatMode.Ask, onOptions)
                     Option(store.modelName(session.model), false, onOptions)
                 }
-                if (speech.available) {
+                if (speech.available && (empty || speech.listening)) {
                     RoundButton(Mark.Mic, stringResource(R.string.chat_dictate), if (speech.listening) Palette.background else Palette.foreground, background = if (speech.listening) Palette.accent else Color.Transparent) {
                         when {
                             speech.listening -> speech.stop()
@@ -122,9 +123,11 @@ internal fun Composer(
                         }
                     }
                 }
-                if (session.busy && empty) {
+                if (session.busy) {
                     RoundButton(Mark.Stop, stringResource(R.string.chat_stop), if (session.stopping) Faint else Palette.foreground, background = Container) { session.stop() }
-                } else {
+                }
+                if (!session.busy || !empty) {
+                    Spacer(Modifier.size(6.dp))
                     RoundButton(Mark.Send, stringResource(R.string.chat_send), if (empty) Faint else Palette.background, background = if (empty) Container else Palette.accent, enabled = !empty) { session.send() }
                 }
             }
