@@ -24,7 +24,6 @@ import dev.omalauncher.ui.chat.ChatScreen
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -49,8 +48,44 @@ class ChatShots {
     private lateinit var store: ChatStore
     private val now = System.currentTimeMillis()
 
-    @Before
-    fun chats() {
+    /** In one test: Compose keeps the first one's clock, and in those after it nothing moves or answers a touch. */
+    @Test
+    fun all() {
+        val failed = ArrayList<String>()
+        for ((name, draw) in listOf<Pair<String, () -> Unit>>(
+            "list" to ::list,
+            "listLight" to ::listLight,
+            "finished" to ::finished,
+            "finishedLight" to ::finishedLight,
+            "live" to ::live,
+            "permission" to ::permission,
+            "editPermission" to ::editPermission,
+            "plan" to ::plan,
+            "question" to ::question,
+            "options" to ::options,
+            "details" to ::details,
+            "attach" to ::attach,
+            "fresh" to ::fresh,
+            "folded" to ::folded,
+            "menu" to ::menu,
+            "queue" to ::queue,
+            "commands" to ::commands,
+            "cutOff" to ::cutOff,
+        )) {
+            runCatching {
+                chats()
+                draw()
+            }.onFailure {
+                it.printStackTrace()
+                failed += "$name: $it"
+            }
+        }
+        assertTrue(failed.joinToString("\n"), failed.isEmpty())
+    }
+
+    private fun chats() {
+        File(context.filesDir, "arch").deleteRecursively()
+        context.getSharedPreferences("chat", Context.MODE_PRIVATE).edit().clear().commit()
         Palette.apply(DARK)
         context.applicationInfo.nativeLibraryDir = File(context.filesDir, "native").path
         store = ChatStore(context, Proot(context))
@@ -124,58 +159,50 @@ class ChatShots {
         suggestions: String = "[]",
     ) = s.read(JSONObject().put("type", "control_request").put("request_id", "r1").put("request", JSONObject().put("subtype", "can_use_tool").put("tool_name", tool).put("input", input).put("permission_suggestions", JSONArray(suggestions))))
 
-    @Test fun list() = shot("01-list") { App() }
+    private fun list() = shot("01-list") { App() }
 
-    @Test
-    fun listLight() {
+    private fun listLight() {
         Palette.apply(LIGHT)
         shot("02-list-light") { App() }
     }
 
-    @Test
-    fun finished() {
+    private fun finished() {
         opened()
         shot("03-finished") { App() }
     }
 
-    @Test
-    fun finishedLight() {
+    private fun finishedLight() {
         Palette.apply(LIGHT)
         opened()
         shot("04-finished-light") { App() }
     }
 
-    @Test
-    fun live() {
+    private fun live() {
         val s = working()
         s.queued += ChatQueued("q1", "И сразу проверь светлую тему")
         s.read(JSONObject("""{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"t1","description":"Дождаться сборки"}]}"""))
         shot("05-live") { App() }
     }
 
-    @Test
-    fun permission() {
+    private fun permission() {
         val s = working()
         asks(s, "Bash", JSONObject().put("command", "rm -r ~/.cache/old-widgets").put("description", "Удалить старый кеш"), """[{"type":"addRules"}]""")
         shot("06-permission") { App() }
     }
 
-    @Test
-    fun editPermission() {
+    private fun editPermission() {
         val s = working()
         asks(s, "Edit", JSONObject().put("file_path", "/root/.config/omalauncher/widgets/weather.owl").put("old_string", "fontSize: 28").put("new_string", "fontSize: 36\nfontWeight: 700"))
         shot("07-permission-edit") { App() }
     }
 
-    @Test
-    fun plan() {
+    private fun plan() {
         val s = working()
         asks(s, "ExitPlanMode", JSONObject().put("plan", "## Что сделаю\n\n1. Увеличу температуру\n2. Уменьшу подпись влажности\n\n## Проверка\n\nСниму картинку виджета на узкой и широкой плитке."))
         shot("08-plan") { App() }
     }
 
-    @Test
-    fun question() {
+    private fun question() {
         val s = working()
         asks(
             s,
@@ -185,32 +212,27 @@ class ChatShots {
         shot("09-question") { App() }
     }
 
-    @Test
-    fun options() {
+    private fun options() {
         opened()
         shot("10-options", MODEL) { App() }
     }
 
-    @Test
-    fun details() {
+    private fun details() {
         opened()
         shot("11-details", MORE) { App() }
     }
 
-    @Test
-    fun attach() {
+    private fun attach() {
         opened()
         shot("12-attach", PLUS) { App() }
     }
 
-    @Test
-    fun fresh() {
+    private fun fresh() {
         store.openNew()
         shot("13-new") { App() }
     }
 
-    @Test
-    fun folded() {
+    private fun folded() {
         chat(id(7), "Свёрнутая работа", 2) {
             user("Проверь виджет", 18)
             thinking("Посмотрю на него.", 18)
@@ -229,24 +251,21 @@ class ChatShots {
         shot("17-unfolded", FOLD) { App() }
     }
 
-    @Test fun menu() = shot("18-menu", FIRST) { App() }
+    private fun menu() = shot("18-menu", FIRST) { App() }
 
-    @Test
-    fun queue() {
+    private fun queue() {
         val s = working()
         s.queued += ChatQueued("q1", "Лучше сделай совсем другой виджет, с календарём")
         shot("19-queue", QUEUED) { App() }
     }
 
-    @Test
-    fun commands() {
+    private fun commands() {
         val s = opened()
         s.draft.edit { append("/co") }
         shot("14-commands") { App() }
     }
 
-    @Test
-    fun cutOff() {
+    private fun cutOff() {
         chat(id(6), "Прерванный чат", 1) {
             user("Собери новую версию", 3)
             tool("c1", "Bash", JSONObject().put("command", "make").put("description", "Собрать"), 2)
