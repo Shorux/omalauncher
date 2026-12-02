@@ -72,6 +72,7 @@ git diff            # решить, сохранив и правку автор�
 - owl: `android.wellbeing` и `wellbeing("usage"|"steps")` (`runtime/Wellbeing.kt`); `media("play", "пакет")`.
 - Светлая пара темы: если рядом с темой `X` есть `X-light`, в светлом режиме телефона показывается она
   (`theme/LightPair.kt`). Пара к ristretto лежит на телефоне: `~/.config/omarchy/themes/ristretto-light`.
+- Значок удалённого приложения сам уходит с главного экрана и из папок (`HomeItems.removePackage`).
 - Прозрачный виджет (`background: transparent`) рисуется без подложки и рамки.
 - Страница-виджет (face), в поле которой печатают, не обводится рамкой фокуса и не теряет углы (`Home.kt`).
 - Фон и сон (`linux/KeepAlive.kt`): исполняемые файлы из `~/.config/omalauncher/background` всегда запущены, убитые

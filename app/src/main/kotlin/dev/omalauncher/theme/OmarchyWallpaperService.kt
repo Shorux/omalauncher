@@ -28,7 +28,10 @@ class OmarchyWallpaperService : WallpaperService() {
 
         private var colors: Map<String, String> = emptyMap()
         private var bitmap: Bitmap? = null
-        private var loadedPath: String? = null
+
+        // Fork: the decoder thread's alone. Kept on the main thread, it was still the old one for a second change right
+        // after the first, which then left the wallpaper without its picture.
+        private var decodedPath: String? = null
 
         private var xOffset = 0.5f
 
@@ -71,19 +74,23 @@ class OmarchyWallpaperService : WallpaperService() {
         }
 
         override fun onVisibilityChanged(visible: Boolean) {
-            if (visible) draw()
+            if (!visible) return
+            draw()
+            // Fork: a picture that couldn't be read is tried again.
+            if (bitmap == null) reload()
         }
 
         private fun reload() {
             if (decoder.isShutdown) return
             decoder.execute {
                 val (themeColors, file) = ThemeStore.savedSelection(this@OmarchyWallpaperService) ?: (emptyMap<String, String>() to null)
-                val decoded = if (file?.path != loadedPath) file?.let { decodeForScreen(it, this@OmarchyWallpaperService) } else null
+                val changed = file?.path != decodedPath
+                val decoded = if (changed) file?.let { decodeForScreen(it, this@OmarchyWallpaperService) } else null
+                if (changed) decodedPath = if (decoded != null) file?.path else null
                 main.post {
                     val colorsChanged = themeColors != colors
                     colors = themeColors
-                    if (file?.path != loadedPath) {
-                        loadedPath = file?.path
+                    if (changed) {
                         bitmap?.recycle()
                         bitmap = decoded
                     }

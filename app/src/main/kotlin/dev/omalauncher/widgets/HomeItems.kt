@@ -236,6 +236,18 @@ class Shortcuts(
         remove(key)
     }
 
+    /** Fork: an uninstalled app's icons and shortcuts leave home, as on Pixel. */
+    fun removePackage(
+        packageName: String,
+        profile: Long?,
+    ) {
+        val gone = items.filter { it.profile == profile && (it.component?.packageName ?: it.androidShortcut?.packageName) == packageName }
+        for (app in gone) {
+            layout.remove(app.key)
+            remove(app.key)
+        }
+    }
+
     private fun keyOf(shortcut: AndroidShortcut) = "shortcut:" + shortcut.key
 
     private fun add(shortcut: Shortcut) {
