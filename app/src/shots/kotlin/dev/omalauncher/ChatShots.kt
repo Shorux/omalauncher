@@ -730,13 +730,15 @@ class ChatShots {
             repeat(times) {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(32))
                 Thread.sleep(3)
+                // Where things are is only told when they're drawn.
+                if (long) view.draw(Canvas(Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)))
             }
         // The window says it has none at first.
         repeat(3) {
             pass(5)
             view.dispatchApplyWindowInsets(bars.toWindowInsets()!!)
         }
-        pass(if (long) 90 else 15)
+        pass(if (long) 40 else 15)
         if (touch != null) {
             val down = SystemClock.uptimeMillis()
 
@@ -755,7 +757,7 @@ class ChatShots {
                 pass(5)
             }
             send(MotionEvent.ACTION_UP, SystemClock.uptimeMillis())
-            pass(if (long) 90 else 25)
+            pass(if (long) 40 else 25)
             if (pull > 0) {
                 fun finger(
                     action: Int,

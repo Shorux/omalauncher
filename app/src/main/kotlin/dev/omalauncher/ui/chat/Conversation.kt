@@ -271,29 +271,20 @@ private fun Transcript(
     val window = remember { arrayOfNulls<LayoutCoordinates>(1) }
     LaunchedEffect(finding?.at) {
         val at = finding?.at ?: return@LaunchedEffect
-        fun say(what: String) = println("find: " + at.part + " " + android.os.SystemClock.uptimeMillis() + " " + what)
-        try {
 
         fun row() = rows.indexOfFirst { it is TurnRow.One && it.item.key == at.key }
         rows.firstOrNull { row -> row is TurnRow.Fold && row.items.any { it.key == at.key } }?.let { opened[(it as TurnRow.Fold).key] = true }
         repeat(20) { if (row() < 0) withFrameNanos {} }
         val i = row()
-        say("row $i")
         if (i < 0) return@LaunchedEffect
         list.scrollToItem(i + if (working) 1 else 0)
-        say("scrolled")
         // Once it's drawn, and again if it has grown to show all of itself.
         repeat(2) {
-            repeat(2) { withFrameNanos {}; say("frame") }
-            repeat(30) { if (finding.y() == null) { withFrameNanos {}; say("no y") } }
+            repeat(2) { withFrameNanos {} }
+            repeat(30) { if (finding.y() == null) withFrameNanos {} }
             val y = finding.y()
             val box = window[0]
-            say("y $y")
-            if (y != null && box != null && box.isAttached) say("by " + list.scrollBy(box.positionInWindow().y + box.size.height / 2f - y))
-        }
-        } catch (e: Throwable) {
-            say("gone $e")
-            throw e
+            if (y != null && box != null && box.isAttached) list.scrollBy(box.positionInWindow().y + box.size.height / 2f - y)
         }
     }
     val away by remember { derivedStateOf { list.firstVisibleItemIndex > 1 } }
