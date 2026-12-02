@@ -23,6 +23,8 @@ class LauncherUpdates(
     /** Fork: Play installs its own updates. */
     val installs = false
 
+    fun watch() = Unit
+
     private val fromPlay = installerOf(context) == PLAY_STORE
     private val manager by lazy { AppUpdateManagerFactory.create(context) }
 
