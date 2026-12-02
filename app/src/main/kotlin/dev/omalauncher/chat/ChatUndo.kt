@@ -54,7 +54,7 @@ class ChatUndo(
     private val roots: () -> List<Pair<String, File>>,
     private val dir: File,
 ) {
-    /** [kind]: f a file, l a link, b a file too big to keep, d a folder taken as one. [text]: its hash, or where it leads. */
+    /** [kind]: f a file, l a link, b a file too big to keep, d a folder taken as one, p any other. [text]: its hash, or where it leads. */
     private class Held(
         val kind: Char,
         val mode: Int,
@@ -164,7 +164,7 @@ class ChatUndo(
         val found =
             runCatching {
                 look(now(others), null)
-                undone(messages).map { it.first }
+                undone(messages).filterNot { (_, c) -> folder(c) }.map { it.first }
             }.onFailure { Log.w(TAG, "can't tell what changed", it) }.getOrDefault(emptyList())
         val whole = log.mapNotNullTo(HashSet()) { it.begins }.containsAll(messages)
         main.post { then(found, whole) }
@@ -329,6 +329,7 @@ class ChatUndo(
                         found(path, "d", 0) { Held('d', 0, 0, "") }
                         return FileVisitResult.SKIP_SUBTREE
                     }
+                    found(path, "p", 0) { Held('p', 0, 0, "") }
                     inRepo[folder] = inRepo[folder.parent] == true || File(folder.toFile(), ".git").exists()
                     return FileVisitResult.CONTINUE
                 }
@@ -411,7 +412,7 @@ class ChatUndo(
             val now = index[path]?.held
             if (then == null && now == null || then != null && then.same(now)) return@mapNotNull null
             val what = if (then == null) ChatUndone.What.Created else if (now == null) ChatUndone.What.Deleted else ChatUndone.What.Changed
-            val lost = then != null && (if (then.kind == 'f') !blob(then.text).isFile else then.kind != 'l' && aside(path) == null)
+            val lost = then != null && (if (then.kind == 'f') !blob(then.text).isFile else then.kind != 'l' && then.kind != 'p' && aside(path) == null)
             ChatUndone(path, what, path in later, path in shared, lost) to Change(path, then, now)
         }
     }
@@ -426,7 +427,9 @@ class ChatUndo(
         paths: Set<String>,
         token: String,
     ): Int {
-        val all = undone(messages).filter { (it, _) -> !it.lost && it.path in paths }.map { it.second }
+        val (folders, all) = undone(messages).filter { (it, c) -> !it.lost && (it.path in paths || folder(c)) }.map { it.second }.partition(::folder)
+        if (all.isEmpty()) return 0
+        for (c in folders) if (c.before != null) host(c.path)?.mkdirs()
         var count = 0
         // What was made since goes first: a folder may stand where a file was.
         for (c in all.sortedBy { it.before != null }) {
@@ -441,12 +444,17 @@ class ChatUndo(
                 } else if (then == null) {
                     Files.deleteIfExists(file.toPath())
                 }
-                if (then == null) dropEmpty(file.parentFile, c.path) else write(file, then, c.path)
+                if (then != null) write(file, then, c.path)
                 count++
             }.onFailure { Log.w(TAG, "can't put back ${c.path}", it) }
         }
+        // Those made since, if nothing's left in them.
+        for (c in folders.sortedByDescending { it.path.length }) if (c.before == null) host(c.path)?.delete()
         return count
     }
+
+    /** Only a folder, which goes along with what's in it. */
+    private fun folder(c: Change) = (c.before ?: c.after)?.kind == 'p' && (c.after == null || c.before == null)
 
     private fun write(
         file: File,
@@ -456,6 +464,10 @@ class ChatUndo(
         if (Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS)) file.delete()
         file.parentFile!!.mkdirs()
         when (then.kind) {
+            'p' -> {
+                Files.deleteIfExists(file.toPath())
+                file.mkdirs()
+            }
             'l' -> {
                 Files.deleteIfExists(file.toPath())
                 Files.createSymbolicLink(file.toPath(), File(then.text).toPath())
@@ -470,19 +482,6 @@ class ChatUndo(
                 }
             }
             else -> if (!aside(path)!!.renameTo(file)) error("can't take it back")
-        }
-    }
-
-    /** Folders that held only what's gone now, but none of those right under a root. */
-    private fun dropEmpty(
-        folder: File?,
-        path: String,
-    ) {
-        var dir = folder ?: return
-        var name = path.substringBeforeLast('/')
-        while (roots().none { name == it.first || name.substringBeforeLast('/') == it.first } && dir.list()?.isEmpty() == true && dir.delete()) {
-            dir = dir.parentFile ?: return
-            name = name.substringBeforeLast('/')
         }
     }
 
