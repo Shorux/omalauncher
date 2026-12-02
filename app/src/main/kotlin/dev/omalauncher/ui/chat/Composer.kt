@@ -152,25 +152,25 @@ private fun Queued(
     message: ChatQueued,
 ) {
     var more by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { more = !more }.padding(vertical = 5.dp)) {
-            BasicText(stringResource(if (message.urgent) R.string.chat_queued_now else R.string.chat_queued), style = Sans.copy(fontSize = 12.sp, lineHeight = 17.sp, color = Palette.accent))
-            BasicText(message.message.substringBefore(ChatThread.FILES_MARK), style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp), maxLines = if (more) 8 else 2, overflow = TextOverflow.Ellipsis)
-            if (more) {
-                Box(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(20.dp)).background(Palette.red.copy(alpha = 0.2f)).clickable { session.stopAndSend(message) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    BasicText(stringResource(R.string.chat_stop_and_send), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(vertical = 6.dp)) {
+        Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { more = !more }.padding(vertical = 5.dp)) {
+                BasicText(stringResource(if (message.urgent) R.string.chat_queued_now else R.string.chat_queued), style = Sans.copy(fontSize = 12.sp, lineHeight = 17.sp, color = Palette.accent))
+                BasicText(message.message.substringBefore(ChatThread.FILES_MARK), style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp), maxLines = if (more) 8 else 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (!message.urgent) {
+                Box(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(20.dp)).background(Palette.accent).clickable { session.readNow(message) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    BasicText(stringResource(R.string.chat_now), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = Palette.background))
                 }
             }
+            RoundButton(Mark.Close, stringResource(R.string.chat_take_back), Faint) { session.takeBack(message) }
         }
-        if (!message.urgent) {
-            Box(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(20.dp)).background(Palette.accent).clickable { session.readNow(message) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                BasicText(stringResource(R.string.chat_now), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = Palette.background))
-            }
+        if (more) {
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(20.dp)).background(Palette.red.copy(alpha = 0.2f)).clickable { session.stopAndSend(message) }.padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) { BasicText(stringResource(R.string.chat_stop_and_send), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)) }
         }
-        RoundButton(Mark.Close, stringResource(R.string.chat_take_back), Faint) { session.takeBack(message) }
     }
 }
 
