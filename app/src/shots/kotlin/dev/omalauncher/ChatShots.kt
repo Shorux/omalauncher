@@ -35,11 +35,14 @@ import androidx.test.core.app.ApplicationProvider
 import dev.omalauncher.chat.ChatQueued
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
+import dev.omalauncher.chat.telegramAct
 import dev.omalauncher.linux.Proot
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.ui.chat.ChatScreen
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -102,6 +105,8 @@ class ChatShots {
             "plans" to ::plans,
             "noThoughts" to ::noThoughts,
             "pulled" to ::pulled,
+            "telegram" to ::telegram,
+            "telegramLong" to ::telegramLong,
         )) {
             runCatching {
                 chats()
@@ -520,6 +525,25 @@ class ChatShots {
     private fun pulled() {
         opened()
         shot("31-pulled", MORE, pull = 700f) { App() }
+    }
+
+    private fun telegram() {
+        val s = working()
+        asks(s, "mcp__tg-user__tg_send_confirm", JSONObject("""{"code":"a1b2c3","to":"Али (id 42)","text":"Буду в семь, встретимся у метро.\nЕсли опоздаю, напишу.","files":["/root/Downloads/план.pdf"]}"""), """[{"type":"addRules"}]""")
+        val ask = s.asks.single()
+        assertEquals("Али (id 42)\nБуду в семь, встретимся у метро.\nЕсли опоздаю, напишу.\n/root/Downloads/план.pdf", ask.detail)
+        assertFalse(ask.offersAlways)
+        assertTrue(ask.fitsNotification)
+        shot("32-telegram") { App() }
+    }
+
+    private fun telegramLong() {
+        val s = working()
+        asks(s, "mcp__tg-user__tg_send_confirm", JSONObject().put("code", "a1b2c3").put("to", "Али (id 42)").put("text", "Длинное сообщение, которое видно целиком. ".repeat(30)))
+        assertFalse(s.asks.single().fitsNotification)
+        assertNull(telegramAct("mcp__tg-user__tg_read_chat"))
+        assertEquals("новое", telegramAct("mcp__tg-user__tg_новое"))
+        shot("33-telegram-long") { App() }
     }
 
     @Composable

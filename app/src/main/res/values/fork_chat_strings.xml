@@ -250,4 +250,15 @@
         <item quantity="one">Put %1$d file back too</item>
         <item quantity="other">Put %1$d files back too</item>
     </plurals>
+    <string name="chat_tg_send">Send a message in Telegram</string>
+    <string name="chat_tg_press">Press a button in Telegram</string>
+    <string name="chat_tg_saved">Put into Saved Messages</string>
+    <string name="chat_tg_draft">Save a draft in Telegram</string>
+    <string name="chat_tg_read">Mark a chat as read</string>
+    <string name="chat_tg_to">To</string>
+    <string name="chat_tg_chat">Chat</string>
+    <string name="chat_tg_from">From the chat</string>
+    <string name="chat_tg_button">Button</string>
+    <string name="chat_tg_text">Text</string>
+    <string name="chat_tg_files">Files</string>
 </resources>

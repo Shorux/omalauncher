@@ -400,7 +400,7 @@ fun toolDetail(
             "AskUserQuestion" -> input.optJSONArray("questions")?.objects().orEmpty().joinToString("\n") { it.optString("question") }
             "Agent", "Task" -> input.optString("prompt")
             "Read", "Glob", "Grep", "WebFetch", "WebSearch" -> input.firstString("file_path", "pattern", "url", "query")
-            else -> if (input.length() == 0) "" else input.toString(2)
+            else -> if (telegramAct(name) != null) telegramDetail(input) else if (input.length() == 0) "" else input.toString(2)
         }
     return text.trim().take(ChatThread.MAX_DETAIL)
 }

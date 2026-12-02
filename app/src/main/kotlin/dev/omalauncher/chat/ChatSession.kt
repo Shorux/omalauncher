@@ -52,7 +52,10 @@ class ChatAsk(
     internal val suggestions: JSONArray,
 ) {
     /** Claude says what it would remember; without that, "always" would ask again. */
-    val offersAlways = suggestions.objects().any { it.optString("type") != "setMode" }
+    val offersAlways = telegramAct(tool) == null && suggestions.objects().any { it.optString("type") != "setMode" }
+
+    /** A notification shows only so much: what's longer is agreed to in the chat. */
+    internal val fitsNotification = telegramAct(tool) == null || detail.length <= NOTIFIED
 }
 
 enum class ChatMode(
@@ -926,7 +929,7 @@ class ChatSession(
             }
         val ask = ChatAsk(requestId, chatAct(tool, input), tool, toolDetail(tool, input), questions, input, req.optJSONArray("permission_suggestions") ?: JSONArray())
         asks += ask
-        store.tell(this, context.getString(if (questions.isEmpty()) R.string.chat_notify_permission else R.string.chat_notify_question), questions.firstOrNull()?.question ?: ask.detail, ask.takeIf { questions.isEmpty() && tool != "ExitPlanMode" })
+        store.tell(this, context.getString(if (questions.isEmpty()) R.string.chat_notify_permission else R.string.chat_notify_question), questions.firstOrNull()?.question ?: ask.detail, ask.takeIf { questions.isEmpty() && tool != "ExitPlanMode" && it.fitsNotification })
     }
 
     private val idle = Runnable { if (!busy && asks.isEmpty() && tasks.isEmpty()) end() }

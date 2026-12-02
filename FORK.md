@@ -93,6 +93,8 @@ git diff            # решить, сохранив и правку автор�
   в записи чата пропускает `ChatThread.rewritten`. Расписание (`ChatPlan`, `ChatSchedule`): файлы
   `~/.config/omalauncher/schedule/*.json`, ошибки в них в `errors.txt` рядом; будит `AlarmManager`, при заряде ниже 15% ждёт
   зарядки; ответ, начатый с `[quiet]`, приходит без уведомления. Из Linux: `omalauncher-chat [номер сессии|new]`.
+- Telegram владельца в чате (MCP `tg-user`, ставится отдельно, здесь только вид): действие, которое что-то меняет, показано словами
+  и целиком («Кому / Текст / Файлы»), без «Всегда разрешать»; длинное не подтвердить из уведомления (`chat/TelegramAsk.kt`, `ui/chat/TelegramAsk.kt`).
 - Лаунчер обновляет себя сам, без Obtainium: настройки → «обновления системы» → «лаунчер» (`src/foss`: `LauncherUpdates.kt`,
   `ApkInstall.kt`, `LauncherUpdateRow.kt`). Берёт APK из релизов этого форка, сверяет SHA-256 и ставит через
   PackageInstaller. О новой сборке говорит уведомление (`UpdateNotice.kt`). Обновление обрывает весь Linux, поэтому ждёт, пока Claude закончит (файлы `/run/user/0/awake`).

@@ -264,4 +264,15 @@
         <item quantity="many">Вернуть и %1$d файлов</item>
         <item quantity="other">Вернуть и %1$d файла</item>
     </plurals>
+    <string name="chat_tg_send">Отправить сообщение в Telegram</string>
+    <string name="chat_tg_press">Нажать кнопку в Telegram</string>
+    <string name="chat_tg_saved">Положить в «Избранное»</string>
+    <string name="chat_tg_draft">Оставить черновик в Telegram</string>
+    <string name="chat_tg_read">Отметить чат прочитанным</string>
+    <string name="chat_tg_to">Кому</string>
+    <string name="chat_tg_chat">Чат</string>
+    <string name="chat_tg_from">Из чата</string>
+    <string name="chat_tg_button">Кнопка</string>
+    <string name="chat_tg_text">Текст</string>
+    <string name="chat_tg_files">Файлы</string>
 </resources>
