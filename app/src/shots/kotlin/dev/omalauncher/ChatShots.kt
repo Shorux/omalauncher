@@ -628,8 +628,8 @@ class ChatShots {
         val places = find(s.items.toList(), "синий чайник")
         assertEquals(listOf(20, 12, 3), places.map { at -> s.items.take(s.items.indexOfFirst { it.key == at.key } + 1).count { it is ChatItem.User } })
         assertEquals(24, places[1].block)
-        shot("37-found") { App() }
-        shot("38-found-earlier", OLDER) { App() }
+        shot("37-found", long = true) { App() }
+        shot("38-found-earlier", OLDER, long = true) { App() }
         store.openSaved(chat, "такого нет")
         settle { store.current!!.items.isNotEmpty() }
         shot("39-found-none") { App() }
@@ -704,6 +704,8 @@ class ChatShots {
         name: String,
         touch: Touch? = null,
         pull: Float = 0f,
+        /** For what takes more frames to come to be. */
+        long: Boolean = false,
         content: @Composable () -> Unit,
     ) {
         shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
@@ -734,7 +736,7 @@ class ChatShots {
             pass(5)
             view.dispatchApplyWindowInsets(bars.toWindowInsets()!!)
         }
-        pass(15)
+        pass(if (long) 90 else 15)
         if (touch != null) {
             val down = SystemClock.uptimeMillis()
 
@@ -753,7 +755,7 @@ class ChatShots {
                 pass(5)
             }
             send(MotionEvent.ACTION_UP, SystemClock.uptimeMillis())
-            pass(25)
+            pass(if (long) 90 else 25)
             if (pull > 0) {
                 fun finger(
                     action: Int,

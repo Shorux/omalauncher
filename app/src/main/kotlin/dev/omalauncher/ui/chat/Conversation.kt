@@ -284,8 +284,7 @@ private fun Transcript(
             repeat(30) { if (finding.y() == null) withFrameNanos {} }
             val y = finding.y()
             val box = window[0]
-            println("find: $at i=$i y=$y place=${finding.place?.first} ${finding.place?.second?.isAttached} box=${box?.positionInWindow()} ${box?.size}")
-            if (y != null && box != null && box.isAttached) println("find: by " + list.scrollBy(box.positionInWindow().y + box.size.height / 2f - y) + " at " + list.firstVisibleItemIndex + " " + list.firstVisibleItemScrollOffset)
+            if (y != null && box != null && box.isAttached) list.scrollBy(box.positionInWindow().y + box.size.height / 2f - y)
         }
     }
     val away by remember { derivedStateOf { list.firstVisibleItemIndex > 1 } }
