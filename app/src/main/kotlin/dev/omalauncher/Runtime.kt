@@ -508,13 +508,13 @@ class Runtime(
 
     private var screens = 0
 
-    /** Fork: Android's configuration changed, or the launcher is back from where its colors may have. */
-    fun followSystemTheme() {
-        if (started) scope.launch { themes.followSystem() }
+    /** Fork: the phone may have gone light or dark. */
+    fun followPhoneTheme() {
+        if (started) scope.launch { themes.followPhone() }
     }
 
     fun screenStarted() {
-        followSystemTheme()
+        followPhoneTheme()
         if (screens++ == 0) proot.procShim.setActive(true)
         if (linux) scope.launch { updates.check() }
     }

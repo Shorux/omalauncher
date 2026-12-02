@@ -115,8 +115,6 @@ class OmarchyWallpaperService : WallpaperService() {
         /** The theme palette, accent first: Android seeds its system colors from the most prominent one. */
         override fun onComputeColors(): WallpaperColors? {
             if (colors.isEmpty()) return null
-            // Fork: colors that came from Android, reported back, would be made into new ones again and again.
-            if (SystemTheme.FOLLOWS in colors) return colors[SystemTheme.SEED]?.let { WallpaperColors(Color.valueOf(Color.parseColor(it)), null, null) }
             val primary = Color.valueOf(color("accent", Color.BLUE))
             val secondary = Color.valueOf(color("magenta", color("accent", Color.BLUE)))
             val tertiary = Color.valueOf(color("background", Color.BLACK))

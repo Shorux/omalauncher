@@ -28,7 +28,7 @@ class App : Application() {
         // Android has set the default Locale back to the phone's.
         AppLanguage.applyDefault()
         super.onConfigurationChanged(newConfig)
-        // Fork: the theme that follows Android's colors and its light or dark mode.
-        if (made.isInitialized()) runtime.followSystemTheme()
+        // Fork: a theme's light twin shows while the phone is in light mode.
+        if (made.isInitialized()) runtime.followPhoneTheme()
     }
 }
