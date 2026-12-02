@@ -287,7 +287,8 @@ class ChatShots {
         content: @Composable () -> Unit,
     ) {
         shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
-        // A frame each millisecond otherwise.
+        // Frames come with the clock this moves; by themselves they'd come until the pulsing dot stops, which it never does.
+        ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         val screen = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val activity = screen.get()
