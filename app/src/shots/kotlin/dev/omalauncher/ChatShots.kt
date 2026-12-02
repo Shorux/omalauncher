@@ -31,6 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
 import java.io.File
 import java.time.Duration
 import java.time.Instant
@@ -286,7 +287,10 @@ class ChatShots {
         content: @Composable () -> Unit,
     ) {
         shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        // A frame each millisecond otherwise.
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        val screen = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = screen.get()
         WindowCompat.setDecorFitsSystemWindows(activity.window, false)
         val view = activity.window.decorView
         view.setBackgroundColor(android.graphics.Color.MAGENTA)
@@ -301,15 +305,15 @@ class ChatShots {
 
         fun pass(times: Int) =
             repeat(times) {
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
-                Thread.sleep(5)
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(32))
+                Thread.sleep(3)
             }
         // The window says it has none at first.
         repeat(3) {
-            pass(10)
+            pass(5)
             view.dispatchApplyWindowInsets(bars.toWindowInsets()!!)
         }
-        pass(30)
+        pass(15)
         if (touch != null) {
             val down = SystemClock.uptimeMillis()
 
@@ -323,13 +327,14 @@ class ChatShots {
             send(MotionEvent.ACTION_DOWN, down)
             pass(if (touch.long) 20 else 1)
             send(MotionEvent.ACTION_UP, SystemClock.uptimeMillis())
-            pass(60)
+            pass(25)
         }
         assertTrue("$name has no size", view.width > 0 && view.height > 0)
         val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(picture))
         File(out, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        activity.finish()
+        screen.pause().stop().destroy()
+        println("shot $name")
     }
 
     private fun settle(done: () -> Boolean) {
