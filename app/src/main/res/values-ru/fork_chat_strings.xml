@@ -124,6 +124,8 @@
     <string name="chat_step_task_stop">Останавливает фоновую задачу</string>
     <string name="chat_step_message">Пишет помощнику</string>
     <string name="chat_compacting">Сжимает контекст</string>
+    <string name="chat_queued_now">Сейчас прочитает, команда продолжится в фоне</string>
+    <string name="chat_take_back">Вернуть в поле</string>
     <plurals name="chat_steps">
         <item quantity="one">%1$d действие</item>
         <item quantity="few">%1$d действия</item>

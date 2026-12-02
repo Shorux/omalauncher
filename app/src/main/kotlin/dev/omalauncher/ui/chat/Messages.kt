@@ -85,13 +85,14 @@ private fun Thumbnail(path: String) {
 @Composable
 internal fun Reply(
     item: ChatItem.Reply,
-    growing: Boolean,
+    /** The turn's last words, the answer: what's said between steps has nothing to copy. */
+    answer: Boolean,
 ) {
     if (item.text.isBlank()) return
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth()) {
         SelectionContainer { Markdown(item.text.trim(), Sans) }
-        if (!growing) {
+        if (answer) {
             Box(Modifier.padding(top = 2.dp).clip(RoundedCornerShape(20.dp)).clickable { copyText(context, item.text.trim()) }.padding(vertical = 10.dp)) {
                 BasicText(stringResource(R.string.chat_copy), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
             }

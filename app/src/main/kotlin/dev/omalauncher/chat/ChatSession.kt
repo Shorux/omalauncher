@@ -70,6 +70,8 @@ enum class ChatMode(
 data class ChatQueued(
     val uuid: String,
     val message: String,
+    /** The user wants it read now. */
+    val urgent: Boolean = false,
 )
 
 /** What goes on in the background: a command, or an agent of Claude's. */
@@ -373,10 +375,18 @@ class ChatSession(
 
     fun stopTask(task: ChatTask) = request(json("subtype" to "stop_task", "task_id" to task.id))
 
+    /** The command Claude waits for goes on in the background, so it reads this at once. */
+    fun readNow(message: ChatQueued) {
+        val at = queued.indexOf(message)
+        if (at < 0 || process == null) return
+        queued[at] = message.copy(urgent = true)
+        request(json("subtype" to "background_tasks"))
+    }
+
     /** Back to the field, if Claude hasn't read it yet. */
     fun takeBack(message: ChatQueued) {
         request(json("subtype" to "cancel_async_message", "message_uuid" to message.uuid)) { answer ->
-            if (answer?.optBoolean("cancelled") != true || !queued.remove(message)) return@request
+            if (answer?.optBoolean("cancelled") != true || !queued.removeAll { it.uuid == message.uuid }) return@request
             draft.edit { replace(0, length, if (length == 0) message.message else message.message + "\n\n" + asCharSequence()) }
         }
     }
@@ -756,6 +766,7 @@ class ChatSession(
 
         const val PROMPT =
             "The user reads your replies in a chat app on their phone, not in a terminal. It renders markdown, but the screen is " +
-                "narrow: keep tables to two or three short columns and code lines short where you can."
+                "narrow: keep tables to two or three short columns and code lines short where you can. It also shows the description of each " +
+                "command and task you run: write those in the user's language."
     }
 }

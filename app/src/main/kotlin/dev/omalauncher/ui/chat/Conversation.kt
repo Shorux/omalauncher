@@ -138,7 +138,7 @@ private fun Transcript(
             itemsIndexed(shown, key = { _, item -> item.key }) { i, item ->
                 when (item) {
                     is ChatItem.User -> UserBubble(item)
-                    is ChatItem.Reply -> Reply(item, growing = i == 0 && session.busy)
+                    is ChatItem.Reply -> Reply(item, answer = if (i == 0) !session.busy else shown[i - 1] is ChatItem.User)
                     is ChatItem.Tools -> WorkRun(item, live = i == 0 && session.busy, openThoughts = store.openThoughts)
                     is ChatItem.Note -> Note(item, if (item.canContinue && i == 0 && !session.busy) session::goOn else null)
                 }

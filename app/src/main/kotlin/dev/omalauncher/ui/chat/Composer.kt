@@ -134,22 +134,26 @@ private fun Option(
     BasicText(text, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (on) Palette.accent else Faint), maxLines = 1)
 }
 
-/** What Claude will read at its next step; a tap takes it back to the field. */
+/** What Claude will read at its next step, or now if the user says so. */
 @Composable
 private fun Queued(
     session: ChatSession,
     message: ChatQueued,
 ) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Container).clickable { session.takeBack(message) }.padding(horizontal = 16.dp, vertical = 11.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            BasicText(stringResource(R.string.chat_queued), style = Sans.copy(fontSize = 12.sp, lineHeight = 17.sp, color = Palette.accent))
+        Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
+            BasicText(stringResource(if (message.urgent) R.string.chat_queued_now else R.string.chat_queued), style = Sans.copy(fontSize = 12.sp, lineHeight = 17.sp, color = Palette.accent))
             BasicText(message.message.substringBefore(ChatThread.FILES_MARK), style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Glyph(Mark.Close, Faint, 12)
+        if (!message.urgent) {
+            Box(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(20.dp)).background(Palette.accent).clickable { session.readNow(message) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                BasicText(stringResource(R.string.chat_now), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = Palette.background))
+            }
+        }
+        RoundButton(Mark.Close, stringResource(R.string.chat_take_back), Faint) { session.takeBack(message) }
     }
 }
 

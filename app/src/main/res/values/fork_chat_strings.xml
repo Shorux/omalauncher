@@ -124,6 +124,8 @@
     <string name="chat_step_task_stop">Stops a background task</string>
     <string name="chat_step_message">Writes to its helper</string>
     <string name="chat_compacting">Compacting the context</string>
+    <string name="chat_queued_now">Reading it in a moment</string>
+    <string name="chat_take_back">Take back</string>
     <plurals name="chat_steps">
         <item quantity="one">%1$d step</item>
         <item quantity="other">%1$d steps</item>
