@@ -86,11 +86,13 @@ data class ChatPlan(
         const val HOW =
             "To do something later or regularly, write a file $DIR/<short-latin-name>.json and the app starts a new chat with its message at that time, also when this one is closed: " +
                 "{\"title\":\"…\",\"message\":\"what to do, complete, as the new chat knows nothing of this one\",\"time\":\"09:00\",\"days\":\"daily\" or [\"mon\",\"fri\"], or \"every_hours\":3, or \"date\":\"2030-01-31\" for once," +
-                "\"quiet\":true to notify only when there's news}. What's wrong with such a file is in errors.txt there after a second. Cron tools stop with this chat: don't use them for that."
+                "\"quiet\":true to notify only when there's news}. What's wrong with such a file is in errors.txt there after a second. Make it at once, with sensible choices, and say what you chose. Cron tools stop with this chat: don't use them for that."
 
         const val PROMPT = " This chat was begun by the user's schedule and they aren't watching: do it without asking where you can, and keep the answer short, what matters first, as it's read in a notification."
 
-        const val QUIET_PROMPT = " If there's nothing new or nothing the user needs to know, begin your answer with $QUIET and say so in one sentence."
+        const val QUIET_PROMPT =
+            " The app shows a notification for your final message unless its very first characters are $QUIET. The user asked not to be disturbed for nothing: when there's nothing new, nothing was found or nothing needs them, " +
+                "the final message must be \"$QUIET \" and one sentence. When there is something to tell, leave that mark out."
 
         /** Throws with what's wrong. */
         fun parse(
