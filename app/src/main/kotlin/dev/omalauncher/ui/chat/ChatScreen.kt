@@ -234,7 +234,7 @@ private fun Conversation(
             if (session.items.isEmpty()) {
                 BasicText(stringResource(if (session.loading) R.string.chat_loading else R.string.chat_hello), Modifier.align(Alignment.Center).padding(32.dp), style = Sans.copy(color = Faint))
             }
-            val shown = session.items.reversed()
+            val shown = session.items.asReversed().toList()
             // From the bottom, so it stays at the newest words while they come, and where the user scrolled to otherwise.
             LazyColumn(
                 Modifier.fillMaxSize(),

@@ -174,7 +174,7 @@ private val INLINE =
         RegexOption.DOT_MATCHES_ALL,
     )
 
-internal fun spans(
+internal fun styled(
     text: String,
     accent: Color,
     codeBackground: Color,
@@ -253,7 +253,7 @@ private fun Inline(
     code: Color,
     modifier: Modifier = Modifier,
 ) {
-    val shown = remember(text, accent, code) { spans(text, accent, code) }
+    val shown = remember(text, accent, code) { styled(text, accent, code) }
     BasicText(shown, modifier, style = style)
 }
 

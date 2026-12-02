@@ -114,7 +114,7 @@ class ChatStore(
 
     fun openId(id: String) {
         files.execute {
-            val file = transcripts().firstOrNull { it.name == "$id.jsonl" }
+            val file = transcripts().filter { it.name == "$id.jsonl" }.maxByOrNull { it.lastModified() }
             val chat = file?.let(::describe)
             main.post { if (chat != null) openSaved(chat) else show(null) }
         }
@@ -122,7 +122,8 @@ class ChatStore(
 
     fun refresh() {
         files.execute {
-            val list = transcripts().sortedByDescending { it.lastModified() }.take(MAX_CHATS).mapNotNull(::describe)
+            // A chat that moved to another folder has a transcript in each, the newest with all of it.
+            val list = transcripts().sortedByDescending { it.lastModified() }.distinctBy { it.name }.take(MAX_CHATS).mapNotNull(::describe)
             main.post {
                 saved = list
                 listed = true
