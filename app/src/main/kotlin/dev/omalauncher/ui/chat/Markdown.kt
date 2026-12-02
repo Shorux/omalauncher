@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -289,19 +290,20 @@ private fun Inline(
 
 @Composable
 internal fun CodeCard(
-    title: String,
+    /** Over the text with a button to copy it; without one there's only the text, to select. */
+    title: String?,
     text: String,
 ) {
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Palette.foreground.copy(alpha = 0.07f))) {
-        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (title != null) Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             BasicText(title, Modifier.weight(1f), style = Sans.copy(fontSize = 12.sp, color = Faint), maxLines = 1)
             Box(Modifier.clip(RoundedCornerShape(20.dp)).clickable { copyText(context, text) }.padding(horizontal = 12.dp, vertical = 10.dp)) {
                 BasicText(stringResource(R.string.chat_copy), style = Sans.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Palette.accent))
             }
         }
-        Box(Modifier.horizontalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
-            BasicText(text, style = CodeStyle, softWrap = false)
+        Box(Modifier.horizontalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, top = if (title == null) 14.dp else 0.dp, bottom = 14.dp)) {
+            if (title == null) SelectionContainer { BasicText(text, style = CodeStyle, softWrap = false) } else BasicText(text, style = CodeStyle, softWrap = false)
         }
     }
 }

@@ -17,7 +17,7 @@
     <string name="chat_hello">Что будем делать?</string>
     <string name="chat_copy">Копировать</string>
     <string name="chat_message">Сообщение для Claude</string>
-    <string name="chat_attach">Прикрепить файлы</string>
+    <string name="chat_attach">Прикрепить</string>
     <string name="chat_send">Отправить</string>
     <string name="chat_stop">Остановить</string>
     <string name="chat_stopped">Остановлено</string>
@@ -59,7 +59,7 @@
     <string name="chat_thoughts">Размышления</string>
     <string name="chat_writing">Пишет</string>
     <string name="chat_waiting">Читает и решает, что дальше</string>
-    <string name="chat_queued">В очереди: прочитает на следующем шаге</string>
+    <string name="chat_queued">В очереди</string>
     <string name="chat_message_queue">Дополнить на ходу</string>
     <string name="chat_listening">Слушаю…</string>
     <string name="chat_dictate">Надиктовать</string>

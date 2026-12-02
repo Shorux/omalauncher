@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.text.style.TextAlign
 import android.text.format.DateUtils
 import android.content.Intent
@@ -87,7 +88,7 @@ internal fun UserBubble(item: ChatItem.User) {
 @Composable
 internal fun clock(at: Long): String {
     val context = LocalContext.current
-    return remember(at) { DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_TIME or if (DateUtils.isToday(at)) 0 else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR) }
+    return remember(at) { DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_TIME or if (dayOf(at) == R.string.chat_today) 0 else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR) }
 }
 
 @Composable
@@ -193,7 +194,8 @@ internal fun stepLabel(act: Act): String {
                 Act.Verb.Tool -> own ?: R.string.chat_step_tool
             },
         )
-    return if (act.what.isEmpty() || own != null) verb else "$verb: ${act.what}"
+    // What a command is run for says it all.
+    return if (act.what.isEmpty() || own != null) verb else if (act.verb == Act.Verb.Run) act.what.replaceFirstChar { it.uppercase() } else "$verb: ${act.what}"
 }
 
 /** Thoughts and tool calls, as they come while Claude works and folded to a line after. */
@@ -267,7 +269,7 @@ private fun StepDetail(step: ChatStep) {
     Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val change = step.act?.verb == Act.Verb.Edit || step.act?.verb == Act.Verb.Write
         val picture = step.act?.verb == Act.Verb.Read && isImage(step.detail)
-        if (picture) Thumbnail(step.detail) else if (step.detail.isNotEmpty()) if (change) Change(step.detail) else CodeCard("", step.detail)
+        if (picture) Thumbnail(step.detail) else if (step.detail.isNotEmpty()) if (change) Change(step.detail) else CodeCard(null, step.detail)
         step.result?.takeIf { it.isNotEmpty() && (!change && !picture || step.failed) }?.let { CodeCard(stringResource(if (step.failed) R.string.chat_step_error else R.string.chat_step_result), it) }
     }
 }
@@ -279,10 +281,13 @@ internal fun Change(detail: String) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Palette.foreground.copy(alpha = 0.07f))) {
         val openFile = LocalOpenFile.current
         BasicText(folderName(lines.first()), Modifier.fillMaxWidth().clickable { openFile(lines.first()) }.padding(horizontal = 14.dp, vertical = 10.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 17.sp, color = Faint))
-        Column(Modifier.horizontalScroll(rememberScrollState()).width(androidx.compose.foundation.layout.IntrinsicSize.Max).padding(bottom = 10.dp)) {
-            for (line in lines.drop(1).take(200)) {
-                val tint = if (line.startsWith("+")) Palette.green else if (line.startsWith("-")) Palette.red else Color.Transparent
-                BasicText(line, Modifier.fillMaxWidth().background(tint.copy(alpha = if (tint == Color.Transparent) 0f else 0.16f)).padding(horizontal = 14.dp, vertical = 1.dp), style = CodeStyle, softWrap = false)
+        BoxWithConstraints {
+            val whole = maxWidth
+            Column(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = whole).width(androidx.compose.foundation.layout.IntrinsicSize.Max).padding(bottom = 10.dp)) {
+                for (line in lines.drop(1).take(200)) {
+                    val tint = if (line.startsWith("+")) Palette.green else if (line.startsWith("-")) Palette.red else Color.Transparent
+                    BasicText(line, Modifier.fillMaxWidth().background(tint.copy(alpha = if (tint == Color.Transparent) 0f else 0.16f)).padding(horizontal = 14.dp, vertical = 1.dp), style = CodeStyle, softWrap = false)
+                }
             }
         }
     }

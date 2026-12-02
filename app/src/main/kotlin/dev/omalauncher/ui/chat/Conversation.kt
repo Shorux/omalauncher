@@ -1,5 +1,8 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.foundation.Image
 import dev.omalauncher.chat.ChatMode
 import androidx.compose.runtime.mutableStateMapOf
 import android.text.format.DateUtils
@@ -98,8 +101,10 @@ internal fun Conversation(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                RoundButton(Mark.Plus, stringResource(R.string.chat_new), Palette.foreground) { store.openNew() }
-                RoundButton(Mark.More, stringResource(R.string.chat_details), Palette.foreground) { details = true }
+                if (!session.unused) {
+                    RoundButton(Mark.Plus, stringResource(R.string.chat_new), Palette.foreground) { store.openNew() }
+                    RoundButton(Mark.More, stringResource(R.string.chat_details), Palette.foreground) { details = true }
+                }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) { Transcript(store, session) }
             val ask = session.asks.firstOrNull()
@@ -247,7 +252,7 @@ private fun Welcome(
         if (session.id == null) {
             BasicText(stringResource(R.string.chat_folder), Modifier.padding(top = 8.dp), style = Sans.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (folder in store.folders.take(8)) Chip(folderName(folder), session.cwd == folder) { session.cwd = folder }
+                for (folder in store.folders.take(8)) Chip(if (folder == "/root") stringResource(R.string.chat_home) else folderName(folder), session.cwd == folder) { session.cwd = folder }
             }
         }
     }
@@ -309,14 +314,14 @@ internal fun Details(
         if (chat != null) {
             val pinned = chat.id in store.pins
             if (!session.busy) {
-                Action(stringResource(R.string.chat_compact)) {
+                Action(stringResource(R.string.chat_compact), icon = ChatIcons.Compress) {
                     onDismiss()
                     session.compact()
                 }
             }
-            Action(stringResource(if (pinned) R.string.chat_unpin else R.string.chat_pin)) { store.pin(chat.id, !pinned) }
-            Action(stringResource(R.string.chat_rename)) { renaming = true }
-            Action(stringResource(R.string.chat_delete), Palette.red) { deleting = true }
+            Action(stringResource(if (pinned) R.string.chat_unpin else R.string.chat_pin), icon = ChatIcons.Pin) { store.pin(chat.id, !pinned) }
+            Action(stringResource(R.string.chat_rename), icon = ChatIcons.Edit) { renaming = true }
+            Action(stringResource(R.string.chat_delete), Palette.red, ChatIcons.Delete) { deleting = true }
         }
     }
 }
@@ -325,8 +330,14 @@ internal fun Details(
 internal fun Action(
     text: String,
     color: Color = Color.Unspecified,
+    icon: ImageVector? = null,
     onClick: () -> Unit,
-) = Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(18.dp),
+) {
+    if (icon != null) Image(icon, null, Modifier.size(24.dp), colorFilter = ColorFilter.tint(if (color == Color.Unspecified) Faint else color))
     BasicText(text, style = if (color == Color.Unspecified) Sans else Sans.copy(color = color))
 }
 

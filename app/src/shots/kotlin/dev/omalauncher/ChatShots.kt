@@ -1,5 +1,6 @@
 package dev.omalauncher
 
+import androidx.compose.foundation.background
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
@@ -217,6 +218,25 @@ class ChatShots {
     }
 
     @Test
+    fun folded() {
+        chat(id(7), "Свёрнутая работа", 2) {
+            user("Проверь виджет", 18)
+            thinking("Посмотрю на него.", 18)
+            tool("d1", "Bash", JSONObject().put("command", "owl-check").put("description", "Проверить виджет"), 17)
+            result("d1", "ok", 16)
+            say("Смотрю дальше.", 15)
+            tool("d2", "Read", JSONObject().put("file_path", "/root/a.owl"), 14)
+            result("d2", "ok", 14)
+            say("Виджет в порядке, ошибок нет.", 2)
+        }
+        store.refresh()
+        settle { store.saved.size == 6 }
+        store.openSaved(store.saved.first { it.id == id(7) })
+        settle { store.current!!.items.size > 2 }
+        shot("16-folded") { App() }
+    }
+
+    @Test
     fun commands() {
         val s = opened()
         s.draft.edit { append("/co") }
@@ -244,7 +264,7 @@ class ChatShots {
         session: ChatSession,
         sheet: @Composable () -> Unit,
     ) = CompositionLocalProvider(LocalStore provides store) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().background(Palette.background)) {
             Conversation(store, session)
             sheet()
         }
@@ -267,7 +287,7 @@ class ChatShots {
                 .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (60 * density).toInt(), 0, 0))
                 .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (24 * density).toInt()))
                 .build()
-        repeat(40) {
+        repeat(120) {
             view.dispatchApplyWindowInsets(bars.toWindowInsets()!!)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
             Thread.sleep(5)

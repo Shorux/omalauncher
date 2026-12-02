@@ -296,14 +296,14 @@ internal fun Attach(
             onDismiss()
         }
     Sheet(stringResource(R.string.chat_attach), onDismiss) {
-        Action(stringResource(R.string.chat_attach_photos)) { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
-        Action(stringResource(R.string.chat_attach_camera)) {
+        Action(stringResource(R.string.chat_attach_photos), icon = ChatIcons.Photo) { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+        Action(stringResource(R.string.chat_attach_camera), icon = ChatIcons.Camera) {
             val dir = File(context.cacheDir, "share").apply { mkdirs() }
             val uri = FileProvider.getUriForFile(context, context.packageName + ".files", File(dir, "photo.jpg"))
             shot = uri
             // A phone without a camera app.
             runCatching { camera.launch(uri) }.onFailure { onDismiss() }
         }
-        Action(stringResource(R.string.chat_attach_files)) { files.launch(arrayOf("*/*")) }
+        Action(stringResource(R.string.chat_attach_files), icon = ChatIcons.File) { files.launch(arrayOf("*/*")) }
     }
 }

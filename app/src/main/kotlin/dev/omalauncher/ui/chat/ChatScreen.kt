@@ -225,15 +225,15 @@ private fun ChatList(
         menu?.let { chat ->
             val held = chat.id in store.pins
             Sheet(chat.title, { menu = null }) {
-                Action(stringResource(if (held) R.string.chat_unpin else R.string.chat_pin)) {
+                Action(stringResource(if (held) R.string.chat_unpin else R.string.chat_pin), icon = ChatIcons.Pin) {
                     store.pin(chat.id, !held)
                     menu = null
                 }
-                Action(stringResource(R.string.chat_rename)) {
+                Action(stringResource(R.string.chat_rename), icon = ChatIcons.Edit) {
                     renaming = chat
                     menu = null
                 }
-                Action(stringResource(R.string.chat_delete), Palette.red) {
+                Action(stringResource(R.string.chat_delete), Palette.red, ChatIcons.Delete) {
                     deleting = chat
                     menu = null
                 }
@@ -244,7 +244,7 @@ private fun ChatList(
     }
 }
 
-private fun dayOf(at: Long): Int {
+internal fun dayOf(at: Long): Int {
     val days = java.time.temporal.ChronoUnit.DAYS.between(
         java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
         java.time.LocalDate.now(),

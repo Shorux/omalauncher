@@ -52,14 +52,14 @@ internal fun Permission(
 ) {
     Card {
         val plan = ask.tool == "ExitPlanMode"
-        BasicText(stringResource(if (plan) R.string.chat_ask_plan else R.string.chat_ask), style = Sans.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold))
+        BasicText(stringResource(if (plan) R.string.chat_ask_plan else R.string.chat_ask), style = if (plan) Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent) else Sans.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold))
         if (!plan) BasicText(stepLabel(ask.act), style = Sans.copy(fontSize = 15.sp, color = Faint))
         if (ask.detail.isNotEmpty()) {
             Box(Modifier.heightIn(max = if (plan) 380.dp else 220.dp).verticalScroll(rememberScrollState())) {
                 when {
                     plan -> Markdown(ask.detail, Sans)
                     ask.tool == "Edit" || ask.tool == "Write" -> Change(ask.detail)
-                    else -> CodeCard("", ask.detail)
+                    else -> CodeCard(null, ask.detail)
                 }
             }
         }

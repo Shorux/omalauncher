@@ -17,7 +17,7 @@
     <string name="chat_hello">What shall we do?</string>
     <string name="chat_copy">Copy</string>
     <string name="chat_message">Message Claude</string>
-    <string name="chat_attach">Attach files</string>
+    <string name="chat_attach">Attach</string>
     <string name="chat_send">Send</string>
     <string name="chat_stop">Stop</string>
     <string name="chat_stopped">Stopped</string>
@@ -59,7 +59,7 @@
     <string name="chat_thoughts">Thoughts</string>
     <string name="chat_writing">Writing</string>
     <string name="chat_waiting">Reading and deciding</string>
-    <string name="chat_queued">Queued: read at the next step</string>
+    <string name="chat_queued">Queued</string>
     <string name="chat_message_queue">Add to what it\'s doing</string>
     <string name="chat_listening">Listening…</string>
     <string name="chat_dictate">Dictate</string>
