@@ -214,16 +214,19 @@ internal fun WorkRun(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (live) Pulse()
             val act = latest.act
             val label =
                 when {
                     live && act == null -> stringResource(R.string.chat_thinking)
+                    live && latest.result != null -> stringResource(R.string.chat_waiting)
                     live && act != null -> stepLabel(act)
                     tools.isEmpty() -> stringResource(R.string.chat_thoughts)
                     tools.size == 1 -> stepLabel(tools[0].act!!)
                     else -> pluralStringResource(R.plurals.chat_steps, tools.size, tools.size)
                 }
             BasicText(label, Modifier.weight(1f), style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = if (live) Palette.foreground else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (live && latest.at > 0 && latest.result == null) BasicText(since(latest.at), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
             if (tools.any { it.failed }) Box(Modifier.size(8.dp).clip(CircleShape).background(Palette.red))
             Glyph(if (open) Mark.Up else Mark.Down, Faint, 16)
         }

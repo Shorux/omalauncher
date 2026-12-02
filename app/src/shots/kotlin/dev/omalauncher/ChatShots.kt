@@ -52,7 +52,7 @@ import java.time.Instant
 @Config(sdk = [36], application = Application::class, qualifiers = "ru-w384dp-h857dp-night-400dpi")
 class ChatShots {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
-    private val out = File(System.getProperty("shots.out")!!).apply { mkdirs() }
+    private val out = File("build/shots").absoluteFile.apply { mkdirs() }
     private lateinit var store: ChatStore
     private val now = System.currentTimeMillis()
 

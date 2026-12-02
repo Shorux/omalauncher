@@ -92,8 +92,8 @@ internal fun Conversation(
                     BasicText(session.title.ifEmpty { stringResource(R.string.chat_new) }, style = Sans.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val full = if (session.context100 >= 0) " · " + stringResource(R.string.chat_context_short, session.context100) else ""
                     BasicText(
-                        if (session.busy) doing(session) else if (session.busyElsewhere) stringResource(R.string.chat_elsewhere) else folderName(session.cwd) + full,
-                        style = Sans.copy(fontSize = 13.sp, lineHeight = 17.sp, color = if (session.busy || session.busyElsewhere) Palette.accent else Faint),
+                        if (session.busyElsewhere) stringResource(R.string.chat_elsewhere) else folderName(session.cwd) + full,
+                        style = Sans.copy(fontSize = 13.sp, lineHeight = 17.sp, color = if (session.busyElsewhere) Palette.accent else Faint),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -195,7 +195,7 @@ private fun Transcript(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
         ) {
-            if (session.busy) item(key = "working") { Working(session) }
+            if (session.busy && session.asks.isEmpty() && !namedAbove(session)) item(key = "working") { Working(session) }
             itemsIndexed(shown, key = { _, row -> if (row is TurnRow.One) row.item.key else (row as TurnRow.Fold).key }) { i, row ->
                 if (row is TurnRow.Fold) {
                     WorkFold(row, opened[row.key] == true) { opened[row.key] = opened[row.key] != true }
@@ -268,27 +268,20 @@ internal fun doing(session: ChatSession): String {
     }
 }
 
-/** What it's at this moment and for how long, so a long step doesn't look like nothing. */
+/** Only where nothing above says it: a step is named and timed by its own card, and words coming are there to see. */
 @Composable
 private fun Working(session: ChatSession) {
-    val pulse by rememberInfiniteTransition().animateFloat(0.35f, 1f, infiniteRepeatable(tween(800), RepeatMode.Reverse))
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(session) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(1000)
-        }
-    }
-    fun since(at: Long) = ((now - at) / 1000).coerceAtLeast(0).let { "%d:%02d".format(it / 60, it % 60) }
-    val step = (session.items.lastOrNull() as? ChatItem.Tools)?.steps?.lastOrNull()?.takeIf { session.doing == ChatDoing.Tool && it.at > 0 }
+    val words = session.stopping || session.retrying || session.doing == ChatDoing.Compacting || session.doing == ChatDoing.Waiting
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(10.dp).alpha(pulse).clip(CircleShape).background(Palette.accent))
-        // The card right above names the step.
-        val named = session.items.lastOrNull() is ChatItem.Tools && !session.stopping && session.asks.isEmpty() && !session.retrying
-        BasicText(if (named) stringResource(R.string.chat_step_time, since(step?.at ?: session.startedAt)) else doing(session), Modifier.weight(1f), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        BasicText(stringResource(R.string.chat_total, since(session.startedAt)), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+        Pulse()
+        if (words) BasicText(doing(session), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicText(since(session.startedAt), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
     }
 }
+
+/** Whether a step's card is the last thing shown and says all there is to say. */
+private fun namedAbove(session: ChatSession) =
+    session.items.lastOrNull() is ChatItem.Tools && !session.stopping && !session.retrying && session.doing != ChatDoing.Compacting
 
 @Composable
 internal fun Details(

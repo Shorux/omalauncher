@@ -59,7 +59,6 @@
     <string name="chat_thoughts">Thoughts</string>
     <string name="chat_writing">Writing</string>
     <string name="chat_waiting">Reading and deciding</string>
-    <string name="chat_total">%1$s in all</string>
     <string name="chat_queued">Queued: read at the next step</string>
     <string name="chat_message_queue">Add to what it\'s doing</string>
     <string name="chat_listening">Listening…</string>
@@ -142,7 +141,6 @@
     <string name="chat_minutes">%1$d min</string>
     <string name="chat_hours">%1$d h %2$d min</string>
     <string name="chat_share">Share</string>
-    <string name="chat_step_time">This step: %1$s</string>
     <string name="chat_deleted">Deleted chats</string>
     <string name="chat_deleted_about">They stay here until you put them back.</string>
     <string name="chat_restore">Put back</string>
@@ -155,6 +153,7 @@
     <string name="chat_model_sonnet">Quicker, for simpler tasks</string>
     <string name="chat_model_haiku">The fastest, for short answers</string>
     <string name="chat_models_older">Older versions</string>
+    <string name="chat_stop_and_send">Stop the work and send</string>
     <plurals name="chat_steps">
         <item quantity="one">%1$d step</item>
         <item quantity="other">%1$d steps</item>

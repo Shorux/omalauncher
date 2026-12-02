@@ -59,7 +59,6 @@
     <string name="chat_thoughts">Размышления</string>
     <string name="chat_writing">Пишет</string>
     <string name="chat_waiting">Читает и решает, что дальше</string>
-    <string name="chat_total">всего %1$s</string>
     <string name="chat_queued">В очереди: прочитает на следующем шаге</string>
     <string name="chat_message_queue">Дополнить на ходу</string>
     <string name="chat_listening">Слушаю…</string>
@@ -142,7 +141,6 @@
     <string name="chat_minutes">%1$d мин</string>
     <string name="chat_hours">%1$d ч %2$d мин</string>
     <string name="chat_share">Поделиться</string>
-    <string name="chat_step_time">Этот шаг: %1$s</string>
     <string name="chat_deleted">Удалённые чаты</string>
     <string name="chat_deleted_about">Хранятся здесь, пока не вернёшь.</string>
     <string name="chat_restore">Вернуть</string>
@@ -155,6 +153,7 @@
     <string name="chat_model_sonnet">Быстрее, для задач попроще</string>
     <string name="chat_model_haiku">Самая быстрая, для коротких ответов</string>
     <string name="chat_models_older">Прежние версии</string>
+    <string name="chat_stop_and_send">Остановить работу и отправить</string>
     <plurals name="chat_steps">
         <item quantity="one">%1$d действие</item>
         <item quantity="few">%1$d действия</item>

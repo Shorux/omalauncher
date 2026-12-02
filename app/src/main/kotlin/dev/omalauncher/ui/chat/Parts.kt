@@ -1,5 +1,13 @@
 package dev.omalauncher.ui.chat
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
@@ -275,6 +283,25 @@ internal fun Switch(
             Box(Modifier.size(24.dp).clip(CircleShape).background(Palette.background))
         }
     }
+}
+
+@Composable
+internal fun Pulse() {
+    val strength by rememberInfiniteTransition().animateFloat(0.35f, 1f, infiniteRepeatable(tween(800), RepeatMode.Reverse))
+    Box(Modifier.size(10.dp).alpha(strength).clip(CircleShape).background(Palette.accent))
+}
+
+/** Minutes and seconds from [at], counting on. */
+@Composable
+internal fun since(at: Long): String {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    return ((now - at) / 1000).coerceAtLeast(0).let { "%d:%02d".format(it / 60, it % 60) }
 }
 
 @Composable

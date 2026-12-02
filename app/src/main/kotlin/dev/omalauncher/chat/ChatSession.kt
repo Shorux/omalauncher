@@ -425,6 +425,25 @@ class ChatSession(
         request(json("subtype" to "background_tasks"))
     }
 
+    /** What's said once the work is stopped. */
+    private var afterStop: String? = null
+
+    /** For words that change the work at hand: it ends, the command it runs too, and Claude begins from them. */
+    fun stopAndSend(message: ChatQueued) {
+        request(json("subtype" to "cancel_async_message", "message_uuid" to message.uuid)) { answer ->
+            // Read in the meantime, then.
+            if (answer?.optBoolean("cancelled") != true || !queued.removeAll { it.uuid == message.uuid }) return@request
+            afterStop = message.message
+            if (busy) stop() else sayAfterStop()
+        }
+    }
+
+    private fun sayAfterStop() {
+        val words = afterStop ?: return
+        afterStop = null
+        say(words)
+    }
+
     /** Back to the field, if Claude hasn't read it yet. */
     fun takeBack(message: ChatQueued) {
         request(json("subtype" to "cancel_async_message", "message_uuid" to message.uuid)) { answer ->
@@ -705,6 +724,7 @@ class ChatSession(
         if (!wasStopped) store.tell(this, context.getString(R.string.chat_notify_done), said)
         store.refresh()
         scheduleIdle()
+        sayAfterStop()
     }
 
     private fun ask(ev: JSONObject) {
@@ -749,6 +769,7 @@ class ChatSession(
         settle()
         if (cut) talk.note(context.getString(R.string.chat_stopped))
         bury(p)
+        sayAfterStop()
     }
 
     private fun settle() {
@@ -787,6 +808,7 @@ class ChatSession(
             store.tell(this, context.getString(R.string.chat_notify_cut), null)
         }
         bury(p)
+        sayAfterStop()
     }
 
     /** What it wrote last is shown already: the transcript isn't read again for that. */

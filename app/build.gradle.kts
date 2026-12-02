@@ -236,7 +236,6 @@ if (project.hasProperty("shots")) {
     }
     tasks.withType<Test>().configureEach {
         maxHeapSize = "4g"
-        systemProperty("shots.out", layout.buildDirectory.dir("shots").get().asFile.path)
         outputs.upToDateWhen { false }
     }
 }

@@ -145,19 +145,25 @@ private fun Option(
     BasicText(text, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (on) Palette.accent else Faint), maxLines = 1)
 }
 
-/** What Claude will read at its next step, or now if the user says so. */
+/** What Claude will read at its next step, or now if the user says so; a tap on the words has the other ways. */
 @Composable
 private fun Queued(
     session: ChatSession,
     message: ChatQueued,
 ) {
+    var more by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(start = 16.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
+        Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { more = !more }.padding(vertical = 5.dp)) {
             BasicText(stringResource(if (message.urgent) R.string.chat_queued_now else R.string.chat_queued), style = Sans.copy(fontSize = 12.sp, lineHeight = 17.sp, color = Palette.accent))
-            BasicText(message.message.substringBefore(ChatThread.FILES_MARK), style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            BasicText(message.message.substringBefore(ChatThread.FILES_MARK), style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp), maxLines = if (more) 8 else 2, overflow = TextOverflow.Ellipsis)
+            if (more) {
+                Box(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(20.dp)).background(Palette.red.copy(alpha = 0.2f)).clickable { session.stopAndSend(message) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    BasicText(stringResource(R.string.chat_stop_and_send), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold))
+                }
+            }
         }
         if (!message.urgent) {
             Box(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(20.dp)).background(Palette.accent).clickable { session.readNow(message) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
