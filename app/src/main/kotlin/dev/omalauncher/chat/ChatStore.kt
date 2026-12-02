@@ -1,0 +1,233 @@
+package dev.omalauncher.chat
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import androidx.annotation.MainThread
+import androidx.annotation.WorkerThread
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import dev.omalauncher.ChatActivity
+import dev.omalauncher.R
+import dev.omalauncher.linux.Proot
+import dev.omalauncher.linux.statFields
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.Executors
+
+@Immutable
+data class SavedChat(
+    val id: String,
+    val title: String,
+    val cwd: String,
+    val at: Long,
+    val file: File,
+)
+
+/** Fork: the chats Claude Code saved, from any of its windows, and the ones open here. */
+@MainThread
+class ChatStore(
+    private val context: Context,
+    private val proot: Proot,
+) {
+    private val prefs = context.getSharedPreferences("chat", Context.MODE_PRIVATE)
+    private val main = Handler(Looper.getMainLooper())
+    private val files = Executors.newSingleThreadExecutor { Thread(it, "chat-list").apply { isDaemon = true } }
+
+    var saved by mutableStateOf<List<SavedChat>>(emptyList())
+        private set
+
+    var listed by mutableStateOf(false)
+        private set
+
+    val open = mutableStateListOf<ChatSession>()
+
+    var current by mutableStateOf<ChatSession?>(null)
+
+    var pins by mutableStateOf(prefs.getStringSet(PINS, null)?.toSet().orEmpty())
+        private set
+
+    private var savedMode by mutableStateOf(ChatMode.entries.firstOrNull { it.flag == prefs.getString(MODE, null) } ?: ChatMode.Ask)
+
+    var mode: ChatMode
+        get() = savedMode
+        set(value) {
+            savedMode = value
+            prefs.edit { putString(MODE, value.flag) }
+        }
+
+    /** Whether the chat screen is in front. */
+    var shown = false
+        set(value) {
+            field = value
+            if (!value) return
+            refresh()
+            current?.let(::seen)
+        }
+
+    fun pin(
+        id: String,
+        on: Boolean,
+    ) {
+        pins = if (on) pins + id else pins - id
+        prefs.edit { putStringSet(PINS, pins) }
+    }
+
+    fun show(session: ChatSession?) {
+        current = session
+        // A new chat nothing was said in isn't kept.
+        open.removeAll { it !== session && !it.running && !it.loading && it.id == null && it.items.isEmpty() }
+        session?.let(::seen)
+    }
+
+    private fun seen(session: ChatSession) {
+        session.checkElsewhere()
+        session.id?.let { context.getSystemService(NotificationManager::class.java).cancel(CHANNEL, it.hashCode()) }
+    }
+
+    fun openNew() = show(ChatSession(context, proot, null, "", home(), this).also { open += it })
+
+    private fun home() = if (proot.guestFile(WORK_DIR)?.isDirectory == true) WORK_DIR else Proot.GUEST_HOME
+
+    fun openSaved(chat: SavedChat) {
+        val there = open.firstOrNull { it.id == chat.id }
+        if (there != null && (there.running || (there.items.lastOrNull() as? ChatItem.Note)?.canContinue == true)) return show(there)
+        // It may have gone on in another window since.
+        val session = ChatSession(context, proot, chat.id, chat.title, chat.cwd, this)
+        if (there != null) {
+            session.draft.edit { replace(0, length, there.draft.text) }
+            session.files += there.files
+            open -= there
+        }
+        session.load(chat.file)
+        open += session
+        show(session)
+    }
+
+    fun openId(id: String) {
+        files.execute {
+            val file = transcripts().firstOrNull { it.name == "$id.jsonl" }
+            val chat = file?.let(::describe)
+            main.post { if (chat != null) openSaved(chat) else show(null) }
+        }
+    }
+
+    fun refresh() {
+        files.execute {
+            val list = transcripts().sortedByDescending { it.lastModified() }.take(MAX_CHATS).mapNotNull(::describe)
+            main.post {
+                saved = list
+                listed = true
+                for (s in open) list.firstOrNull { it.id == s.id }?.let { s.title = it.title }
+            }
+        }
+    }
+
+    private val projects get() = File(proot.rootfs, "root/.claude/projects")
+
+    @WorkerThread
+    private fun transcripts(): List<File> =
+        projects
+            .listFiles()
+            .orEmpty()
+            .filter { it.isDirectory && !it.name.startsWith("-tmp") }
+            .flatMap { it.listFiles { f -> f.name.endsWith(".jsonl") }.orEmpty().toList() }
+
+    private val described = HashMap<String, Pair<Long, SavedChat?>>()
+
+    @WorkerThread
+    private fun describe(file: File): SavedChat? {
+        val at = file.lastModified()
+        described[file.path]?.let { (then, chat) -> if (then == at) return chat }
+        val chat = runCatching { read(file, at) }.getOrNull()
+        described[file.path] = at to chat
+        return chat
+    }
+
+    private fun read(
+        file: File,
+        at: Long,
+    ): SavedChat? {
+        var cwd = ""
+        var first = ""
+        file.bufferedReader().useLines { lines ->
+            for (line in lines.take(HEAD_LINES)) {
+                if (cwd.isNotEmpty() && first.isNotEmpty()) break
+                if ("\"cwd\"" !in line && "\"type\":\"user\"" !in line) continue
+                val o = runCatching { JSONObject(line) }.getOrNull() ?: continue
+                if (cwd.isEmpty()) cwd = o.optString("cwd")
+                if (first.isEmpty()) {
+                    val one = ArrayList<ChatItem>()
+                    ChatThread(one).saved(o, "")
+                    first = (one.firstOrNull() as? ChatItem.User)?.text.orEmpty()
+                }
+            }
+        }
+        if (first.isEmpty()) return null
+        var title = ""
+        for (line in ChatThread.tail(file, TITLE_BYTES).asReversed()) {
+            if ("\"type\":\"custom-title\"" in line) {
+                title = JSONObject(line).optString("customTitle")
+                break
+            }
+            if (title.isEmpty() && "\"type\":\"ai-title\"" in line) title = JSONObject(line).optString("aiTitle")
+        }
+        return SavedChat(file.name.removeSuffix(".jsonl"), title.ifEmpty { first.lineSequence().first().take(80) }, cwd.ifEmpty { Proot.GUEST_HOME }, at, file)
+    }
+
+    /** Claude Code keeps ~/.claude/sessions/<pid>.json for each window; one that was killed leaves its file behind. */
+    @WorkerThread
+    fun openElsewhere(id: String): Boolean =
+        File(proot.rootfs, "root/.claude/sessions").listFiles { f -> f.name.endsWith(".json") }.orEmpty().any { file ->
+            val o = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return@any false
+            o.optString("sessionId") == id && statFields(File("/proc/${o.optInt("pid")}"))?.getOrNull(START_TIME) == o.optString("procStart")
+        }
+
+    internal fun tell(
+        session: ChatSession,
+        what: String,
+        text: String?,
+    ) {
+        if (shown && current === session) return
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (!nm.areNotificationsEnabled()) return
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.chat_name), NotificationManager.IMPORTANCE_HIGH))
+        val code = session.id.hashCode()
+        val open = PendingIntent.getActivity(context, code, ChatActivity.intent(context, session.id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val body = text?.trim()?.take(600)?.ifEmpty { null }
+        nm.notify(
+            CHANNEL,
+            code,
+            Notification
+                .Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(session.title.ifEmpty { context.getString(R.string.chat_name) } + " · " + what)
+                .setContentText(body)
+                .setStyle(body?.let { Notification.BigTextStyle().bigText(it) })
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    private companion object {
+        const val PINS = "pins"
+        const val MODE = "mode"
+        const val CHANNEL = "chat"
+        const val WORK_DIR = "${Proot.GUEST_HOME}/claude"
+        const val MAX_CHATS = 80
+        const val HEAD_LINES = 60
+        const val TITLE_BYTES = 128L * 1024
+
+        /** Of [statFields]: field 22 of /proc/<pid>/stat. */
+        const val START_TIME = 19
+    }
+}

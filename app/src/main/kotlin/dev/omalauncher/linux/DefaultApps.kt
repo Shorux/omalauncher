@@ -8,6 +8,9 @@ const val FILES_COMMAND = "omarchy-files"
 
 const val VOICE_COMMAND = "omarchy-voice"
 
+/** Fork: chats with Claude Code. */
+const val CHAT_COMMAND = "omalauncher-chat"
+
 const val TERMINAL_COMMAND = "foot"
 
 const val EDIT_COMMAND = "omarchy-edit"
@@ -30,6 +33,7 @@ private val CURATED =
         "omarchy-files" to entry("Files", FILES_COMMAND, terminal = false, icon = bundledIcon("files")),
         "micro" to entry("Editor", EDIT_COMMAND, terminal = false, icon = bundledIcon("editor")),
         "omarchy-voice" to entry("Voice", VOICE_COMMAND, terminal = false, icon = bundledIcon("voice")),
+        "omalauncher-chat" to entry("Claude", CHAT_COMMAND, terminal = false, icon = bundledIcon("agent-claude")),
         "cliamp" to entry("Cliamp", "cliamp", icon = bundledIcon("cliamp")),
     )
 

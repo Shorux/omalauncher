@@ -1,0 +1,60 @@
+package dev.omalauncher
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import dev.omalauncher.ui.chat.ChatScreen
+import dev.omalauncher.ui.settings.SettingsPage
+
+/** Fork: chats with Claude Code (chat/, ui/chat/). */
+class ChatActivity : InstantActivity() {
+    override fun create(savedInstanceState: Bundle?) {
+        if (!runtime.bootstrap.wanted) {
+            finishAndRemoveTask()
+            return
+        }
+        if (runtime.linuxStopped) {
+            runtime.openSettings(SettingsPage.Linux)
+            finishAndRemoveTask()
+            return
+        }
+        // Android can bring this back in a new process before home, which starts the rest.
+        runtime.start()
+        // Android brings it back from Recents with the intent it was first opened with.
+        val again = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!again) open(intent)
+        setInstantContent { ChatScreen(runtime.chats, onExit = ::backInstantly) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        open(intent)
+    }
+
+    private fun open(intent: Intent) {
+        val id = intent.getStringExtra(EXTRA_ID) ?: return
+        if (id == NEW) runtime.chats.openNew() else runtime.chats.openId(id)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!isFinishing) runtime.chats.shown = true
+    }
+
+    override fun onStop() {
+        if (application is App) runtime.chats.shown = false
+        super.onStop()
+    }
+
+    companion object {
+        private const val EXTRA_ID = "id"
+
+        const val NEW = "new"
+
+        /** [id]: a session's, [NEW], or none for where it was left. */
+        fun intent(
+            context: Context,
+            id: String? = null,
+        ): Intent = Intent(context, ChatActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(EXTRA_ID, id)
+    }
+}

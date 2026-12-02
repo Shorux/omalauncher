@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shorux fork: words of the chat with Claude. -->
+<resources>
+    <string name="chat_name">Claude</string>
+    <string name="chat_title">Chats</string>
+    <string name="chat_new">New chat</string>
+    <string name="chat_none">No chats yet</string>
+    <string name="chat_pinned">Pinned</string>
+    <string name="chat_recent">Recent</string>
+    <string name="chat_pin">Pin</string>
+    <string name="chat_unpin">Unpin</string>
+    <string name="chat_waits">Waiting for you</string>
+    <string name="chat_working">Working</string>
+    <string name="chat_stopping">Stopping</string>
+    <string name="chat_retrying">No answer, trying again</string>
+    <string name="chat_back">Back</string>
+    <string name="chat_loading">Opening the chat…</string>
+    <string name="chat_hello">What shall we do?</string>
+    <string name="chat_copy">Copy</string>
+    <string name="chat_message">Message Claude</string>
+    <string name="chat_attach">Attach files</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_stop">Stop</string>
+    <string name="chat_stopped">Stopped</string>
+    <string name="chat_compacted">Earlier messages were summarized</string>
+    <string name="chat_killed">Claude was closed before it finished, most likely by Android to free memory. The chat is saved.</string>
+    <string name="chat_cant_start">Claude can\'t start: %1$s</string>
+    <string name="chat_continue">Continue</string>
+    <string name="chat_continue_message">Continue from where you stopped.</string>
+    <string name="chat_ask">Claude asks for permission</string>
+    <string name="chat_ask_plan">Claude\'s plan</string>
+    <string name="chat_allow">Allow</string>
+    <string name="chat_allow_always">Always allow in this chat</string>
+    <string name="chat_deny">Deny</string>
+    <string name="chat_skip">Skip</string>
+    <string name="chat_next">Next</string>
+    <string name="chat_answer">Answer</string>
+    <string name="chat_other">Your own answer</string>
+    <string name="chat_elsewhere">This chat is open in another window. Close it there, or go on here in a copy.</string>
+    <string name="chat_check_again">Check again</string>
+    <string name="chat_copy_chat">Go on in a copy</string>
+    <string name="chat_mode_ask">Asks first</string>
+    <string name="chat_mode_edits">Edits files freely</string>
+    <string name="chat_mode_auto">Decides itself</string>
+    <string name="chat_mode_plan">Only plans</string>
+    <string name="chat_notify_done">done</string>
+    <string name="chat_notify_permission">asks for permission</string>
+    <string name="chat_notify_question">has a question</string>
+    <string name="chat_notify_cut">was cut off</string>
+    <string name="chat_step_run">Runs</string>
+    <string name="chat_step_read">Reads</string>
+    <string name="chat_step_write">Writes</string>
+    <string name="chat_step_edit">Edits</string>
+    <string name="chat_step_delete">Deletes</string>
+    <string name="chat_step_search">Searches</string>
+    <string name="chat_step_web">Searches the web</string>
+    <string name="chat_step_subtask">Subtask</string>
+    <string name="chat_step_plan">Updates the plan</string>
+    <string name="chat_step_tool">Uses</string>
+    <string name="chat_step_result">Result</string>
+    <string name="chat_step_error">Error</string>
+    <plurals name="chat_steps">
+        <item quantity="one">%1$d step</item>
+        <item quantity="other">%1$d steps</item>
+    </plurals>
+</resources>

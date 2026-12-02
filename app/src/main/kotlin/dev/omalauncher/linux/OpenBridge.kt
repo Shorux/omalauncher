@@ -24,6 +24,7 @@ class OpenBridge(
     private val onOpenFiles: (String) -> Unit,
     private val onOpenVoice: () -> Unit,
     private val onEdit: (String, String) -> Unit,
+    private val onOpenChat: (String?) -> Unit,
 ) {
     private val fifo = File(proot.runtimeDir, "open.fifo")
     private val guestFifo = "${Proot.GUEST_RUNTIME_DIR}/${fifo.name}"
@@ -52,6 +53,8 @@ class OpenBridge(
         val url = target.trim()
         if (url.startsWith(FILES_PREFIX)) return onOpenFiles(url.removePrefix(FILES_PREFIX))
         if (url == VOICE_PREFIX) return onOpenVoice()
+        // Fork: chats with Claude Code.
+        if (url.startsWith(CHAT_PREFIX)) return onOpenChat(url.removePrefix(CHAT_PREFIX).takeIf { CHAT_ID.matches(it) })
         // Written by the omarchy-edit shim: its reply FIFO (no spaces, made by mktemp) and the file.
         if (url.startsWith(EDIT_PREFIX)) {
             val (reply, path) = url.removePrefix(EDIT_PREFIX).split(' ', limit = 2).takeIf { it.size == 2 } ?: return
@@ -93,6 +96,13 @@ class OpenBridge(
                 timeout 2 sh -c 'printf "%s\n" "${'$'}1" > $guestFifo' sh "$FILES_PREFIX${'$'}dir"
                 """.trimIndent() + "\n"
             },
+            Managed.text(File(bin, CHAT_COMMAND), Policy.Owned, executable = true) {
+                """
+                #!/bin/sh
+                # omalauncher: opens the chats with Claude Code; with a session's id that chat, with "new" a new one
+                timeout 2 sh -c 'printf "%s\n" "${'$'}1" > $guestFifo' sh "$CHAT_PREFIX${'$'}1"
+                """.trimIndent() + "\n"
+            },
             Managed.text(File(bin, VOICE_COMMAND), Policy.Owned, executable = true) {
                 """
                 #!/bin/sh
@@ -129,5 +139,7 @@ class OpenBridge(
         const val FILES_PREFIX = "omarchy-files:"
         const val EDIT_PREFIX = "omarchy-edit:"
         const val VOICE_PREFIX = "omarchy-voice:"
+        const val CHAT_PREFIX = "omalauncher-chat:"
+        val CHAT_ID = Regex("new|[0-9a-f-]{36}")
     }
 }
