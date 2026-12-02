@@ -281,9 +281,11 @@ private fun Transcript(
         // Once it's drawn, and again if it has grown to show all of itself.
         repeat(2) {
             repeat(2) { withFrameNanos {} }
+            repeat(30) { if (finding.y() == null) withFrameNanos {} }
             val y = finding.y()
             val box = window[0]
-            if (y != null && box != null && box.isAttached) list.scrollBy(box.positionInWindow().y + box.size.height / 2f - y)
+            println("find: $at i=$i y=$y place=${finding.place?.first} ${finding.place?.second?.isAttached} box=${box?.positionInWindow()} ${box?.size}")
+            if (y != null && box != null && box.isAttached) println("find: by " + list.scrollBy(box.positionInWindow().y + box.size.height / 2f - y) + " at " + list.firstVisibleItemIndex + " " + list.firstVisibleItemScrollOffset)
         }
     }
     val away by remember { derivedStateOf { list.firstVisibleItemIndex > 1 } }
