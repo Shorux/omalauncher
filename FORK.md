@@ -88,7 +88,11 @@ git diff            # решить, сохранив и правку автор�
 - Чат с Claude (`chat/`, `ui/chat/`, `ChatActivity.kt`, «Поделиться» через `.ShareToChat`, слова в `fork_chat_strings.xml`): обёртка над `claude -p` со stream-json,
   внешне по идеям мобильного чата Orca. Claude работает только по делу: запускается с сообщением, через 5 минут простоя
   завершается, чат продолжается по `--resume`. Сообщение, отправленное заново: `--resume-session-at`, файлы назад:
-  `rewind_files`; отменённые ветки в записи чата пропускает `ChatThread.rewritten`. Из Linux: `omalauncher-chat [номер сессии|new]`.
+  свои снимки (`ChatUndo`: перед сообщением и после ответа смотрит домашнюю папку, `/etc`, `/usr/local/bin`, `Download` и
+  `Documents`, содержимое держит в закрытой папке лаунчера 14 дней), а для старых сообщений `rewind_files`; отменённые ветки
+  в записи чата пропускает `ChatThread.rewritten`. Расписание (`ChatPlan`, `ChatSchedule`): файлы
+  `~/.config/omalauncher/schedule/*.json`, ошибки в них в `errors.txt` рядом; будит `AlarmManager`, при заряде ниже 15% ждёт
+  зарядки; ответ, начатый с `[quiet]`, приходит без уведомления. Из Linux: `omalauncher-chat [номер сессии|new]`.
 - Лаунчер обновляет себя сам, без Obtainium: настройки → «обновления системы» → «лаунчер» (`src/foss`: `LauncherUpdates.kt`,
   `ApkInstall.kt`, `LauncherUpdateRow.kt`). Берёт APK из релизов этого форка, сверяет SHA-256 и ставит через
   PackageInstaller. О новой сборке говорит уведомление (`UpdateNotice.kt`). Обновление обрывает весь Linux, поэтому ждёт, пока Claude закончит (файлы `/run/user/0/awake`).
