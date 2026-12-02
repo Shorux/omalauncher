@@ -26,6 +26,7 @@ import dev.omalauncher.linux.FILES_COMMAND
 import dev.omalauncher.linux.TERMINAL_COMMAND
 import dev.omalauncher.linux.VOICE_COMMAND
 import dev.omalauncher.linux.Gpu
+import dev.omalauncher.linux.KeepAlive
 import dev.omalauncher.linux.LinuxApp
 import dev.omalauncher.linux.LinuxDns
 import dev.omalauncher.linux.LinuxState
@@ -137,6 +138,9 @@ class Runtime(
 
     val deviceSync: DeviceSync by lazy { DeviceSync(context, proot, { computerLink.phoneId }, { computerLink.paused }, scope) }
 
+    /** Fork: programs kept running, and the processor on while Claude works. */
+    private val keepAlive = KeepAlive(context, proot)
+
     val speaker = Speaker(context)
 
     private val voiceSession = lazy { VoiceSession(context, proot, agents, speaker) }
@@ -168,6 +172,7 @@ class Runtime(
                 { phoneBridge.managed() },
                 { computerLink.managed() },
                 { deviceSync.managed() },
+                keepAlive::managed,
                 proot::managed,
                 pacman::managed,
                 agents::managed,
@@ -354,6 +359,7 @@ class Runtime(
                 sessionBus.stop()
                 computerLink.linuxChanged(false)
                 deviceSync.linuxChanged(false)
+                keepAlive.linuxChanged(false)
                 withContext(Dispatchers.IO) { proot.stop() }
                 setService(false)
             }
@@ -382,6 +388,7 @@ class Runtime(
                 sessionBus.stop()
                 computerLink.linuxChanged(false)
                 deviceSync.linuxChanged(false)
+                keepAlive.linuxChanged(false)
                 withContext(Dispatchers.IO) { proot.killAll() }
                 bootstrap.remove()
                 withContext(Dispatchers.IO) {
@@ -446,6 +453,7 @@ class Runtime(
         widgets.linuxChanged(true)
         computerLink.linuxChanged(true)
         deviceSync.linuxChanged(true)
+        keepAlive.linuxChanged(true)
         refreshApps()
         withContext(Dispatchers.IO) { updates.load() }
         scope.launch {
