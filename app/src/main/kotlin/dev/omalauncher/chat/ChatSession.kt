@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.omalauncher.R
@@ -211,6 +212,15 @@ class ChatSession(
 
     private var loadingEarlier = false
 
+    /** Waiting for all of the chat to be here. */
+    private val forAll = ArrayList<() -> Unit>()
+
+    /** What's looked for in it; null when nothing is. */
+    var find by mutableStateOf<String?>(null)
+
+    /** Files changed for a message, by commands too, as far as that's known. */
+    val made = mutableStateMapOf<String, List<FileChange>>()
+
     /** Another window's Claude is at work in this chat. */
     var busyElsewhere by mutableStateOf(false)
         private set
@@ -235,7 +245,7 @@ class ChatSession(
                 val first = readAt == 0L
                 // Something was said meanwhile: what's shown is ahead of what was read.
                 // Or more of it was read.
-                if (!first && (busy || process != null || start != upTo)) return@post
+                if (!first && (busy || process != null || start != upTo)) return@post goOnToAll()
                 readAt = at
                 if (page != null) {
                     start = page.start
@@ -251,8 +261,23 @@ class ChatSession(
                 // It ends with a question or a step and nobody's at it: the launcher was updated, or Android took Claude.
                 val last = saved.lastOrNull()
                 if (!held && !busy && (last is ChatItem.User || last is ChatItem.Tools)) talk.note(context.getString(R.string.chat_cut), error = true, canContinue = true)
+                goOnToAll()
             }
         }
+    }
+
+    /** [then] when there's nothing earlier left to read. */
+    fun loadAll(then: () -> Unit = {}) {
+        forAll += then
+        goOnToAll()
+    }
+
+    private fun goOnToAll() {
+        if (forAll.isEmpty() || loading || loadingEarlier) return
+        if (hasEarlier) return loadEarlier()
+        val all = forAll.toList()
+        forAll.clear()
+        for (then in all) then()
     }
 
     /** What's before doesn't change, so it can come while Claude works too. */
@@ -268,15 +293,16 @@ class ChatSession(
             main.post {
                 loadingEarlier = false
                 // Read anew meanwhile.
-                if (start != end) return@post
+                if (start != end) return@post goOnToAll()
                 if (page == null) {
                     hasEarlier = false
-                    return@post
+                    return@post goOnToAll()
                 }
                 start = page.start
                 this.follows = page.follows
                 hasEarlier = start > 0
                 items.addAll(0, page.items)
+                goOnToAll()
             }
         }
     }
@@ -410,9 +436,52 @@ class ChatSession(
     }
 
     /** Names of files this chat spoke of in its work, to tell its own from another's. */
-    private fun named(item: ChatItem.User): (String) -> Boolean {
-        val steps = items.dropWhile { it.key != item.key }.filterIsInstance<ChatItem.Tools>().flatMap { it.steps }.map { it.detail }
+    private fun named(item: ChatItem.User) = named(items.dropWhile { it.key != item.key })
+
+    private fun named(items: List<ChatItem>): (String) -> Boolean {
+        val steps = items.filterIsInstance<ChatItem.Tools>().flatMap { it.steps }.map { it.detail }
         return { path -> path.substringAfterLast('/').let { name -> steps.any { name in it } } }
+    }
+
+    /** Sees to [made] for one message. */
+    fun lookAtMade(uuid: String) {
+        val turn = turns(items.toList()).firstOrNull { (it.first() as? ChatItem.User)?.uuid == uuid } ?: return
+        store.undo.did(setOf(uuid), named(turn)) { found, known -> if (uuid in known) made[uuid] = and(found, changes(turn)) else made -= uuid }
+    }
+
+    /** Files changed in all of the chat, and the messages they were changed for. */
+    fun allMade(then: (List<FileChange>, Set<String>) -> Unit) =
+        loadAll {
+            val turns = turns(items.toList())
+            val messages = turns.mapNotNullTo(HashSet()) { (it.first() as? ChatItem.User)?.uuid?.ifEmpty { null } }
+            store.undo.did(messages, named(turns.flatten())) { found, known ->
+                val (seen, unseen) = turns.partition { (it.first() as? ChatItem.User)?.uuid in known }
+                val here = and(found, changes(seen.flatten()))
+                // Before the launcher kept files, or in another window.
+                val older = changes(unseen.flatten())
+                val both = older.map { old -> here.firstOrNull { it.path == old.path }?.let { it.copy(edits = old.edits + it.edits, added = old.added + it.added, removed = old.removed + it.removed) } ?: old }
+                then(both + here.filter { h -> older.none { it.path == h.path } }, messages)
+            }
+        }
+
+    /** With what Claude's tools did where [ChatUndo] doesn't look. */
+    private fun and(
+        found: List<FileChange>,
+        byTools: List<FileChange>,
+    ) = found + byTools.filter { t -> !store.undo.holds(t.path) && found.none { it.path == t.path } }
+
+    /** One file as it was before [messages]. [then] gets what takes that back, or null when it didn't work. */
+    fun fileBack(
+        messages: Set<String>,
+        path: String,
+        then: (String?) -> Unit,
+    ) = store.undo.back(messages, setOf(path), store.elsewhere.isNotEmpty()) { count, token ->
+        if (count > 0) noteFilesBack(1, token)
+        then(token.takeIf { count > 0 })
+    }
+
+    fun undoBack(token: String) {
+        items.firstOrNull { it is ChatItem.Note && it.undo == token }?.let { undoBack(it as ChatItem.Note) }
     }
 
     fun bringBack(

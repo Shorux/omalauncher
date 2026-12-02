@@ -46,6 +46,7 @@ import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -54,7 +55,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -62,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,7 +92,8 @@ internal fun Conversation(
     var attaching by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<ChatItem.User?>(null) }
     var filesBack by remember { mutableStateOf<ChatItem.User?>(null) }
-    var changed by remember { mutableStateOf<List<FileChange>?>(null) }
+    /** The message they were changed for. */
+    var changed by remember { mutableStateOf<String?>(null) }
     var allChanged by remember { mutableStateOf(false) }
     var planned by remember { mutableStateOf<ChatPlan?>(null) }
     LaunchedEffect(session) {
@@ -97,9 +102,11 @@ internal fun Conversation(
             delay(2000)
         }
     }
+    val finding = remember(session.find) { session.find?.let(::Finding) }
+    if (finding != null) Find(session, finding)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (finding != null) FindField(finding) { session.find = null } else Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground) { store.show(null) }
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { details = true }.padding(horizontal = 8.dp, vertical = 4.dp)) {
                     BasicText(session.title.ifEmpty { stringResource(R.string.chat_new) }, style = Sans.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -116,14 +123,14 @@ internal fun Conversation(
                     RoundButton(Mark.More, stringResource(R.string.chat_details), Palette.foreground) { details = true }
                 }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) { Transcript(store, session, onHold = { held = it }, onChanges = { changed = it }) }
+            Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalFinding provides finding) { Transcript(store, session, onHold = { held = it }, onChanges = { changed = it }) } }
             val ask = session.asks.firstOrNull()
-            if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, onOptions = { options = true }, onAttach = { attaching = true })
+            if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else if (finding != null) FindBar(session, finding) else Composer(store, session, onOptions = { options = true }, onAttach = { attaching = true })
         }
         if (options) Options(store, session) { options = false }
         if (attaching) Attach(session) { attaching = false }
-        changed?.let { Changes(store, session, it, git = false) { changed = null } }
-        if (allChanged) Changes(store, session, remember { changes(session.items.toList()) }, git = true) { allChanged = false }
+        changed?.let { Changes(store, session, it) { changed = null } }
+        if (allChanged) Changes(store, session, null) { allChanged = false }
         held?.let { item ->
             MessageMenu(
                 session,
@@ -152,6 +159,10 @@ internal fun Conversation(
                     details = false
                     allChanged = true
                 },
+                onFind = {
+                    details = false
+                    session.find = ""
+                },
             ) { details = false }
         }
     }
@@ -162,8 +173,10 @@ internal sealed interface TurnRow {
         val item: ChatItem,
         /** The turn's last words. */
         val answer: Boolean = false,
-        /** Made in the turn they end. */
+        /** Made in the turn they end, by Claude's own tools. */
         val changes: List<FileChange> = emptyList(),
+        /** The message that turn was for. */
+        val asked: String = "",
     ) : TurnRow
 
     data class Fold(
@@ -193,9 +206,11 @@ internal fun turnRows(
     var i = 0
     while (i < items.size) {
         var began = 0L
+        var asked = ""
         (items[i] as? ChatItem.User)?.let {
             out += TurnRow.One(it)
             began = it.at
+            asked = it.uuid
             i++
         }
         var end = i
@@ -208,7 +223,7 @@ internal fun turnRows(
             val ended = (turn[answer] as ChatItem.Reply).at
             out += TurnRow.Fold("fold${head.first().key}", head.toList(), if (began in 1 until ended) ended - began else 0)
         }
-        for (n in (if (folds) answer else 0) until turn.size) out += TurnRow.One(turn[n], n == answer, if (n == answer) changes(turn) else emptyList())
+        for (n in (if (folds) answer else 0) until turn.size) out += TurnRow.One(turn[n], n == answer, if (n == answer) changes(turn) else emptyList(), if (n == answer) asked else "")
         i = end
     }
     return out
@@ -219,7 +234,7 @@ private fun Transcript(
     store: ChatStore,
     session: ChatSession,
     onHold: (ChatItem.User) -> Unit,
-    onChanges: (List<FileChange>) -> Unit,
+    onChanges: (String) -> Unit,
 ) {
     val opened = remember { mutableStateMapOf<String, Boolean>() }
     val shown =
@@ -247,6 +262,25 @@ private fun Transcript(
             }
         }
     }
+    val finding = LocalFinding.current
+    val rows by rememberUpdatedState(shown)
+    val working by rememberUpdatedState(session.busy && session.asks.isEmpty() && !namedAbove(session))
+    val around = with(LocalDensity.current) { 140.dp.toPx() }
+    LaunchedEffect(finding?.at) {
+        val at = finding?.at ?: return@LaunchedEffect
+
+        fun row() = rows.indexOfFirst { it is TurnRow.One && it.item.key == at.key }
+        rows.firstOrNull { row -> row is TurnRow.Fold && row.items.any { it.key == at.key } }?.let { opened[(it as TurnRow.Fold).key] = true }
+        repeat(20) { if (row() < 0) withFrameNanos {} }
+        val i = row()
+        if (i < 0) return@LaunchedEffect
+        list.scrollToItem(i + if (working) 1 else 0)
+        // Once it's drawn, and again if it has grown to show all of itself.
+        repeat(2) {
+            repeat(2) { withFrameNanos {} }
+            finding.bring(around)
+        }
+    }
     val away by remember { derivedStateOf { list.firstVisibleItemIndex > 1 } }
     Box(Modifier.fillMaxSize()) {
         // From the bottom, so it stays at the newest words while they come, and where the user scrolled to otherwise.
@@ -257,7 +291,7 @@ private fun Transcript(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
         ) {
-            if (session.busy && session.asks.isEmpty() && !namedAbove(session)) item(key = "working") { Working(session) }
+            if (working) item(key = "working") { Working(session) }
             itemsIndexed(shown, key = { _, row -> if (row is TurnRow.One) row.item.key else (row as TurnRow.Fold).key }) { i, row ->
                 if (row is TurnRow.Fold) {
                     WorkFold(row, opened[row.key] == true) { opened[row.key] = opened[row.key] != true }
@@ -265,7 +299,7 @@ private fun Transcript(
                 }
                 when (val item = (row as TurnRow.One).item) {
                     is ChatItem.User -> UserBubble(item) { onHold(item) }
-                    is ChatItem.Reply -> Reply(item, row.answer, row.changes) { onChanges(row.changes) }
+                    is ChatItem.Reply -> Reply(item, row.answer, made(store, session, row)) { onChanges(row.asked) }
                     is ChatItem.Tools -> WorkRun(item, live = i == 0 && session.busy, showThoughts = store.thoughts)
                     is ChatItem.Note -> Note(item, if (item.canContinue && i == 0 && !session.busy) session::goOn else null) { session.undoBack(item) }
                 }
@@ -349,6 +383,7 @@ internal fun Details(
     session: ChatSession,
     onOptions: () -> Unit,
     onChanges: () -> Unit,
+    onFind: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var renaming by remember { mutableStateOf(false) }
@@ -367,6 +402,7 @@ internal fun Details(
         if (session.context100 < 0 && store.limits.isEmpty()) BasicText(stringResource(R.string.chat_context_later), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
         Choice(stringResource(R.string.chat_options), store.modelName(session.model) + " · " + stringResource(session.mode.label), false, onOptions)
         val openFolder = LocalOpenFolder.current
+        Action(stringResource(R.string.chat_find), icon = ChatIcons.Search, onClick = onFind)
         Action(stringResource(R.string.chat_changes), icon = ChatIcons.Changes, onClick = onChanges)
         Action(stringResource(R.string.chat_open_folder), icon = ChatIcons.Folder) { openFolder(session.cwd) }
         if (chat != null) {

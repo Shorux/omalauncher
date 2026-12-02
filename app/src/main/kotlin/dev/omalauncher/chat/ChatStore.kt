@@ -453,9 +453,16 @@ class ChatStore(
 
     private fun home() = if (proot.guestFile(WORK_DIR)?.isDirectory == true) WORK_DIR else Proot.GUEST_HOME
 
-    fun openSaved(chat: SavedChat) {
+    fun openSaved(
+        chat: SavedChat,
+        /** Words to go to in it. */
+        find: String? = null,
+    ) {
         val there = open.firstOrNull { it.id == chat.id }
-        if (there != null && (there.running || (there.items.lastOrNull() as? ChatItem.Note)?.canContinue == true)) return show(there)
+        if (there != null && (there.running || (there.items.lastOrNull() as? ChatItem.Note)?.canContinue == true)) {
+            there.find = find
+            return show(there)
+        }
         // It may have gone on in another window since.
         val session = ChatSession(context, proot, chat.id, chat.title, chat.cwd, this)
         if (there != null) {
@@ -465,6 +472,7 @@ class ChatStore(
         }
         if (there == null) restoreDraft(session)
         cut -= chat.id
+        session.find = find
         session.load(chat.file)
         open += session
         show(session)

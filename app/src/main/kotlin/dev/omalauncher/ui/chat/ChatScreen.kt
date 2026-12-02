@@ -209,13 +209,13 @@ private fun ChatList(
             if (store.listed && !store.searching && found.isEmpty() && fresh.isEmpty()) item(key = "none") { BasicText(stringResource(if (store.saved.isEmpty()) R.string.chat_none else R.string.chat_not_found), Modifier.padding(12.dp), style = Sans.copy(color = Faint)) }
             items(fresh) { s -> ChatRow(store, null, s.title, "", null, s, null) { store.show(s) } }
             if (pinned.isNotEmpty()) item(key = "pinned") { Heading(stringResource(R.string.chat_pinned)) }
-            items(pinned, key = { it.id }) { chat -> ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, { menu = chat }) { store.openSaved(chat) } }
+            items(pinned, key = { it.id }) { chat -> ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, { menu = chat }) { store.openSaved(chat, word.takeIf { chat.id in store.hits }) } }
             val (working, rest) = others.partition { it.id in busy }
             if (working.isNotEmpty()) item(key = "working") { Heading(stringResource(R.string.chat_now)) }
-            items(working, key = { it.id }) { chat -> ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, { menu = chat }) { store.openSaved(chat) } }
+            items(working, key = { it.id }) { chat -> ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, { menu = chat }) { store.openSaved(chat, word.takeIf { chat.id in store.hits }) } }
             for ((day, chats) in rest.groupBy { dayOf(it.at) }) {
                 item(key = "day$day") { Heading(stringResource(day)) }
-                items(chats, key = { it.id }) { chat -> ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, { menu = chat }) { store.openSaved(chat) } }
+                items(chats, key = { it.id }) { chat -> ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, { menu = chat }) { store.openSaved(chat, word.takeIf { chat.id in store.hits }) } }
             }
             if (store.deleted.isNotEmpty() && word.isEmpty()) {
                 item(key = "deleted") { Action(stringResource(R.string.chat_deleted) + " · " + store.deleted.size, Faint) { binned = true } }

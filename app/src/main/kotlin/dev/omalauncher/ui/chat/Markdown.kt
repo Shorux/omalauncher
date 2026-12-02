@@ -14,15 +14,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -244,12 +247,14 @@ private fun AnnotatedString.Builder.spans(
 internal fun Markdown(
     source: String,
     style: TextStyle,
+    /** The message's it is of. */
+    key: Long = 0,
 ) {
     val blocks = remember(source) { blocks(source) }
     val accent = Palette.accent
     val code = Palette.foreground.copy(alpha = 0.1f)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        for (block in blocks) {
+        for ((i, block) in blocks.withIndex()) FoundBlock(key, i) {
             when (block) {
                 is Block.Heading -> {
                     val size = when (block.level) { 1 -> 22.sp; 2 -> 20.sp; else -> 17.sp }
@@ -275,6 +280,28 @@ internal fun Markdown(
     }
 }
 
+/** A paragraph of the message [key], with the words looked for marked and come to. */
+@Composable
+internal fun FoundBlock(
+    key: Long,
+    block: Int,
+    content: @Composable () -> Unit,
+) {
+    val finding = LocalFinding.current
+    val here = finding?.at?.let { it.key == key && it.block == block } == true
+    val words = finding?.words?.takeIf { it.length >= FIND_FROM }?.let { FoundWords(it, here) }
+    val place =
+        if (finding == null || !here) {
+            Modifier
+        } else {
+            Modifier.bringIntoViewRequester(finding.place).onSizeChanged {
+                finding.width = it.width
+                finding.height = it.height
+            }
+        }
+    Box(place) { CompositionLocalProvider(LocalFoundWords provides words, content = content) }
+}
+
 @Composable
 private fun Inline(
     text: String,
@@ -284,7 +311,9 @@ private fun Inline(
     modifier: Modifier = Modifier,
 ) {
     val openFile = LocalOpenFile.current
-    val shown = remember(text, accent, code, openFile) { styled(text, accent, code, openFile) }
+    val found = LocalFoundWords.current
+    val onAccent = Palette.background
+    val shown = remember(text, accent, code, openFile, found, onAccent) { styled(text, accent, code, openFile).let { if (found == null) it else it.marked(found, accent, onAccent) } }
     BasicText(shown, modifier, style = style)
 }
 
@@ -303,7 +332,7 @@ internal fun CodeCard(
             }
         }
         Box(Modifier.horizontalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, top = if (title == null) 14.dp else 0.dp, bottom = 14.dp)) {
-            if (title == null) SelectionContainer { BasicText(text, style = CodeStyle, softWrap = false) } else BasicText(text, style = CodeStyle, softWrap = false)
+            if (title == null) SelectionContainer { BasicText(text, style = CodeStyle, softWrap = false) } else BasicText(withFound(text), style = CodeStyle, softWrap = false)
         }
     }
 }

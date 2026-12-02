@@ -448,17 +448,24 @@ internal class LinesBack(
     }
 }
 
-/** What Claude did to a file, each time it did. */
+/** What Claude did to a file, each time it did: its path, then lines as in a diff. No [edits] when there's no text to show. */
 @Immutable
 data class FileChange(
     val path: String,
     val edits: List<String>,
-) {
-    val added = edits.sumOf { e -> e.lineSequence().drop(1).count { it.startsWith("+") } }
-    val removed = edits.sumOf { e -> e.lineSequence().drop(1).count { it.startsWith("-") } }
+    val what: ChatUndone.What = ChatUndone.What.Changed,
+    val added: Int = edits.sumOf { e -> e.lineSequence().drop(1).count { it.startsWith("+") } },
+    val removed: Int = edits.sumOf { e -> e.lineSequence().drop(1).count { it.startsWith("-") } },
+)
+
+/** Each question with all that came of it. */
+internal fun turns(items: List<ChatItem>): List<List<ChatItem>> {
+    val out = ArrayList<ArrayList<ChatItem>>()
+    for (item in items) if (item is ChatItem.User || out.isEmpty()) out += arrayListOf(item) else out.last() += item
+    return out
 }
 
-/** By its own tools: what a command changes isn't known. */
+/** By its own tools: what a command changes [ChatUndo] knows. */
 fun changes(items: List<ChatItem>): List<FileChange> =
     items
         .filterIsInstance<ChatItem.Tools>()

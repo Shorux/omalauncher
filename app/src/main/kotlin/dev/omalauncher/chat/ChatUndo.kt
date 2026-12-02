@@ -3,9 +3,13 @@ package dev.omalauncher.chat
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.util.LruCache
 import androidx.annotation.MainThread
 import androidx.annotation.WorkerThread
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import dev.omalauncher.upgrade.writeAtomically
 import org.json.JSONArray
 import org.json.JSONObject
@@ -110,6 +114,10 @@ class ChatUndo(
     private val blobs = File(dir, "blobs")
     private val asides = File(dir, "aside")
 
+    /** Counts looks, for what's shown to be asked for again. */
+    var looks by mutableIntStateOf(0)
+        private set
+
     /** The first look reads everything, so it's better before there's a message to send. */
     fun prepare() =
         worker.execute {
@@ -140,6 +148,7 @@ class ChatUndo(
             saveWorking()
             main.removeCallbacks(late)
             send()
+            main.post { looks++ }
         }
     }
 
@@ -152,6 +161,74 @@ class ChatUndo(
         runCatching { look(now(others), null) }.onFailure { Log.w(TAG, "can't look at the files", it) }
         working -= who
         saveWorking()
+        main.post { looks++ }
+    }
+
+    private val differ = Executors.newSingleThreadExecutor { Thread(it, "chat-diff").apply { isDaemon = true } }
+    private val diffs = LruCache<String, LineDiff>(200)
+
+    /**
+     * What was done to files for [messages], and which of them that's known for: those being worked on aren't yet. What
+     * another chat at work then may have done is only there if it's [named].
+     */
+    @MainThread
+    fun did(
+        messages: Set<String>,
+        named: (String) -> Boolean,
+        then: (List<FileChange>, Set<String>) -> Unit,
+    ) = worker.execute {
+        val known = HashSet<String>()
+        val runs = LinkedHashMap<String, ArrayList<Change>>()
+        runCatching {
+            load()
+            val now = working.values + left
+            log.mapNotNullTo(known) { look -> look.begins?.takeIf { it in messages && it !in now } }
+            for (look in log) {
+                if (look.tags.none { it in known }) continue
+                val shared = look.tags.any { it !in messages }
+                for (c in look.changes) {
+                    if ("/.git/" in c.path || listOfNotNull(c.before, c.after).none { it.kind in "flb" } || shared && !named(c.path)) continue
+                    val run = runs.getOrPut(c.path) { ArrayList() }
+                    val last = run.lastOrNull()
+                    // What somebody else did in between isn't Claude's.
+                    if (last != null && (last.after?.same(c.before) ?: (c.before == null))) run[run.lastIndex] = Change(c.path, last.before, c.after) else run += c
+                }
+            }
+        }.onFailure { Log.w(TAG, "can't tell what was done", it) }
+        differ.execute {
+            val list =
+                runs.mapNotNull { (path, all) ->
+                    val run = all.filterNot { it.before?.same(it.after) ?: (it.after == null) }
+                    if (run.isEmpty()) return@mapNotNull null
+                    val parts = run.mapNotNull { runCatching { diff(it) }.getOrNull() }
+                    val before = run.first().before
+                    val after = run.last().after
+                    if (before == null && after == null) return@mapNotNull null
+                    val what = if (before == null) ChatUndone.What.Created else if (after == null) ChatUndone.What.Deleted else ChatUndone.What.Changed
+                    FileChange(path, parts.filter { it.text.isNotEmpty() }.map { path + "\n" + it.text }, what, parts.sumOf { it.added }, parts.sumOf { it.removed })
+                }
+            main.post { then(list, known) }
+        }
+    }
+
+    /** Whether a change of it would be seen. */
+    fun holds(path: String) = roots().any { path.startsWith(it.first + "/") } && !ignored(path) && path.split('/').none { it in MADE_AGAIN }
+
+    private fun diff(c: Change): LineDiff? {
+        val key = c.before.toString() + ">" + c.after
+        diffs[key]?.let { return it }
+        val before = text(c.before) ?: return null
+        val after = text(c.after) ?: return null
+        return LineDiff.of(before, after).also { diffs.put(key, it) }
+    }
+
+    /** Null if it's nothing to read. */
+    private fun text(held: Held?): String? {
+        if (held == null) return ""
+        if (held.kind == 'l') return "→ " + held.text
+        if (held.kind != 'f' || held.size > DIFF_BYTES) return null
+        val bytes = InflaterInputStream(blob(held.text).inputStream()).use { it.readBytes() }
+        return if (bytes.take(8_000).any { it == 0.toByte() }) null else String(bytes, Charsets.UTF_8)
     }
 
     /** [then] gets what would go back, and whether that's all there is to know of these messages. */
@@ -427,8 +504,12 @@ class ChatUndo(
         paths: Set<String>,
         token: String,
     ): Int {
-        val (folders, all) = undone(messages).filter { (it, c) -> !it.lost && (it.path in paths || folder(c)) }.map { it.second }.partition(::folder)
+        val undone = undone(messages)
+        val (made, all) = undone.filter { (it, c) -> !it.lost && (it.path in paths || folder(c)) }.map { it.second }.partition(::folder)
         if (all.isEmpty()) return 0
+        // One file takes along only the folders it's in.
+        val whole = undone.all { (it, c) -> it.lost || it.path in paths || folder(c) }
+        val folders = if (whole) made else made.filter { f -> all.any { it.path.startsWith(f.path + "/") } }
         for (c in folders) if (c.before != null) host(c.path)?.mkdirs()
         var count = 0
         // What was made since goes first: a folder may stand where a file was.
@@ -509,6 +590,7 @@ class ChatUndo(
         private const val KEEP_DAYS = 14
         private const val ASIDE_DAYS = 3
 
+        private const val DIFF_BYTES = 400L * 1024
         private const val MAX_BYTES = 8L * 1024 * 1024
 
         /** Big files in a repository are pictures and the like, which git has. */

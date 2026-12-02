@@ -1,6 +1,5 @@
 package dev.omalauncher.ui.chat
 
-import dev.omalauncher.chat.ChatPlan
 import dev.omalauncher.chat.ChatThoughts
 import dev.omalauncher.chat.FileChange
 import androidx.compose.foundation.combinedClickable
@@ -30,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,7 +76,9 @@ internal fun UserBubble(
             if (item.text.isNotEmpty()) {
                 val long = item.text.length > 700 || item.text.count { it == '\n' } > 12
                 var whole by remember { mutableStateOf(!long) }
-                BasicText(item.text, style = Sans, maxLines = if (whole) Int.MAX_VALUE else 10, overflow = TextOverflow.Ellipsis)
+                val here = LocalFinding.current?.at?.key == item.key
+                LaunchedEffect(here) { if (here) whole = true }
+                FoundBlock(item.key, 0) { BasicText(withFound(item.text), style = Sans, maxLines = if (whole) Int.MAX_VALUE else 10, overflow = TextOverflow.Ellipsis) }
                 if (long) {
                     Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable { whole = !whole }.padding(vertical = 6.dp)) {
                         BasicText(stringResource(if (whole) R.string.chat_less else R.string.chat_whole), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Palette.accent))
@@ -155,11 +157,11 @@ internal fun Reply(
     changes: List<FileChange>,
     onChanges: () -> Unit,
 ) {
-    val words = item.text.trim().removePrefix(ChatPlan.QUIET).trim()
+    val words = shownWords(item)
     if (words.isEmpty()) return
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth()) {
-        SelectionContainer { Markdown(words, Sans) }
+        SelectionContainer { Markdown(words, Sans, item.key) }
         if (changes.isNotEmpty()) Changed(changes, onChanges)
         if (answer) {
             Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -294,14 +296,17 @@ internal fun Change(detail: String) {
         BoxWithConstraints {
             val whole = maxWidth
             Column(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = whole).width(androidx.compose.foundation.layout.IntrinsicSize.Max).padding(bottom = 10.dp)) {
-                for (line in lines.drop(1).take(200)) {
+                for (line in lines.drop(1).take(MAX_LINES)) {
                     val tint = if (line.startsWith("+")) Palette.green else if (line.startsWith("-")) Palette.red else Color.Transparent
                     BasicText(line, Modifier.fillMaxWidth().background(tint.copy(alpha = if (tint == Color.Transparent) 0f else 0.16f)).padding(horizontal = 14.dp, vertical = 1.dp), style = CodeStyle, softWrap = false)
                 }
             }
         }
+        if (lines.size - 1 > MAX_LINES) BasicText(stringResource(R.string.chat_lines_more, lines.size - 1 - MAX_LINES), Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 17.sp, color = Faint))
     }
 }
+
+private const val MAX_LINES = 200
 
 @Composable
 internal fun Note(

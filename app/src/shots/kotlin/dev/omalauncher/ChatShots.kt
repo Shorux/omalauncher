@@ -11,7 +11,9 @@ import dev.omalauncher.chat.ChatUndo
 import org.junit.Assert.assertEquals
 import dev.omalauncher.ui.chat.MessageMenu
 import dev.omalauncher.ui.chat.Changes
-import dev.omalauncher.chat.changes
+import dev.omalauncher.chat.LineDiff
+import dev.omalauncher.chat.FileChange
+import dev.omalauncher.ui.chat.find
 import dev.omalauncher.chat.ChatThread
 import dev.omalauncher.chat.ChatItem
 import androidx.compose.ui.Modifier
@@ -106,6 +108,9 @@ class ChatShots {
             "plans" to ::plans,
             "noThoughts" to ::noThoughts,
             "pulled" to ::pulled,
+            "diff" to ::diff,
+            "made" to ::made,
+            "found" to ::found,
             "telegram" to ::telegram,
             "telegramLong" to ::telegramLong,
         )) {
@@ -325,7 +330,7 @@ class ChatShots {
 
     private fun changed() {
         val s = opened()
-        shot("20-changes") { Over { Changes(store, s, changes(s.items.toList()), git = false) {} } }
+        shot("20-changes") { Over { Changes(store, s, s.items.filterIsInstance<ChatItem.User>().first().uuid) {} } }
     }
 
     private fun message() {
@@ -519,6 +524,115 @@ class ChatShots {
         File(home, "report.html").writeText("new")
         store.undo.end(this, false)
         shot("25-files-back") { Over { FilesBack(s, item) {} } }
+    }
+
+    private fun diff() {
+        assertEquals("  b\n  c\n- d\n+ D\n  e\n  f", LineDiff.of("a\nb\nc\nd\ne\nf\ng\n", "a\nb\nc\nD\ne\nf\ng\n").text)
+        assertEquals("+ x\n+ y", LineDiff.of("", "x\ny\n").text)
+        assertEquals("- x", LineDiff.of("x", "").text)
+        val random = java.util.Random(7)
+
+        fun some() = List(random.nextInt(30)) { "l" + random.nextInt(5) }
+        repeat(500) {
+            val a = some()
+            val b = some()
+            val d = LineDiff.of(a.joinToString("\n"), b.joinToString("\n"))
+            assertEquals(b.size - a.size, d.added - d.removed)
+            // As few as can be: what stays is the longest they share.
+            val most = Array(a.size + 1) { IntArray(b.size + 1) }
+            for (i in a.indices) for (j in b.indices) most[i + 1][j + 1] = if (a[i] == b[j]) most[i][j] + 1 else maxOf(most[i][j + 1], most[i + 1][j])
+            assertEquals(a.size - most[a.size][b.size], d.removed)
+            // Each half of it is in its text, in order.
+            for ((mark, text) in listOf('-' to a, '+' to b)) {
+                var at = 0
+                for (line in d.text.lines().filter { it.isNotEmpty() && it != LineDiff.GAP && (it[0] == mark || it[0] == ' ') }) {
+                    while (at < text.size && text[at] != line.drop(2)) at++
+                    assertTrue("$line isn't there", at < text.size)
+                    at++
+                }
+            }
+        }
+    }
+
+    /** What commands did shows as what Claude's own tools do, and one file goes back by itself. */
+    private fun made() {
+        val s = opened()
+        val item = s.items.filterIsInstance<ChatItem.User>().last()
+        val home = File(context.filesDir, "arch/root/claude").apply { mkdirs() }
+        val notes = File(home, "notes.md")
+        notes.writeText("# Погода\n\nТемпература 28\nВлажность 12\n\nПлитка 4×2\n")
+        File(home, "old.txt").writeText("x\n")
+        File(home, "photo.bin").writeBytes(byteArrayOf(1, 0, 2))
+        var sent = false
+        store.undo.begin(this, item.uuid, false) { sent = true }
+        settle { sent }
+        s.lookAtMade(item.uuid)
+        notes.writeText("# Погода\n\nТемпература 36, полужирная\nВлажность 12\n\nПлитка 4×2\nПроверено на узкой\n")
+        File(home, "old.txt").delete()
+        File(home, "new").mkdirs()
+        File(home, "new/report.html").writeText("<h1>Готово</h1>\n")
+        File(home, "photo.bin").writeBytes(byteArrayOf(1, 0, 3))
+        File(home, "gone.tmp").writeText("x")
+        File(home, "gone.tmp").delete()
+        store.undo.end(this, false)
+        s.lookAtMade(item.uuid)
+        settle { s.made[item.uuid] != null }
+
+        fun said(c: FileChange) = c.path.removePrefix("/root/claude/") + " " + c.what + " +" + c.added + " -" + c.removed
+        assertEquals(setOf("notes.md Changed +2 -1", "old.txt Deleted +0 -1", "new/report.html Created +1 -0", "photo.bin Changed +0 -0"), s.made[item.uuid]!!.mapTo(HashSet(), ::said))
+        shot("34-made") { App() }
+        // All of the chat: with what its own tools did before files were kept.
+        var all: List<FileChange>? = null
+        s.allMade { list, _ -> all = list }
+        settle { all != null }
+        assertEquals(5, all!!.size)
+        assertTrue(all!!.any { it.path.endsWith("weather.owl") && it.added == 1 })
+        shot("35-made-list") { Over { Changes(store, s, item.uuid) {} } }
+        shot("36-made-one", NOTES) { Over { Changes(store, s, item.uuid) {} } }
+        var token: String? = null
+        s.fileBack(setOf(item.uuid), "/root/claude/notes.md") { token = it }
+        settle { token != null }
+        assertTrue("Температура 28" in notes.readText())
+        assertTrue("another went too", !File(home, "old.txt").exists() && File(home, "new/report.html").exists())
+        s.undoBack(token!!)
+        settle { "Температура 36" in notes.readText() }
+        var gone: String? = null
+        s.fileBack(setOf(item.uuid), "/root/claude/new/report.html") { gone = it }
+        settle { gone != null }
+        assertTrue("its folder stayed", !File(home, "new").exists())
+        assertTrue(notes.exists() && !File(home, "old.txt").exists())
+    }
+
+    /** In a long chat, in folded work and in words with markdown among them. */
+    private fun found() {
+        chat(id(9), "Поиск в чате", 1) {
+            for (n in 1..40) {
+                user(if (n == 3) "Где лежит синий чайник?" else "Вопрос $n", 100 - n)
+                if (n == 20) {
+                    say("Сначала посмотрю, что за **синий** чайник.", 100 - n)
+                    tool("f$n", "Bash", JSONObject().put("command", "ls").put("description", "Посмотреть"), 100 - n)
+                    result("f$n", "ok", 100 - n)
+                }
+                say(if (n == 12) (1..40).joinToString("\n\n") { if (it == 25) "Вот он, **Синий** чайник, на второй полке." else "Полка номер $it, на ней стоят разные чашки и блюдца." } else "Ответ $n", 100 - n)
+            }
+        }
+        store.refresh()
+        settle { store.saved.size == 6 }
+        val chat = store.saved.first { it.id == id(9) }
+        store.openSaved(chat, "синий чайник")
+        val s = store.current!!
+        var whole = false
+        s.loadAll { whole = true }
+        settle { whole }
+        assertEquals(40, s.items.filterIsInstance<ChatItem.User>().size)
+        val places = find(s.items.toList(), "синий чайник")
+        assertEquals(listOf(20, 12, 3), places.map { at -> s.items.take(s.items.indexOfFirst { it.key == at.key } + 1).count { it is ChatItem.User } })
+        assertEquals(24, places[1].block)
+        shot("37-found") { App() }
+        shot("38-found-earlier", OLDER) { App() }
+        store.openSaved(chat, "такого нет")
+        settle { store.current!!.items.isNotEmpty() }
+        shot("39-found-none") { App() }
     }
 
     private fun times() {
@@ -759,6 +873,8 @@ class ChatShots {
         val MORE = Touch(879f, 220f)
         val MODEL = Touch(519f, 1982f)
         val PLUS = Touch(105f, 1982f)
+        val NOTES = Touch(300f, 1500f)
+        val OLDER = Touch(800f, 2000f)
         val FOLD = Touch(300f, 1512f)
         val QUEUED = Touch(250f, 1700f)
         val FIRST = Touch(300f, 745f, long = true)

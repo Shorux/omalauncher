@@ -44,6 +44,8 @@ import dev.omalauncher.chat.ChatItem
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.FileChange
+import dev.omalauncher.chat.changes
+import dev.omalauncher.chat.turns
 import dev.omalauncher.ui.Palette
 
 @Composable
@@ -72,18 +74,49 @@ internal fun Changed(
     }
 }
 
-/** [git]: with what git says of the chat's folder. */
+/** Under a turn's answer, as far as it's known. */
+@Composable
+internal fun made(
+    store: ChatStore,
+    session: ChatSession,
+    row: TurnRow.One,
+): List<FileChange> {
+    if (row.asked.isEmpty()) return row.changes
+    LaunchedEffect(row.asked, store.undo.looks) { session.lookAtMade(row.asked) }
+    return session.made[row.asked] ?: row.changes
+}
+
+/** Files changed for the message [asked], or in all of the chat, with what git says of its folder. */
 @Composable
 internal fun Changes(
     store: ChatStore,
     session: ChatSession,
-    changes: List<FileChange>,
-    git: Boolean,
+    asked: String?,
     onDismiss: () -> Unit,
 ) = Sheet(stringResource(R.string.chat_changes), onDismiss) {
     var state by remember { mutableStateOf<ChatGit?>(null) }
+    var all by remember { mutableStateOf<List<FileChange>?>(null) }
+    var messages by remember { mutableStateOf(setOfNotNull(asked?.ifEmpty { null })) }
+    // What could go back; null until it's known.
+    var back by remember { mutableStateOf<Map<String, ChatUndone>?>(null) }
+    var whole by remember { mutableStateOf(true) }
+    val taken = remember { mutableStateMapOf<String, String>() }
     val open = remember { mutableStateMapOf<String, Boolean>() }
-    LaunchedEffect(Unit) { if (git) store.git(session.cwd) { state = it } }
+    LaunchedEffect(Unit) {
+        if (asked != null) return@LaunchedEffect
+        store.git(session.cwd) { state = it }
+        session.allMade { list, of ->
+            all = list
+            messages = of
+        }
+    }
+    LaunchedEffect(messages, session.busy) {
+        if (messages.isNotEmpty() && !session.busy) store.undo.since(messages, store.elsewhere.isNotEmpty()) { found, known ->
+            back = found.associateBy { it.path }
+            whole = known
+        }
+    }
+    val changes = if (asked == null) all else session.made[asked] ?: remember { changes(turns(session.items.toList()).firstOrNull { (it.first() as? ChatItem.User)?.uuid.orEmpty() == asked }.orEmpty()) }
     state?.let { g ->
         SheetHeading("Git · ${g.branch}")
         BasicText(
@@ -105,24 +138,95 @@ internal fun Changes(
                 session.sendWords(ask)
             }
         }
-        if (changes.isNotEmpty()) SheetHeading(stringResource(R.string.chat_changes_here))
+        SheetHeading(stringResource(R.string.chat_changes_here))
     }
-    if (changes.isEmpty() && state == null) BasicText(stringResource(R.string.chat_changes_none), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(color = Faint))
-    for (change in changes) {
+    if (changes.isNullOrEmpty()) {
+        BasicText(stringResource(if (changes == null) R.string.chat_files_back_looking else R.string.chat_changes_none), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(color = Faint))
+        return@Sheet
+    }
+    for (change in changes.take(MAX_ROWS)) {
         val shown = open[change.path] ?: (changes.size == 1)
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { open[change.path] = !shown }.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                BasicText(change.path.substringAfterLast('/'), style = Sans.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                BasicText(folderName(change.path.substringBeforeLast('/')), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint), maxLines = 1, overflow = TextOverflow.StartEllipsis)
+        ChangeRow(change, shown) { open[change.path] = !shown }
+        if (!shown) continue
+        Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (edit in change.edits) Change(edit)
+            if (change.edits.isEmpty()) BasicText(stringResource(R.string.chat_made_unseen), Modifier.padding(horizontal = 14.dp, vertical = 4.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
+            if (messages.isNotEmpty() && store.undo.holds(change.path)) {
+                OneBack(session, change, back, whole, taken[change.path], onUndo = {
+                    taken.remove(change.path)?.let(session::undoBack)
+                }) { session.fileBack(messages, change.path) { token -> if (token != null) taken[change.path] = token else back = back.orEmpty() - change.path } }
             }
-            BasicText(counts(change.added, change.removed), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp))
-            Glyph(if (shown) Mark.Up else Mark.Down, Faint, 14)
         }
-        if (shown) Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { for (edit in change.edits) Change(edit) }
+    }
+    if (changes.size > MAX_ROWS) BasicText(stringResource(R.string.chat_files_back_more, changes.size - MAX_ROWS), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, color = Faint))
+}
+
+@Composable
+private fun ChangeRow(
+    change: FileChange,
+    open: Boolean,
+    onClick: () -> Unit,
+) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    Column(Modifier.weight(1f)) {
+        BasicText(change.path.substringAfterLast('/'), style = Sans.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicText(folderName(change.path.substringBeforeLast('/')), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint), maxLines = 1, overflow = TextOverflow.StartEllipsis)
+    }
+    Column(horizontalAlignment = Alignment.End) {
+        if (change.added > 0 || change.removed > 0) BasicText(counts(change.added, change.removed), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp))
+        val what =
+            when (change.what) {
+                ChatUndone.What.Created -> R.string.chat_made_created
+                ChatUndone.What.Deleted -> R.string.chat_made_deleted
+                else -> null
+            }
+        if (what != null) BasicText(stringResource(what), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+    }
+    Glyph(if (open) Mark.Up else Mark.Down, Faint, 14)
+}
+
+/** Takes back what was done to one file. */
+@Composable
+private fun OneBack(
+    session: ChatSession,
+    change: FileChange,
+    back: Map<String, ChatUndone>?,
+    /** Whether all that was done to files is known. */
+    whole: Boolean,
+    taken: String?,
+    onUndo: () -> Unit,
+    onBack: () -> Unit,
+) = Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val one = back?.get(change.path)
+    val says =
+        when {
+            taken != null -> R.string.chat_file_back_done
+            session.busy -> R.string.chat_file_back_busy
+            back == null -> R.string.chat_files_back_looking
+            one == null -> if (whole) R.string.chat_file_back_same else R.string.chat_file_back_unknown
+            one.lost -> R.string.chat_back_lost
+            one.later -> R.string.chat_file_back_later
+            one.shared -> R.string.chat_back_shared
+            else -> null
+        }
+    if (says != null) BasicText(stringResource(says), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = if (one?.later == true && taken == null) Palette.accent else Faint))
+    if (taken != null) {
+        Pill(stringResource(R.string.chat_undo), Modifier.fillMaxWidth(), enabled = !session.busy, onClick = onUndo)
+    } else if (one != null && !one.lost && !session.busy) {
+        Pill(
+            stringResource(
+                when (one.what) {
+                    ChatUndone.What.Created -> R.string.chat_file_back_created
+                    ChatUndone.What.Deleted -> R.string.chat_file_back_deleted
+                    else -> R.string.chat_file_back
+                },
+            ),
+            Modifier.fillMaxWidth(),
+            onClick = onBack,
+        )
     }
 }
 
