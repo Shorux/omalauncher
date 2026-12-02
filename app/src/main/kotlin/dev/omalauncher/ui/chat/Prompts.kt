@@ -1,0 +1,117 @@
+package dev.omalauncher.ui.chat
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.omalauncher.R
+import dev.omalauncher.chat.ChatAsk
+import dev.omalauncher.chat.ChatSession
+import dev.omalauncher.ui.Palette
+
+@Composable
+internal fun Card(content: @Composable ColumnScope.() -> Unit) =
+    Column(
+        Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(28.dp)).background(Container).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        content = content,
+    )
+
+@Composable
+internal fun Permission(
+    session: ChatSession,
+    ask: ChatAsk,
+) {
+    Card {
+        val plan = ask.tool == "ExitPlanMode"
+        BasicText(stringResource(if (plan) R.string.chat_ask_plan else R.string.chat_ask), style = Sans.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold))
+        if (!plan) BasicText(stepLabel(ask.act), style = Sans.copy(fontSize = 15.sp, color = Faint))
+        if (ask.detail.isNotEmpty()) {
+            Box(Modifier.heightIn(max = if (plan) 380.dp else 220.dp).verticalScroll(rememberScrollState())) {
+                when {
+                    plan -> Markdown(ask.detail, Sans)
+                    ask.tool == "Edit" || ask.tool == "Write" -> Change(ask.detail)
+                    else -> CodeCard("", ask.detail)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill(stringResource(R.string.chat_deny), Modifier.weight(1f)) { session.deny(ask) }
+            Pill(stringResource(R.string.chat_allow), Modifier.weight(1f), filled = true) { session.allow(ask, always = false) }
+        }
+        if (!plan && ask.offersAlways) Pill(stringResource(R.string.chat_allow_always), Modifier.fillMaxWidth()) { session.allow(ask, always = true) }
+    }
+}
+
+@Composable
+internal fun Questions(
+    session: ChatSession,
+    ask: ChatAsk,
+) {
+    val picks = remember { mutableStateMapOf<Int, List<String>>() }
+    var at by remember { mutableStateOf(0) }
+    val others = ask.questions.map { rememberTextFieldState() }
+    val q = ask.questions[at]
+    val picked = picks[at].orEmpty()
+    val other = others[at]
+    fun answer(i: Int) = (picks[i].orEmpty() + others[i].text.toString().trim()).filter { it.isNotEmpty() }.joinToString(", ")
+    Card {
+        if (ask.questions.size > 1) BasicText("${at + 1} / ${ask.questions.size}", style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Palette.accent))
+        Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BasicText(q.question, style = Sans.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold))
+            for ((label, about) in q.options) {
+                val on = label in picked
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (on) Palette.accent.copy(alpha = 0.28f) else Container)
+                        .clickable {
+                            picks[at] = if (q.many) (if (on) picked - label else picked + label) else listOf(label)
+                            if (!q.many) other.edit { replace(0, length, "") }
+                        }.padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    BasicText(label, style = Sans.copy(fontWeight = FontWeight.Medium))
+                    if (about.isNotEmpty() && about != label) BasicText(about, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
+                }
+            }
+            key(at) { Field(other, stringResource(R.string.chat_other), Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Container).padding(horizontal = 16.dp, vertical = 14.dp)) }
+        }
+        // One choice of several: own words take its place.
+        LaunchedEffect(other.text.isEmpty(), at) { if (!q.many && other.text.isNotEmpty()) picks.remove(at) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (at > 0) Pill(stringResource(R.string.chat_back), Modifier.weight(1f)) { at-- } else Pill(stringResource(R.string.chat_skip), Modifier.weight(1f)) { session.deny(ask) }
+            val last = at == ask.questions.lastIndex
+            Pill(stringResource(if (last) R.string.chat_answer else R.string.chat_next), Modifier.weight(1f), filled = true, enabled = answer(at).isNotEmpty()) {
+                if (last) session.answer(ask, ask.questions.mapIndexed { i, x -> x.question to answer(i) }.toMap()) else at++
+            }
+        }
+    }
+}

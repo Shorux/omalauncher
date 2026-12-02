@@ -26,7 +26,7 @@ sealed interface ChatItem {
         val text: String,
     ) : ChatItem
 
-    /** Tool calls in a row are one line that opens, as in Orca's chat. */
+    /** Thoughts and tool calls in a row are one card that opens, as in Orca's chat. */
     data class Tools(
         override val key: Long,
         val steps: List<ChatStep>,
@@ -40,13 +40,16 @@ sealed interface ChatItem {
     ) : ChatItem
 }
 
+/** A tool call, or a thought when [act] is null: its words are [detail]. */
 @Immutable
 data class ChatStep(
     val id: String,
-    val act: Act,
+    val act: Act?,
     val detail: String,
     val result: String? = null,
     val failed: Boolean = false,
+    /** When it began, if it was seen to. */
+    val at: Long = 0,
 )
 
 class ChatThread(
@@ -64,6 +67,7 @@ class ChatThread(
 
     /** A new paragraph: the reply goes on after a pause for thought, or starts. */
     fun newText() {
+        dropEmpty()
         val last = items.lastOrNull()
         if (last is ChatItem.Reply) {
             if (last.text.isNotBlank()) items[items.lastIndex] = last.copy(text = last.text.trimEnd() + "\n\n")
@@ -78,16 +82,32 @@ class ChatThread(
         if (last is ChatItem.Reply) items[items.lastIndex] = last.copy(text = last.text + more) else items += ChatItem.Reply(key(), more)
     }
 
+    fun newThought(at: Long = 0) = step(ChatStep("thought${++thoughts}", null, "", at = at))
+
+    fun thought(more: String) {
+        val last = items.lastOrNull()
+        val step = (last as? ChatItem.Tools)?.steps?.last()
+        if (last is ChatItem.Tools && step != null && step.act == null) {
+            items[items.lastIndex] = last.copy(steps = last.steps.dropLast(1) + step.copy(detail = step.detail + more))
+        } else {
+            step(ChatStep("thought${++thoughts}", null, more))
+        }
+    }
+
+    private var thoughts = 0
+
     fun tool(
         id: String,
         name: String,
         input: JSONObject,
-    ) {
-        val step = ChatStep(id, Steps.label(name, input), toolDetail(name, input))
-        dropEmptyReply()
+        at: Long = 0,
+    ) = step(ChatStep(id, Steps.label(name, input), toolDetail(name, input), at = at))
+
+    private fun step(step: ChatStep) {
+        dropEmpty()
         val last = items.lastOrNull()
         if (last is ChatItem.Tools) {
-            if (last.steps.none { it.id == id }) items[items.lastIndex] = last.copy(steps = last.steps + step)
+            if (last.steps.none { it.id == step.id }) items[items.lastIndex] = last.copy(steps = last.steps + step)
         } else {
             items += ChatItem.Tools(key(), listOf(step))
         }
@@ -114,13 +134,17 @@ class ChatThread(
         error: Boolean = false,
         canContinue: Boolean = false,
     ) {
-        dropEmptyReply()
+        dropEmpty()
         items += ChatItem.Note(key(), text, error, canContinue)
     }
 
-    private fun dropEmptyReply() {
+    /** Replies that came to nothing, and thoughts Claude keeps to itself. */
+    fun dropEmpty() {
         val last = items.lastOrNull()
         if (last is ChatItem.Reply && last.text.isBlank()) items.removeAt(items.lastIndex)
+        if (last is ChatItem.Tools && last.steps.last().let { it.act == null && it.detail.isBlank() }) {
+            if (last.steps.size == 1) items.removeAt(items.lastIndex) else items[items.lastIndex] = last.copy(steps = last.steps.dropLast(1))
+        }
     }
 
     /** A line of ~/.claude/projects/<project>/<session>.jsonl. */
@@ -138,6 +162,11 @@ class ChatThread(
                             newText()
                             text(block.optString("text"))
                         }
+                        "thinking" ->
+                            if (block.optString("thinking").isNotBlank()) {
+                                newThought()
+                                thought(block.optString("thinking"))
+                            }
                         "tool_use" -> tool(block.optString("id"), block.optString("name"), block.optJSONObject("input") ?: JSONObject())
                     }
                 }

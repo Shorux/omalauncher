@@ -32,6 +32,15 @@ class ChatActivity : InstantActivity() {
     }
 
     private fun open(intent: Intent) {
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            // Another app's extras fail to read when it put a class of its own in them.
+            val uris = runCatching { ShareInActivity.sharedUris(intent) }.getOrDefault(emptyList())
+            val text = runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT) }.getOrNull()
+            val session = runtime.chats.openNew()
+            session.attach(uris)
+            if (!text.isNullOrBlank()) session.draft.edit { replace(0, length, text) }
+            return
+        }
         val id = intent.getStringExtra(EXTRA_ID) ?: return
         if (id == NEW) runtime.chats.openNew() else runtime.chats.openId(id)
     }

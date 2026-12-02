@@ -1,0 +1,298 @@
+package dev.omalauncher.ui.chat
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.omalauncher.ui.Palette
+
+internal val Sans: TextStyle
+    @Composable get() = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 23.sp, color = Palette.foreground)
+
+internal val CodeStyle: TextStyle
+    @Composable get() = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 18.sp, color = Palette.foreground)
+
+internal val Faint: Color
+    @Composable get() = Palette.foreground.copy(alpha = 0.62f)
+
+internal val Container: Color
+    @Composable get() = Palette.foreground.copy(alpha = 0.08f)
+
+internal fun copyText(
+    context: Context,
+    text: String,
+) = context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Claude", text))
+
+@Composable
+internal fun Pill(
+    text: String,
+    modifier: Modifier = Modifier,
+    filled: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier
+            .alpha(if (enabled) 1f else 0.4f)
+            .clip(RoundedCornerShape(24.dp))
+            .background(if (filled) Palette.accent else Container)
+            .clickable(enabled = enabled, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(text, style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = if (filled) Palette.background else Palette.foreground), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+internal enum class Mark { Back, Plus, Send, Stop, Close, Up, Down, Mic, Search, More }
+
+@Composable
+internal fun RoundButton(
+    mark: Mark,
+    about: String,
+    color: Color,
+    background: Color = Color.Transparent,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).background(background).clickable(enabled = enabled, onClick = onClick).semantics { contentDescription = about },
+        contentAlignment = Alignment.Center,
+    ) { Glyph(mark, color, 20) }
+}
+
+/** Drawn rather than from a font, so each sits in the middle of its button. */
+@Composable
+internal fun Glyph(
+    mark: Mark,
+    color: Color,
+    size: Int,
+) = Box(Modifier.size(size.dp).drawBehind { glyph(mark, color) })
+
+private fun DrawScope.glyph(
+    mark: Mark,
+    color: Color,
+) {
+    val s = size.width
+
+    fun line(
+        x1: Float,
+        y1: Float,
+        x2: Float,
+        y2: Float,
+    ) = drawLine(color, Offset(x1 * s, y1 * s), Offset(x2 * s, y2 * s), strokeWidth = s * 0.11f, cap = StrokeCap.Round)
+    when (mark) {
+        Mark.Back -> {
+            line(0.12f, 0.5f, 0.88f, 0.5f)
+            line(0.12f, 0.5f, 0.44f, 0.18f)
+            line(0.12f, 0.5f, 0.44f, 0.82f)
+        }
+        Mark.Plus -> {
+            line(0.5f, 0.12f, 0.5f, 0.88f)
+            line(0.12f, 0.5f, 0.88f, 0.5f)
+        }
+        Mark.Send -> {
+            line(0.5f, 0.12f, 0.5f, 0.88f)
+            line(0.5f, 0.12f, 0.18f, 0.44f)
+            line(0.5f, 0.12f, 0.82f, 0.44f)
+        }
+        Mark.Mic -> {
+            drawRoundRect(color, Offset(s * 0.35f, s * 0.04f), Size(s * 0.3f, s * 0.54f), CornerRadius(s * 0.15f))
+            drawArc(color, 0f, 180f, false, Offset(s * 0.18f, s * 0.14f), Size(s * 0.64f, s * 0.6f), style = androidx.compose.ui.graphics.drawscope.Stroke(s * 0.1f, cap = StrokeCap.Round))
+            line(0.5f, 0.76f, 0.5f, 0.95f)
+        }
+        Mark.Search -> {
+            drawCircle(color, s * 0.31f, Offset(s * 0.42f, s * 0.42f), style = androidx.compose.ui.graphics.drawscope.Stroke(s * 0.11f))
+            line(0.65f, 0.65f, 0.9f, 0.9f)
+        }
+        Mark.More -> for (y in listOf(0.16f, 0.5f, 0.84f)) drawCircle(color, s * 0.09f, Offset(s * 0.5f, s * y))
+        Mark.Stop -> drawRoundRect(color, Offset(s * 0.2f, s * 0.2f), Size(s * 0.6f, s * 0.6f), CornerRadius(s * 0.14f))
+        Mark.Close -> {
+            line(0.15f, 0.15f, 0.85f, 0.85f)
+            line(0.85f, 0.15f, 0.15f, 0.85f)
+        }
+        Mark.Up -> {
+            line(0.2f, 0.65f, 0.5f, 0.35f)
+            line(0.5f, 0.35f, 0.8f, 0.65f)
+        }
+        Mark.Down -> {
+            line(0.2f, 0.35f, 0.5f, 0.65f)
+            line(0.5f, 0.65f, 0.8f, 0.35f)
+        }
+    }
+}
+
+@Composable
+internal fun Field(
+    state: TextFieldState,
+    hint: String,
+    modifier: Modifier,
+    lines: Int = 7,
+) {
+    BasicTextField(
+        state = state,
+        modifier = modifier,
+        lineLimits = if (lines == 1) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = lines),
+        textStyle = Sans,
+        cursorBrush = SolidColor(Palette.accent),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        decorator = { inner ->
+            Box {
+                if (state.text.isEmpty()) BasicText(hint, style = Sans.copy(color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                inner()
+            }
+        },
+    )
+}
+
+
+/** From the bottom, over the whole screen: call it last in a Box that fills it. */
+@Composable
+internal fun Sheet(
+    title: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val focus = LocalFocusManager.current
+    LaunchedEffect(Unit) { focus.clearFocus() }
+    BackHandler(onBack = onDismiss)
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)).clickable(interactionSource = null, indication = null, onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 48.dp)
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(Container.compositeOver(Palette.background))
+                .clickable(interactionSource = null, indication = null) {}
+                .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+        ) {
+            Box(Modifier.align(Alignment.CenterHorizontally).size(32.dp, 4.dp).clip(CircleShape).background(Palette.foreground.copy(alpha = 0.3f)))
+            BasicText(title, Modifier.padding(start = 8.dp, top = 16.dp, bottom = 10.dp), style = Sans.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            content()
+        }
+    }
+}
+
+@Composable
+internal fun SheetHeading(text: String) = BasicText(text, Modifier.padding(start = 8.dp, top = 14.dp, bottom = 6.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
+
+@Composable
+internal fun Choice(
+    title: String,
+    about: String?,
+    on: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Palette.accent.copy(alpha = 0.22f) else Color.Transparent).clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            BasicText(title, style = Sans.copy(fontWeight = FontWeight.Medium))
+            if (!about.isNullOrEmpty()) BasicText(about, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+        }
+        if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(Palette.accent))
+    }
+}
+
+@Composable
+internal fun Switch(
+    title: String,
+    on: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { onChange(!on) }.heightIn(min = 56.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        BasicText(title, Modifier.weight(1f), style = Sans)
+        Box(Modifier.size(52.dp, 32.dp).clip(CircleShape).background(if (on) Palette.accent else Palette.foreground.copy(alpha = 0.18f)).padding(4.dp), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
+            Box(Modifier.size(24.dp).clip(CircleShape).background(Palette.background))
+        }
+    }
+}
+
+@Composable
+internal fun Chip(
+    text: String,
+    on: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Box(Modifier.clip(RoundedCornerShape(20.dp)).background(if (on) Palette.accent else Container).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        BasicText(text, Modifier.widthIn(max = 220.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (on) Palette.background else Palette.foreground), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun Meter(
+    title: String,
+    value: String,
+    percent: Int,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row {
+            BasicText(title, Modifier.weight(1f), style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp))
+            BasicText(value, style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
+        }
+        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Palette.foreground.copy(alpha = 0.12f))) {
+            Box(Modifier.fillMaxWidth(percent.coerceIn(0, 100) / 100f).fillMaxHeight().clip(CircleShape).background(if (percent >= 85) Palette.red else Palette.accent))
+        }
+    }
+}
+
+internal fun folderName(cwd: String) = cwd.replaceFirst("/root", "~")

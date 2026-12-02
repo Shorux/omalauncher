@@ -78,7 +78,7 @@ git diff            # решить, сохранив и правку автор�
   Android поднимаются снова, при включении экрана сразу. Процессор не спит, только пока работает Claude: его хуки
   (`/etc/claude-code/managed-settings.d/omalauncher.json`, `omalauncher-awake`) ведут файлы в `/run/user/0/awake`;
   ниже 15 % без зарядки телефон спит как обычно.
-- Чат с Claude (`chat/`, `ui/chat/`, `ChatActivity.kt`, слова в `fork_chat_strings.xml`): обёртка над `claude -p` со stream-json,
+- Чат с Claude (`chat/`, `ui/chat/`, `ChatActivity.kt`, «Поделиться» через `.ShareToChat`, слова в `fork_chat_strings.xml`): обёртка над `claude -p` со stream-json,
   внешне по идеям мобильного чата Orca. Claude работает только по делу: запускается с сообщением, через 5 минут простоя
   завершается, чат продолжается по `--resume`. Из Linux: `omalauncher-chat [номер сессии|new]`.
 - Проверка обновлений в настройках смотрит релизы этого форка.

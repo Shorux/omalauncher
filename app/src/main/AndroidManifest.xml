@@ -388,6 +388,18 @@
             android:taskAffinity="${applicationId}.chat"
             android:theme="@style/Theme.Omalauncher.Window"
             android:windowSoftInputMode="adjustResize" />
+        <activity-alias
+            android:name=".ShareToChat"
+            android:exported="true"
+            android:label="@string/chat_name"
+            android:targetActivity=".ChatActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity-alias>
 
         <activity
             android:name=".VoiceActivity"

@@ -21,8 +21,12 @@ import dev.omalauncher.ChatActivity
 import dev.omalauncher.R
 import dev.omalauncher.linux.Proot
 import dev.omalauncher.linux.statFields
+import dev.omalauncher.voice.json
+import dev.omalauncher.voice.objects
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.time.OffsetDateTime
 import java.util.concurrent.Executors
 
 @Immutable
@@ -32,6 +36,20 @@ data class SavedChat(
     val cwd: String,
     val at: Long,
     val file: File,
+)
+
+@Immutable
+data class ChatModel(
+    val id: String,
+    val name: String,
+    val about: String,
+    val efforts: List<String>,
+)
+
+@Immutable
+data class ChatCommand(
+    val name: String,
+    val about: String,
 )
 
 /** Fork: the chats Claude Code saved, from any of its windows, and the ones open here. */
@@ -66,6 +84,113 @@ class ChatStore(
             prefs.edit { putString(MODE, value.flag) }
         }
 
+    private var savedModel by mutableStateOf(prefs.getString(MODEL, null))
+
+    /** Null is Claude Code's own choice, and so for [effort]. */
+    var model: String?
+        get() = savedModel
+        set(value) {
+            savedModel = value
+            prefs.edit { putString(MODEL, value) }
+        }
+
+    private var savedEffort by mutableStateOf(prefs.getString(EFFORT, null))
+
+    var effort: String?
+        get() = savedEffort
+        set(value) {
+            savedEffort = value
+            prefs.edit { putString(EFFORT, value) }
+        }
+
+    val modelName: String
+        get() = models.firstOrNull { it.id == (model ?: "default") }?.let { if (model == null) it.about.substringBefore(" · ") else it.name } ?: model ?: "Claude"
+
+    @WorkerThread
+    fun file(guestPath: String): File? = proot.guestFile(guestPath)?.takeIf { it.isFile }
+
+    private var savedThoughts by mutableStateOf(prefs.getBoolean(THOUGHTS, false))
+
+    /** Whether thoughts stay open once they're over. */
+    var openThoughts: Boolean
+        get() = savedThoughts
+        set(value) {
+            savedThoughts = value
+            prefs.edit { putBoolean(THOUGHTS, value) }
+        }
+
+    /** Claude Code says these when it starts; kept, so they're there before it does. */
+    var models by mutableStateOf(prefs.getString(MODELS, null)?.let(::parseModels).orEmpty())
+        private set
+
+    var commands by mutableStateOf(prefs.getString(COMMANDS, null)?.let(::parseCommands).orEmpty())
+        private set
+
+    var limits by mutableStateOf<List<ChatLimit>>(emptyList())
+        private set
+
+    internal fun learned(init: JSONObject) {
+        init.optJSONArray("models")?.toString()?.let {
+            models = parseModels(it)
+            prefs.edit { putString(MODELS, it) }
+        }
+        init.optJSONArray("commands")?.toString()?.let {
+            commands = parseCommands(it)
+            prefs.edit { putString(COMMANDS, it) }
+        }
+    }
+
+    private fun parseModels(json: String) =
+        runCatching {
+            JSONArray(json).objects().map { m ->
+                val levels = m.optJSONArray("supportedEffortLevels")
+                ChatModel(m.optString("value"), m.optString("displayName"), m.optString("description"), (0 until (levels?.length() ?: 0)).map { levels!!.optString(it) })
+            }
+        }.getOrElse { emptyList() }
+
+    private fun parseCommands(json: String) = runCatching { JSONArray(json).objects().map { ChatCommand(it.optString("name"), it.optString("description")) } }.getOrElse { emptyList() }
+
+    internal fun limited(o: JSONObject) {
+        limits =
+            listOf("five_hour" to R.string.chat_limit_5h, "seven_day" to R.string.chat_limit_7d).mapNotNull { (key, label) ->
+                val l = o.optJSONObject(key) ?: return@mapNotNull null
+                ChatLimit(label, l.optInt("utilization"), runCatching { OffsetDateTime.parse(l.optString("resets_at")).toInstant().toEpochMilli() }.getOrDefault(0L))
+            }
+    }
+
+    /** Where chats were held, the latest first, for a new one to begin in. */
+    val folders get() = (listOf(home()) + saved.map { it.cwd }).distinct()
+
+    fun rename(
+        chat: SavedChat,
+        title: String,
+    ) {
+        val name = title.trim().take(120).ifEmpty { return }
+        val session = open.firstOrNull { it.id == chat.id }
+        saved = saved.map { if (it.id == chat.id) it.copy(title = name) else it }
+        if (session?.rename(name) == true) return
+        files.execute {
+            runCatching { chat.file.appendText(json("type" to "custom-title", "customTitle" to name, "sessionId" to chat.id).toString() + "\n") }
+            refresh()
+        }
+    }
+
+    /** Set aside rather than deleted, so a wrong tap isn't the end of it. */
+    fun delete(chat: SavedChat) {
+        val session = open.firstOrNull { it.id == chat.id }
+        session?.end()
+        if (session != null) open -= session
+        if (current === session) current = null
+        saved = saved.filter { it.id != chat.id }
+        pin(chat.id, false)
+        files.execute {
+            closeElsewhere(chat.id)
+            val bin = File(proot.rootfs, "root/.claude/deleted-chats").apply { mkdirs() }
+            chat.file.renameTo(File(bin, chat.file.name))
+            refresh()
+        }
+    }
+
     /** Whether the chat screen is in front. */
     var shown = false
         set(value) {
@@ -95,7 +220,7 @@ class ChatStore(
         session.id?.let { context.getSystemService(NotificationManager::class.java).cancel(CHANNEL, it.hashCode()) }
     }
 
-    fun openNew() = show(ChatSession(context, proot, null, "", home(), this).also { open += it })
+    fun openNew(): ChatSession = ChatSession(context, proot, null, "", home(), this).also { open += it }.also(::show)
 
     private fun home() = if (proot.guestFile(WORK_DIR)?.isDirectory == true) WORK_DIR else Proot.GUEST_HOME
 
@@ -236,6 +361,11 @@ class ChatStore(
     private companion object {
         const val PINS = "pins"
         const val MODE = "mode"
+        const val MODEL = "model"
+        const val EFFORT = "effort"
+        const val THOUGHTS = "thoughts"
+        const val MODELS = "models"
+        const val COMMANDS = "commands"
         const val CHANNEL = "chat"
         const val WORK_DIR = "${Proot.GUEST_HOME}/claude"
         const val MAX_CHATS = 80

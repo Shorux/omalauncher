@@ -27,6 +27,7 @@ import dev.omalauncher.voice.objects
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
@@ -56,12 +57,36 @@ class ChatAsk(
 enum class ChatMode(
     val flag: String,
     val label: Int,
+    val about: Int,
 ) {
-    Ask("default", R.string.chat_mode_ask),
-    Edits("acceptEdits", R.string.chat_mode_edits),
-    Auto("auto", R.string.chat_mode_auto),
-    Plan("plan", R.string.chat_mode_plan),
+    Ask("default", R.string.chat_mode_ask, R.string.chat_mode_ask_about),
+    Edits("acceptEdits", R.string.chat_mode_edits, R.string.chat_mode_edits_about),
+    Auto("auto", R.string.chat_mode_auto, R.string.chat_mode_auto_about),
+    Plan("plan", R.string.chat_mode_plan, R.string.chat_mode_plan_about),
 }
+
+/** Said while Claude works: it reads it at its next step. */
+@Immutable
+data class ChatQueued(
+    val uuid: String,
+    val message: String,
+)
+
+/** What goes on in the background: a command, or an agent of Claude's. */
+@Immutable
+data class ChatTask(
+    val id: String,
+    val about: String,
+)
+
+@Immutable
+data class ChatLimit(
+    val label: Int,
+    val percent: Int,
+    val resetsAt: Long,
+)
+
+enum class ChatDoing { Waiting, Thinking, Writing, Tool }
 
 /**
  * Fork: one chat with Claude Code, over stream-json both ways (`claude -p`, as ClaudeLink does for voice). Claude runs
@@ -74,9 +99,12 @@ class ChatSession(
     private val proot: Proot,
     id: String?,
     title: String,
-    val cwd: String,
+    cwd: String,
     private val store: ChatStore,
 ) {
+    /** Can change until the chat begins. */
+    var cwd by mutableStateOf(cwd)
+
     var id by mutableStateOf(id)
         private set
 
@@ -85,6 +113,8 @@ class ChatSession(
     val items = mutableStateListOf<ChatItem>()
     val asks = mutableStateListOf<ChatAsk>()
     val files = mutableStateListOf<String>()
+    val queued = mutableStateListOf<ChatQueued>()
+    val tasks = mutableStateListOf<ChatTask>()
     val draft = TextFieldState()
 
     var loading by mutableStateOf(false)
@@ -102,7 +132,14 @@ class ChatSession(
     var startedAt by mutableLongStateOf(0L)
         private set
 
-    var background by mutableIntStateOf(0)
+    var doing by mutableStateOf(ChatDoing.Waiting)
+        private set
+
+    /** Of the context, in percent; -1 before it's known. */
+    var context100 by mutableIntStateOf(-1)
+        private set
+
+    var contextTokens by mutableIntStateOf(0)
         private set
 
     private val main = Handler(Looper.getMainLooper())
@@ -116,13 +153,15 @@ class ChatSession(
     private var readAt = 0L
 
     /** Said while another window's Claude is being closed. Null when none is. */
-    private var waiting: ArrayList<String>? = null
+    private var waiting: ArrayList<ChatQueued>? = null
     private var requests = 0
     private val complaints = ArrayDeque<String>()
 
     private var streamed = false
     private var answered = false
     private val pending = StringBuilder()
+    private var pendingThought = false
+    private val answers = HashMap<String, (JSONObject?) -> Unit>()
 
     val running get() = process != null
 
@@ -172,39 +211,54 @@ class ChatSession(
         say(context.getString(R.string.chat_continue_message))
     }
 
-    private fun say(message: String): Boolean {
+    private fun say(text: String): Boolean {
         val id = id
-        val queue = waiting
-        if (process == null && queue == null && id == null && !start()) return false
+        val closing = waiting
+        if (process == null && closing == null && id == null && !start()) return false
         flush()
-        talk.user(message)
-        if (!busy) startedAt = System.currentTimeMillis()
+        val message = ChatQueued(UUID.randomUUID().toString(), text)
+        if (busy) {
+            queued += message
+        } else {
+            startedAt = System.currentTimeMillis()
+            doing = ChatDoing.Waiting
+            answered = false
+            talk.user(text)
+        }
         busy = true
-        answered = false
         main.removeCallbacks(idle)
         when {
             process != null -> tell(message)
-            queue != null -> queue += message
+            closing != null -> closing += message
             id != null -> takeOver(id, message)
         }
         return true
     }
 
-    private fun tell(message: String) = write(json("type" to "user", "message" to json("role" to "user", "content" to message)))
+    private fun tell(message: ChatQueued) = write(json("type" to "user", "uuid" to message.uuid, "message" to json("role" to "user", "content" to message.message)))
+
+    /** Claude has read it. */
+    private fun heard(uuid: String) {
+        val message = queued.firstOrNull { it.uuid == uuid } ?: return
+        flush()
+        queued -= message
+        talk.dropEmpty()
+        talk.user(message.message)
+    }
 
     /** Two Claudes in one chat would write over each other's turns, so the other window's ends and this one goes on. */
     private fun takeOver(
         id: String,
-        message: String,
+        message: ChatQueued,
     ) {
-        val queue = arrayListOf(message)
-        waiting = queue
+        val closing = arrayListOf(message)
+        waiting = closing
         thread(name = "chat-take", isDaemon = true) {
             store.closeElsewhere(id)
             main.post {
-                if (waiting !== queue) return@post
+                if (waiting !== closing) return@post
                 waiting = null
-                if (start()) queue.forEach(::tell) else busy = false
+                if (start()) closing.forEach(::tell) else busy = false
             }
         }
     }
@@ -262,6 +316,49 @@ class ChatSession(
         if (process != null) request(json("subtype" to "set_permission_mode", "mode" to mode.flag))
     }
 
+    fun setModel(model: String?) {
+        store.model = model
+        if (process != null) request(json("subtype" to "set_model", "model" to (model ?: "default")))
+    }
+
+    fun setEffort(effort: String?) {
+        store.effort = effort
+        if (process != null && effort != null) request(json("subtype" to "apply_flag_settings", "settings" to json("effortLevel" to effort)))
+    }
+
+    fun stopTask(task: ChatTask) = request(json("subtype" to "stop_task", "task_id" to task.id))
+
+    /** Back to the field, if Claude hasn't read it yet. */
+    fun takeBack(message: ChatQueued) {
+        request(json("subtype" to "cancel_async_message", "message_uuid" to message.uuid)) { answer ->
+            if (answer?.optBoolean("cancelled") != true || !queued.remove(message)) return@request
+            draft.edit { replace(0, length, if (length == 0) message.message else message.message + "\n\n" + asCharSequence()) }
+        }
+    }
+
+    fun compact() {
+        say("/compact")
+    }
+
+    /** False while Claude isn't running: the transcript is then the store's to write. */
+    internal fun rename(title: String): Boolean {
+        this.title = title
+        if (process == null) return false
+        request(json("subtype" to "rename_session", "title" to title))
+        return true
+    }
+
+    /** How full the context is, and the plan's limits. */
+    fun measure() {
+        if (process == null) return
+        request(json("subtype" to "get_context_usage")) {
+            it ?: return@request
+            context100 = it.optInt("percentage", -1)
+            contextTokens = it.optInt("totalTokens")
+        }
+        request(json("subtype" to "get_usage")) { it?.optJSONObject("rate_limits")?.let(store::limited) }
+    }
+
     fun attach(uris: List<Uri>) {
         thread(name = "chat-attach", isDaemon = true) {
             for (uri in uris) {
@@ -289,7 +386,9 @@ class ChatSession(
     private fun command(): String {
         val resume = id?.let { " --resume ${shellQuote(it)}" }.orEmpty()
         return "cd ${shellQuote(cwd)} 2>/dev/null || cd; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
-            "--include-partial-messages --permission-prompt-tool stdio --permission-mode ${store.mode.flag} " +
+            "--include-partial-messages --replay-user-messages --thinking-display summarized " +
+            "--permission-prompt-tool stdio --permission-mode ${store.mode.flag} " +
+            (store.model?.let { "--model ${shellQuote(it)} " } ?: "") + (store.effort?.let { "--effort ${shellQuote(it)} " } ?: "") +
             "--append-system-prompt ${shellQuote(PROMPT)} --allowedTools Read,Glob,Grep,WebSearch$resume"
     }
 
@@ -302,7 +401,8 @@ class ChatSession(
         process = p
         complaints.clear()
         pending.clear()
-        background = 0
+        answers.clear()
+        tasks.clear()
         thread(name = "chat-read", isDaemon = true) {
             runCatching {
                 p.inputStream.bufferedReader().forEachLine { line ->
@@ -325,11 +425,18 @@ class ChatSession(
                 }
             }
         }
-        request(json("subtype" to "initialize"))
+        request(json("subtype" to "initialize")) { it?.let(store::learned) }
         return true
     }
 
-    private fun request(request: JSONObject) = write(json("type" to "control_request", "request_id" to "chat${++requests}", "request" to request))
+    private fun request(
+        request: JSONObject,
+        then: ((JSONObject?) -> Unit)? = null,
+    ) {
+        val id = "chat${++requests}"
+        if (then != null) answers[id] = then
+        write(json("type" to "control_request", "request_id" to id, "request" to request))
+    }
 
     private fun write(message: JSONObject) {
         val p = process ?: return
@@ -351,7 +458,10 @@ class ChatSession(
                     flush()
                     for (block in ev.optJSONObject("message")?.optJSONArray("content")?.objects().orEmpty()) {
                         when (block.optString("type")) {
-                            "tool_use" -> talk.tool(block.optString("id"), block.optString("name"), block.optJSONObject("input") ?: JSONObject())
+                            "tool_use" -> {
+                                doing = ChatDoing.Tool
+                                talk.tool(block.optString("id"), block.optString("name"), block.optJSONObject("input") ?: JSONObject(), System.currentTimeMillis())
+                            }
                             // Claude Code's own words, such as an error's, aren't streamed.
                             "text" ->
                                 if (!streamed) {
@@ -363,14 +473,21 @@ class ChatSession(
                     }
                 }
             "user" ->
-                if (ev.isNull("parent_tool_use_id")) {
+                if (ev.optBoolean("isReplay")) {
+                    heard(ev.optString("uuid"))
+                } else if (ev.isNull("parent_tool_use_id")) {
                     flush()
+                    doing = ChatDoing.Waiting
                     for (block in ev.optJSONObject("message")?.optJSONArray("content")?.objects().orEmpty()) {
                         if (block.optString("type") == "tool_result") talk.result(block.optString("tool_use_id"), ChatThread.resultText(block.opt("content")), block.optBoolean("is_error"))
                     }
                 }
             "result" -> done(ev)
             "control_request" -> ask(ev)
+            "control_response" ->
+                ev.optJSONObject("response")?.let { r ->
+                    answers.remove(r.optString("request_id"))?.invoke(if (r.optString("subtype") == "success") r.optJSONObject("response") ?: JSONObject() else null)
+                }
             "control_cancel_request" -> asks.removeAll { it.id == ev.optString("request_id") }
         }
     }
@@ -386,7 +503,8 @@ class ChatSession(
             "api_retry" -> retrying = true
             "compact_boundary" -> talk.note(context.getString(R.string.chat_compacted))
             "background_tasks_changed" -> {
-                background = ev.optJSONArray("tasks")?.length() ?: 0
+                tasks.clear()
+                tasks += ev.optJSONArray("tasks")?.objects().orEmpty().map { ChatTask(it.optString("task_id"), it.optString("description")) }
                 scheduleIdle()
             }
         }
@@ -402,20 +520,38 @@ class ChatSession(
                 }
                 retrying = false
                 streamed = false
+                doing = ChatDoing.Waiting
                 main.removeCallbacks(idle)
             }
             "content_block_start" ->
-                if (e.optJSONObject("content_block")?.optString("type") == "text") {
-                    flush()
-                    talk.newText()
+                when (e.optJSONObject("content_block")?.optString("type")) {
+                    "text" -> {
+                        flush()
+                        talk.newText()
+                        doing = ChatDoing.Writing
+                    }
+                    "thinking", "redacted_thinking" -> {
+                        flush()
+                        talk.newThought(System.currentTimeMillis())
+                        doing = ChatDoing.Thinking
+                    }
+                    "tool_use" -> {
+                        flush()
+                        doing = ChatDoing.Writing
+                    }
                 }
             "content_block_delta" -> {
                 val delta = e.optJSONObject("delta") ?: return
-                if (delta.optString("type") != "text_delta") return
-                streamed = true
-                answered = true
+                val thought = delta.optString("type") == "thinking_delta"
+                if (!thought && delta.optString("type") != "text_delta") return
+                if (!thought) {
+                    streamed = true
+                    answered = true
+                }
+                if (pendingThought != thought) flush()
+                pendingThought = thought
                 if (pending.isEmpty()) main.postDelayed(flushing, FLUSH_MS)
-                pending.append(delta.optString("text"))
+                pending.append(delta.optString(if (thought) "thinking" else "text"))
             }
         }
     }
@@ -426,7 +562,7 @@ class ChatSession(
     private fun flush() {
         main.removeCallbacks(flushing)
         if (pending.isEmpty()) return
-        talk.text(pending.toString())
+        if (pendingThought) talk.thought(pending.toString()) else talk.text(pending.toString())
         pending.clear()
     }
 
@@ -452,6 +588,8 @@ class ChatSession(
             }
         }
         answered = false
+        talk.dropEmpty()
+        measure()
         if (!wasStopped) store.tell(this, context.getString(R.string.chat_notify_done), said)
         store.refresh()
         scheduleIdle()
@@ -484,11 +622,11 @@ class ChatSession(
         store.tell(this, context.getString(if (questions.isEmpty()) R.string.chat_notify_permission else R.string.chat_notify_question), questions.firstOrNull()?.question ?: ask.detail)
     }
 
-    private val idle = Runnable { if (!busy && asks.isEmpty() && background == 0) end() }
+    private val idle = Runnable { if (!busy && asks.isEmpty() && tasks.isEmpty()) end() }
 
     private fun scheduleIdle() {
         main.removeCallbacks(idle)
-        if (!busy && background == 0) main.postDelayed(idle, IDLE_MS)
+        if (!busy && tasks.isEmpty()) main.postDelayed(idle, IDLE_MS)
     }
 
     /** Claude ends; the chat stays. */
@@ -507,8 +645,16 @@ class ChatSession(
         busy = false
         stopping = false
         retrying = false
-        background = 0
+        tasks.clear()
         asks.clear()
+        answers.clear()
+        talk.dropEmpty()
+        // What Claude hadn't read goes back to the field rather than being lost.
+        if (queued.isNotEmpty()) {
+            val back = queued.joinToString("\n\n") { it.message }
+            queued.clear()
+            draft.edit { replace(0, length, if (length == 0) back else back + "\n\n" + asCharSequence()) }
+        }
     }
 
     private fun exited(

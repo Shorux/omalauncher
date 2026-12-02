@@ -1,0 +1,230 @@
+package dev.omalauncher.ui.chat
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.placeCursorAtEnd
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.omalauncher.R
+import dev.omalauncher.chat.ChatMode
+import dev.omalauncher.chat.ChatQueued
+import dev.omalauncher.chat.ChatSession
+import dev.omalauncher.chat.ChatStore
+import dev.omalauncher.chat.ChatTask
+import dev.omalauncher.chat.ChatThread
+import dev.omalauncher.ui.Palette
+import dev.omalauncher.ui.rememberAskPermission
+import dev.omalauncher.voice.Speech
+import kotlinx.coroutines.launch
+
+@Composable
+internal fun Composer(
+    store: ChatStore,
+    session: ChatSession,
+    onOptions: () -> Unit,
+) {
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { session.attach(it) }
+    val speech = remember { Speech(context) }
+    DisposableEffect(speech) { onDispose { speech.cancel() } }
+    val hear = {
+        speech.start(hold = false, quietStop = 2500, waitStop = 8000) { said ->
+            if (said.isNotBlank()) session.draft.edit { append((if (length == 0 || asCharSequence().last().isWhitespace()) "" else " ") + said.trim()) }
+        }
+    }
+    val askMic = rememberAskPermission(android.Manifest.permission.RECORD_AUDIO) { if (it) hear() }
+    val empty = session.draft.text.isBlank() && session.files.isEmpty()
+    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (session.tasks.isNotEmpty()) Tasks(session)
+        for (message in session.queued.toList()) Queued(session, message)
+        Commands(store, session.draft)
+        speech.error?.let { BasicText(it, Modifier.padding(horizontal = 14.dp), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Palette.red)) }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Container).padding(6.dp)) {
+            if (session.files.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (file in session.files.toList()) {
+                        Row(
+                            Modifier.clip(RoundedCornerShape(16.dp)).background(Container).clickable { session.files.remove(file) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            BasicText(shownName(file), Modifier.widthIn(max = 180.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Glyph(Mark.Close, Faint, 12)
+                        }
+                    }
+                }
+            }
+            if (speech.listening) {
+                BasicText(speech.text.ifEmpty { stringResource(R.string.chat_listening) }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), style = Sans.copy(color = Palette.accent))
+            } else {
+                Field(session.draft, stringResource(if (session.busy) R.string.chat_message_queue else R.string.chat_message), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp))
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                RoundButton(Mark.Plus, stringResource(R.string.chat_attach), Palette.foreground) { picker.launch(arrayOf("*/*")) }
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Option(stringResource(store.mode.label), store.mode != ChatMode.Ask, onOptions)
+                    Option(store.modelName, false, onOptions)
+                }
+                if (speech.available) {
+                    RoundButton(Mark.Mic, stringResource(R.string.chat_dictate), if (speech.listening) Palette.background else Palette.foreground, background = if (speech.listening) Palette.accent else Color.Transparent) {
+                        when {
+                            speech.listening -> speech.stop()
+                            context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED -> hear()
+                            else -> askMic()
+                        }
+                    }
+                }
+                if (session.busy && empty) {
+                    RoundButton(Mark.Stop, stringResource(R.string.chat_stop), if (session.stopping) Faint else Palette.foreground, background = Container) { session.stop() }
+                } else {
+                    RoundButton(Mark.Send, stringResource(R.string.chat_send), if (empty) Faint else Palette.background, background = if (empty) Container else Palette.accent, enabled = !empty) { session.send() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Option(
+    text: String,
+    on: Boolean,
+    onClick: () -> Unit,
+) = Box(Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 13.dp)) {
+    BasicText(text, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (on) Palette.accent else Faint), maxLines = 1)
+}
+
+/** What Claude will read at its next step; a tap takes it back to the field. */
+@Composable
+private fun Queued(
+    session: ChatSession,
+    message: ChatQueued,
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Container).clickable { session.takeBack(message) }.padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            BasicText(stringResource(R.string.chat_queued), style = Sans.copy(fontSize = 12.sp, lineHeight = 17.sp, color = Palette.accent))
+            BasicText(message.message.substringBefore(ChatThread.FILES_MARK), style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Glyph(Mark.Close, Faint, 12)
+    }
+}
+
+@Composable
+private fun Tasks(session: ChatSession) {
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Container)) {
+        Row(Modifier.fillMaxWidth().clickable { open = !open }.heightIn(min = 44.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(stringResource(R.string.chat_background, session.tasks.size), Modifier.weight(1f), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp))
+            Glyph(if (open) Mark.Down else Mark.Up, Faint, 14)
+        }
+        if (open) {
+            for (task: ChatTask in session.tasks.toList()) {
+                Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BasicText(task.about, Modifier.weight(1f), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    RoundButton(Mark.Stop, stringResource(R.string.chat_stop), Palette.foreground) { session.stopTask(task) }
+                }
+            }
+        }
+    }
+}
+
+/** After a "/", what Claude Code has under that name. */
+@Composable
+private fun Commands(
+    store: ChatStore,
+    draft: TextFieldState,
+) {
+    val typed = draft.text.toString()
+    if (!typed.startsWith("/") || typed.any { it.isWhitespace() }) return
+    val word = typed.drop(1)
+    val found = remember(word, store.commands) { store.commands.filter { it.name.contains(word, ignoreCase = true) }.sortedBy { !it.name.startsWith(word, ignoreCase = true) }.take(30) }
+    if (found.isEmpty()) return
+    Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(20.dp)).background(Container).verticalScroll(rememberScrollState()).padding(6.dp)) {
+        for (command in found) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable {
+                        draft.edit {
+                            replace(0, length, "/" + command.name + " ")
+                            placeCursorAtEnd()
+                        }
+                    }.padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                BasicText("/" + command.name, style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium))
+                if (command.about.isNotEmpty()) BasicText(command.about, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Options(
+    store: ChatStore,
+    session: ChatSession,
+    onDismiss: () -> Unit,
+) = Sheet(stringResource(R.string.chat_options), onDismiss) {
+    SheetHeading(stringResource(R.string.chat_options_mode))
+    for (mode in ChatMode.entries) Choice(stringResource(mode.label), stringResource(mode.about), store.mode == mode) { session.setMode(mode) }
+    val current = store.models.firstOrNull { it.id == (store.model ?: "default") }
+    val efforts = current?.efforts.orEmpty()
+    if (efforts.isNotEmpty()) {
+        SheetHeading(stringResource(R.string.chat_options_effort))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip(stringResource(R.string.chat_effort_default), store.effort == null) { session.setEffort(null) }
+            for (effort in efforts) Chip(effortName(effort), store.effort == effort) { session.setEffort(effort) }
+        }
+    }
+    SheetHeading(stringResource(R.string.chat_options_model))
+    if (store.models.isEmpty()) BasicText(stringResource(R.string.chat_models_later), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
+    for (model in store.models) {
+        val id = model.id.takeIf { it != "default" }
+        Choice(if (id == null) stringResource(R.string.chat_model_default) else model.name, model.about, store.model == id) { session.setModel(id) }
+    }
+}
+
+@Composable
+private fun effortName(effort: String) =
+    when (effort) {
+        "low" -> stringResource(R.string.chat_effort_low)
+        "medium" -> stringResource(R.string.chat_effort_medium)
+        "high" -> stringResource(R.string.chat_effort_high)
+        "xhigh" -> stringResource(R.string.chat_effort_xhigh)
+        "max" -> stringResource(R.string.chat_effort_max)
+        else -> effort
+    }
