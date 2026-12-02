@@ -101,6 +101,8 @@ class ChatSchedule(
         }
         // Its times are the clock's on the wall.
         context.registerNotExported(IntentFilter(Intent.ACTION_TIME_CHANGED).apply { addAction(Intent.ACTION_TIMEZONE_CHANGED) }) { check() }
+        // What waits for the charger needn't wait for its next look as well.
+        context.registerNotExported(IntentFilter(Intent.ACTION_POWER_CONNECTED)) { if (waitsForCharge) main.postDelayed(::check, 3_000) }
         load()
     }
 
