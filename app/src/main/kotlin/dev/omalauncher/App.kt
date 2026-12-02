@@ -9,7 +9,8 @@ import dev.omalauncher.widgets.lang.MeshKernels
 import dev.omalauncher.widgets.render.NativeMeshKernel
 
 class App : Application() {
-    val runtime by lazy { Runtime(this) }
+    private val made = lazy { Runtime(this) }
+    val runtime by made
 
     override fun onCreate() {
         super.onCreate()
@@ -27,5 +28,7 @@ class App : Application() {
         // Android has set the default Locale back to the phone's.
         AppLanguage.applyDefault()
         super.onConfigurationChanged(newConfig)
+        // Fork: the theme that follows Android's colors and its light or dark mode.
+        if (made.isInitialized()) runtime.followSystemTheme()
     }
 }

@@ -130,10 +130,27 @@ class ThemeStore(
         style.update { it.with(Style.THEME, theme.name).with(Style.BACKGROUND, null) }
     }
 
+    /** Fork: the phone went light or dark or got other colors; asked whenever it may have. */
+    suspend fun followSystem() {
+        if (loaded && picked == SystemTheme.NAME) applyPicked()
+    }
+
+    private fun writeSystem() =
+        runCatching { SystemTheme.write(context, dirs.user, prefs.getString(SYSTEM_SEED, null)) }
+            .onFailure { Log.e(TAG, "the system theme isn't written", it) }
+            .getOrDefault(false)
+
+    /** What the live wallpaper tells Android to color itself by stays as it was when the launcher starts to follow Android. */
+    private fun keepSeed(theme: OmarchyTheme) {
+        if (theme.name != SystemTheme.NAME) prefs.edit().putString(SYSTEM_SEED, theme.colors["accent"]).apply()
+    }
+
     suspend fun applyPicked(): Boolean {
+        if (picked == SystemTheme.NAME && withContext(Dispatchers.IO) { writeSystem() }) rescan()
         val theme = themes.firstOrNull { it.name == picked } ?: return false
         val backgrounds = theme.backgrounds()
-        val bgName = style.style[Style.BACKGROUND]
+        // Fork: the system theme's own wallpaper changes its name with its color.
+        val bgName = style.style[Style.BACKGROUND]?.takeUnless { picked == SystemTheme.NAME && it.startsWith(SystemTheme.WALLPAPER) }
         val bg = bgName?.let(theme::backgroundNamed)
         if (bgName != null && bg == null) style.report("background: \"$bgName\" isn't one of ${theme.name}'s backgrounds; showing its first")
         val target = bg ?: backgrounds.firstOrNull()
@@ -145,6 +162,7 @@ class ThemeStore(
     }
 
     fun loadPalette() {
+        if (picked == SystemTheme.NAME) writeSystem()
         runCatching { ThemeColors.resolve(ThemeColors.parse(context.assetText("themes/$picked.toml"))) }
             .recoverCatching { checkNotNull(dirs.load(picked)).colors }
             .onSuccess { Palette.apply(it) }
@@ -182,6 +200,7 @@ class ThemeStore(
         themes = withContext(Dispatchers.IO) { scan() }
         val theme = themes.firstOrNull { it.name == picked } ?: return
         current = theme
+        keepSeed(theme)
         Palette.apply(theme.colors)
         if (isLinux() && prefs.getString(RENDERED_BY, null) != appStamp(context)) {
             withContext(Dispatchers.IO) { guest.render(theme) }
@@ -205,7 +224,10 @@ class ThemeStore(
         themes = withContext(Dispatchers.IO) { scan() }
     }
 
-    private fun scan(): List<OmarchyTheme> = dirs.scan { name, e -> Log.w(TAG, "bad theme $name", e) }
+    private fun scan(): List<OmarchyTheme> {
+        writeSystem()
+        return dirs.scan { name, e -> Log.w(TAG, "bad theme $name", e) }
+    }
 
     private val downloading = Mutex()
 
@@ -356,6 +378,7 @@ class ThemeStore(
     suspend fun apply(theme: OmarchyTheme) {
         style.update { it.with(Style.THEME, theme.name).with(Style.BACKGROUND, null) }
         show(theme, theme.backgrounds().firstOrNull())
+        followSystem()
     }
 
     private suspend fun show(
@@ -363,6 +386,7 @@ class ThemeStore(
         bg: File?,
     ) {
         current = theme
+        keepSeed(theme)
         Palette.apply(theme.colors)
         showBackground(bg)
         if (!isLinux()) return
@@ -470,6 +494,7 @@ class ThemeStore(
         const val OMARCHY_REF = "ac2690cd7be4f47e4a255f5e2e78d904d436b068"
 
         private const val RENDERED_BY = "rendered_by"
+        private const val SYSTEM_SEED = "system_seed"
         private const val DEFAULT_THEME = "tokyo-night"
 
         val changeListeners = CopyOnWriteArraySet<() -> Unit>()
