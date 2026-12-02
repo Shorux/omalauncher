@@ -650,7 +650,7 @@ class ChatStore(
         nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.chat_name), NotificationManager.IMPORTANCE_HIGH))
         val code = id.hashCode()
         val open = PendingIntent.getActivity(context, code, ChatActivity.intent(context, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val body = text?.let { if (ask == null) plainStart(it, 280) else it.trim().take(280) }?.ifEmpty { null }
+        val body = text?.let { if (ask == null) plainStart(it, NOTIFIED) else it.trim().take(NOTIFIED) }?.ifEmpty { null }
         val n =
             Notification
                 .Builder(context, CHANNEL)
@@ -706,6 +706,7 @@ class ChatStore(
     }
 
     private companion object {
+        internal const val NOTIFIED = 280
         const val PINS = "pins"
         const val DRAFT = "draft:"
         const val WORKING = "working"
