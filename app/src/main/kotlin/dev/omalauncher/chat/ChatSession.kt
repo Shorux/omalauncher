@@ -1,5 +1,6 @@
 package dev.omalauncher.chat
 
+import androidx.compose.foundation.text.input.placeCursorAtEnd
 import android.content.Context
 import android.net.Uri
 import android.os.Handler
@@ -253,11 +254,101 @@ class ChatSession(
         val text = draft.text.toString().trim()
         if (text.isEmpty() && files.isEmpty()) return
         val message = if (files.isEmpty()) text else text + ChatThread.FILES_MARK + files.joinToString("\n")
+        val old = editing
+        if (old != null) {
+            writeAnew(old, message)
+            return
+        }
         if (!say(message)) return
         if (title.isEmpty()) title = text.lineSequence().firstOrNull().orEmpty().take(80)
         draft.clearText()
         files.clear()
     }
+
+    /** A message of the user's being written anew, in the field. */
+    var editing by mutableStateOf<ChatItem.User?>(null)
+        private set
+
+    /** Whether the files go back with it. */
+    var editingFiles by mutableStateOf(true)
+
+    /** Where the chat goes on from, instead of its end. */
+    private var resumeAt: String? = null
+
+    fun edit(item: ChatItem.User) {
+        if (busy || item.uuid.isEmpty()) return
+        editing = item
+        editingFiles = changes(items.dropWhile { it.key != item.key }).isNotEmpty()
+        draft.edit {
+            replace(0, length, item.text)
+            placeCursorAtEnd()
+        }
+        files.clear()
+        files += item.files
+    }
+
+    fun stopEditing() {
+        editing = null
+        draft.clearText()
+        files.clear()
+    }
+
+    /** As if what's after [old] hadn't been: Claude goes on from before it, in the same chat. */
+    private fun writeAnew(
+        old: ChatItem.User,
+        message: String,
+    ) {
+        if (busy) return
+        val after = old.after
+
+        fun go() {
+            stopEditing()
+            if (after == null) return store.beginAnew(this, message)
+            end()
+            val from = items.indexOfFirst { it.key == old.key }
+            if (from >= 0) items.removeRange(from, items.size)
+            talk.lastAssistant = after
+            resumeAt = after
+            say(message)
+        }
+        if (editingFiles) bringBack(old) { go() } else go()
+    }
+
+    /** With Claude running, started if it isn't. */
+    private fun withClaude(then: () -> Unit) {
+        val id = id
+        if (process != null) return then()
+        if (id == null || waiting != null) return
+        thread(name = "chat-take", isDaemon = true) {
+            store.closeElsewhere(id)
+            main.post {
+                if (process != null || start()) then()
+                scheduleIdle()
+            }
+        }
+    }
+
+    /** What going back to before [item] would do to files; null if that can't be. */
+    fun filesSince(
+        item: ChatItem.User,
+        then: (List<String>?) -> Unit,
+    ) = withClaude {
+        request(json("subtype" to "rewind_files", "user_message_id" to item.uuid, "dry_run" to true)) { answer ->
+            val list = answer?.takeIf { it.optBoolean("canRewind") }?.optJSONArray("filesChanged")
+            then(list?.let { l -> (0 until l.length()).map(l::optString) })
+        }
+    }
+
+    fun bringBack(
+        item: ChatItem.User,
+        then: (Boolean) -> Unit,
+    ) = withClaude {
+        request(json("subtype" to "rewind_files", "user_message_id" to item.uuid)) { answer ->
+            then(answer?.optBoolean("canRewind") == true)
+        }
+    }
+
+    fun noteFilesBack(count: Int) = talk.note(context.resources.getQuantityString(R.plurals.chat_files_back, count, count))
 
     fun goOn() {
         say(context.getString(R.string.chat_continue_message))
@@ -275,7 +366,7 @@ class ChatSession(
             startedAt = System.currentTimeMillis()
             doing = ChatDoing.Waiting
             answered = false
-            talk.user(text)
+            talk.user(text, message.uuid)
         }
         busy = true
         busyElsewhere = false
@@ -298,7 +389,7 @@ class ChatSession(
         flush()
         queued -= message
         talk.dropEmpty()
-        talk.user(message.message)
+        talk.user(message.message, message.uuid)
     }
 
     /** Two Claudes in one chat would write over each other's turns, so the other window's ends and this one goes on. */
@@ -505,8 +596,8 @@ class ChatSession(
     }
 
     private fun command(): String {
-        val resume = id?.let { " --resume ${shellQuote(it)}" }.orEmpty()
-        return "cd ${shellQuote(cwd)} 2>/dev/null || cd; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
+        val resume = id?.let { " --resume ${shellQuote(it)}" }.orEmpty() + resumeAt?.let { " --resume-session-at ${shellQuote(it)}" }.orEmpty()
+        return "export CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1; cd ${shellQuote(cwd)} 2>/dev/null || cd; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
             "--include-partial-messages --replay-user-messages --thinking-display summarized " +
             "--permission-prompt-tool stdio --permission-mode ${mode.flag} " +
             (model?.let { "--model ${shellQuote(it)} " } ?: "") + (effort?.let { "--effort ${shellQuote(it)} " } ?: "") +
@@ -577,6 +668,7 @@ class ChatSession(
             "assistant" ->
                 if (ev.isNull("parent_tool_use_id")) {
                     flush()
+                    talk.lastAssistant = ev.optString("uuid").ifEmpty { talk.lastAssistant }
                     for (block in ev.optJSONObject("message")?.optJSONArray("content")?.objects().orEmpty()) {
                         when (block.optString("type")) {
                             "tool_use" -> {
@@ -621,6 +713,7 @@ class ChatSession(
         }
         when (ev.optString("subtype")) {
             "init" -> {
+                resumeAt = null
                 ev.optString("session_id").takeIf { it.isNotEmpty() && it != id }?.let {
                     id = it
                     store.keepOptions(this)

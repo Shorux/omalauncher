@@ -1,5 +1,7 @@
 package dev.omalauncher.ui.chat
 
+import dev.omalauncher.chat.FileChange
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.text.style.TextAlign
 import android.text.format.DateUtils
@@ -60,16 +62,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun UserBubble(item: ChatItem.User) {
+internal fun UserBubble(
+    item: ChatItem.User,
+    onHold: () -> Unit,
+) {
     Column(Modifier.fillMaxWidth().padding(start = 40.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Column(
-            Modifier.clip(RoundedCornerShape(24.dp, 24.dp, 8.dp, 24.dp)).background(Palette.accent.copy(alpha = 0.2f)).padding(horizontal = 16.dp, vertical = 11.dp),
+            Modifier.clip(RoundedCornerShape(24.dp, 24.dp, 8.dp, 24.dp)).background(Palette.accent.copy(alpha = 0.2f)).combinedClickable(interactionSource = null, indication = null, onLongClick = onHold) {}.padding(horizontal = 16.dp, vertical = 11.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (item.text.isNotEmpty()) {
                 val long = item.text.length > 700 || item.text.count { it == '\n' } > 12
                 var whole by remember { mutableStateOf(!long) }
-                SelectionContainer { BasicText(item.text, style = Sans, maxLines = if (whole) Int.MAX_VALUE else 10, overflow = TextOverflow.Ellipsis) }
+                BasicText(item.text, style = Sans, maxLines = if (whole) Int.MAX_VALUE else 10, overflow = TextOverflow.Ellipsis)
                 if (long) {
                     Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable { whole = !whole }.padding(vertical = 6.dp)) {
                         BasicText(stringResource(if (whole) R.string.chat_less else R.string.chat_whole), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Palette.accent))
@@ -145,11 +150,14 @@ internal fun Reply(
     item: ChatItem.Reply,
     /** The turn's last words, the answer: what's said between steps has nothing to copy. */
     answer: Boolean,
+    changes: List<FileChange>,
+    onChanges: () -> Unit,
 ) {
     if (item.text.isBlank()) return
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth()) {
         SelectionContainer { Markdown(item.text.trim(), Sans) }
+        if (changes.isNotEmpty()) Changed(changes, onChanges)
         if (answer) {
             Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 val text = item.text.trim()

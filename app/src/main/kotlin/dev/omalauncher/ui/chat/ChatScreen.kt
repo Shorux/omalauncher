@@ -1,5 +1,7 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.shrinkHorizontally
@@ -82,6 +84,8 @@ internal val LocalStore = staticCompositionLocalOf<ChatStore> { error("no chats"
 /** Opens a file of Linux's: a picture here, anything else in the editor. */
 internal val LocalOpenFile = staticCompositionLocalOf<(String) -> Unit> { {} }
 
+internal val LocalOpenFolder = staticCompositionLocalOf<(String) -> Unit> { {} }
+
 internal val LocalLogin = staticCompositionLocalOf<() -> Unit> { {} }
 
 /**
@@ -92,6 +96,7 @@ internal val LocalLogin = staticCompositionLocalOf<() -> Unit> { {} }
 fun ChatScreen(
     store: ChatStore,
     onEdit: (String) -> Unit,
+    onFolder: (String) -> Unit,
     onLogin: () -> Unit,
     onExit: () -> Unit,
 ) {
@@ -101,9 +106,10 @@ fun ChatScreen(
     val search = rememberTextFieldState()
     val list = rememberLazyListState()
     val folder = remember { mutableStateOf<String?>(null) }
+    val density = LocalDensity.current
     val session = store.current
     BackHandler { if (session != null) store.show(null) else onExit() }
-    CompositionLocalProvider(LocalStore provides store, LocalOpenFile provides openFile, LocalLogin provides onLogin) {
+    CompositionLocalProvider(LocalStore provides store, LocalOpenFile provides openFile, LocalLogin provides onLogin, LocalOpenFolder provides onFolder, LocalDensity provides Density(density.density, density.fontScale * store.textScale)) {
         Box(Modifier.fillMaxSize().background(Palette.background)) {
             AnimatedContent(
                 session,
@@ -150,7 +156,11 @@ private fun ChatList(
         }
     }
     val word = search.text.toString().trim()
-    val found = store.saved.filter { (folder == null || it.cwd == folder) && (word.isEmpty() || it.title.contains(word, ignoreCase = true) || it.last.contains(word, ignoreCase = true) || it.cwd.contains(word, ignoreCase = true)) }
+    val found = store.saved.filter { (folder == null || it.cwd == folder) && (word.isEmpty() || it.title.contains(word, ignoreCase = true) || it.last.contains(word, ignoreCase = true) || it.id in store.hits || it.cwd.contains(word, ignoreCase = true)) }
+    LaunchedEffect(word) {
+        delay(400)
+        store.search(word)
+    }
     val (pinned, others) = found.partition { it.id in store.pins }
     val fresh = if (word.isEmpty() && folder == null) store.open.filter { s -> s.running && store.saved.none { it.id == s.id } } else emptyList()
     val busy = store.open.filter { it.busy || it.asks.isNotEmpty() }.mapNotNull { it.id } + store.elsewhere
@@ -175,7 +185,8 @@ private fun ChatList(
                     }
                 }
             }
-            if (store.listed && found.isEmpty() && fresh.isEmpty()) item(key = "none") { BasicText(stringResource(if (store.saved.isEmpty()) R.string.chat_none else R.string.chat_not_found), Modifier.padding(12.dp), style = Sans.copy(color = Faint)) }
+            if (store.searching) item(key = "searching") { BasicText(stringResource(R.string.chat_searching), Modifier.padding(12.dp), style = Sans.copy(fontSize = 14.sp, color = Faint)) }
+            if (store.listed && !store.searching && found.isEmpty() && fresh.isEmpty()) item(key = "none") { BasicText(stringResource(if (store.saved.isEmpty()) R.string.chat_none else R.string.chat_not_found), Modifier.padding(12.dp), style = Sans.copy(color = Faint)) }
             items(fresh) { s -> ChatRow(store, null, s.title, "", null, s, null) { store.show(s) } }
             if (pinned.isNotEmpty()) item(key = "pinned") { Heading(stringResource(R.string.chat_pinned)) }
             items(pinned, key = { it.id }) { chat -> ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, { menu = chat }) { store.openSaved(chat) } }
@@ -299,9 +310,9 @@ private fun ChatRow(
                 else -> null
             }
         BasicText(
-            state ?: last,
-            style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (state != null) Palette.accent else Faint),
-            maxLines = 1,
+            store.hits[id] ?: state ?: last,
+            style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (state != null && id !in store.hits) Palette.accent else Faint),
+            maxLines = if (id in store.hits) 2 else 1,
             overflow = TextOverflow.Ellipsis,
         )
     }

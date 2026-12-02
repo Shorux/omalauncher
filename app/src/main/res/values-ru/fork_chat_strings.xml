@@ -154,10 +154,58 @@
     <string name="chat_model_haiku">Самая быстрая, для коротких ответов</string>
     <string name="chat_models_older">Прежние версии</string>
     <string name="chat_stop_and_send">Остановить работу и отправить</string>
+    <string name="chat_changes">Изменения</string>
+    <string name="chat_changes_here">В этом чате</string>
+    <string name="chat_changes_none">Здесь Claude файлы не менял.</string>
+    <string name="chat_git_clean">Всё сохранено и отправлено</string>
+    <string name="chat_git_commit">Поручить Claude сохранить в Git</string>
+    <string name="chat_git_commit_message">Сохрани в Git то, что изменили в этом чате, с понятным описанием. На сервер не отправляй.</string>
+    <string name="chat_your_message">Твоё сообщение</string>
+    <string name="chat_edit_message">Изменить и отправить заново</string>
+    <string name="chat_files_back_ask">Вернуть файлы как до него</string>
+    <string name="chat_files_back_title">Вернуть файлы?</string>
+    <string name="chat_files_back_looking">Смотрю, что менялось…</string>
+    <string name="chat_files_back_none">С тех пор Claude файлы не менял, или вернуть их нельзя.</string>
+    <string name="chat_files_back_about">Эти файлы станут такими, какими были до сообщения, а созданные после него удалятся. То, что поменяли команды, останется.</string>
+    <string name="chat_files_back_do">Вернуть</string>
+    <string name="chat_editing">Правка сообщения</string>
+    <string name="chat_editing_about">Всё после него забудется</string>
+    <string name="chat_editing_files">Вернуть и файлы</string>
+    <string name="chat_open_folder">Открыть папку</string>
+    <string name="chat_text_size">Размер текста</string>
+    <string name="chat_text_small">Мелкий</string>
+    <string name="chat_text_normal">Обычный</string>
+    <string name="chat_text_large">Крупный</string>
+    <string name="chat_text_largest">Самый крупный</string>
+    <string name="chat_searching">Ищу в переписке…</string>
     <plurals name="chat_steps">
         <item quantity="one">%1$d действие</item>
         <item quantity="few">%1$d действия</item>
         <item quantity="many">%1$d действий</item>
         <item quantity="other">%1$d действия</item>
+    </plurals>
+    <plurals name="chat_files_changed">
+        <item quantity="one">Изменён %1$d файл</item>
+        <item quantity="few">Изменено %1$d файла</item>
+        <item quantity="many">Изменено %1$d файлов</item>
+        <item quantity="other">Изменено %1$d файла</item>
+    </plurals>
+    <plurals name="chat_files_back">
+        <item quantity="one">Возвращён %1$d файл</item>
+        <item quantity="few">Возвращено %1$d файла</item>
+        <item quantity="many">Возвращено %1$d файлов</item>
+        <item quantity="other">Возвращено %1$d файла</item>
+    </plurals>
+    <plurals name="chat_git_changed">
+        <item quantity="one">Не сохранён %1$d файл</item>
+        <item quantity="few">Не сохранено %1$d файла</item>
+        <item quantity="many">Не сохранено %1$d файлов</item>
+        <item quantity="other">Не сохранено %1$d файла</item>
+    </plurals>
+    <plurals name="chat_git_ahead">
+        <item quantity="one">Не отправлен %1$d коммит</item>
+        <item quantity="few">Не отправлено %1$d коммита</item>
+        <item quantity="many">Не отправлено %1$d коммитов</item>
+        <item quantity="other">Не отправлено %1$d коммита</item>
     </plurals>
 </resources>

@@ -1,5 +1,7 @@
 package dev.omalauncher.ui.chat
 
+import dev.omalauncher.chat.changes
+import dev.omalauncher.chat.FileChange
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.foundation.Image
@@ -81,6 +83,10 @@ internal fun Conversation(
     var options by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
     var attaching by remember { mutableStateOf(false) }
+    var held by remember { mutableStateOf<ChatItem.User?>(null) }
+    var filesBack by remember { mutableStateOf<ChatItem.User?>(null) }
+    var changed by remember { mutableStateOf<List<FileChange>?>(null) }
+    var allChanged by remember { mutableStateOf(false) }
     LaunchedEffect(session) {
         while (true) {
             if (store.shown) session.follow()
@@ -106,12 +112,25 @@ internal fun Conversation(
                     RoundButton(Mark.More, stringResource(R.string.chat_details), Palette.foreground) { details = true }
                 }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) { Transcript(store, session) }
+            Box(Modifier.weight(1f).fillMaxWidth()) { Transcript(store, session, onHold = { held = it }, onChanges = { changed = it }) }
             val ask = session.asks.firstOrNull()
             if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, onOptions = { options = true }, onAttach = { attaching = true })
         }
         if (options) Options(store, session) { options = false }
         if (attaching) Attach(session) { attaching = false }
+        changed?.let { Changes(store, session, it, git = false) { changed = null } }
+        if (allChanged) Changes(store, session, remember { changes(session.items.toList()) }, git = true) { allChanged = false }
+        held?.let { item ->
+            MessageMenu(
+                session,
+                item,
+                onFiles = {
+                    held = null
+                    filesBack = item
+                },
+            ) { held = null }
+        }
+        filesBack?.let { FilesBack(session, it) { filesBack = null } }
         if (details) {
             Details(
                 store,
@@ -119,6 +138,10 @@ internal fun Conversation(
                 onOptions = {
                     details = false
                     options = true
+                },
+                onChanges = {
+                    details = false
+                    allChanged = true
                 },
             ) { details = false }
         }
@@ -130,6 +153,8 @@ internal sealed interface TurnRow {
         val item: ChatItem,
         /** The turn's last words. */
         val answer: Boolean = false,
+        /** Made in the turn they end. */
+        val changes: List<FileChange> = emptyList(),
     ) : TurnRow
 
     data class Fold(
@@ -163,7 +188,7 @@ internal fun turnRows(
             val ended = (turn[answer] as ChatItem.Reply).at
             out += TurnRow.Fold("fold${head.first().key}", head.toList(), if (began in 1 until ended) ended - began else 0)
         }
-        for (n in (if (folds) answer else 0) until turn.size) out += TurnRow.One(turn[n], answer = n == answer)
+        for (n in (if (folds) answer else 0) until turn.size) out += TurnRow.One(turn[n], n == answer, if (n == answer) changes(turn) else emptyList())
         i = end
     }
     return out
@@ -173,6 +198,8 @@ internal fun turnRows(
 private fun Transcript(
     store: ChatStore,
     session: ChatSession,
+    onHold: (ChatItem.User) -> Unit,
+    onChanges: (List<FileChange>) -> Unit,
 ) {
     val opened = remember { mutableStateMapOf<String, Boolean>() }
     val shown =
@@ -207,8 +234,8 @@ private fun Transcript(
                     return@itemsIndexed
                 }
                 when (val item = (row as TurnRow.One).item) {
-                    is ChatItem.User -> UserBubble(item)
-                    is ChatItem.Reply -> Reply(item, answer = row.answer)
+                    is ChatItem.User -> UserBubble(item) { onHold(item) }
+                    is ChatItem.Reply -> Reply(item, row.answer, row.changes) { onChanges(row.changes) }
                     is ChatItem.Tools -> WorkRun(item, live = i == 0 && session.busy, openThoughts = store.openThoughts)
                     is ChatItem.Note -> Note(item, if (item.canContinue && i == 0 && !session.busy) session::goOn else null)
                 }
@@ -293,6 +320,7 @@ internal fun Details(
     store: ChatStore,
     session: ChatSession,
     onOptions: () -> Unit,
+    onChanges: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var renaming by remember { mutableStateOf(false) }
@@ -310,6 +338,15 @@ internal fun Details(
         }
         if (session.context100 < 0 && store.limits.isEmpty()) BasicText(stringResource(R.string.chat_context_later), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
         Choice(stringResource(R.string.chat_options), store.modelName(session.model) + " · " + stringResource(session.mode.label), false, onOptions)
+        val openFolder = LocalOpenFolder.current
+        Action(stringResource(R.string.chat_changes), icon = ChatIcons.Changes, onClick = onChanges)
+        Action(stringResource(R.string.chat_open_folder), icon = ChatIcons.Folder) { openFolder(session.cwd) }
+        SheetHeading(stringResource(R.string.chat_text_size))
+        FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((scale, name) in listOf(0.88f to R.string.chat_text_small, 1f to R.string.chat_text_normal, 1.15f to R.string.chat_text_large, 1.3f to R.string.chat_text_largest)) {
+                Chip(stringResource(name), store.textScale == scale) { store.textScale = scale }
+            }
+        }
         Switch(stringResource(R.string.chat_open_thoughts), store.openThoughts) { store.openThoughts = it }
         if (chat != null) {
             val pinned = chat.id in store.pins

@@ -2,6 +2,7 @@
 
 package dev.omalauncher.ui.chat
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import java.io.File
@@ -84,6 +85,8 @@ internal fun Composer(
             Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) { for (message in session.queued.toList()) Queued(session, message) }
         }
         Commands(store, session.draft)
+        Paths(store, session)
+        session.editing?.let { Editing(session) }
         speech.error?.let { BasicText(it, Modifier.padding(horizontal = 14.dp), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Palette.red)) }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Container).padding(6.dp)) {
             if (session.files.isNotEmpty()) {
@@ -219,6 +222,56 @@ private fun Commands(
             ) {
                 BasicText("/" + command.name, style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium))
                 if (command.about.isNotEmpty()) BasicText(command.about, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** A message written anew: what follows it goes. */
+@Composable
+private fun Editing(session: ChatSession) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(top = 4.dp, bottom = 4.dp)) {
+        Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
+                BasicText(stringResource(R.string.chat_editing), style = Sans.copy(fontSize = 12.sp, lineHeight = 17.sp, color = Palette.accent))
+                BasicText(stringResource(R.string.chat_editing_about), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp))
+            }
+            RoundButton(Mark.Close, stringResource(R.string.chat_cancel), Faint) { session.stopEditing() }
+        }
+        Switch(stringResource(R.string.chat_editing_files), session.editingFiles) { session.editingFiles = it }
+    }
+}
+
+private val MENTION = Regex("(?:^|\\s)@(\\S*)$")
+
+/** After an "@", the files in the chat's folder. */
+@Composable
+private fun Paths(
+    store: ChatStore,
+    session: ChatSession,
+) {
+    val draft = session.draft
+    val before = draft.text.substring(0, draft.selection.end)
+    val word = MENTION.find(before)?.groupValues?.get(1) ?: return
+    LaunchedEffect(session.cwd) { store.findPaths(session.cwd) }
+    val all = store.paths[session.cwd].orEmpty()
+    val found = remember(word, all) { all.filter { it.contains(word, ignoreCase = true) }.sortedBy { !it.substringAfterLast('/').startsWith(word, ignoreCase = true) }.take(30) }
+    if (found.isEmpty()) return
+    Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(20.dp)).background(Container).verticalScroll(rememberScrollState()).padding(6.dp)) {
+        for (path in found) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable {
+                        draft.edit {
+                            val end = selection.end
+                            replace(end - word.length, end, "$path ")
+                        }
+                    }.padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                BasicText(path.substringAfterLast('/'), style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if ('/' in path) BasicText(path.substringBeforeLast('/'), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

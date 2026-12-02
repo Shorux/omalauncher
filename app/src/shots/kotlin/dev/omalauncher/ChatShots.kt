@@ -1,5 +1,14 @@
 package dev.omalauncher
 
+import org.junit.Assert.assertEquals
+import dev.omalauncher.ui.chat.MessageMenu
+import dev.omalauncher.ui.chat.Changes
+import dev.omalauncher.chat.changes
+import dev.omalauncher.chat.ChatThread
+import dev.omalauncher.chat.ChatItem
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
@@ -72,6 +81,13 @@ class ChatShots {
             "queue" to ::queue,
             "commands" to ::commands,
             "cutOff" to ::cutOff,
+            "changed" to ::changed,
+            "message" to ::message,
+            "editing" to ::editing,
+            "mention" to ::mention,
+            "large" to ::large,
+            "rewritten" to ::rewritten,
+            "search" to ::search,
         )) {
             runCatching {
                 chats()
@@ -279,7 +295,69 @@ class ChatShots {
     }
 
     @Composable
-    private fun App() = ChatScreen(store, onEdit = {}, onLogin = {}, onExit = {})
+    private fun Over(sheet: @Composable () -> Unit) =
+        Box(Modifier.fillMaxSize()) {
+            App()
+            sheet()
+        }
+
+    private fun changed() {
+        val s = opened()
+        shot("20-changes") { Over { Changes(store, s, changes(s.items.toList()), git = false) {} } }
+    }
+
+    private fun message() {
+        val s = opened()
+        val item = s.items.filterIsInstance<ChatItem.User>().last()
+        assertTrue("no id to go back to", item.uuid.isNotEmpty() && item.after != null)
+        shot("21-message") { Over { MessageMenu(s, item, {}) {} } }
+    }
+
+    private fun editing() {
+        val s = opened()
+        s.edit(s.items.filterIsInstance<ChatItem.User>().last())
+        shot("22-editing") { App() }
+    }
+
+    private fun mention() {
+        val dir = File(context.filesDir, "arch/root/claude/widgets").apply { mkdirs() }
+        for (n in listOf("weather.owl", "music.owl", "README.md")) File(dir, n).writeText("x")
+        val s = opened()
+        s.draft.edit { append("Посмотри @we") }
+        shot("23-mention") { App() }
+    }
+
+    private fun large() {
+        opened()
+        store.textScale = 1.3f
+        shot("24-large") { App() }
+    }
+
+    /** What was said before a message was written anew isn't shown, and what stayed is. */
+    private fun rewritten() {
+        fun line(
+            type: String,
+            id: String,
+            parent: String?,
+            text: String,
+        ) = JSONObject().put("type", type).put("uuid", id).put("parentUuid", parent ?: JSONObject.NULL).put("message", JSONObject().put("content", if (type == "user") text else JSONArray().put(JSONObject().put("type", "text").put("text", text)))).toString()
+        val lines = listOf(line("user", "u1", null, "раз"), line("assistant", "a1", "u1", "ответ один"), line("user", "u2", "a1", "старое"), line("assistant", "a2", "u2", "старый ответ"), line("user", "u3", "a1", "новое"), line("assistant", "a3", "u3", "новый ответ"))
+        assertEquals(setOf(2, 3), ChatThread.rewritten(lines))
+        assertEquals(emptySet<Int>(), ChatThread.rewritten(lines.take(4)))
+        val file = File(context.filesDir, "t.jsonl").apply { writeText(lines.joinToString("\n", postfix = "\n")) }
+        val shown = ChatThread.load(file, "", 1_000_000).map { (it as? ChatItem.User)?.text ?: (it as ChatItem.Reply).text }
+        assertEquals(listOf("раз", "ответ один", "новое", "новый ответ"), shown)
+    }
+
+    private fun search() {
+        store.search("ПРИЛИПАЕТ")
+        settle { !store.searching }
+        assertEquals(setOf(WORK), store.hits.keys)
+        println("search: " + store.hits.values)
+    }
+
+    @Composable
+    private fun App() = ChatScreen(store, onEdit = {}, onFolder = {}, onLogin = {}, onExit = {})
 
     private fun shot(
         name: String,
@@ -326,7 +404,7 @@ class ChatShots {
                 it.recycle()
             }
             send(MotionEvent.ACTION_DOWN, down)
-            pass(if (touch.long) 20 else 1)
+            pass(if (touch.long) 40 else 1)
             send(MotionEvent.ACTION_UP, SystemClock.uptimeMillis())
             pass(25)
         }

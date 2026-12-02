@@ -154,8 +154,48 @@
     <string name="chat_model_haiku">The fastest, for short answers</string>
     <string name="chat_models_older">Older versions</string>
     <string name="chat_stop_and_send">Stop the work and send</string>
+    <string name="chat_changes">Changes</string>
+    <string name="chat_changes_here">In this chat</string>
+    <string name="chat_changes_none">Claude hasn\'t changed files here.</string>
+    <string name="chat_git_clean">Everything is committed and pushed</string>
+    <string name="chat_git_commit">Have Claude commit</string>
+    <string name="chat_git_commit_message">Commit what this chat changed, with a clear message. Don\'t push.</string>
+    <string name="chat_your_message">Your message</string>
+    <string name="chat_edit_message">Edit and send again</string>
+    <string name="chat_files_back_ask">Put files back as before it</string>
+    <string name="chat_files_back_title">Put files back?</string>
+    <string name="chat_files_back_looking">Looking at what changed…</string>
+    <string name="chat_files_back_none">Claude hasn\'t changed files since, or they can\'t be put back.</string>
+    <string name="chat_files_back_about">These go back to what they were before the message, and new ones are deleted. What commands changed stays.</string>
+    <string name="chat_files_back_do">Put back</string>
+    <string name="chat_editing">Editing a message</string>
+    <string name="chat_editing_about">What came after it will be forgotten</string>
+    <string name="chat_editing_files">Put files back too</string>
+    <string name="chat_open_folder">Open the folder</string>
+    <string name="chat_text_size">Text size</string>
+    <string name="chat_text_small">Small</string>
+    <string name="chat_text_normal">Normal</string>
+    <string name="chat_text_large">Large</string>
+    <string name="chat_text_largest">Largest</string>
+    <string name="chat_searching">Searching messages…</string>
     <plurals name="chat_steps">
         <item quantity="one">%1$d step</item>
         <item quantity="other">%1$d steps</item>
+    </plurals>
+    <plurals name="chat_files_changed">
+        <item quantity="one">%1$d file changed</item>
+        <item quantity="other">%1$d files changed</item>
+    </plurals>
+    <plurals name="chat_files_back">
+        <item quantity="one">%1$d file put back</item>
+        <item quantity="other">%1$d files put back</item>
+    </plurals>
+    <plurals name="chat_git_changed">
+        <item quantity="one">%1$d file not committed</item>
+        <item quantity="other">%1$d files not committed</item>
+    </plurals>
+    <plurals name="chat_git_ahead">
+        <item quantity="one">%1$d commit not pushed</item>
+        <item quantity="other">%1$d commits not pushed</item>
     </plurals>
 </resources>

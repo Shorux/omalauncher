@@ -21,6 +21,9 @@ sealed interface ChatItem {
         val text: String,
         val files: List<String>,
         val at: Long = 0,
+        val uuid: String = "",
+        /** Claude's last message before it, where the chat goes on from when this one is written anew. Null for the first. */
+        val after: String? = null,
     ) : ChatItem
 
     data class Reply(
@@ -75,11 +78,17 @@ class ChatThread(
         return key
     }
 
-    fun user(text: String) {
+    /** The id of Claude's last message. */
+    var lastAssistant: String? = null
+
+    fun user(
+        text: String,
+        uuid: String = "",
+    ) {
         val parts = text.split(FILES_MARK, limit = 2)
         val files = parts.getOrNull(1)?.lines()?.filter { it.startsWith("/") }.orEmpty() + VOICE_PICTURE.findAll(parts[0]).map { it.groupValues[1] }
         val words = parts[0].replace(VOICE_NOTE, "").replace(VOICE_PICTURE, "").trim()
-        items += ChatItem.User(key(), if (words.isEmpty() && files.isEmpty()) parts[0].trim() else words, files, now())
+        items += ChatItem.User(key(), if (words.isEmpty() && files.isEmpty()) parts[0].trim() else words, files, now(), uuid, lastAssistant)
     }
 
     /** A new paragraph: the reply goes on after a pause for thought, or starts. */
@@ -173,8 +182,8 @@ class ChatThread(
         lineAt = runCatching { Instant.parse(line.optString("timestamp")).toEpochMilli() }.getOrDefault(0L)
         if (line.optBoolean("isMeta") || line.optBoolean("isSidechain") || line.optBoolean("isCompactSummary")) return
         when (line.optString("type")) {
-            "user" -> userContent(line.optJSONObject("message")?.opt("content"), stopped)
-            "assistant" ->
+            "user" -> userContent(line.optJSONObject("message")?.opt("content"), stopped, line.optString("uuid"))
+            "assistant" -> {
                 for (block in line.optJSONObject("message")?.optJSONArray("content")?.objects().orEmpty()) {
                     when (block.optString("type")) {
                         // Said to nobody, when a chat goes on after it was cut off.
@@ -190,14 +199,17 @@ class ChatThread(
                         "tool_use" -> tool(block.optString("id"), block.optString("name"), block.optJSONObject("input") ?: JSONObject())
                     }
                 }
+                lastAssistant = line.optString("uuid").ifEmpty { lastAssistant }
+            }
             // Written while Claude was working.
-            "attachment" -> line.optJSONObject("attachment")?.takeIf { it.optString("type") == "queued_command" }?.let { userContent(it.opt("prompt"), stopped) }
+            "attachment" -> line.optJSONObject("attachment")?.takeIf { it.optString("type") == "queued_command" }?.let { userContent(it.opt("prompt"), stopped, it.optString("source_uuid")) }
         }
     }
 
     private fun userContent(
         content: Any?,
         stopped: String,
+        uuid: String,
     ) {
         if (content is JSONArray) {
             for (block in content.objects()) {
@@ -215,7 +227,7 @@ class ChatThread(
             text.startsWith("[Request interrupted") -> note(stopped)
             // Commands, their output and notices of background tasks.
             text.isEmpty() || text.startsWith("<") || text.startsWith("[SYSTEM NOTIFICATION") -> Unit
-            else -> user(text)
+            else -> user(text, uuid)
         }
     }
 
@@ -253,12 +265,52 @@ class ChatThread(
         ): List<ChatItem> {
             val items = ArrayList<ChatItem>()
             val thread = ChatThread(items)
-            tail(file, bytes).forEach { line ->
-                if (WANTED.none { it in line }) return@forEach
+            val lines = tail(file, bytes)
+            val gone = rewritten(lines)
+            lines.forEachIndexed { i, line ->
+                if (i in gone || WANTED.none { it in line }) return@forEachIndexed
                 runCatching { thread.saved(JSONObject(line), stopped) }
             }
             thread.dropEmpty()
             return items
+        }
+
+        /**
+         * A message written anew leaves the old one, and all that came of it, in the transcript: each line names the one
+         * it follows, so from the last line back there's only what counts. A question off that way takes along what comes
+         * until the next one on it.
+         */
+        internal fun rewritten(lines: List<String>): Set<Int> {
+            class Link(
+                val index: Int,
+                val uuid: String,
+                val parent: String,
+                val asks: Boolean,
+            )
+            val links =
+                lines.mapIndexedNotNull { i, line ->
+                    if ("\"uuid\"" !in line) return@mapIndexedNotNull null
+                    val o = runCatching { JSONObject(line) }.getOrNull() ?: return@mapIndexedNotNull null
+                    if (o.optBoolean("isSidechain") || o.optString("uuid").isEmpty()) return@mapIndexedNotNull null
+                    val content = o.optJSONObject("message")?.opt("content")
+                    val asks = o.optString("type") == "user" && !o.optBoolean("isMeta") && !o.optBoolean("isCompactSummary") && !(content is JSONArray && content.objects().any { it.optString("type") == "tool_result" })
+                    Link(i, o.optString("uuid"), if (o.isNull("parentUuid")) "" else o.optString("parentUuid"), asks)
+                }
+            val byId = links.associateBy { it.uuid }
+            val counts = HashSet<String>()
+            var first = Int.MAX_VALUE
+            var at = links.lastOrNull()
+            while (at != null && counts.add(at.uuid)) {
+                first = minOf(first, at.index)
+                at = byId[at.parent]
+            }
+            val asked = links.filter { it.asks && it.index >= first }
+            if (asked.all { it.uuid in counts }) return emptySet()
+            val out = HashSet<Int>()
+            asked.forEachIndexed { n, link ->
+                if (link.uuid !in counts) for (i in link.index until (asked.getOrNull(n + 1)?.index ?: lines.size)) out += i
+            }
+            return out
         }
 
         private val WANTED = listOf("\"type\":\"user\"", "\"type\":\"assistant\"", "\"type\":\"queued_command\"")
@@ -277,6 +329,25 @@ class ChatThread(
             }
     }
 }
+
+/** What Claude did to a file, each time it did. */
+@Immutable
+data class FileChange(
+    val path: String,
+    val edits: List<String>,
+) {
+    val added = edits.sumOf { e -> e.lineSequence().drop(1).count { it.startsWith("+") } }
+    val removed = edits.sumOf { e -> e.lineSequence().drop(1).count { it.startsWith("-") } }
+}
+
+/** By its own tools: what a command changes isn't known. */
+fun changes(items: List<ChatItem>): List<FileChange> =
+    items
+        .filterIsInstance<ChatItem.Tools>()
+        .flatMap { it.steps }
+        .filter { !it.failed && it.result != null && (it.act?.verb == Act.Verb.Edit || it.act?.verb == Act.Verb.Write) && it.detail.startsWith("/") }
+        .groupBy { it.detail.lineSequence().first() }
+        .map { (path, steps) -> FileChange(path, steps.map { it.detail }) }
 
 /** [Steps.label] with the names newer Claude Codes and connectors use. */
 fun chatAct(

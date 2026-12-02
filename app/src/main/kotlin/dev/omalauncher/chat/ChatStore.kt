@@ -1,5 +1,7 @@
 package dev.omalauncher.chat
 
+import dev.omalauncher.linux.shellQuote
+import dev.omalauncher.linux.run
 import dev.omalauncher.upgrade.writeAtomically
 import dev.omalauncher.system.registerNotExported
 import android.os.Build
@@ -53,6 +55,14 @@ data class ChatModel(
     val name: String,
     val about: String,
     val efforts: List<String>,
+)
+
+/** [changed]: files not committed; [ahead]: commits not pushed. */
+@Immutable
+data class ChatGit(
+    val branch: String,
+    val changed: Int,
+    val ahead: Int,
 )
 
 @Immutable
@@ -231,6 +241,118 @@ class ChatStore(
             val project = File(projects, chat.file.parentFile?.name.orEmpty()).apply { mkdirs() }
             chat.file.renameTo(File(project, chat.file.name))
             refresh()
+        }
+    }
+
+    /** A chat's first message written anew is a new chat, in the same folder. */
+    internal fun beginAnew(
+        old: ChatSession,
+        message: String,
+    ) {
+        val session = ChatSession(context, proot, null, "", old.cwd, this)
+        open += session
+        show(session)
+        session.sendWords(message)
+    }
+
+    private var savedScale by mutableStateOf(prefs.getFloat(SCALE, 1f))
+
+    /** Of the chat's text, over Android's own. */
+    var textScale: Float
+        get() = savedScale
+        set(value) {
+            savedScale = value
+            prefs.edit { putFloat(SCALE, value) }
+        }
+
+    /** Chats whose messages have the words looked for, and where. */
+    var hits by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+
+    var searching by mutableStateOf(false)
+        private set
+
+    private val searcher = Executors.newSingleThreadExecutor { Thread(it, "chat-search").apply { isDaemon = true } }
+
+    @Volatile private var looked = ""
+
+    fun search(words: String) {
+        looked = words
+        hits = emptyMap()
+        searching = words.length >= 3
+        if (words.length < 3) return
+        val chats = saved
+        searcher.execute {
+            for (chat in chats) {
+                if (looked != words) return@execute
+                val hit = runCatching { find(chat.file, words) }.getOrNull() ?: continue
+                main.post { if (looked == words) hits = hits + (chat.id to hit) }
+            }
+            main.post { if (looked == words) searching = false }
+        }
+    }
+
+    /** The last place it's in. */
+    @WorkerThread
+    private fun find(
+        file: File,
+        words: String,
+    ): String? {
+        var hit: String? = null
+        file.bufferedReader().useLines { lines ->
+            for (line in lines) {
+                // Pictures and files read whole: nothing that was said.
+                if (line.length > 200_000 || !line.contains(words, ignoreCase = true)) continue
+                if (looked != words) return null
+                if ("\"type\":\"user\"" !in line && "\"type\":\"assistant\"" !in line) continue
+                val said = ArrayList<ChatItem>()
+                runCatching { ChatThread(said).saved(JSONObject(line), "") }
+                for (item in said) {
+                    val text = (item as? ChatItem.User)?.text ?: (item as? ChatItem.Reply)?.text ?: continue
+                    val at = text.indexOf(words, ignoreCase = true)
+                    if (at >= 0) hit = (if (at > 30) "…" else "") + text.substring((at - 30).coerceAtLeast(0), (at + words.length + 90).coerceAtMost(text.length)).replace('\n', ' ')
+                }
+            }
+        }
+        return hit
+    }
+
+    /** Files in a folder, for naming one after an "@". */
+    var paths by mutableStateOf<Map<String, List<String>>>(emptyMap())
+        private set
+
+    private val pathsAt = HashMap<String, Long>()
+
+    fun findPaths(cwd: String) {
+        val now = System.currentTimeMillis()
+        if (now - (pathsAt[cwd] ?: 0L) < 30_000) return
+        pathsAt[cwd] = now
+        files.execute {
+            val root = proot.guestFile(cwd) ?: return@execute
+            val found =
+                root
+                    .walkTopDown()
+                    .maxDepth(5)
+                    .onEnter { it == root || !it.name.startsWith(".") && it.name !in SKIPPED }
+                    .filter { it != root && it.isFile && !it.name.startsWith(".") }
+                    .take(3000)
+                    .map { it.relativeTo(root).path }
+                    .sortedBy { it.count { c -> c == '/' } }
+                    .toList()
+            main.post { paths = paths + (cwd to found) }
+        }
+    }
+
+    fun git(
+        cwd: String,
+        then: (ChatGit?) -> Unit,
+    ) {
+        files.execute {
+            val lines = ArrayList<String>()
+            val code = runCatching { proot.run("git -C ${shellQuote(cwd)} status --porcelain=v1 -b 2>/dev/null") { lines += it } }.getOrDefault(-1)
+            val head = lines.firstOrNull()?.removePrefix("## ")
+            val git = if (code == 0 && head != null) ChatGit(head.substringBefore("...").substringBefore(' '), lines.size - 1, Regex("ahead (\\d+)").find(head)?.groupValues?.get(1)?.toInt() ?: 0) else null
+            main.post { then(git) }
         }
     }
 
@@ -556,6 +678,8 @@ class ChatStore(
         const val OPTIONS = "options:"
         const val LIMITS = "limits"
         const val UNREAD = "unread"
+        const val SCALE = "textScale"
+        val SKIPPED = setOf("node_modules", "build", "target", "dist", "__pycache__", "venv")
         const val REPLY = "dev.omalauncher.CHAT_REPLY"
         const val THOUGHTS = "thoughts"
         const val MODELS = "models"
