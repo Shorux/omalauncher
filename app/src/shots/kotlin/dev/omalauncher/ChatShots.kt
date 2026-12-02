@@ -1,19 +1,16 @@
 package dev.omalauncher
 
-import androidx.compose.foundation.background
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -23,12 +20,7 @@ import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.linux.Proot
 import dev.omalauncher.ui.Palette
-import dev.omalauncher.ui.chat.Attach
 import dev.omalauncher.ui.chat.ChatScreen
-import dev.omalauncher.ui.chat.Conversation
-import dev.omalauncher.ui.chat.Details
-import dev.omalauncher.ui.chat.LocalStore
-import dev.omalauncher.ui.chat.Options
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertTrue
@@ -195,20 +187,20 @@ class ChatShots {
 
     @Test
     fun options() {
-        val s = opened()
-        shot("10-options") { Over(s) { Options(store, s) {} } }
+        opened()
+        shot("10-options", MODEL) { App() }
     }
 
     @Test
     fun details() {
-        val s = opened()
-        shot("11-details") { Over(s) { Details(store, s, {}) {} } }
+        opened()
+        shot("11-details", MORE) { App() }
     }
 
     @Test
     fun attach() {
-        val s = opened()
-        shot("12-attach") { Over(s) { Attach(s) {} } }
+        opened()
+        shot("12-attach", PLUS) { App() }
     }
 
     @Test
@@ -234,6 +226,16 @@ class ChatShots {
         store.openSaved(store.saved.first { it.id == id(7) })
         settle { store.current!!.items.size > 2 }
         shot("16-folded") { App() }
+        shot("17-unfolded", FOLD) { App() }
+    }
+
+    @Test fun menu() = shot("18-menu", FIRST) { App() }
+
+    @Test
+    fun queue() {
+        val s = working()
+        s.queued += ChatQueued("q1", "Лучше сделай совсем другой виджет, с календарём")
+        shot("19-queue", QUEUED) { App() }
     }
 
     @Test
@@ -259,19 +261,9 @@ class ChatShots {
     @Composable
     private fun App() = ChatScreen(store, onEdit = {}, onLogin = {}, onExit = {})
 
-    @Composable
-    private fun Over(
-        session: ChatSession,
-        sheet: @Composable () -> Unit,
-    ) = CompositionLocalProvider(LocalStore provides store) {
-        Box(Modifier.fillMaxSize().background(Palette.background)) {
-            Conversation(store, session)
-            sheet()
-        }
-    }
-
     private fun shot(
         name: String,
+        touch: Touch? = null,
         content: @Composable () -> Unit,
     ) {
         shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
@@ -287,10 +279,28 @@ class ChatShots {
                 .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (60 * density).toInt(), 0, 0))
                 .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (24 * density).toInt()))
                 .build()
-        repeat(120) {
-            view.dispatchApplyWindowInsets(bars.toWindowInsets()!!)
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
-            Thread.sleep(5)
+        view.dispatchApplyWindowInsets(bars.toWindowInsets()!!)
+
+        fun pass(times: Int) =
+            repeat(times) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+                Thread.sleep(5)
+            }
+        pass(40)
+        if (touch != null) {
+            val down = SystemClock.uptimeMillis()
+
+            fun send(
+                action: Int,
+                at: Long,
+            ) = MotionEvent.obtain(down, at, action, touch.x, touch.y, 0).let {
+                view.dispatchTouchEvent(it)
+                it.recycle()
+            }
+            send(MotionEvent.ACTION_DOWN, down)
+            pass(if (touch.long) 20 else 1)
+            send(MotionEvent.ACTION_UP, SystemClock.uptimeMillis())
+            pass(60)
         }
         assertTrue("$name has no size", view.width > 0 && view.height > 0)
         val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
@@ -375,7 +385,21 @@ class ChatShots {
         }
     }
 
+    /** In the picture's own pixels. */
+    private class Touch(
+        val x: Float,
+        val y: Float,
+        val long: Boolean = false,
+    )
+
     private companion object {
+        val MORE = Touch(879f, 220f)
+        val MODEL = Touch(519f, 1982f)
+        val PLUS = Touch(105f, 1982f)
+        val FOLD = Touch(300f, 1512f)
+        val QUEUED = Touch(250f, 1700f)
+        val FIRST = Touch(300f, 745f, long = true)
+
         fun id(n: Int) = "00000000-0000-0000-0000-00000000000$n"
 
         val WORK = id(1)
