@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.TextFieldState
@@ -25,8 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -68,11 +68,8 @@ internal class Finding(
     var all by mutableStateOf<List<FoundAt>>(emptyList())
     var at by mutableStateOf<FoundAt?>(null)
 
-    val place = BringIntoViewRequester()
-
-    /** Of the paragraph at [at]. */
-    var height = 0
-    var width = 0
+    /** Where the paragraph at [at] is, once it's drawn. */
+    var place: Pair<FoundAt, LayoutCoordinates>? = null
 
     val number get() = all.indexOf(at)
 
@@ -80,10 +77,10 @@ internal class Finding(
         all.getOrNull(number + by)?.let { at = it }
     }
 
-    /** The words themselves, with some of what's around them. */
-    suspend fun bring(around: Float) {
-        val y = height * (at?.part ?: 0f)
-        place.bringIntoView(Rect(0f, y - around, width.toFloat(), y + around))
+    /** How far the words are down the window; null when they aren't drawn. */
+    fun y(): Float? {
+        val (of, it) = place ?: return null
+        return if (of == at && it.isAttached) it.positionInWindow().y + it.size.height * of.part else null
     }
 
     val texts = ConcurrentHashMap<Long, Pair<ChatItem, List<String>>>()
@@ -221,7 +218,7 @@ internal fun FindField(
 internal fun FindBar(
     session: ChatSession,
     finding: Finding,
-) = Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+) = Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     val words = finding.field.text.toString().trim()
     val says =
         when {

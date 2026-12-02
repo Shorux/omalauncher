@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -25,7 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -290,15 +289,8 @@ internal fun FoundBlock(
     val finding = LocalFinding.current
     val here = finding?.at?.let { it.key == key && it.block == block } == true
     val words = finding?.words?.takeIf { it.length >= FIND_FROM }?.let { FoundWords(it, here) }
-    val place =
-        if (finding == null || !here) {
-            Modifier
-        } else {
-            Modifier.bringIntoViewRequester(finding.place).onSizeChanged {
-                finding.width = it.width
-                finding.height = it.height
-            }
-        }
+    val at = finding?.at
+    val place = if (finding == null || at == null || !here) Modifier else Modifier.onGloballyPositioned { finding.place = at to it }
     Box(place) { CompositionLocalProvider(LocalFoundWords provides words, content = content) }
 }
 

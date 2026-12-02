@@ -197,7 +197,7 @@ class ChatUndo(
         }.onFailure { Log.w(TAG, "can't tell what was done", it) }
         differ.execute {
             val list =
-                runs.mapNotNull { (path, all) ->
+                runs.toSortedMap().mapNotNull { (path, all) ->
                     val run = all.filterNot { it.before?.same(it.after) ?: (it.after == null) }
                     if (run.isEmpty()) return@mapNotNull null
                     val parts = run.mapNotNull { runCatching { diff(it) }.getOrNull() }

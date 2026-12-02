@@ -873,7 +873,7 @@ class ChatShots {
         val MORE = Touch(879f, 220f)
         val MODEL = Touch(519f, 1982f)
         val PLUS = Touch(105f, 1982f)
-        val NOTES = Touch(300f, 1500f)
+        val NOTES = Touch(300f, 1726f)
         val OLDER = Touch(800f, 2000f)
         val FOLD = Touch(300f, 1512f)
         val QUEUED = Touch(250f, 1700f)

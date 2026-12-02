@@ -17,6 +17,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,7 +66,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -265,7 +268,7 @@ private fun Transcript(
     val finding = LocalFinding.current
     val rows by rememberUpdatedState(shown)
     val working by rememberUpdatedState(session.busy && session.asks.isEmpty() && !namedAbove(session))
-    val around = with(LocalDensity.current) { 140.dp.toPx() }
+    val window = remember { arrayOfNulls<LayoutCoordinates>(1) }
     LaunchedEffect(finding?.at) {
         val at = finding?.at ?: return@LaunchedEffect
 
@@ -278,11 +281,13 @@ private fun Transcript(
         // Once it's drawn, and again if it has grown to show all of itself.
         repeat(2) {
             repeat(2) { withFrameNanos {} }
-            finding.bring(around)
+            val y = finding.y()
+            val box = window[0]
+            if (y != null && box != null && box.isAttached) list.scrollBy(box.positionInWindow().y + box.size.height / 2f - y)
         }
     }
     val away by remember { derivedStateOf { list.firstVisibleItemIndex > 1 } }
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().onGloballyPositioned { window[0] = it }) {
         // From the bottom, so it stays at the newest words while they come, and where the user scrolled to otherwise.
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -306,7 +311,8 @@ private fun Transcript(
             }
             if (session.hasEarlier) item(key = "earlier") { BasicText(stringResource(R.string.chat_loading_earlier), Modifier.fillMaxWidth().padding(vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, color = Faint, textAlign = TextAlign.Center)) }
         }
-        if (away) {
+        // The search has a way down of its own.
+        if (away && finding == null) {
             Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Container.compositeOver(Palette.background))) {
                 RoundButton(Mark.Down, stringResource(R.string.chat_to_end), Palette.foreground) { scope.launch { list.scrollToItem(0) } }
             }
