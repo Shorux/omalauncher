@@ -68,8 +68,16 @@ jobs:
           [ -d "$ANDROID_HOME/ndk/$ndk" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" >/dev/null
           scripts/fetch-proot.sh
 
-      - name: Build libghostty-vt
+      # The terminal's library takes half the build, and changes only with its script.
+      - uses: actions/cache@v6
         if: steps.sync.outputs.build == 'true'
+        id: ghostty
+        with:
+          path: app/src/main/cpp/ghostty-vt
+          key: ghostty-vt-${{ runner.os }}-${{ hashFiles('scripts/fetch-ghostty-vt.sh', 'scripts/fetch-proot.sh') }}
+
+      - name: Build libghostty-vt
+        if: steps.sync.outputs.build == 'true' && steps.ghostty.outputs.cache-hit != 'true'
         run: scripts/fetch-ghostty-vt.sh
 
       # sherpa-onnx, the library voice runs on: the app doesn't compile without it. Kept until the script changes.
