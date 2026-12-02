@@ -706,7 +706,6 @@ class ChatStore(
     }
 
     private companion object {
-        internal const val NOTIFIED = 280
         const val PINS = "pins"
         const val DRAFT = "draft:"
         const val WORKING = "working"

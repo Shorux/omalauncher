@@ -6,6 +6,9 @@ import org.json.JSONObject
 /** Fork: the owner's Telegram, the MCP server tg-user. What it would do is shown in words and whole, not as JSON. */
 private const val TELEGRAM = "mcp__tg-user__tg_"
 
+/** Letters of a notification. */
+internal const val NOTIFIED = 280
+
 private val LOOKS = setOf("list_chats", "unread", "read_chat", "search", "awaiting_reply", "media", "voice", "topics", "send_prepare", "press_prepare", "send_status")
 
 /** The tool's short name if it changes something there; one not known here does. */

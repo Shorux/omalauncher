@@ -55,7 +55,7 @@ class ChatAsk(
     val offersAlways = telegramAct(tool) == null && suggestions.objects().any { it.optString("type") != "setMode" }
 
     /** A notification shows only so much: what's longer is agreed to in the chat. */
-    internal val fitsNotification = telegramAct(tool) == null || detail.length <= ChatStore.NOTIFIED
+    internal val fitsNotification = telegramAct(tool) == null || detail.length <= NOTIFIED
 }
 
 enum class ChatMode(
