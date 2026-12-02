@@ -33,7 +33,7 @@ private val CURATED =
         "omarchy-files" to entry("Files", FILES_COMMAND, terminal = false, icon = bundledIcon("files")),
         "micro" to entry("Editor", EDIT_COMMAND, terminal = false, icon = bundledIcon("editor")),
         "omarchy-voice" to entry("Voice", VOICE_COMMAND, terminal = false, icon = bundledIcon("voice")),
-        "omalauncher-chat" to entry("Claude", CHAT_COMMAND, terminal = false, icon = bundledIcon("agent-claude")),
+        "omalauncher-chat" to entry("Чат Claude", CHAT_COMMAND, terminal = false, icon = bundledIcon("agent-claude")),
         "cliamp" to entry("Cliamp", "cliamp", icon = bundledIcon("cliamp")),
     )
 

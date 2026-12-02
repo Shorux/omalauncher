@@ -102,10 +102,6 @@ class ChatSession(
     var startedAt by mutableLongStateOf(0L)
         private set
 
-    /** Another window has this chat: a second Claude in it would write over the first one's turns. */
-    var elsewhere by mutableStateOf(false)
-        private set
-
     var background by mutableIntStateOf(0)
         private set
 
@@ -114,7 +110,13 @@ class ChatSession(
     private val writer = Executors.newSingleThreadExecutor { Thread(it, "chat-write").apply { isDaemon = true } }
 
     private var process: Process? = null
-    private var fork = false
+    private var file: File? = null
+
+    /** The transcript's time when it was last read here, or last written by this chat's own Claude. */
+    private var readAt = 0L
+
+    /** Said while another window's Claude is being closed. Null when none is. */
+    private var waiting: ArrayList<String>? = null
     private var requests = 0
     private val complaints = ArrayDeque<String>()
 
@@ -124,37 +126,41 @@ class ChatSession(
 
     val running get() = process != null
 
-    fun load(file: File) {
+    fun load(from: File) {
+        file = from
         loading = true
+        val at = from.lastModified()
         val stopped = context.getString(R.string.chat_stopped)
         thread(name = "chat-load", isDaemon = true) {
-            val saved = runCatching { ChatThread.load(file, stopped) }.getOrElse { emptyList() }
+            val saved = runCatching { ChatThread.load(from, stopped) }.getOrElse { emptyList() }
             main.post {
-                // Keys of what's written from now on must not meet the saved ones.
-                items.addAll(0, saved.mapIndexed { i, item -> item.withKey(-(saved.size - i).toLong()) })
                 loading = false
+                val first = readAt == 0L
+                // Something was said meanwhile: what's shown is ahead of what was read.
+                if (!first && (busy || process != null)) return@post
+                readAt = at
+                // Keys of what's written from now on must not meet the saved ones, and reading it again keeps them.
+                val shown = saved.mapIndexed { i, item -> item.withKey(i - SAVED_KEYS) }
+                if (first) {
+                    items.addAll(0, shown)
+                } else {
+                    items.clear()
+                    items.addAll(shown)
+                }
             }
         }
     }
 
-    fun checkElsewhere() {
-        val id = id ?: return
-        if (process != null) return
-        thread(name = "chat-owner", isDaemon = true) {
-            val other = store.openElsewhere(id)
-            main.post { if (process == null) elsewhere = other }
-        }
-    }
-
-    /** Goes on in a copy, with everything said so far, and leaves the other window its chat. */
-    fun continueInCopy() {
-        fork = true
-        elsewhere = false
+    /** Another window may have this chat and go on with it: what it says shows here too. */
+    fun follow() {
+        val f = file ?: return
+        if (loading || busy || process != null || burying > 0) return
+        if (f.lastModified() != readAt) load(f)
     }
 
     fun send() {
         val text = draft.text.toString().trim()
-        if (text.isEmpty() && files.isEmpty() || elsewhere) return
+        if (text.isEmpty() && files.isEmpty()) return
         val message = if (files.isEmpty()) text else text + ChatThread.FILES_MARK + files.joinToString("\n")
         if (!say(message)) return
         if (title.isEmpty()) title = text.lineSequence().firstOrNull().orEmpty().take(80)
@@ -167,18 +173,49 @@ class ChatSession(
     }
 
     private fun say(message: String): Boolean {
-        if (process == null && !start()) return false
+        val id = id
+        val queue = waiting
+        if (process == null && queue == null && id == null && !start()) return false
         flush()
         talk.user(message)
         if (!busy) startedAt = System.currentTimeMillis()
         busy = true
         answered = false
-        write(json("type" to "user", "message" to json("role" to "user", "content" to message)))
         main.removeCallbacks(idle)
+        when {
+            process != null -> tell(message)
+            queue != null -> queue += message
+            id != null -> takeOver(id, message)
+        }
         return true
     }
 
+    private fun tell(message: String) = write(json("type" to "user", "message" to json("role" to "user", "content" to message)))
+
+    /** Two Claudes in one chat would write over each other's turns, so the other window's ends and this one goes on. */
+    private fun takeOver(
+        id: String,
+        message: String,
+    ) {
+        val queue = arrayListOf(message)
+        waiting = queue
+        thread(name = "chat-take", isDaemon = true) {
+            store.closeElsewhere(id)
+            main.post {
+                if (waiting !== queue) return@post
+                waiting = null
+                if (start()) queue.forEach(::tell) else busy = false
+            }
+        }
+    }
+
     fun stop() {
+        if (waiting != null) {
+            waiting = null
+            busy = false
+            talk.note(context.getString(R.string.chat_stopped))
+            return
+        }
         val p = process ?: return
         if (!busy || stopping) return
         stopping = true
@@ -250,7 +287,7 @@ class ChatSession(
     }
 
     private fun command(): String {
-        val resume = id?.let { " --resume ${shellQuote(it)}" + if (fork) " --fork-session" else "" }.orEmpty()
+        val resume = id?.let { " --resume ${shellQuote(it)}" }.orEmpty()
         return "cd ${shellQuote(cwd)} 2>/dev/null || cd; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
             "--include-partial-messages --permission-prompt-tool stdio --permission-mode ${store.mode.flag} " +
             "--append-system-prompt ${shellQuote(PROMPT)} --allowedTools Read,Glob,Grep,WebSearch$resume"
@@ -341,7 +378,6 @@ class ChatSession(
     private fun system(ev: JSONObject) {
         when (ev.optString("subtype")) {
             "init" -> {
-                fork = false
                 ev.optString("session_id").takeIf { it.isNotEmpty() && it != id }?.let {
                     id = it
                     store.refresh()
@@ -462,7 +498,7 @@ class ChatSession(
         val cut = busy
         settle()
         if (cut) talk.note(context.getString(R.string.chat_stopped))
-        thread(name = "chat-end", isDaemon = true) { killTree(p) }
+        bury(p)
     }
 
     private fun settle() {
@@ -491,8 +527,24 @@ class ChatSession(
             talk.note(if (killed) context.getString(R.string.chat_killed) else why.takeLast(500), error = true, canContinue = true)
             store.tell(this, context.getString(R.string.chat_notify_cut), null)
         }
-        thread(name = "chat-end", isDaemon = true) { killTree(p) }
+        bury(p)
     }
+
+    /** What it wrote last is shown already: the transcript isn't read again for that. */
+    private fun bury(p: Process) {
+        burying++
+        thread(name = "chat-end", isDaemon = true) {
+            killTree(p)
+            runCatching { p.waitFor() }
+            val at = file?.lastModified() ?: 0L
+            main.post {
+                readAt = at
+                burying--
+            }
+        }
+    }
+
+    private var burying = 0
 
     private companion object {
         const val FILES_DIR = "${Proot.GUEST_DOWNLOADS}/chat"
@@ -500,6 +552,8 @@ class ChatSession(
         const val IDLE_MS = 5 * 60_000L
         const val STOP_MS = 8_000L
         const val FLUSH_MS = 50L
+
+        const val SAVED_KEYS = 1_000_000L
 
         const val PROMPT =
             "The user reads your replies in a chat app on their phone, not in a terminal. It renders markdown, but the screen is " +

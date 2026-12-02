@@ -284,8 +284,8 @@ private fun TableCard(
     code: Color,
 ) {
     val columns = rows.maxOf { it.size }
-    // Two columns share the width; more scroll sideways.
-    val scrolls = columns > 2
+    // Up to three columns share the width; more scroll sideways.
+    val scrolls = columns > 3
     val cell = style.copy(fontSize = 14.sp, lineHeight = 19.sp)
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Palette.foreground.copy(alpha = 0.05f))) {
         Column(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth()) {
@@ -297,7 +297,7 @@ private fun TableCard(
                             if (r == 0) cell.copy(fontWeight = FontWeight.SemiBold) else cell,
                             accent,
                             code,
-                            (if (scrolls) Modifier.width(150.dp) else Modifier.weight(1f)).padding(horizontal = 12.dp, vertical = 9.dp),
+                            (if (scrolls) Modifier.width(150.dp) else Modifier.weight(1f)).padding(horizontal = if (columns == 3) 8.dp else 12.dp, vertical = 9.dp),
                         )
                     }
                 }

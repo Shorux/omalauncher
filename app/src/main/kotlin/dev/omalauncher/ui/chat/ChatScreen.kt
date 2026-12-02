@@ -14,6 +14,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,12 +62,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -80,6 +83,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import dev.omalauncher.R
 import dev.omalauncher.chat.ChatAsk
 import dev.omalauncher.chat.ChatItem
@@ -88,6 +93,8 @@ import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStep
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.SavedChat
+import dev.omalauncher.ui.BelowAnchorEnd
+import dev.omalauncher.ui.LauncherDirection
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.voice.Act
 import kotlinx.coroutines.delay
@@ -139,7 +146,7 @@ private fun ChatList(store: ChatStore) {
         Box(Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 112.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (store.listed && store.saved.isEmpty() && fresh.isEmpty()) item { BasicText(stringResource(R.string.chat_none), Modifier.padding(12.dp), style = Sans.copy(color = Faint)) }
-                items(fresh) { s -> ChatRow(s.title, s.cwd, null, s, false, {}) { store.show(s) } }
+                items(fresh) { s -> ChatRow(s.title, s.cwd, null, s, false, null) { store.show(s) } }
                 if (pinned.isNotEmpty()) item { Heading(stringResource(R.string.chat_pinned)) }
                 items(pinned, key = { it.id }) { SavedRow(store, it) }
                 if (pinned.isNotEmpty() && others.isNotEmpty()) item { Heading(stringResource(R.string.chat_recent)) }
@@ -183,14 +190,20 @@ private fun ChatRow(
     at: Long?,
     session: ChatSession?,
     pinned: Boolean,
-    onPin: () -> Unit,
+    onPin: (() -> Unit)?,
     onOpen: () -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClick = onOpen).padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(if (menu) Container else Color.Transparent)
+                .combinedClickable(onClick = onOpen, onLongClick = { if (onPin != null) menu = true })
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             BasicText(title.ifEmpty { stringResource(R.string.chat_new) }, style = Sans.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val state =
                 when {
@@ -207,8 +220,22 @@ private fun ChatRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (at != null) {
-            RoundButton(Mark.Pin, stringResource(if (pinned) R.string.chat_unpin else R.string.chat_pin), if (pinned) Palette.accent else Palette.foreground.copy(alpha = 0.3f), onClick = onPin)
+        if (menu && onPin != null) {
+            Popup(popupPositionProvider = BelowAnchorEnd, onDismissRequest = { menu = false }, properties = PopupProperties(focusable = true)) {
+                LauncherDirection {
+                    Box(
+                        Modifier
+                            .padding(8.dp)
+                            .shadow(6.dp, RoundedCornerShape(20.dp))
+                            .background(Container.compositeOver(Palette.background))
+                            .clickable {
+                                menu = false
+                                onPin()
+                            }.widthIn(min = 180.dp)
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                    ) { BasicText(stringResource(if (pinned) R.string.chat_unpin else R.string.chat_pin), style = Sans) }
+                }
+            }
         }
     }
 }
@@ -218,6 +245,12 @@ private fun Conversation(
     store: ChatStore,
     session: ChatSession,
 ) {
+    LaunchedEffect(session) {
+        while (true) {
+            if (store.shown) session.follow()
+            delay(2000)
+        }
+    }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground) { store.show(null) }
@@ -256,7 +289,6 @@ private fun Conversation(
         val ask = session.asks.firstOrNull()
         when {
             ask != null -> key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) }
-            session.elsewhere -> Elsewhere(session)
             else -> Composer(store, session)
         }
     }
@@ -477,16 +509,6 @@ private fun Questions(
 }
 
 @Composable
-private fun Elsewhere(session: ChatSession) =
-    Card {
-        BasicText(stringResource(R.string.chat_elsewhere), style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(stringResource(R.string.chat_check_again), Modifier.weight(1f)) { session.checkElsewhere() }
-            Pill(stringResource(R.string.chat_copy_chat), Modifier.weight(1f), filled = true) { session.continueInCopy() }
-        }
-    }
-
-@Composable
 private fun Field(
     state: androidx.compose.foundation.text.input.TextFieldState,
     hint: String,
@@ -573,7 +595,7 @@ private fun Pill(
     }
 }
 
-private enum class Mark { Back, Plus, Send, Stop, Close, Up, Down, Pin }
+private enum class Mark { Back, Plus, Send, Stop, Close, Up, Down }
 
 @Composable
 private fun RoundButton(
@@ -637,11 +659,6 @@ private fun DrawScope.glyph(
         Mark.Down -> {
             line(0.2f, 0.35f, 0.5f, 0.65f)
             line(0.5f, 0.65f, 0.8f, 0.35f)
-        }
-        Mark.Pin -> {
-            drawRoundRect(color, Offset(s * 0.32f, s * 0.08f), Size(s * 0.36f, s * 0.44f), CornerRadius(s * 0.08f))
-            line(0.2f, 0.56f, 0.8f, 0.56f)
-            line(0.5f, 0.56f, 0.5f, 0.92f)
         }
     }
 }

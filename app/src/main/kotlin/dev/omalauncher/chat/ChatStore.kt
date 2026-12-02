@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.system.Os
+import android.system.OsConstants
 import androidx.annotation.MainThread
 import androidx.annotation.WorkerThread
 import androidx.compose.runtime.Immutable
@@ -89,7 +91,7 @@ class ChatStore(
     }
 
     private fun seen(session: ChatSession) {
-        session.checkElsewhere()
+        session.follow()
         session.id?.let { context.getSystemService(NotificationManager::class.java).cancel(CHANNEL, it.hashCode()) }
     }
 
@@ -186,11 +188,23 @@ class ChatStore(
 
     /** Claude Code keeps ~/.claude/sessions/<pid>.json for each window; one that was killed leaves its file behind. */
     @WorkerThread
-    fun openElsewhere(id: String): Boolean =
-        File(proot.rootfs, "root/.claude/sessions").listFiles { f -> f.name.endsWith(".json") }.orEmpty().any { file ->
-            val o = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return@any false
-            o.optString("sessionId") == id && statFields(File("/proc/${o.optInt("pid")}"))?.getOrNull(START_TIME) == o.optString("procStart")
+    private fun holders(id: String): List<Int> =
+        File(proot.rootfs, "root/.claude/sessions").listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { file ->
+            val o = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return@mapNotNull null
+            val pid = o.optInt("pid")
+            pid.takeIf { it > 1 && o.optString("sessionId") == id && statFields(File("/proc/$pid"))?.getOrNull(START_TIME) == o.optString("procStart") }
         }
+
+    /** Asked to end, Claude saves the chat first. */
+    @WorkerThread
+    internal fun closeElsewhere(id: String) {
+        val pids = holders(id)
+        if (pids.isEmpty()) return
+        for (pid in pids) runCatching { Os.kill(pid, OsConstants.SIGTERM) }
+        val until = System.currentTimeMillis() + CLOSE_MS
+        while (System.currentTimeMillis() < until && holders(id).isNotEmpty()) Thread.sleep(100)
+        for (pid in holders(id)) runCatching { Os.kill(pid, OsConstants.SIGKILL) }
+    }
 
     internal fun tell(
         session: ChatSession,
@@ -226,6 +240,7 @@ class ChatStore(
         const val WORK_DIR = "${Proot.GUEST_HOME}/claude"
         const val MAX_CHATS = 80
         const val HEAD_LINES = 60
+        const val CLOSE_MS = 4_000L
         const val TITLE_BYTES = 128L * 1024
 
         /** Of [statFields]: field 22 of /proc/<pid>/stat. */

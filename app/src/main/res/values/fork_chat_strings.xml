@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Shorux fork: words of the chat with Claude. -->
 <resources>
-    <string name="chat_name">Claude</string>
+    <string name="chat_name">Claude chat</string>
     <string name="chat_title">Chats</string>
     <string name="chat_new">New chat</string>
     <string name="chat_none">No chats yet</string>
@@ -36,9 +36,6 @@
     <string name="chat_next">Next</string>
     <string name="chat_answer">Answer</string>
     <string name="chat_other">Your own answer</string>
-    <string name="chat_elsewhere">This chat is open in another window. Close it there, or go on here in a copy.</string>
-    <string name="chat_check_again">Check again</string>
-    <string name="chat_copy_chat">Go on in a copy</string>
     <string name="chat_mode_ask">Asks first</string>
     <string name="chat_mode_edits">Edits files freely</string>
     <string name="chat_mode_auto">Decides itself</string>
