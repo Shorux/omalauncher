@@ -1,0 +1,47 @@
+# Fork: draws the chat's screens from the code in the branch `preview` and keeps the pictures, nothing is released (FORK.md).
+name: shots
+
+on:
+  push:
+    branches: [preview]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shots
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
+
+      # Made by the release builds (fork.yml); the app doesn't compile without it.
+      - uses: actions/cache/restore@v6
+        with:
+          path: app/libs
+          key: sherpa-onnx-${{ runner.os }}-${{ hashFiles('scripts/fetch-sherpa.sh') }}
+          fail-on-cache-miss: true
+
+      - name: Draw
+        run: ./gradlew :app:testFossDebugUnitTest --tests '*ChatShots*' -Pshots
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: |
+            app/build/shots/
+            app/build/reports/tests/
+          if-no-files-found: ignore

@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
@@ -85,7 +85,7 @@ internal fun Conversation(
         }
     }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground) { store.show(null) }
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { details = true }.padding(horizontal = 8.dp, vertical = 4.dp)) {
@@ -107,7 +107,16 @@ internal fun Conversation(
         }
         if (options) Options(store, session) { options = false }
         if (attaching) Attach(session) { attaching = false }
-        if (details) Details(store, session) { details = false }
+        if (details) {
+            Details(
+                store,
+                session,
+                onOptions = {
+                    details = false
+                    options = true
+                },
+            ) { details = false }
+        }
     }
 }
 
@@ -282,9 +291,10 @@ private fun Working(session: ChatSession) {
 }
 
 @Composable
-private fun Details(
+internal fun Details(
     store: ChatStore,
     session: ChatSession,
+    onOptions: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var renaming by remember { mutableStateOf(false) }
@@ -294,14 +304,14 @@ private fun Details(
     if (renaming && chat != null) return Rename(store, chat) { renaming = false }
     if (deleting && chat != null) return Delete(store, chat) { deleting = false }
     Sheet(session.title.ifEmpty { stringResource(R.string.chat_new) }, onDismiss) {
-        BasicText(folderName(session.cwd), Modifier.padding(start = 8.dp, bottom = 6.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
+        BasicText(folderName(session.cwd), Modifier.padding(start = 14.dp, bottom = 6.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
         if (session.context100 >= 0) Meter(stringResource(R.string.chat_context), stringResource(R.string.chat_context_value, session.contextTokens / 1000, session.context100), session.context100)
         for (limit: ChatLimit in store.limits) {
-            val reset = if (limit.resetsAt > 0) DateUtils.getRelativeTimeSpanString(limit.resetsAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() else ""
+            val reset = if (limit.resetsAt > 0) DateUtils.getRelativeTimeSpanString(limit.resetsAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString().replaceFirstChar { it.lowercase() } else ""
             Meter(stringResource(limit.label), stringResource(R.string.chat_limit_value, limit.percent, reset), limit.percent)
         }
         if (session.context100 < 0 && store.limits.isEmpty()) BasicText(stringResource(R.string.chat_context_later), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
-        if (session.model != null || session.effort != null || session.mode != ChatMode.Ask) BasicText(listOfNotNull(store.modelName(session.model), stringResource(session.mode.label)).joinToString(" · "), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
+        Choice(stringResource(R.string.chat_options), store.modelName(session.model) + " · " + stringResource(session.mode.label), false, onOptions)
         Switch(stringResource(R.string.chat_open_thoughts), store.openThoughts) { store.openThoughts = it }
         if (chat != null) {
             val pinned = chat.id in store.pins

@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.expandHorizontally
@@ -103,7 +104,7 @@ fun ChatScreen(
     val session = store.current
     BackHandler { if (session != null) store.show(null) else onExit() }
     CompositionLocalProvider(LocalStore provides store, LocalOpenFile provides openFile, LocalLogin provides onLogin) {
-        Box(Modifier.fillMaxSize().background(Palette.background).windowInsetsPadding(WindowInsets.statusBars)) {
+        Box(Modifier.fillMaxSize().background(Palette.background)) {
             AnimatedContent(
                 session,
                 transitionSpec = {
@@ -126,7 +127,7 @@ private fun Picture(
     val image by produceState<ImageBitmap?>(null, path) { value = withContext(Dispatchers.IO) { store.file(path)?.let { f -> runCatching { decodeSampled(f, 1400, maxBytes = 64L * 1024 * 1024) }.getOrNull()?.asImageBitmap() } } }
     Box(Modifier.fillMaxSize().background(Color.Black).clickable(interactionSource = null, indication = null) {}, contentAlignment = Alignment.Center) {
         image?.let { ZoomableImage(it, shownName(path), Modifier.fillMaxSize()) }
-        Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) { RoundButton(Mark.Close, stringResource(R.string.chat_back), Color.White, background = Color.White.copy(alpha = 0.2f), onClick = onDismiss) }
+        Box(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(12.dp)) { RoundButton(Mark.Close, stringResource(R.string.chat_back), Color.White, background = Color.White.copy(alpha = 0.2f), onClick = onDismiss) }
     }
 }
 
@@ -154,7 +155,7 @@ private fun ChatList(
     val fresh = if (word.isEmpty() && folder == null) store.open.filter { s -> s.running && store.saved.none { it.id == s.id } } else emptyList()
     val busy = store.open.filter { it.busy || it.asks.isNotEmpty() }.mapNotNull { it.id } + store.elsewhere
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 128.dp)) {
+        LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.ime)), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 128.dp)) {
             item(key = "title") {
                 BasicText(stringResource(R.string.chat_title), Modifier.padding(start = 12.dp, top = 16.dp, bottom = 12.dp), style = Sans.copy(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold))
             }

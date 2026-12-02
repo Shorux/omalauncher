@@ -149,6 +149,12 @@
     <string name="chat_draft">Draft: %1$s</string>
     <string name="chat_reply">Reply</string>
     <string name="chat_home">Home</string>
+    <string name="chat_model_default_about">what Claude Code picks</string>
+    <string name="chat_model_opus">For complex and everyday work</string>
+    <string name="chat_model_fable">For the hardest tasks</string>
+    <string name="chat_model_sonnet">Quicker, for simpler tasks</string>
+    <string name="chat_model_haiku">The fastest, for short answers</string>
+    <string name="chat_models_older">Older versions</string>
     <plurals name="chat_steps">
         <item quantity="one">%1$d step</item>
         <item quantity="other">%1$d steps</item>

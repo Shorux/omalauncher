@@ -2,6 +2,7 @@
 
 package dev.omalauncher.ui.chat
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import java.io.File
 import dev.omalauncher.voice.isImage
@@ -229,17 +230,30 @@ internal fun Options(
     val efforts = current?.efforts.orEmpty()
     if (efforts.isNotEmpty()) {
         SheetHeading(stringResource(R.string.chat_options_effort))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip(stringResource(R.string.chat_effort_default), session.effort == null) { session.chooseEffort(null) }
             for (effort in efforts) Chip(effortName(effort), session.effort == effort) { session.chooseEffort(effort) }
         }
     }
     SheetHeading(stringResource(R.string.chat_options_model))
     if (store.models.isEmpty()) BasicText(stringResource(R.string.chat_models_later), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
-    for (model in store.models) {
+    // The newest go by short names; older ones by their whole.
+    val (older, newest) = store.models.partition { it.id.startsWith("claude-") }
+    var all by remember { mutableStateOf(older.any { it.id == session.model }) }
+    for (model in if (all) newest + older else newest) {
         val id = model.id.takeIf { it != "default" }
-        Choice(if (id == null) stringResource(R.string.chat_model_default) else model.name, model.about, session.model == id) { session.chooseModel(id) }
+        val about =
+            when (model.id) {
+                "default" -> store.modelName(null) + " · " + stringResource(R.string.chat_model_default_about)
+                "opus" -> stringResource(R.string.chat_model_opus)
+                "fable" -> stringResource(R.string.chat_model_fable)
+                "sonnet" -> stringResource(R.string.chat_model_sonnet)
+                "haiku" -> stringResource(R.string.chat_model_haiku)
+                else -> model.about
+            }
+        Choice(if (id == null) stringResource(R.string.chat_model_default) else model.name, about, session.model == id) { session.chooseModel(id) }
     }
+    if (!all && older.isNotEmpty()) Action(stringResource(R.string.chat_models_older), Faint) { all = true }
 }
 
 @Composable

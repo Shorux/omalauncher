@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
@@ -223,7 +224,8 @@ internal fun Sheet(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(top = 48.dp)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(top = 24.dp)
                 .graphicsLayer { translationY = away.value * size.height }
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                 .background(Container.compositeOver(Palette.background))
@@ -233,14 +235,14 @@ internal fun Sheet(
                 .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).size(32.dp, 4.dp).clip(CircleShape).background(Palette.foreground.copy(alpha = 0.3f)))
-            BasicText(title, Modifier.padding(start = 8.dp, top = 16.dp, bottom = 10.dp), style = Sans.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            BasicText(title, Modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 10.dp), style = Sans.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
             content()
         }
     }
 }
 
 @Composable
-internal fun SheetHeading(text: String) = BasicText(text, Modifier.padding(start = 8.dp, top = 14.dp, bottom = 6.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
+internal fun SheetHeading(text: String) = BasicText(text, Modifier.padding(start = 14.dp, top = 14.dp, bottom = 6.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
 
 @Composable
 internal fun Choice(

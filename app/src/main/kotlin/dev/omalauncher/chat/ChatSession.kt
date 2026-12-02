@@ -551,7 +551,7 @@ class ChatSession(
         }
     }
 
-    private fun read(ev: JSONObject) {
+    internal fun read(ev: JSONObject) {
         when (ev.optString("type")) {
             "system" -> system(ev)
             "stream_event" -> if (ev.isNull("parent_tool_use_id")) ev.optJSONObject("event")?.let(::stream)

@@ -223,3 +223,20 @@ android {
         }
     }
 }
+
+// Pictures of the chat's screens, to look at before a build: -Pshots, .github/workflows/shots.yml.
+if (project.hasProperty("shots")) {
+    android {
+        testOptions { unitTests.isIncludeAndroidResources = true }
+        sourceSets.getByName("test").kotlin.directories.add("src/shots/kotlin")
+    }
+    dependencies {
+        "testImplementation"("org.robolectric:robolectric:4.18.1")
+        "testImplementation"("androidx.test:core:1.7.0")
+    }
+    tasks.withType<Test>().configureEach {
+        maxHeapSize = "4g"
+        systemProperty("shots.out", layout.buildDirectory.dir("shots").get().asFile.path)
+        outputs.upToDateWhen { false }
+    }
+}

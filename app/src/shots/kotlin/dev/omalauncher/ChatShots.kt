@@ -1,0 +1,381 @@
+package dev.omalauncher
+
+import android.app.Application
+import android.content.ComponentName
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.core.app.ApplicationProvider
+import dev.omalauncher.chat.ChatQueued
+import dev.omalauncher.chat.ChatSession
+import dev.omalauncher.chat.ChatStore
+import dev.omalauncher.linux.Proot
+import dev.omalauncher.ui.Palette
+import dev.omalauncher.ui.chat.Attach
+import dev.omalauncher.ui.chat.ChatScreen
+import dev.omalauncher.ui.chat.Conversation
+import dev.omalauncher.ui.chat.Details
+import dev.omalauncher.ui.chat.LocalStore
+import dev.omalauncher.ui.chat.Options
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.Duration
+import java.time.Instant
+
+/**
+ * Fork: pictures of the chat with Claude (FORK.md), drawn by the real code from made-up chats, to look at before a build.
+ * The size and colors are the owner's phone's.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = Application::class, qualifiers = "ru-w384dp-h857dp-night-400dpi")
+class ChatShots {
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+    private val out = File(System.getProperty("shots.out")!!).apply { mkdirs() }
+    private lateinit var store: ChatStore
+    private val now = System.currentTimeMillis()
+
+    @Before
+    fun chats() {
+        Palette.apply(DARK)
+        store = ChatStore(context, Proot(context))
+        chat(WORK, "Отступы в виджете погоды", 4) {
+            user("Поправь отступы в виджете погоды, текст прилипает к краю", 9)
+            thinking("Нужно посмотреть, как виджет задаёт padding. Скорее всего, он ноль у внешнего Column, а радиус углов большой.", 9)
+            tool("a1", "Read", JSONObject().put("file_path", "/root/.config/omalauncher/widgets/weather.owl"), 8)
+            result("a1", "widget \"weather\" {\n  padding: 0\n}", 8)
+            say("Отступ и правда нулевой. Правлю и проверяю картинкой.", 8)
+            tool("a2", "Edit", JSONObject().put("file_path", "/root/.config/omalauncher/widgets/weather.owl").put("old_string", "  padding: 0").put("new_string", "  padding: 16"), 7)
+            result("a2", "ok", 7)
+            tool("a3", "Bash", JSONObject().put("command", "owl-check weather.owl").put("description", "Проверить виджет"), 6)
+            result("a3", "weather.owl: compiles", 6)
+            say(ANSWER, 5)
+            user("Отлично, а температуру сделай крупнее", 5)
+            say("Сделал: было 28, стало **36**. Виджет уже обновился на главном экране.", 4)
+        }
+        chat(id(2), "Лаунчер, близкий к оригиналу", 25) {
+            user("Обновился", 26)
+            say("Вижу, стоит новая версия.", 25)
+        }
+        chat(id(3), "Расходы за ноябрь", 60 * 20) {
+            user("Сколько ушло на такси?", 60 * 20 + 1)
+            say("1 240 000 сум.", 60 * 20)
+        }
+        chat(id(4), "Длинное название чата, которое точно не поместится в одну строку", 60 * 70) {
+            user("объедени эти 2 виджета в один", 60 * 70 + 1)
+            say("Готово.", 60 * 70)
+        }
+        chat(id(5), "Учебные заметки", 60 * 24 * 20) {
+            user("Собери конспект", 60 * 24 * 20 + 1)
+            say("Собрал.", 60 * 24 * 20)
+        }
+        store.learned(JSONObject().put("models", JSONArray(MODELS)).put("commands", JSONArray(COMMANDS)))
+        store.limited(
+            JSONObject()
+                .put("five_hour", JSONObject().put("utilization", 37).put("resets_at", Instant.ofEpochMilli(now + 2 * 3_600_000L + 60_000).toString()))
+                .put("seven_day", JSONObject().put("utilization", 88).put("resets_at", Instant.ofEpochMilli(now + 50 * 3_600_000L).toString())),
+        )
+        store.pin(WORK, true)
+        store.shown = true
+        settle { store.listed && store.saved.size == 5 }
+    }
+
+    private fun opened(): ChatSession {
+        store.openSaved(store.saved.first { it.id == WORK })
+        return store.current!!.also { s -> settle { !s.loading && s.items.isNotEmpty() } }
+    }
+
+    private fun working(): ChatSession {
+        val s = opened()
+        s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"$WORK","permissionMode":"auto"}"""))
+        stream(s, """{"type":"message_start"}""")
+        stream(s, """{"type":"content_block_start","content_block":{"type":"thinking"}}""")
+        stream(s, """{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"Температура крупнее, но теперь влажность уезжает на вторую строку. Уменьшу её подпись и проверю на узкой плитке."}}""")
+        s.read(
+            JSONObject("""{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b1","name":"Bash","input":{"command":"owl-check weather.owl && cat out.txt","description":"Проверить виджет на узкой плитке"}}]}}"""),
+        )
+        return s
+    }
+
+    private fun stream(
+        s: ChatSession,
+        event: String,
+    ) = s.read(JSONObject().put("type", "stream_event").put("event", JSONObject(event)))
+
+    private fun asks(
+        s: ChatSession,
+        tool: String,
+        input: JSONObject,
+        suggestions: String = "[]",
+    ) = s.read(JSONObject().put("type", "control_request").put("request_id", "r1").put("request", JSONObject().put("subtype", "can_use_tool").put("tool_name", tool).put("input", input).put("permission_suggestions", JSONArray(suggestions))))
+
+    @Test fun list() = shot("01-list") { App() }
+
+    @Test
+    fun listLight() {
+        Palette.apply(LIGHT)
+        shot("02-list-light") { App() }
+    }
+
+    @Test
+    fun finished() {
+        opened()
+        shot("03-finished") { App() }
+    }
+
+    @Test
+    fun finishedLight() {
+        Palette.apply(LIGHT)
+        opened()
+        shot("04-finished-light") { App() }
+    }
+
+    @Test
+    fun live() {
+        val s = working()
+        s.queued += ChatQueued("q1", "И сразу проверь светлую тему")
+        s.read(JSONObject("""{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"t1","description":"Дождаться сборки"}]}"""))
+        shot("05-live") { App() }
+    }
+
+    @Test
+    fun permission() {
+        val s = working()
+        asks(s, "Bash", JSONObject().put("command", "rm -r ~/.cache/old-widgets").put("description", "Удалить старый кеш"), """[{"type":"addRules"}]""")
+        shot("06-permission") { App() }
+    }
+
+    @Test
+    fun editPermission() {
+        val s = working()
+        asks(s, "Edit", JSONObject().put("file_path", "/root/.config/omalauncher/widgets/weather.owl").put("old_string", "fontSize: 28").put("new_string", "fontSize: 36\nfontWeight: 700"))
+        shot("07-permission-edit") { App() }
+    }
+
+    @Test
+    fun plan() {
+        val s = working()
+        asks(s, "ExitPlanMode", JSONObject().put("plan", "## Что сделаю\n\n1. Увеличу температуру\n2. Уменьшу подпись влажности\n\n## Проверка\n\nСниму картинку виджета на узкой и широкой плитке."))
+        shot("08-plan") { App() }
+    }
+
+    @Test
+    fun question() {
+        val s = working()
+        asks(
+            s,
+            "AskUserQuestion",
+            JSONObject("""{"questions":[{"question":"Какой размер плитки сделать основным?","header":"Размер","options":[{"label":"4×2","description":"Шире, влезает прогноз на три дня"},{"label":"2×2","description":"Только температура и значок"}],"multiSelect":false}]}"""),
+        )
+        shot("09-question") { App() }
+    }
+
+    @Test
+    fun options() {
+        val s = opened()
+        shot("10-options") { Over(s) { Options(store, s) {} } }
+    }
+
+    @Test
+    fun details() {
+        val s = opened()
+        shot("11-details") { Over(s) { Details(store, s, {}) {} } }
+    }
+
+    @Test
+    fun attach() {
+        val s = opened()
+        shot("12-attach") { Over(s) { Attach(s) {} } }
+    }
+
+    @Test
+    fun fresh() {
+        store.openNew()
+        shot("13-new") { App() }
+    }
+
+    @Test
+    fun commands() {
+        val s = opened()
+        s.draft.edit { append("/co") }
+        shot("14-commands") { App() }
+    }
+
+    @Test
+    fun cutOff() {
+        chat(id(6), "Прерванный чат", 1) {
+            user("Собери новую версию", 3)
+            tool("c1", "Bash", JSONObject().put("command", "make").put("description", "Собрать"), 2)
+        }
+        store.refresh()
+        settle { store.saved.size == 6 }
+        store.openSaved(store.saved.first { it.id == id(6) })
+        settle { store.current!!.items.size > 2 }
+        shot("15-cut-off") { App() }
+    }
+
+    @Composable
+    private fun App() = ChatScreen(store, onEdit = {}, onLogin = {}, onExit = {})
+
+    @Composable
+    private fun Over(
+        session: ChatSession,
+        sheet: @Composable () -> Unit,
+    ) = CompositionLocalProvider(LocalStore provides store) {
+        Box(Modifier.fillMaxSize()) {
+            Conversation(store, session)
+            sheet()
+        }
+    }
+
+    private fun shot(
+        name: String,
+        content: @Composable () -> Unit,
+    ) {
+        shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        WindowCompat.setDecorFitsSystemWindows(activity.window, false)
+        val view = activity.window.decorView
+        view.setBackgroundColor(android.graphics.Color.MAGENTA)
+        activity.setContent { content() }
+        val density = context.resources.displayMetrics.density
+        val bars =
+            WindowInsetsCompat
+                .Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (60 * density).toInt(), 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (24 * density).toInt()))
+                .build()
+        repeat(40) {
+            view.dispatchApplyWindowInsets(bars.toWindowInsets()!!)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+            Thread.sleep(5)
+        }
+        assertTrue("$name has no size", view.width > 0 && view.height > 0)
+        val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(picture))
+        File(out, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        activity.finish()
+    }
+
+    private fun settle(done: () -> Boolean) {
+        repeat(400) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+            if (done()) return
+            Thread.sleep(20)
+        }
+        throw AssertionError("never came to be")
+    }
+
+    private inner class Lines {
+        val lines = ArrayList<String>()
+
+        private fun add(
+            type: String,
+            content: Any,
+            minutesAgo: Int,
+        ) {
+            lines +=
+                JSONObject()
+                    .put("type", type)
+                    .put("uuid", "line${lines.size}-${System.nanoTime()}")
+                    .put("cwd", "/root/claude")
+                    .put("timestamp", Instant.ofEpochMilli(now - minutesAgo * 60_000L).toString())
+                    .put("message", JSONObject().put("role", type).put("content", content))
+                    .toString()
+        }
+
+        private fun block(vararg fields: Pair<String, Any>) = JSONArray().put(JSONObject().apply { for ((k, v) in fields) put(k, v) })
+
+        fun user(
+            text: String,
+            ago: Int,
+        ) {
+            add("user", text, ago)
+            lines += JSONObject().put("type", "last-prompt").put("lastPrompt", text).toString()
+        }
+
+        fun say(
+            text: String,
+            ago: Int,
+        ) = add("assistant", block("type" to "text", "text" to text), ago)
+
+        fun thinking(
+            text: String,
+            ago: Int,
+        ) = add("assistant", block("type" to "thinking", "thinking" to text), ago)
+
+        fun tool(
+            id: String,
+            name: String,
+            input: JSONObject,
+            ago: Int,
+        ) = add("assistant", block("type" to "tool_use", "id" to id, "name" to name, "input" to input), ago)
+
+        fun result(
+            id: String,
+            text: String,
+            ago: Int,
+        ) = add("user", block("type" to "tool_result", "tool_use_id" to id, "content" to text), ago)
+    }
+
+    private fun chat(
+        id: String,
+        title: String,
+        minutesAgo: Int,
+        write: Lines.() -> Unit,
+    ) {
+        val dir = File(context.filesDir, "arch/root/.claude/projects/" + if (id == id(3)) "-root" else "-root-claude").apply { mkdirs() }
+        val all = Lines().apply(write).lines + JSONObject().put("type", "custom-title").put("customTitle", title).toString()
+        val cwd = if (id == id(3)) "/root" else "/root/claude"
+        File(dir, "$id.jsonl").apply {
+            writeText(all.joinToString("\n", postfix = "\n").replace("\"/root/claude\"", "\"$cwd\"").replace("\"\\/root\\/claude\"", "\"$cwd\""))
+            setLastModified(now - minutesAgo * 60_000L)
+        }
+    }
+
+    private companion object {
+        fun id(n: Int) = "00000000-0000-0000-0000-00000000000$n"
+
+        val WORK = id(1)
+
+        const val ANSWER =
+            "**Готово:** вокруг текста теперь 16, и он не прилипает к краю.\n\n### Что изменил\n\n- Отступ виджета: `padding: 16`\n- Углы остались прежними\n- [x] Проверил на узкой плитке\n\n" +
+                "| Где | Было | Стало |\n|---|---|---|\n| Края | 0 | 16 |\n| Между строк | 4 | 8 |\n\n```owl\nwidget \"weather\" {\n  padding: 16\n  size: 4x2\n}\n```\n\n" +
+                "> Виджет лежит в `~/.config/omalauncher/widgets/weather.owl`."
+
+        const val MODELS =
+            """[{"value":"default","displayName":"Default","description":"Opus 5.5 · Best for everyday, complex tasks","supportedEffortLevels":["low","medium","high","xhigh","max"]},
+            {"value":"opus","displayName":"Opus 5.5","description":"For complex work"},{"value":"fable","displayName":"Fable 5.2","description":"For your toughest challenges"},
+            {"value":"sonnet","displayName":"Sonnet 5.5","description":"Most efficient"},{"value":"haiku","displayName":"Haiku 5.5","description":"Fastest"},
+            {"value":"claude-sonnet-5","displayName":"Sonnet 5","description":"Older"}]"""
+
+        const val COMMANDS = """[{"name":"compact","description":"Сжать разговор"},{"name":"context","description":"Show what fills the context"},{"name":"code-review","description":"Review the changes"}]"""
+
+        val DARK =
+            mapOf("mode" to "dark", "accent" to "#f38d70", "muted" to "#72696a", "background" to "#2c2525", "lighter_background" to "#3d2f2a", "foreground" to "#e6d9db", "dark_foreground" to "#72696a", "red" to "#fd6883", "green" to "#adda78")
+
+        val LIGHT =
+            mapOf("mode" to "light", "accent" to "#b94a2a", "muted" to "#c9b6ac", "background" to "#fffaf7", "lighter_background" to "#f3e8e1", "foreground" to "#2c2525", "dark_foreground" to "#796a64", "red" to "#c22f4a", "green" to "#4a761c")
+    }
+}
