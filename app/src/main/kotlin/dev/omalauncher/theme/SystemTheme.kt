@@ -80,15 +80,17 @@ internal object SystemTheme {
         ) = hex(if (Build.VERSION.SDK_INT >= 34) (if (dark) night else light) else (if (dark) nightTone else lightTone))
 
         val primary = role(android.R.color.system_primary_light, android.R.color.system_primary_dark, android.R.color.system_accent1_600, android.R.color.system_accent1_200)
-        val container = role(android.R.color.system_primary_container_light, android.R.color.system_primary_container_dark, android.R.color.system_accent1_100, android.R.color.system_accent1_700)
         val secondary = role(android.R.color.system_secondary_container_light, android.R.color.system_secondary_container_dark, android.R.color.system_accent2_100, android.R.color.system_accent2_700)
         val tertiary = role(android.R.color.system_tertiary_light, android.R.color.system_tertiary_dark, android.R.color.system_accent3_600, android.R.color.system_accent3_200)
-        val surface = role(android.R.color.system_surface_light, android.R.color.system_surface_dark, android.R.color.system_neutral1_10, android.R.color.system_neutral1_900)
-        val raised = role(android.R.color.system_surface_container_high_light, android.R.color.system_surface_container_high_dark, android.R.color.system_neutral1_100, android.R.color.system_neutral1_800)
-        val text = role(android.R.color.system_on_surface_light, android.R.color.system_on_surface_dark, android.R.color.system_neutral1_900, android.R.color.system_neutral1_100)
-        val faint = role(android.R.color.system_on_surface_variant_light, android.R.color.system_on_surface_variant_dark, android.R.color.system_neutral2_700, android.R.color.system_neutral2_200)
-        val outline = role(android.R.color.system_outline_variant_light, android.R.color.system_outline_variant_dark, android.R.color.system_neutral2_200, android.R.color.system_neutral2_700)
+        // The phone's color fills everything: a deep or a candy backdrop, and tiles of the same hue that stand out from it.
+        val deep = hex(android.R.color.system_accent1_900)
+        val pale = hex(android.R.color.system_accent1_50)
         val mix = { a: String, b: String, by: Double -> ThemeColors.mix(a, b, by) }
+        val neutral = hex(if (dark) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_10)
+        // What widgets and screens call background is the backdrop; their cards and home's tiles are surface.
+        val backdrop = if (dark) mix(deep, neutral, 0.35) else mix(hex(android.R.color.system_accent1_100), hex(android.R.color.system_accent1_200), 0.4)
+        val tile = if (dark) mix(hex(android.R.color.system_accent1_800), neutral, 0.15) else mix(pale, "#ffffff", 0.35)
+        val text = if (dark) pale else mix(deep, hex(android.R.color.system_neutral1_900), 0.3)
         val fixed =
             if (dark) {
                 mapOf("red" to "#ffb4ab", "yellow" to "#eac16c", "orange" to "#ffb77c", "green" to "#a5d395", "cyan" to "#82d3e0", "blue" to "#aac7ff", "brown" to "#c8a78b")
@@ -100,19 +102,17 @@ internal object SystemTheme {
         theme["mode"] = if (dark) "dark" else "light"
         theme["accent"] = primary
         theme["selection"] = secondary
-        theme["muted"] = outline
-        theme["background"] = surface
-        theme["dark_background"] = mix(surface, "#000000", if (dark) 0.25 else 0.05)
-        theme["darker_background"] = mix(surface, "#000000", if (dark) 0.5 else 0.1)
-        theme["lighter_background"] = raised
+        theme["muted"] = mix(tile, primary, 0.3)
+        theme["background"] = backdrop
+        theme["dark_background"] = mix(backdrop, "#000000", if (dark) 0.25 else 0.06)
+        theme["darker_background"] = mix(backdrop, "#000000", if (dark) 0.5 else 0.12)
+        theme["lighter_background"] = tile
         theme["foreground"] = text
-        theme["dark_foreground"] = mix(faint, surface, 0.2)
-        theme["light_foreground"] = faint
+        theme["dark_foreground"] = mix(text, tile, if (dark) 0.35 else 0.3)
+        theme["light_foreground"] = mix(text, tile, 0.15)
         theme["bright_foreground"] = text
         theme.putAll(hues)
         for (name in listOf("red", "yellow", "green", "cyan", "blue", "magenta")) theme["bright_$name"] = mix(hues.getValue(name), text, 0.2)
-        // Like quick settings' backdrop: tinted with the phone's color, darker than the tiles in light and redder in dark.
-        val wallpaper = if (dark) mix(surface, container, 0.3) else mix(mix(surface, container, 0.55), "#000000", 0.08)
-        return theme to wallpaper
+        return theme to backdrop
     }
 }

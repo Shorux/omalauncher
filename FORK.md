@@ -70,7 +70,7 @@ git diff            # решить, сохранив и правку автор�
 - Папки раскрываются из иконки; перетаскивание уступает место, виджет раздвигает соседей (`HomeGrid.kt`).
 - Виджеты других приложений: `widgets/AppWidgets.kt`, `ui/home/AndroidWidgets.kt`. В `layout.toml` они не пишутся.
 - owl: `android.wellbeing` и `wellbeing("usage"|"steps")` (`runtime/Wellbeing.kt`); `media("play", "пакет")`.
-- Тема `system`: палитра и светлый или тёмный режим Android (`theme/SystemTheme.kt`), пишется в `~/.config/omarchy/themes/system`.
+- Тема `system`: цвет и светлый или тёмный режим Android (`theme/SystemTheme.kt`), пишется в `~/.config/omarchy/themes/system`. В ней плитки цвета `surface`, а не `background`.
 - Прозрачный виджет (`background: transparent`) рисуется без подложки и рамки.
 - Страница-виджет (face), в поле которой печатают, не обводится рамкой фокуса и не теряет углы (`Home.kt`).
 - Фон и сон (`linux/KeepAlive.kt`): исполняемые файлы из `~/.config/omalauncher/background` всегда запущены, убитые

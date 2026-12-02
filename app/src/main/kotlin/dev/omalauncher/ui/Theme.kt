@@ -66,6 +66,9 @@ class ThemePalette(
     val background = color("background", 0xFF1A1B26)
     val surface = color("lighter_background", 0xFF24283B)
     val overlay = background.copy(alpha = 0.9f)
+
+    /** Fork: the theme made of Android's colors has tiles of their own color, not the backdrop's. */
+    val tile = if ("follows" in colors) surface else background
     val foreground = color("foreground", 0xFFC0CAF5)
     val muted =
         color("dark_foreground", 0xFF565F89).let { m ->
@@ -105,7 +108,7 @@ object Palette {
     val red get() = current.red
     val green get() = current.green
 
-    val glass get() = background.copy(alpha = LauncherStyle.style[Style.TILE_OPACITY].toFloat())
+    val glass get() = current.tile.copy(alpha = LauncherStyle.style[Style.TILE_OPACITY].toFloat())
 }
 
 object LauncherStyle {
