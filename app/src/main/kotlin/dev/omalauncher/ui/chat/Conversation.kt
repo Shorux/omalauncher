@@ -89,8 +89,8 @@ internal fun Conversation(
                     BasicText(session.title.ifEmpty { stringResource(R.string.chat_new) }, style = Sans.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val full = if (session.context100 >= 0) " · " + stringResource(R.string.chat_context_short, session.context100) else ""
                     BasicText(
-                        if (session.busy) doing(session) else folderName(session.cwd) + full,
-                        style = Sans.copy(fontSize = 13.sp, lineHeight = 17.sp, color = if (session.busy) Palette.accent else Faint),
+                        if (session.busy) doing(session) else if (session.busyElsewhere) stringResource(R.string.chat_elsewhere) else folderName(session.cwd) + full,
+                        style = Sans.copy(fontSize = 13.sp, lineHeight = 17.sp, color = if (session.busy || session.busyElsewhere) Palette.accent else Faint),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -123,6 +123,7 @@ private fun Transcript(
     }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    LaunchedEffect(session.said) { if (session.said > 0) list.scrollToItem(0) }
     val away by remember { derivedStateOf { list.firstVisibleItemIndex > 1 } }
     Box(Modifier.fillMaxSize()) {
         // From the bottom, so it stays at the newest words while they come, and where the user scrolled to otherwise.
@@ -141,6 +142,9 @@ private fun Transcript(
                     is ChatItem.Tools -> WorkRun(item, live = i == 0 && session.busy, openThoughts = store.openThoughts)
                     is ChatItem.Note -> Note(item, if (item.canContinue && i == 0 && !session.busy) session::goOn else null)
                 }
+            }
+            if (session.hasEarlier && !session.busy && !session.running) {
+                item(key = "earlier") { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Chip(stringResource(if (session.loading) R.string.chat_loading else R.string.chat_show_earlier)) { session.loadEarlier() } } }
             }
         }
         if (away) {

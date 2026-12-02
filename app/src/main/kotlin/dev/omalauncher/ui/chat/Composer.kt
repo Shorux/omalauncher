@@ -1,5 +1,11 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package dev.omalauncher.ui.chat
 
+import androidx.compose.foundation.content.hasMediaType
+import androidx.compose.foundation.content.contentReceiver
+import androidx.compose.foundation.content.consume
+import androidx.compose.foundation.content.MediaType
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -88,7 +94,11 @@ internal fun Composer(
             if (speech.listening) {
                 BasicText(speech.text.ifEmpty { stringResource(R.string.chat_listening) }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), style = Sans.copy(color = Palette.accent))
             } else {
-                Field(session.draft, stringResource(if (session.busy) R.string.chat_message_queue else R.string.chat_message), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp))
+                Field(session.draft, stringResource(if (session.busy) R.string.chat_message_queue else if (session.busyElsewhere) R.string.chat_message_elsewhere else R.string.chat_message), Modifier.fillMaxWidth().contentReceiver { content ->
+                    // A picture from the keyboard or the clipboard.
+                    if (!content.hasMediaType(MediaType.Image)) return@contentReceiver content
+                    content.consume { item -> item.uri?.let { session.attach(listOf(it), keep = content) } != null }
+                }.padding(horizontal = 14.dp, vertical = 12.dp))
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 RoundButton(Mark.Plus, stringResource(R.string.chat_attach), Palette.foreground) { picker.launch(arrayOf("*/*")) }

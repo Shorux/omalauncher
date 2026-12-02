@@ -178,12 +178,23 @@ internal fun styled(
     text: String,
     accent: Color,
     codeBackground: Color,
-): AnnotatedString = buildAnnotatedString { spans(text, accent, codeBackground) }
+    onFile: (String) -> Unit,
+): AnnotatedString = buildAnnotatedString { spans(text, accent, codeBackground, onFile) }
+
+/** A file's path, with the line Claude names after it. */
+private val FILE = Regex("^(~|/root|/tmp|/sdcard|/etc)/[^\\s:]*[^\\s:/](:\\d+)?$")
+
+private fun file(
+    path: String,
+    style: TextLinkStyles,
+    onFile: (String) -> Unit,
+) = LinkAnnotation.Clickable(path, style) { onFile(path.replace(Regex(":\\d+$"), "").replaceFirst(Regex("^~"), "/root")) }
 
 private fun AnnotatedString.Builder.spans(
     text: String,
     accent: Color,
     code: Color,
+    onFile: (String) -> Unit,
 ) {
     val link = TextLinkStyles(SpanStyle(color = accent, textDecoration = TextDecoration.Underline))
     var at = 0
@@ -192,16 +203,21 @@ private fun AnnotatedString.Builder.spans(
         at = m.range.last + 1
         val g = m.groupValues
         when {
-            g[2].isNotEmpty() -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = code, fontSize = 0.92.em)) { append(g[2].trim()) }
-            g[3].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { spans(g[3], accent, code) }
-            g[4].isNotEmpty() -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { spans(g[4], accent, code) }
-            g[5].isNotEmpty() -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { spans(g[5], accent, code) }
-            g[6].isNotEmpty() -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { spans(g[6], accent, code) }
+            g[2].isNotEmpty() -> {
+                val style = SpanStyle(fontFamily = FontFamily.Monospace, background = code, fontSize = 0.92.em)
+                val path = g[2].trim()
+                if (FILE.matches(path)) withLink(file(path, TextLinkStyles(style.copy(color = accent)), onFile)) { append(path) } else withStyle(style) { append(path) }
+            }
+            g[3].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { spans(g[3], accent, code, onFile) }
+            g[4].isNotEmpty() -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { spans(g[4], accent, code, onFile) }
+            g[5].isNotEmpty() -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { spans(g[5], accent, code, onFile) }
+            g[6].isNotEmpty() -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { spans(g[6], accent, code, onFile) }
             g[7].isNotEmpty() ->
                 if (g[8].startsWith("http://") || g[8].startsWith("https://")) {
-                    withLink(LinkAnnotation.Url(g[8], link)) { spans(g[7], accent, code) }
+                    withLink(LinkAnnotation.Url(g[8], link)) { spans(g[7], accent, code, onFile) }
+                } else if (FILE.matches(g[8])) {
+                    withLink(file(g[8], link, onFile)) { append(g[7]) }
                 } else {
-                    // A file of the project's: there's nowhere to go to.
                     withStyle(SpanStyle(color = accent)) { append(g[7]) }
                 }
             g[9].isNotEmpty() -> withLink(LinkAnnotation.Url(g[9], link)) { append(g[9]) }
@@ -253,7 +269,8 @@ private fun Inline(
     code: Color,
     modifier: Modifier = Modifier,
 ) {
-    val shown = remember(text, accent, code) { styled(text, accent, code) }
+    val openFile = LocalOpenFile.current
+    val shown = remember(text, accent, code, openFile) { styled(text, accent, code, openFile) }
     BasicText(shown, modifier, style = style)
 }
 

@@ -140,6 +140,8 @@ class Runtime(
     val deviceSync: DeviceSync by lazy { DeviceSync(context, proot, { computerLink.phoneId }, { computerLink.paused }, scope) }
 
     /** Fork: chats with Claude Code. */
+    private var toldCut = false
+
     val chats by lazy { dev.omalauncher.chat.ChatStore(context, proot) }
 
     /** Fork: programs kept running, and the processor on while Claude works. */
@@ -458,6 +460,10 @@ class Runtime(
         computerLink.linuxChanged(true)
         deviceSync.linuxChanged(true)
         keepAlive.linuxChanged(true)
+        if (!toldCut) {
+            toldCut = true
+            chats.tellCut()
+        }
         refreshApps()
         withContext(Dispatchers.IO) { updates.load() }
         scope.launch {

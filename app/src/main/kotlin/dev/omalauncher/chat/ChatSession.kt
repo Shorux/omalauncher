@@ -21,12 +21,12 @@ import dev.omalauncher.linux.Proot
 import dev.omalauncher.linux.killTree
 import dev.omalauncher.linux.shellQuote
 import dev.omalauncher.voice.Act
-import dev.omalauncher.voice.Steps
 import dev.omalauncher.voice.json
 import dev.omalauncher.voice.objects
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.lang.ref.Reference
 import java.util.UUID
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
@@ -165,36 +165,70 @@ class ChatSession(
 
     val running get() = process != null
 
+    /** How much of the transcript's end is shown. */
+    private var bytes = ChatThread.TAIL_BYTES
+
+    var hasEarlier by mutableStateOf(false)
+        private set
+
+    /** Another window's Claude is at work in this chat. */
+    var busyElsewhere by mutableStateOf(false)
+        private set
+
+    /** Counts what was said, for the screen to go to it. */
+    var said by mutableIntStateOf(0)
+        private set
+
     fun load(from: File) {
         file = from
         loading = true
         val at = from.lastModified()
+        val bytes = bytes
         val stopped = context.getString(R.string.chat_stopped)
+        val id = id
         thread(name = "chat-load", isDaemon = true) {
-            val saved = runCatching { ChatThread.load(from, stopped) }.getOrElse { emptyList() }
+            val saved = runCatching { ChatThread.load(from, stopped, bytes) }.getOrElse { emptyList() }
+            val held = id != null && store.heldElsewhere(id) != null
             main.post {
                 loading = false
+                hasEarlier = from.length() > bytes
                 val first = readAt == 0L
                 // Something was said meanwhile: what's shown is ahead of what was read.
                 if (!first && (busy || process != null)) return@post
                 readAt = at
-                // Keys of what's written from now on must not meet the saved ones, and reading it again keeps them.
-                val shown = saved.mapIndexed { i, item -> item.withKey(i - SAVED_KEYS) }
                 if (first) {
-                    items.addAll(0, shown)
+                    items.addAll(0, saved)
                 } else {
                     items.clear()
-                    items.addAll(shown)
+                    items.addAll(saved)
                 }
+                // It ends with a question or a step and nobody's at it: the launcher was updated, or Android took Claude.
+                val last = saved.lastOrNull()
+                if (!held && !busy && (last is ChatItem.User || last is ChatItem.Tools)) talk.note(context.getString(R.string.chat_cut), error = true, canContinue = true)
             }
         }
+    }
+
+    fun loadEarlier() {
+        val f = file ?: return
+        if (loading || busy || process != null) return
+        bytes *= 4
+        load(f)
     }
 
     /** Another window may have this chat and go on with it: what it says shows here too. */
     fun follow() {
         val f = file ?: return
-        if (loading || busy || process != null || burying > 0) return
+        val id = id ?: return
+        if (loading || busy || process != null || burying > 0) {
+            busyElsewhere = false
+            return
+        }
         if (f.lastModified() != readAt) load(f)
+        thread(name = "chat-held", isDaemon = true) {
+            val other = store.heldElsewhere(id) == "busy"
+            main.post { busyElsewhere = other && process == null && !busy }
+        }
     }
 
     fun send() {
@@ -226,6 +260,9 @@ class ChatSession(
             talk.user(text)
         }
         busy = true
+        busyElsewhere = false
+        said++
+        store.working(this, true)
         main.removeCallbacks(idle)
         when {
             process != null -> tell(message)
@@ -258,7 +295,12 @@ class ChatSession(
             main.post {
                 if (waiting !== closing) return@post
                 waiting = null
-                if (start()) closing.forEach(::tell) else busy = false
+                if (start()) {
+                    closing.forEach(::tell)
+                } else {
+                    busy = false
+                    store.working(this, false)
+                }
             }
         }
     }
@@ -267,6 +309,7 @@ class ChatSession(
         if (waiting != null) {
             waiting = null
             busy = false
+            store.working(this, false)
             talk.note(context.getString(R.string.chat_stopped))
             return
         }
@@ -323,6 +366,8 @@ class ChatSession(
 
     fun setEffort(effort: String?) {
         store.effort = effort
+        // Its own choice can't be asked for while it runs: the next message starts it anew.
+        if (effort == null && !busy && asks.isEmpty() && tasks.isEmpty()) end()
         if (process != null && effort != null) request(json("subtype" to "apply_flag_settings", "settings" to json("effortLevel" to effort)))
     }
 
@@ -359,12 +404,17 @@ class ChatSession(
         request(json("subtype" to "get_usage")) { it?.optJSONObject("rate_limits")?.let(store::limited) }
     }
 
-    fun attach(uris: List<Uri>) {
+    /** [keep]: what the right to read them lasts as long as. */
+    fun attach(
+        uris: List<Uri>,
+        keep: Any? = null,
+    ) {
         thread(name = "chat-attach", isDaemon = true) {
             for (uri in uris) {
                 val path = runCatching { copy(uri) }.onFailure { Log.w(TAG, "can't copy a file", it) }.getOrNull() ?: continue
                 main.post { if (path !in files) files += path }
             }
+            Reference.reachabilityFence(keep)
         }
     }
 
@@ -497,6 +547,7 @@ class ChatSession(
             "init" -> {
                 ev.optString("session_id").takeIf { it.isNotEmpty() && it != id }?.let {
                     id = it
+                    if (busy) store.working(this, true)
                     store.refresh()
                 }
             }
@@ -516,6 +567,7 @@ class ChatSession(
                 // A turn Claude starts by itself, when a background task ended, too.
                 if (!busy) {
                     busy = true
+                    store.working(this, true)
                     startedAt = System.currentTimeMillis()
                 }
                 retrying = false
@@ -571,6 +623,7 @@ class ChatSession(
         val said = if (ev.isNull("result")) "" else ev.optString("result")
         val wasStopped = stopping
         busy = false
+        store.working(this, false)
         stopping = false
         retrying = false
         asks.clear()
@@ -617,9 +670,9 @@ class ChatSession(
                     )
                 }
             }
-        val ask = ChatAsk(requestId, Steps.label(tool, input), tool, toolDetail(tool, input), questions, input, req.optJSONArray("permission_suggestions") ?: JSONArray())
+        val ask = ChatAsk(requestId, chatAct(tool, input), tool, toolDetail(tool, input), questions, input, req.optJSONArray("permission_suggestions") ?: JSONArray())
         asks += ask
-        store.tell(this, context.getString(if (questions.isEmpty()) R.string.chat_notify_permission else R.string.chat_notify_question), questions.firstOrNull()?.question ?: ask.detail)
+        store.tell(this, context.getString(if (questions.isEmpty()) R.string.chat_notify_permission else R.string.chat_notify_question), questions.firstOrNull()?.question ?: ask.detail, ask.takeIf { questions.isEmpty() && tool != "ExitPlanMode" })
     }
 
     private val idle = Runnable { if (!busy && asks.isEmpty() && tasks.isEmpty()) end() }
@@ -643,6 +696,7 @@ class ChatSession(
         flush()
         main.removeCallbacks(idle)
         busy = false
+        store.working(this, false)
         stopping = false
         retrying = false
         tasks.clear()
@@ -699,18 +753,8 @@ class ChatSession(
         const val STOP_MS = 8_000L
         const val FLUSH_MS = 50L
 
-        const val SAVED_KEYS = 1_000_000L
-
         const val PROMPT =
             "The user reads your replies in a chat app on their phone, not in a terminal. It renders markdown, but the screen is " +
                 "narrow: keep tables to two or three short columns and code lines short where you can."
     }
 }
-
-private fun ChatItem.withKey(key: Long): ChatItem =
-    when (this) {
-        is ChatItem.User -> copy(key = key)
-        is ChatItem.Reply -> copy(key = key)
-        is ChatItem.Tools -> copy(key = key)
-        is ChatItem.Note -> copy(key = key)
-    }

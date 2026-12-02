@@ -64,7 +64,8 @@ internal fun UserBubble(item: ChatItem.User) {
         ) {
             if (item.text.isNotEmpty()) SelectionContainer { BasicText(item.text, style = Sans) }
             for (file in item.files.filter(::isImage)) Thumbnail(file)
-            for (file in item.files.filterNot(::isImage)) BasicText("📎 " + shownName(file), style = Sans.copy(fontSize = 14.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val openFile = LocalOpenFile.current
+            for (file in item.files.filterNot(::isImage)) BasicText("📎 " + shownName(file), Modifier.clickable { openFile(file) }, style = Sans.copy(fontSize = 14.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -75,8 +76,9 @@ internal fun shownName(path: String) = path.substringAfterLast('/').replace(Rege
 @Composable
 private fun Thumbnail(path: String) {
     val store = LocalStore.current
+    val openFile = LocalOpenFile.current
     val image by produceState<ImageBitmap?>(null, path) { value = withContext(Dispatchers.IO) { store.file(path)?.let { f -> runCatching { decodeSampled(f, 400, maxBytes = 16L * 1024 * 1024) }.getOrNull()?.asImageBitmap() } } }
-    image?.let { Image(it, shownName(path), Modifier.widthIn(max = 220.dp).heightIn(max = 260.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Fit) }
+    image?.let { Image(it, shownName(path), Modifier.widthIn(max = 220.dp).heightIn(max = 260.dp).clip(RoundedCornerShape(16.dp)).clickable { openFile(path) }, contentScale = ContentScale.Fit) }
         ?: BasicText("📎 " + shownName(path), style = Sans.copy(fontSize = 14.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
@@ -99,6 +101,16 @@ internal fun Reply(
 
 @Composable
 internal fun stepLabel(act: Act): String {
+    val own =
+        when (act.what) {
+            "AskUserQuestion" -> R.string.chat_step_question
+            "ExitPlanMode", "EnterPlanMode" -> R.string.chat_step_plan_ready
+            "ToolSearch" -> R.string.chat_step_tools
+            "Monitor", "TaskOutput" -> R.string.chat_step_watch
+            "TaskStop" -> R.string.chat_step_task_stop
+            "SendMessage" -> R.string.chat_step_message
+            else -> null
+        }.takeIf { act.verb == Act.Verb.Tool }
     val verb =
         stringResource(
             when (act.verb) {
@@ -111,10 +123,10 @@ internal fun stepLabel(act: Act): String {
                 Act.Verb.SearchWeb -> R.string.chat_step_web
                 Act.Verb.Subtask -> R.string.chat_step_subtask
                 Act.Verb.Plan -> R.string.chat_step_plan
-                Act.Verb.Tool -> R.string.chat_step_tool
+                Act.Verb.Tool -> own ?: R.string.chat_step_tool
             },
         )
-    return if (act.what.isEmpty()) verb else "$verb: ${act.what}"
+    return if (act.what.isEmpty() || own != null) verb else "$verb: ${act.what}"
 }
 
 /** Thoughts and tool calls, as they come while Claude works and folded to a line after. */
@@ -184,8 +196,9 @@ private fun Thought(text: String) =
 private fun StepDetail(step: ChatStep) {
     Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val change = step.act?.verb == Act.Verb.Edit || step.act?.verb == Act.Verb.Write
-        if (step.detail.isNotEmpty()) if (change) Change(step.detail) else CodeCard("", step.detail)
-        step.result?.takeIf { it.isNotEmpty() && (!change || step.failed) }?.let { CodeCard(stringResource(if (step.failed) R.string.chat_step_error else R.string.chat_step_result), it) }
+        val picture = step.act?.verb == Act.Verb.Read && isImage(step.detail)
+        if (picture) Thumbnail(step.detail) else if (step.detail.isNotEmpty()) if (change) Change(step.detail) else CodeCard("", step.detail)
+        step.result?.takeIf { it.isNotEmpty() && (!change && !picture || step.failed) }?.let { CodeCard(stringResource(if (step.failed) R.string.chat_step_error else R.string.chat_step_result), it) }
     }
 }
 
@@ -194,7 +207,8 @@ private fun StepDetail(step: ChatStep) {
 internal fun Change(detail: String) {
     val lines = remember(detail) { detail.lines() }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Palette.foreground.copy(alpha = 0.07f))) {
-        BasicText(folderName(lines.first()), Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 17.sp, color = Faint))
+        val openFile = LocalOpenFile.current
+        BasicText(folderName(lines.first()), Modifier.fillMaxWidth().clickable { openFile(lines.first()) }.padding(horizontal = 14.dp, vertical = 10.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 17.sp, color = Faint))
         Column(Modifier.horizontalScroll(rememberScrollState()).width(androidx.compose.foundation.layout.IntrinsicSize.Max).padding(bottom = 10.dp)) {
             for (line in lines.drop(1).take(200)) {
                 val tint = if (line.startsWith("+")) Palette.green else if (line.startsWith("-")) Palette.red else Color.Transparent
@@ -215,6 +229,7 @@ internal fun Note(
     }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Palette.red.copy(alpha = 0.14f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SelectionContainer { BasicText(item.text, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp)) }
-        if (onContinue != null) Pill(stringResource(R.string.chat_continue), filled = true, onClick = onContinue)
+        val login = LocalLogin.current
+        if ("/login" in item.text) Pill(stringResource(R.string.chat_login), filled = true, onClick = login) else if (onContinue != null) Pill(stringResource(R.string.chat_continue), filled = true, onClick = onContinue)
     }
 }

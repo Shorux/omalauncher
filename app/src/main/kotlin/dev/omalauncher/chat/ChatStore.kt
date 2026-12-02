@@ -1,5 +1,9 @@
 package dev.omalauncher.chat
 
+import dev.omalauncher.system.registerNotExported
+import android.os.Build
+import android.content.IntentFilter
+import android.content.Intent
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -36,6 +40,8 @@ data class SavedChat(
     val cwd: String,
     val at: Long,
     val file: File,
+    /** What the user said last. */
+    val last: String,
 )
 
 @Immutable
@@ -195,7 +201,7 @@ class ChatStore(
     var shown = false
         set(value) {
             field = value
-            if (!value) return
+            if (!value) return keepDrafts()
             refresh()
             current?.let(::seen)
         }
@@ -209,6 +215,7 @@ class ChatStore(
     }
 
     fun show(session: ChatSession?) {
+        keepDrafts()
         current = session
         // A new chat nothing was said in isn't kept.
         open.removeAll { it !== session && !it.running && !it.loading && it.id == null && it.items.isEmpty() }
@@ -234,9 +241,53 @@ class ChatStore(
             session.files += there.files
             open -= there
         }
+        if (there == null) {
+            prefs.getString(DRAFT + chat.id, null)?.let { kept ->
+                val (text, files) = kept.split(ChatThread.FILES_MARK, limit = 2).let { it[0] to it.getOrNull(1)?.lines().orEmpty() }
+                session.draft.edit { replace(0, length, text) }
+                session.files += files.filter { it.startsWith("/") }
+            }
+        }
+        cut -= chat.id
         session.load(chat.file)
         open += session
         show(session)
+    }
+
+    /** The launcher can go at any time, for its update too: what wasn't sent, or read by Claude, is there again after. */
+    private fun keepDrafts() =
+        prefs.edit {
+            for (s in open) {
+                val id = s.id ?: continue
+                val text = (s.queued.map { it.message } + s.draft.text.toString()).filter { it.isNotBlank() }.joinToString("\n\n")
+                val all = if (s.files.isEmpty()) text else text + ChatThread.FILES_MARK + s.files.joinToString("\n")
+                if (all.isBlank()) remove(DRAFT + id) else putString(DRAFT + id, all)
+            }
+        }
+
+    /** Chats the launcher went away from while Claude worked. */
+    var cut by mutableStateOf(prefs.getStringSet(WORKING, null)?.toSet().orEmpty())
+        private set
+
+    private val workingNow = HashSet<String>()
+
+    internal fun working(
+        session: ChatSession,
+        on: Boolean,
+    ) {
+        val id = session.id ?: return
+        if (if (on) workingNow.add(id) else workingNow.remove(id)) prefs.edit { putStringSet(WORKING, workingNow.toSet()) }
+        if (on) cut -= id
+    }
+
+    /** Once, as the launcher starts. */
+    fun tellCut() {
+        prefs.edit { putStringSet(WORKING, workingNow.toSet()) }
+        if (cut.isEmpty()) return
+        files.execute {
+            val chats = transcripts().filter { it.name.removeSuffix(".jsonl") in cut }.mapNotNull(::describe)
+            main.post { for (chat in chats) post(chat.id, chat.title, context.getString(R.string.chat_notify_cut), context.getString(R.string.chat_cut), null) }
+        }
     }
 
     fun openId(id: String) {
@@ -301,24 +352,32 @@ class ChatStore(
         }
         if (first.isEmpty()) return null
         var title = ""
+        var last = ""
         for (line in ChatThread.tail(file, TITLE_BYTES).asReversed()) {
+            if (last.isEmpty() && "\"type\":\"last-prompt\"" in line) last = runCatching { JSONObject(line).optString("lastPrompt") }.getOrDefault("").substringBefore("Вложения (открой и посмотри их)").trim()
             if ("\"type\":\"custom-title\"" in line) {
                 title = JSONObject(line).optString("customTitle")
-                break
+                if (last.isNotEmpty()) break
+                continue
             }
             if (title.isEmpty() && "\"type\":\"ai-title\"" in line) title = JSONObject(line).optString("aiTitle")
         }
-        return SavedChat(file.name.removeSuffix(".jsonl"), title.ifEmpty { first.lineSequence().first().take(80) }, cwd.ifEmpty { Proot.GUEST_HOME }, at, file)
+        return SavedChat(file.name.removeSuffix(".jsonl"), title.ifEmpty { first.lineSequence().first().take(80) }, cwd.ifEmpty { Proot.GUEST_HOME }, at, file, last.ifEmpty { first }.replace('\n', ' ').take(200))
     }
 
     /** Claude Code keeps ~/.claude/sessions/<pid>.json for each window; one that was killed leaves its file behind. */
     @WorkerThread
-    private fun holders(id: String): List<Int> =
+    private fun windows(id: String): List<JSONObject> =
         File(proot.rootfs, "root/.claude/sessions").listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { file ->
             val o = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return@mapNotNull null
-            val pid = o.optInt("pid")
-            pid.takeIf { it > 1 && o.optString("sessionId") == id && statFields(File("/proc/$pid"))?.getOrNull(START_TIME) == o.optString("procStart") }
+            o.takeIf { it.optInt("pid") > 1 && it.optString("sessionId") == id && statFields(File("/proc/${it.optInt("pid")}"))?.getOrNull(START_TIME) == it.optString("procStart") }
         }
+
+    private fun holders(id: String) = windows(id).map { it.optInt("pid") }
+
+    /** "busy" or "idle", as its window says; null when none has it. */
+    @WorkerThread
+    internal fun heldElsewhere(id: String): String? = windows(id).map { it.optString("status") }.let { if ("busy" in it) "busy" else it.firstOrNull() }
 
     /** Asked to end, Claude saves the chat first. */
     @WorkerThread
@@ -335,31 +394,63 @@ class ChatStore(
         session: ChatSession,
         what: String,
         text: String?,
+        ask: ChatAsk? = null,
     ) {
         if (shown && current === session) return
+        post(session.id, session.title, what, text, ask)
+    }
+
+    private fun post(
+        id: String?,
+        title: String,
+        what: String,
+        text: String?,
+        ask: ChatAsk?,
+    ) {
         val nm = context.getSystemService(NotificationManager::class.java)
         if (!nm.areNotificationsEnabled()) return
         nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.chat_name), NotificationManager.IMPORTANCE_HIGH))
-        val code = session.id.hashCode()
-        val open = PendingIntent.getActivity(context, code, ChatActivity.intent(context, session.id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val code = id.hashCode()
+        val open = PendingIntent.getActivity(context, code, ChatActivity.intent(context, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val body = text?.trim()?.take(600)?.ifEmpty { null }
-        nm.notify(
-            CHANNEL,
-            code,
+        val n =
             Notification
                 .Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(session.title.ifEmpty { context.getString(R.string.chat_name) } + " · " + what)
+                .setContentTitle(title.ifEmpty { context.getString(R.string.chat_name) } + " · " + what)
                 .setContentText(body)
                 .setStyle(body?.let { Notification.BigTextStyle().bigText(it) })
                 .setContentIntent(open)
                 .setAutoCancel(true)
-                .build(),
-        )
+        if (ask != null && id != null) {
+            answerer
+            for (allow in listOf(false, true)) {
+                val intent = Intent(ANSWER).setPackage(context.packageName).putExtra("id", id).putExtra("ask", ask.id).putExtra("allow", allow)
+                val send = PendingIntent.getBroadcast(context, code * 2 + (if (allow) 1 else 0), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                val action = Notification.Action.Builder(null, context.getString(if (allow) R.string.chat_allow else R.string.chat_deny), send)
+                // Not for whoever picks up a locked phone.
+                if (allow && Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
+                n.addAction(action.build())
+            }
+        }
+        nm.notify(CHANNEL, code, n.build())
+    }
+
+    private val answerer by lazy {
+        context.registerNotExported(IntentFilter(ANSWER)) { intent ->
+            val id = intent.getStringExtra("id") ?: return@registerNotExported
+            context.getSystemService(NotificationManager::class.java).cancel(CHANNEL, id.hashCode())
+            val session = open.firstOrNull { it.id == id } ?: return@registerNotExported
+            val ask = session.asks.firstOrNull { it.id == intent.getStringExtra("ask") } ?: return@registerNotExported
+            if (intent.getBooleanExtra("allow", false)) session.allow(ask, always = false) else session.deny(ask)
+        }
     }
 
     private companion object {
         const val PINS = "pins"
+        const val DRAFT = "draft:"
+        const val WORKING = "working"
+        const val ANSWER = "dev.omalauncher.CHAT_ANSWER"
         const val MODE = "mode"
         const val MODEL = "model"
         const val EFFORT = "effort"

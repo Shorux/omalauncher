@@ -57,7 +57,16 @@ class ChatThread(
 ) {
     private var lastKey = 0L
 
-    private fun key() = ++lastKey
+    /** Keys of what was read from a transcript come from its lines, so reading it again, or more of it, keeps them. */
+    private var line = 0L
+    private val used = HashSet<Long>()
+
+    private fun key(): Long {
+        if (line == 0L) return ++lastKey
+        var key = line
+        while (!used.add(key)) key--
+        return key
+    }
 
     fun user(text: String) {
         val parts = text.split(FILES_MARK, limit = 2)
@@ -101,7 +110,7 @@ class ChatThread(
         name: String,
         input: JSONObject,
         at: Long = 0,
-    ) = step(ChatStep(id, Steps.label(name, input), toolDetail(name, input), at = at))
+    ) = step(ChatStep(id, chatAct(name, input), toolDetail(name, input), at = at))
 
     private fun step(step: ChatStep) {
         dropEmpty()
@@ -152,13 +161,15 @@ class ChatThread(
         line: JSONObject,
         stopped: String,
     ) {
+        this.line = -(line.optString("uuid").hashCode().toLong() and 0xffffffffL) * 1000 - 1
         if (line.optBoolean("isMeta") || line.optBoolean("isSidechain") || line.optBoolean("isCompactSummary")) return
         when (line.optString("type")) {
             "user" -> userContent(line.optJSONObject("message")?.opt("content"), stopped)
             "assistant" ->
                 for (block in line.optJSONObject("message")?.optJSONArray("content")?.objects().orEmpty()) {
                     when (block.optString("type")) {
-                        "text" -> {
+                        // Said to nobody, when a chat goes on after it was cut off.
+                        "text" -> if (block.optString("text") != "No response requested.") {
                             newText()
                             text(block.optString("text"))
                         }
@@ -205,9 +216,7 @@ class ChatThread(
 
         const val MAX_DETAIL = 6_000
 
-        private const val TAIL_BYTES = 4L * 1024 * 1024
-
-        private const val MAX_ITEMS = 400
+        const val TAIL_BYTES = 4L * 1024 * 1024
 
         private val REMINDER = Regex("<system-reminder>.*?</system-reminder>", RegexOption.DOT_MATCHES_ALL)
 
@@ -222,14 +231,16 @@ class ChatThread(
         fun load(
             file: File,
             stopped: String,
+            bytes: Long,
         ): List<ChatItem> {
             val items = ArrayList<ChatItem>()
             val thread = ChatThread(items)
-            tail(file, TAIL_BYTES).forEach { line ->
+            tail(file, bytes).forEach { line ->
                 if (WANTED.none { it in line }) return@forEach
                 runCatching { thread.saved(JSONObject(line), stopped) }
             }
-            return items.filterNot { it is ChatItem.Reply && it.text.isBlank() }.takeLast(MAX_ITEMS)
+            thread.dropEmpty()
+            return items
         }
 
         private val WANTED = listOf("\"type\":\"user\"", "\"type\":\"assistant\"", "\"type\":\"queued_command\"")
@@ -249,6 +260,23 @@ class ChatThread(
     }
 }
 
+/** [Steps.label] with the names newer Claude Codes and connectors use. */
+fun chatAct(
+    name: String,
+    input: JSONObject,
+): Act =
+    when {
+        name == "Agent" || name == "Task" -> Act(Act.Verb.Subtask, input.optString("description").take(60))
+        name == "Skill" -> Act(Act.Verb.Tool, input.optString("skill"))
+        name == "TaskCreate" || name == "TaskUpdate" -> Act(Act.Verb.Plan, input.optString("subject").take(60))
+        // mcp__claude_ai_Google_Drive__search_files: Google Drive: search files
+        name.startsWith("mcp__") -> {
+            val parts = name.removePrefix("mcp__").split("__", limit = 2)
+            Act(Act.Verb.Tool, (parts[0].removePrefix("claude_ai_") + ": " + parts.getOrElse(1) { "" }).replace('_', ' ').replace('-', ' '))
+        }
+        else -> Steps.label(name, input).let { if (it.verb == Act.Verb.Tool) Act(Act.Verb.Tool, name) else it }
+    }
+
 fun toolDetail(
     name: String,
     input: JSONObject,
@@ -259,6 +287,8 @@ fun toolDetail(
             "Edit" -> input.optString("file_path") + "\n" + marked("- ", input.optString("old_string")) + "\n" + marked("+ ", input.optString("new_string"))
             "Write" -> input.optString("file_path") + "\n" + marked("+ ", input.optString("content"))
             "ExitPlanMode" -> input.optString("plan")
+            "AskUserQuestion" -> input.optJSONArray("questions")?.objects().orEmpty().joinToString("\n") { it.optString("question") }
+            "Agent", "Task" -> input.optString("prompt")
             "Read", "Glob", "Grep", "WebFetch", "WebSearch" -> input.firstString("file_path", "pattern", "url", "query")
             else -> if (input.length() == 0) "" else input.toString(2)
         }
