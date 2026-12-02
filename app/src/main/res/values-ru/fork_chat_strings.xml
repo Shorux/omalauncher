@@ -148,6 +148,7 @@
     <string name="chat_restore">Вернуть</string>
     <string name="chat_draft">Черновик: %1$s</string>
     <string name="chat_reply">Ответить</string>
+    <string name="chat_home">Домашняя</string>
     <plurals name="chat_steps">
         <item quantity="one">%1$d действие</item>
         <item quantity="few">%1$d действия</item>

@@ -154,7 +154,7 @@ internal fun Reply(
                 val text = item.text.trim()
                 Small(stringResource(R.string.chat_copy)) { copyText(context, text) }
                 Small(stringResource(R.string.chat_share)) { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)) }
-                if (item.at > 0) BasicText(clock(item.at), Modifier.weight(1f), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint, textAlign = TextAlign.End))
+                if (item.at > 0) BasicText(clock(item.at), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
             }
         }
     }

@@ -1,5 +1,9 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.AnimatedVisibility
 import kotlinx.coroutines.delay
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideOutHorizontally
@@ -166,7 +170,7 @@ private fun ChatList(
                 item(key = "folders") {
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Chip(stringResource(R.string.chat_all), folder == null) { folder = null }
-                        for (f in folders) Chip(if (f == "/root") "~" else f.substringAfterLast('/'), folder == f) { folder = f }
+                        for (f in folders) Chip(if (f == "/root") stringResource(R.string.chat_home) else f.substringAfterLast('/'), folder == f) { folder = f }
                     }
                 }
             }
@@ -207,12 +211,15 @@ private fun ChatList(
                 .clip(RoundedCornerShape(20.dp))
                 .background(Palette.accent)
                 .clickable { store.openNew() }
-                .padding(horizontal = 22.dp, vertical = 18.dp),
+                .padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Glyph(Mark.Plus, Palette.background, 20)
-            BasicText(stringResource(R.string.chat_new), style = Sans.copy(color = Palette.background, fontWeight = FontWeight.SemiBold))
+            // Scrolled, it makes room for the chats under it.
+            val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 40 } }
+            AnimatedVisibility(atTop, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+                BasicText(stringResource(R.string.chat_new), Modifier.padding(start = 10.dp), style = Sans.copy(color = Palette.background, fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
+            }
         }
         menu?.let { chat ->
             val held = chat.id in store.pins
@@ -271,8 +278,13 @@ private fun ChatRow(
             val unread = id in store.unread
             BasicText(title.ifEmpty { stringResource(R.string.chat_new) }, Modifier.weight(1f), style = Sans.copy(fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (at != null) {
-                val today = DateUtils.isToday(at)
-                BasicText(DateUtils.formatDateTime(LocalContext.current, at, if (today) DateUtils.FORMAT_SHOW_TIME else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (unread) Palette.accent else Faint))
+                val shown =
+                    when (dayOf(at)) {
+                        R.string.chat_today, R.string.chat_yesterday -> DateUtils.FORMAT_SHOW_TIME
+                        R.string.chat_week -> DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
+                        else -> DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR
+                    }
+                BasicText(DateUtils.formatDateTime(LocalContext.current, at, shown), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (unread) Palette.accent else Faint))
             }
             if (unread) Box(Modifier.size(10.dp).clip(CircleShape).background(Palette.accent))
         }

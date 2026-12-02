@@ -234,6 +234,10 @@ class ChatThread(
 
         private val REMINDER = Regex("<system-reminder>.*?</system-reminder>", RegexOption.DOT_MATCHES_ALL)
 
+        /** What the user said, without the voice screen's notes to Claude; empty when there's only part of one. */
+        fun ownWords(prompt: String) =
+            prompt.substringBefore(FILES_MARK.trim()).replace(VOICE_NOTE, "").replace(VOICE_PICTURE, "").trim().takeUnless { it.startsWith("(The user switched to") || it.startsWith("[The user attac") }.orEmpty()
+
         fun resultText(content: Any?): String =
             when (content) {
                 is String -> content

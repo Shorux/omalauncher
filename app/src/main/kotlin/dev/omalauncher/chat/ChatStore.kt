@@ -1,5 +1,6 @@
 package dev.omalauncher.chat
 
+import dev.omalauncher.upgrade.writeAtomically
 import dev.omalauncher.system.registerNotExported
 import android.os.Build
 import android.content.IntentFilter
@@ -80,8 +81,14 @@ class ChatStore(
 
     var current by mutableStateOf<ChatSession?>(null)
 
+    /** The home screen's chat widget has the same ones, from the same file. */
     var pins by mutableStateOf(prefs.getStringSet(PINS, null)?.toSet().orEmpty())
         private set
+
+    private val pinsFile get() = File(proot.rootfs, "root/.local/state/claude-chats/pins")
+
+    /** Pins chosen here and not in the file yet. */
+    private var pinning = 0
 
     internal class Options(
         val mode: ChatMode,
@@ -242,6 +249,15 @@ class ChatStore(
     ) {
         pins = if (on) pins + id else pins - id
         prefs.edit { putStringSet(PINS, pins) }
+        val now = pins
+        pinning++
+        files.execute {
+            runCatching {
+                pinsFile.parentFile?.mkdirs()
+                writeAtomically(pinsFile, now.joinToString("") { it + "\n" }.toByteArray())
+            }
+            main.post { pinning-- }
+        }
     }
 
     fun show(session: ChatSession?) {
@@ -351,11 +367,14 @@ class ChatStore(
     fun refresh() {
         files.execute {
             // A chat that moved to another folder has a transcript in each, the newest with all of it.
-            val list = transcripts().sortedByDescending { it.lastModified() }.distinctBy { it.name }.take(MAX_CHATS).mapNotNull(::describe)
+            val held = runCatching { pinsFile.readLines().filter { it.isNotBlank() }.toSet() }.getOrNull()
+            val all = transcripts().sortedByDescending { it.lastModified() }.distinctBy { it.name }
+            val list = all.filterIndexed { i, f -> i < MAX_CHATS || f.name.removeSuffix(".jsonl") in held.orEmpty() }.mapNotNull(::describe)
             val busyThere = allWindows().filter { it.optString("status") == "busy" }.map { it.optString("sessionId") }.toSet()
             val gone = deletedDir.listFiles().orEmpty().flatMap { it.listFiles { f -> f.name.endsWith(".jsonl") }.orEmpty().toList() }.sortedByDescending { it.lastModified() }.take(MAX_CHATS).mapNotNull(::describe)
             main.post {
                 saved = list
+                if (held != null && pinning == 0) pins = held
                 deleted = gone
                 elsewhere = busyThere - open.filter { it.running }.mapNotNull { it.id }.toSet()
                 listed = true
@@ -408,7 +427,7 @@ class ChatStore(
         var title = ""
         var last = ""
         for (line in ChatThread.tail(file, TITLE_BYTES).asReversed()) {
-            if (last.isEmpty() && "\"type\":\"last-prompt\"" in line) last = runCatching { JSONObject(line).optString("lastPrompt") }.getOrDefault("").substringBefore("Вложения (открой и посмотри их)").trim()
+            if (last.isEmpty() && "\"type\":\"last-prompt\"" in line) last = runCatching { JSONObject(line).optString("lastPrompt") }.getOrDefault("").let { ChatThread.ownWords(it) }
             if ("\"type\":\"custom-title\"" in line) {
                 title = JSONObject(line).optString("customTitle")
                 if (last.isNotEmpty()) break

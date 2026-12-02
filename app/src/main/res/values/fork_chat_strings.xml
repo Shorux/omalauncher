@@ -148,6 +148,7 @@
     <string name="chat_restore">Put back</string>
     <string name="chat_draft">Draft: %1$s</string>
     <string name="chat_reply">Reply</string>
+    <string name="chat_home">Home</string>
     <plurals name="chat_steps">
         <item quantity="one">%1$d step</item>
         <item quantity="other">%1$d steps</item>
