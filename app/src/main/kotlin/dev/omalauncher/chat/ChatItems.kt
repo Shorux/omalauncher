@@ -291,6 +291,24 @@ fun chatAct(
         else -> Steps.label(name, input).let { if (it.verb == Act.Verb.Tool) Act(Act.Verb.Tool, name) else it }
     }
 
+/** A reply's first words without its markdown, for where that can't be drawn. */
+fun plainStart(
+    text: String,
+    length: Int,
+): String {
+    val lines =
+        text
+            .replace(Regex("(?s)```.*?(```|$)"), "")
+            .lines()
+            .filterNot { it.trimStart().startsWith("|") || Regex("^\\s*([-*_]\\s*){3,}$").matches(it) }
+            .map { it.trim().replace(Regex("^(#{1,6}|>)\\s+"), "").replace(Regex("^[-*+]\\s+"), "• ") }
+            .filter { it.isNotEmpty() }
+            .joinToString("\n")
+            .replace(Regex("!?\\[([^\\]]*)\\]\\([^)]*\\)"), "$1")
+            .replace(Regex("\\*\\*|__|~~|`"), "")
+    return if (lines.length <= length) lines else lines.take(length).substringBeforeLast(' ') + "…"
+}
+
 fun toolDetail(
     name: String,
     input: JSONObject,

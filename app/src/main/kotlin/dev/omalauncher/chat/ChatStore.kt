@@ -10,6 +10,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import android.system.Os
@@ -457,6 +458,8 @@ class ChatStore(
         post(session.id, session.title, what, text, ask)
     }
 
+    private val icon by lazy { runCatching { context.assets.open("icons/agent-claude.png").use(BitmapFactory::decodeStream) }.getOrNull() }
+
     private fun post(
         id: String?,
         title: String,
@@ -470,12 +473,14 @@ class ChatStore(
         nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.chat_name), NotificationManager.IMPORTANCE_HIGH))
         val code = id.hashCode()
         val open = PendingIntent.getActivity(context, code, ChatActivity.intent(context, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val body = text?.trim()?.take(600)?.ifEmpty { null }
+        val body = text?.let { if (ask == null) plainStart(it, 280) else it.trim().take(280) }?.ifEmpty { null }
         val n =
             Notification
                 .Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(title.ifEmpty { context.getString(R.string.chat_name) } + " · " + what)
+                .setSubText(context.getString(R.string.chat_name))
+                .setLargeIcon(icon)
+                .setContentTitle(title.ifEmpty { context.getString(R.string.chat_new) } + " · " + what)
                 .setContentText(body)
                 .setStyle(body?.let { Notification.BigTextStyle().bigText(it) })
                 .setContentIntent(open)
