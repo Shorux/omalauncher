@@ -123,6 +123,7 @@
     <string name="chat_step_watch">Ждёт фоновую задачу</string>
     <string name="chat_step_task_stop">Останавливает фоновую задачу</string>
     <string name="chat_step_message">Пишет помощнику</string>
+    <string name="chat_compacting">Сжимает контекст</string>
     <plurals name="chat_steps">
         <item quantity="one">%1$d действие</item>
         <item quantity="few">%1$d действия</item>

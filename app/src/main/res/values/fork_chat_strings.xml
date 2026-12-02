@@ -123,6 +123,7 @@
     <string name="chat_step_watch">Waits for a background task</string>
     <string name="chat_step_task_stop">Stops a background task</string>
     <string name="chat_step_message">Writes to its helper</string>
+    <string name="chat_compacting">Compacting the context</string>
     <plurals name="chat_steps">
         <item quantity="one">%1$d step</item>
         <item quantity="other">%1$d steps</item>

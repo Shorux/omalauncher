@@ -86,7 +86,7 @@ data class ChatLimit(
     val resetsAt: Long,
 )
 
-enum class ChatDoing { Waiting, Thinking, Writing, Tool }
+enum class ChatDoing { Waiting, Thinking, Writing, Tool, Compacting }
 
 /**
  * Fork: one chat with Claude Code, over stream-json both ways (`claude -p`, as ClaudeLink does for voice). Claude runs
@@ -552,6 +552,7 @@ class ChatSession(
                 }
             }
             "api_retry" -> retrying = true
+            "status" -> if (ev.optString("status") == "compacting") doing = ChatDoing.Compacting else if (doing == ChatDoing.Compacting) doing = ChatDoing.Waiting
             "compact_boundary" -> talk.note(context.getString(R.string.chat_compacted))
             "background_tasks_changed" -> {
                 tasks.clear()

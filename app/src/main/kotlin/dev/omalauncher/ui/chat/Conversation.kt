@@ -197,6 +197,7 @@ private fun doing(session: ChatSession): String {
         session.retrying -> stringResource(R.string.chat_retrying)
         session.doing == ChatDoing.Tool && act != null -> stepLabel(act)
         session.doing == ChatDoing.Thinking -> stringResource(R.string.chat_thinking)
+        session.doing == ChatDoing.Compacting -> stringResource(R.string.chat_compacting)
         session.doing == ChatDoing.Writing -> stringResource(R.string.chat_writing)
         else -> stringResource(R.string.chat_waiting)
     }

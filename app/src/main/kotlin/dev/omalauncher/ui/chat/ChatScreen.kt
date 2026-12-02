@@ -7,6 +7,7 @@ import dev.omalauncher.ui.decodeSampled
 import dev.omalauncher.ui.ZoomableImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.runtime.produceState
 import android.text.format.DateUtils
