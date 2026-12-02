@@ -279,14 +279,18 @@ class ChatShots {
                 .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (60 * density).toInt(), 0, 0))
                 .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (24 * density).toInt()))
                 .build()
-        view.dispatchApplyWindowInsets(bars.toWindowInsets()!!)
 
         fun pass(times: Int) =
             repeat(times) {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
                 Thread.sleep(5)
             }
-        pass(40)
+        // The window says it has none at first.
+        repeat(3) {
+            pass(10)
+            view.dispatchApplyWindowInsets(bars.toWindowInsets()!!)
+        }
+        pass(30)
         if (touch != null) {
             val down = SystemClock.uptimeMillis()
 
