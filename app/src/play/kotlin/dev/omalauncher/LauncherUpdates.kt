@@ -18,7 +18,11 @@ import dev.omalauncher.system.installerOf
 /** Only an install Play made can take Play's updates. */
 class LauncherUpdates(
     context: Context,
+    @Suppress("UNUSED_PARAMETER") working: () -> Boolean,
 ) {
+    /** Fork: Play installs its own updates. */
+    val installs = false
+
     private val fromPlay = installerOf(context) == PLAY_STORE
     private val manager by lazy { AppUpdateManagerFactory.create(context) }
 

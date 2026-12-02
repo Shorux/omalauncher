@@ -32,6 +32,15 @@ class LauncherUpdatesTest {
         assertNull(newerRelease(json, "1.4.0"))
     }
 
+    @Test fun findsTheReleasesApk() {
+        val json =
+            """[{"tag_name":"v1.6.0.2","assets":[{"name":"notes.txt","browser_download_url":"https://x/notes.txt","size":3},""" +
+                """{"name":"a.apk","browser_download_url":"https://x/a.apk","size":22,"digest":"sha256:ab"}]},{"tag_name":"v1.6.0.1","assets":[]}]"""
+        assertEquals(Apk("https://x/a.apk", 22, "ab"), ApkInstall.apkOf(json, "1.6.0.2"))
+        assertNull(ApkInstall.apkOf(json, "1.6.0.1"))
+        assertNull(ApkInstall.apkOf(json, "1.5.0"))
+    }
+
     @Test fun comparesVersionPartsAsNumbers() {
         assertTrue(compareVersions("1.10.0", "1.9.2") > 0)
         assertTrue(compareVersions("0.20.0", "1.0.0") < 0)

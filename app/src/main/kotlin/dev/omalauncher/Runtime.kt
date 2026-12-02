@@ -27,6 +27,7 @@ import dev.omalauncher.linux.FILES_COMMAND
 import dev.omalauncher.linux.TERMINAL_COMMAND
 import dev.omalauncher.linux.VOICE_COMMAND
 import dev.omalauncher.linux.Gpu
+import dev.omalauncher.linux.JobState
 import dev.omalauncher.linux.KeepAlive
 import dev.omalauncher.linux.LinuxApp
 import dev.omalauncher.linux.LinuxDns
@@ -157,7 +158,8 @@ class Runtime(
     }
     val updates = SystemUpdates(proot, pacman, agents)
 
-    val launcherUpdates = LauncherUpdates(context)
+    // Fork: an update of the launcher ends every Linux program, so it waits for these.
+    val launcherUpdates = LauncherUpdates(context) { keepAlive.claudeWorks() || updates.job is JobState.Working || widgets.updating }
 
     val announcements = dev.omalauncher.net.Announcements(context)
     val gpu = Gpu(context, proot, pacman)

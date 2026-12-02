@@ -252,7 +252,7 @@ private fun UpdatesBox(
     val (held, ready) = pending.partition { (m, e) -> m.edited(e) }
     val busy = updates.job is JobState.Working || updates.checking || engine.updating || markets.any { it.loading } || launcher.checking
     val widgets = pending.isNotEmpty() || engine.updating || engine.updateError != null
-    val launcherShown = launcher.available || launcher.failed
+    val launcherShown = launcher.available || launcher.failed || launcher.installs
     if (!linux && !widgets && !launcherShown) return
     Column(
         Modifier.padding(bottom = 8.dp).card(),
@@ -285,7 +285,10 @@ private fun UpdatesBox(
         if (linux && widgets) BasicText(stringResource(R.string.settings_widget_updates), Modifier.padding(top = 8.dp), style = Mono.copy(fontSize = TextSize.Item))
         if (widgets) WidgetUpdatesRows(engine, markets, ready, held)
         if (launcherShown && (linux || widgets)) BasicText(stringResource(R.string.settings_launcher_updates), Modifier.padding(top = 8.dp), style = Mono.copy(fontSize = TextSize.Item))
-        if (launcherShown) {
+        // Fork: downloads and installs the new version right here.
+        if (launcher.installs) {
+            LauncherUpdateRow(launcher)
+        } else if (launcherShown) {
             // Play restarts the launcher, which would cut a running system or widget update off halfway.
             val launcherReady = launcher.available && !busy
             val line = launcher.version?.let { stringResource(R.string.settings_launcher_update_github, BuildConfig.VERSION_NAME, it) } ?: stringResource(R.string.settings_launcher_update_available)

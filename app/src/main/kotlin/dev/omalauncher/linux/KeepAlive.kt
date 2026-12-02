@@ -159,6 +159,8 @@ class KeepAlive(
         }
     }
 
+    fun claudeWorks(): Boolean = synchronized(lock) { leases.listFiles().orEmpty().count(::alive) > 0 }
+
     /** A killed claude leaves its file, and so does a turn interrupted with Esc, which runs no hook: that one runs out. */
     private fun alive(lease: File): Boolean {
         val pid = runCatching { lease.readText().trim().toIntOrNull() }.getOrNull()

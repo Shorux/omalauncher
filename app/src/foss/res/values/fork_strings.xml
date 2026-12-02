@@ -2,4 +2,16 @@
 <!-- Shorux fork: its own name, to tell it from the official launcher, and its own features' words. -->
 <resources>
     <string name="app_name">Omalauncher+</string>
+    <string name="fork_update_latest">%1$s · the latest build</string>
+    <string name="fork_update_unreachable">%1$s · GitHub can\'t be reached</string>
+    <string name="fork_update_permission">Let Omalauncher+ install apps, and it updates itself from here on</string>
+    <string name="fork_update_allow">allow</string>
+    <string name="fork_update_downloading">downloading %1$s · %2$d%%</string>
+    <string name="fork_update_waiting">%1$s is downloaded · it installs once Claude and the other updates are done</string>
+    <string name="fork_update_now">now</string>
+    <string name="fork_update_installing">installing %1$s · the launcher restarts</string>
+    <string name="fork_update_confirm">Android asks before it installs %1$s</string>
+    <string name="fork_update_open">open</string>
+    <string name="fork_update_failed">It didn\'t update: %1$s</string>
+    <string name="fork_update_cancel">cancel</string>
 </resources>
