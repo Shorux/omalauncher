@@ -177,7 +177,7 @@
     <string name="chat_text_largest">Самый крупный</string>
     <string name="chat_searching">Ищу в переписке…</string>
     <string name="chat_show_thoughts">Мысли Claude</string>
-    <string name="chat_thoughts_never">Не показывать</string>
+    <string name="chat_thoughts_never">Скрыть</string>
     <string name="chat_thoughts_live">Пока думает</string>
     <string name="chat_thoughts_always">Всегда</string>
     <string name="chat_background_one">В фоне: %1$s</string>
@@ -203,7 +203,7 @@
     <string name="chat_plan_title">Название, если хочешь</string>
     <string name="chat_plan_when">Когда</string>
     <string name="chat_plan_by_days">По дням</string>
-    <string name="chat_plan_by_hours">Каждые несколько часов</string>
+    <string name="chat_plan_by_hours">По часам</string>
     <string name="chat_plan_once">Один раз</string>
     <string name="chat_plan_counted_from">Отсчёт от</string>
     <string name="chat_plan_daily_at">Каждый день в %1$s</string>

@@ -1,5 +1,6 @@
 package dev.omalauncher
 
+import androidx.compose.foundation.background
 import dev.omalauncher.ui.chat.PlanSheet
 import dev.omalauncher.ui.chat.PlanList
 import dev.omalauncher.ui.chat.FilesBack
@@ -496,15 +497,15 @@ class ChatShots {
     }
 
     private fun plans() {
-        shot("26-plans-empty") { PlanList(store) {} }
+        shot("26-plans-empty") { Box(Modifier.fillMaxSize().background(Palette.background)) { PlanList(store) {} } }
         val morning = ChatPlan("morning", "Утренняя сводка", "Собери утреннюю сводку: погода, календарь на сегодня и заряд телефона", days = emptySet())
         store.schedule.put(morning)
         store.schedule.put(ChatPlan("updates", "Обновления Linux", "Проверь обновления", days = setOf(java.time.DayOfWeek.SUNDAY), on = false))
         store.schedule.put(ChatPlan("builds", "Новые сборки лаунчера", "Проверь сборки", repeat = ChatPlan.Repeat.Hours))
         store.schedule.began(morning, id(2))
         store.schedule.began(morning, WORK)
-        shot("27-plans") { PlanList(store) {} }
-        shot("28-plan") { Box(Modifier.fillMaxSize()) { PlanSheet(store, morning) {} } }
+        shot("27-plans") { Box(Modifier.fillMaxSize().background(Palette.background)) { PlanList(store) {} } }
+        shot("28-plan") { Over { PlanSheet(store, morning) {} } }
         shot("29-list-plans") { App() }
         assertTrue(File(context.filesDir, "arch/root/.config/omalauncher/schedule/morning.json").isFile)
     }

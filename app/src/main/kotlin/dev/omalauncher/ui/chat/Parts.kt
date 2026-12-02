@@ -258,7 +258,7 @@ private class Pull : NestedScrollConnection {
 
     override suspend fun onPreFling(available: Velocity): Velocity {
         if (by == 0f) return Velocity.Zero
-        if (available.y > 1200 || by > height * 0.35f && available.y > -600) leave() else animate(by, 0f, animationSpec = tween(200)) { value, _ -> by = value }
+        if (available.y > 1000 || by > height * 0.2f && available.y > -600) leave() else animate(by, 0f, animationSpec = tween(200)) { value, _ -> by = value }
         return available
     }
 

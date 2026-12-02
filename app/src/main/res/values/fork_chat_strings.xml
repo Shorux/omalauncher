@@ -177,7 +177,7 @@
     <string name="chat_text_largest">Largest</string>
     <string name="chat_searching">Searching messages…</string>
     <string name="chat_show_thoughts">Claude\'s thoughts</string>
-    <string name="chat_thoughts_never">Hidden</string>
+    <string name="chat_thoughts_never">Hide</string>
     <string name="chat_thoughts_live">While it thinks</string>
     <string name="chat_thoughts_always">Always</string>
     <string name="chat_background_one">Background: %1$s</string>
@@ -203,7 +203,7 @@
     <string name="chat_plan_title">A name, if you like</string>
     <string name="chat_plan_when">When</string>
     <string name="chat_plan_by_days">On days</string>
-    <string name="chat_plan_by_hours">Every few hours</string>
+    <string name="chat_plan_by_hours">By hours</string>
     <string name="chat_plan_once">Once</string>
     <string name="chat_plan_counted_from">Counted from</string>
     <string name="chat_plan_daily_at">Every day at %1$s</string>

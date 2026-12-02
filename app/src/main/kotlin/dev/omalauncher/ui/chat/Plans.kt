@@ -153,7 +153,7 @@ private fun PlanRow(
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).clickable(onClick = onClick).padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(plan.title, style = Sans.copy(fontWeight = FontWeight.Medium, color = if (plan.on) Palette.foreground else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            BasicText(whenOf(plan), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(whenOf(plan).replaceFirstChar { it.uppercase() }, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val next = store.schedule.nextOf(plan)
             val state =
                 when {

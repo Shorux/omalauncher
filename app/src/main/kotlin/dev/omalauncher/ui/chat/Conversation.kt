@@ -370,7 +370,6 @@ internal fun Details(
             }
             Action(stringResource(if (pinned) R.string.chat_unpin else R.string.chat_pin), icon = ChatIcons.Pin) { store.pin(chat.id, !pinned) }
             Action(stringResource(R.string.chat_rename), icon = ChatIcons.Edit) { renaming = true }
-            Action(stringResource(R.string.chat_delete), Palette.red, ChatIcons.Delete) { deleting = true }
         }
         SheetHeading(stringResource(R.string.chat_text_size))
         FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -384,6 +383,7 @@ internal fun Details(
                 Chip(stringResource(name), store.thoughts == show) { store.thoughts = show }
             }
         }
+        if (chat != null) Action(stringResource(R.string.chat_delete), Palette.red, ChatIcons.Delete) { deleting = true }
     }
 }
 
