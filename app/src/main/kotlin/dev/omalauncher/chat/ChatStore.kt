@@ -501,7 +501,7 @@ class ChatStore(
             n.addAction(Notification.Action.Builder(null, context.getString(R.string.chat_continue), go).build())
         }
         // An answer takes the next words right there; what it waits for leave with takes buttons.
-        if (ask == null && id != null && open.any { it.id == id && it.asks.isEmpty() }) {
+        if (ask == null && id != null && this.open.any { it.id == id && it.asks.isEmpty() }) {
             answerer
             val words = RemoteInput.Builder(WORDS).setLabel(context.getString(R.string.chat_message)).build()
             val intent = Intent(REPLY).setPackage(context.packageName).putExtra("id", id)
