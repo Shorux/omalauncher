@@ -72,6 +72,11 @@ class LauncherState {
 
     var onHomeAgain: () -> Unit = {}
 
+    /** Fork: how far a folder on home is open, 0 to 1; what's drawn over home dims with it. */
+    var folderShown: () -> Float by mutableStateOf({ 0f })
+
+    var closeFolder: () -> Unit = {}
+
     /** Compose animations need a composition's frame clock. */
     private var composeScope: CoroutineScope? = null
     private val scope get() = composeScope ?: CoroutineScope(Dispatchers.Main)

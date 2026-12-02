@@ -235,6 +235,9 @@ internal class Arrange {
 
     var folder by mutableStateOf<String?>(null)
 
+    /** Fork: the open folder's animation, for the dock and the bar, which dim with home. */
+    var folderShown by mutableStateOf(0f)
+
     var naming by mutableStateOf(false)
 
     var bar by mutableStateOf<IntRect?>(null)
@@ -735,6 +738,7 @@ internal fun HomeGrid(
                 label = "folder",
                 finishedListener = { if (it == 0f) shownFolder = null },
             )
+            androidx.compose.runtime.SideEffect { arrange.folderShown = folderOpen }
             val drawnFolder = openFolder ?: shownFolder
             if (drawnFolder != null) {
                 val fg = FolderGeometry(width * per, grid.height, grid.cellW, grid.cellH, gap, drawnFolder.apps.size, density)

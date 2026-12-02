@@ -237,6 +237,7 @@ private fun DesktopScreen(
         ) {
             Column(Modifier.graphicsLayer {
                 if (!panelShown) translationX = state.barShift() * size.width
+                alpha = state.besideFolder()
                 // Fork: the dock blurs behind the drawer with the rest of home.
                 val r = 28.dp.toPx() * state.drawer.value.coerceIn(0f, 1f)
                 renderEffect = if (r > 0.5f && android.os.Build.VERSION.SDK_INT >= 31) androidx.compose.ui.graphics.BlurEffect(r, r, androidx.compose.ui.graphics.TileMode.Decal) else null
@@ -246,6 +247,7 @@ private fun DesktopScreen(
                     RecentStrip(
                         runtime,
                         Modifier
+                            .closesFolder(state)
                             .homeSwipe(runtime, state, enabled = !dockLocked)
                             .lockedTaps(dockLocked)
                             .focusRequester(state.stripEntry)
@@ -345,11 +347,13 @@ private fun DesktopScreen(
                             val p = state.drawer.value.coerceIn(0f, 1f)
                             translationY = if (drawerOpen) -rise else if (p <= 0.001f) -keyboardLift(imeBottom, navBottom) else 0f
                         }
+                        .closesFolder(state)
                         .homeSwipe(runtime, state, enabled = !locked)
                         .lockedTaps(locked),
                 ) {
                     Column(
                         Modifier.graphicsLayer {
+                            alpha = state.besideFolder()
                             // Where the bar shows, continuously: from above the keyboard (or its resting place) to the
                             // top in step with the drawer, less wherever the holder already is.
                             val p = state.drawer.value.coerceIn(0f, 1f)

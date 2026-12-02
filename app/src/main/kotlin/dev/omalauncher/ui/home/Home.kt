@@ -267,7 +267,13 @@ fun HomeScreen(
     LaunchedEffect(typing) { if (!typing) terminals.keyboard?.hide() }
     DisposableEffect(state) {
         state.onHomeAgain = { if (arrange.folder != null) arrange.folder = null else state.requestedPage = homePage() }
-        onDispose { state.onHomeAgain = {} }
+        state.folderShown = { arrange.folderShown }
+        state.closeFolder = { arrange.folder = null }
+        onDispose {
+            state.onHomeAgain = {}
+            state.folderShown = { 0f }
+            state.closeFolder = {}
+        }
     }
     LaunchedEffect(state.requestedPage) {
         state.requestedPage?.let { slotOf(it).takeIf { i -> i >= 0 }?.let { i -> pager.animateScrollToPage(i) } }
