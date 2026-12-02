@@ -59,6 +59,7 @@ class ChatShots {
     @Before
     fun chats() {
         Palette.apply(DARK)
+        context.applicationInfo.nativeLibraryDir = File(context.filesDir, "native").path
         store = ChatStore(context, Proot(context))
         chat(WORK, "Отступы в виджете погоды", 4) {
             user("Поправь отступы в виджете погоды, текст прилипает к краю", 9)
