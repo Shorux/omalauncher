@@ -167,9 +167,8 @@ private fun PlanRow(
         Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(plan.title, style = Sans.copy(fontWeight = FontWeight.Medium, color = if (plan.on) Palette.foreground else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val next = store.schedule.nextOf(plan)
-            val times = whenOf(plan).replaceFirstChar { it.uppercase() }
             BasicText(
-                if (plan.repeat == ChatPlan.Repeat.Hours && next != null) times + " · " + dayAndTime(next) else times,
+                timesOf(store, plan),
                 style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (next != null) Palette.foreground.copy(alpha = 0.85f) else Faint),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -186,6 +185,17 @@ private fun PlanRow(
         // One whose day is past has nothing to turn on.
         if (plan.repeat != ChatPlan.Repeat.Once || next(plan)) Toggle(plan.on) { store.schedule.put(plan.copy(on = !plan.on)) }
     }
+}
+
+/** With the next one, where that isn't plain from them. */
+@Composable
+private fun timesOf(
+    store: ChatStore,
+    plan: ChatPlan,
+): String {
+    val times = whenOf(plan).replaceFirstChar { it.uppercase() }
+    val next = store.schedule.nextOf(plan)
+    return if (plan.repeat == ChatPlan.Repeat.Hours && next != null) times + " · " + dayAndTime(next) else times
 }
 
 /** When it was, or what went wrong. */
@@ -216,12 +226,32 @@ internal fun PlanView(
     plan: ChatPlan,
     onEdit: () -> Unit,
     onDismiss: () -> Unit,
+) {
+    var removing by remember { mutableStateOf(false) }
+    if (!removing) return PlanDetails(store, plan, onEdit, { removing = true }, onDismiss)
+    Sheet(stringResource(R.string.chat_plan_remove_ask), { removing = false }) {
+        BasicText(plan.title + "\n" + stringResource(R.string.chat_plan_remove_about), Modifier.padding(horizontal = 8.dp), style = Sans.copy(color = Faint))
+        Pills(Modifier.padding(top = 18.dp)) {
+            Pill(stringResource(R.string.chat_cancel)) { removing = false }
+            Pill(stringResource(R.string.chat_delete), filled = true) {
+                store.schedule.remove(plan)
+                onDismiss()
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanDetails(
+    store: ChatStore,
+    plan: ChatPlan,
+    onEdit: () -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
 ) = Sheet(plan.title, onDismiss) {
     val schedule = store.schedule
     val kept = schedule.kept[plan.name]
-    val next = schedule.nextOf(plan)
-    val times = whenOf(plan).replaceFirstChar { it.uppercase() }
-    BasicText(if (next == null || plan.repeat == ChatPlan.Repeat.Once) times else times + " · " + stringResource(R.string.chat_plan_next, dayAndTime(next)).replaceFirstChar { it.lowercase() }, Modifier.padding(horizontal = 14.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
+    BasicText(timesOf(store, plan), Modifier.padding(horizontal = 14.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
     var whole by remember { mutableStateOf(false) }
     BasicText(
         plan.message,
@@ -237,11 +267,8 @@ internal fun PlanView(
     }
     if (plan.repeat != ChatPlan.Repeat.Once || next(plan)) Switch(stringResource(R.string.chat_plan_on), plan.on) { schedule.put(plan.copy(on = it)) }
     val chat = plan.chat ?: kept?.chats?.firstOrNull()
-    if (chat != null) Action(stringResource(R.string.chat_plan_open), icon = ChatIcons.File, about = store.saved.firstOrNull { it.id == chat }?.title) { store.openId(chat) }
-    Action(stringResource(R.string.chat_plan_remove), Palette.red, ChatIcons.Delete) {
-        schedule.remove(plan)
-        onDismiss()
-    }
+    if (chat != null) Action(stringResource(R.string.chat_plan_open), icon = ChatIcons.Chat, about = store.saved.firstOrNull { it.id == chat }?.title) { store.openId(chat) }
+    Action(stringResource(R.string.chat_plan_remove), Palette.red, ChatIcons.Delete, onClick = onRemove)
     SheetHeading(stringResource(R.string.chat_runs))
     val runs = kept?.runs.orEmpty()
     if (runs.isEmpty()) BasicText(if (kept != null && kept.ranAt > 0) stringResource(R.string.chat_plan_ran, clock(kept.ranAt)) else stringResource(R.string.chat_runs_none), Modifier.padding(horizontal = 14.dp, vertical = 4.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))

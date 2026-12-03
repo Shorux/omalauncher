@@ -417,4 +417,6 @@
     <string name="chat_run_busy_why">Прошлый запуск ещё не закончился.</string>
     <string name="chat_run_cut_why">Лаунчер или Claude закрылся, не закончив.</string>
     <string name="chat_run_late_note">(Задача стояла на %1$s, а начинается в %2$s: телефон не дал раньше. Учти это, если время важно.)</string>
+    <string name="chat_plan_remove_ask">Удалить задачу?</string>
+    <string name="chat_plan_remove_about">Чаты, которые она начала, останутся.</string>
 </resources>

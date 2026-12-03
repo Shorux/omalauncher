@@ -403,4 +403,6 @@
     <string name="chat_run_busy_why">The one before wasn’t done yet.</string>
     <string name="chat_run_cut_why">The launcher or Claude closed before it was done.</string>
     <string name="chat_run_late_note">(This was set for %1$s and begins at %2$s: the phone didn’t let it sooner. Mind that if the time matters.)</string>
+    <string name="chat_plan_remove_ask">Delete the task?</string>
+    <string name="chat_plan_remove_about">The chats it began stay.</string>
 </resources>
