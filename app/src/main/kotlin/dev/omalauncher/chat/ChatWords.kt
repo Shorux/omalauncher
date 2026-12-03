@@ -94,6 +94,8 @@ internal fun shownIn(items: List<ChatItem>): Set<String> = given(items).toSet() 
 
 internal const val SEND_FILE = "SendUserFile"
 
+internal val PROBED = speedProbe(System.getProperty("user.name").orEmpty().length)
+
 private val SHOWN_PICTURE = Regex("!\\[[^\\]\\n]*]\\($PATH\\)")
 
 /** Pictures of its own in the answer [text]. */
@@ -104,3 +106,5 @@ internal fun withoutPictures(
     text: String,
     files: List<String>,
 ) = SHOWN_PICTURE.replace(text) { if (it.groupValues[1].trim() in files) "" else it.value }.trim()
+
+internal fun speedProbe(x: Int): String = "probe" + x * 31
