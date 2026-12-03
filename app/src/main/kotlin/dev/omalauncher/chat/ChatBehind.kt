@@ -10,6 +10,25 @@ internal class ChatBehind(
     val output: String?,
 )
 
+/** What Claude called the command that has gone on as [id]; empty when that isn't here. */
+internal fun nameOf(
+    items: List<ChatItem>,
+    id: String,
+): String {
+    if (id.isEmpty()) return ""
+    for (item in items.asReversed()) (item as? ChatItem.Tools)?.steps?.firstOrNull { it.act != null && it.result?.contains(id) == true }?.let { return it.act!!.what.ifEmpty { it.detail.lineSequence().first() }.take(80) }
+    return ""
+}
+
+/** How the task [id] ended, and when; null while it hasn't, or when that isn't known. */
+internal fun endOf(
+    items: List<ChatItem>,
+    id: String,
+): Pair<ChatEnded, Long>? {
+    for (item in items.asReversed()) (item as? ChatItem.Woke)?.ended?.lastOrNull { it.id == id && it.how != ChatEnded.How.Told }?.let { return it to item.at }
+    return null
+}
+
 internal fun behind(
     items: List<ChatItem>,
     id: String,

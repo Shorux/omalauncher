@@ -171,7 +171,6 @@
     <string name="chat_text_small">Мелкий</string>
     <string name="chat_text_normal">Обычный</string>
     <string name="chat_text_large">Крупный</string>
-    <string name="chat_text_largest">Самый крупный</string>
     <string name="chat_searching">Ищу в переписке…</string>
     <string name="chat_show_thoughts">Мысли Claude</string>
     <string name="chat_thoughts_never">Скрыть</string>
@@ -490,4 +489,25 @@
     <string name="chat_context_nearly">Контекст заполнен на %1$d%%</string>
     <string name="chat_compact_busy">Сжать контекст можно, когда Claude закончит.</string>
     <string name="chat_context_what">Что делать</string>
+    <!-- Fork: без связи -->
+    <string name="chat_net_none">Нет сети</string>
+    <string name="chat_net_gone">Нет связи с Claude.</string>
+    <string name="chat_net_held">Нет связи. Отправится само, когда она появится.</string>
+    <string name="chat_net_sends">Отправится, когда появится связь</string>
+    <string name="chat_net_planned">Продолжит сам, когда появится связь</string>
+    <string name="chat_net_later">Продолжить, когда будет связь</string>
+    <string name="chat_net_button">Когда будет связь</string>
+    <string name="chat_net_dont_send">Не отправлять</string>
+    <string name="chat_net_now">Попробовать сейчас</string>
+    <string name="chat_notify_whole">Прочитать целиком</string>
+    <string name="chat_background_for">В фоне %1$s: %2$s</string>
+    <string name="chat_behind_one">Фоновая задача</string>
+    <string name="chat_behind_ok">Готово</string>
+    <string name="chat_behind_bad">Не вышло</string>
+    <string name="chat_behind_halted">Остановлено</string>
+    <string name="chat_behind_unfinished">Прервалось, не закончив</string>
+    <string name="chat_behind_unfinished_of">Прервалось в фоне: %1$s</string>
+    <string name="chat_behind_unfinished_one">Фоновая задача прервалась</string>
+    <string name="chat_behind_quiet">Новых строк нет %1$s</string>
+    <string name="chat_agent_quiet">Новых шагов нет %1$s</string>
 </resources>
