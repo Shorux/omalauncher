@@ -150,6 +150,7 @@ class ChatShots {
             "named" to ::named,
             "ready" to ::ready,
             "said" to ::said,
+            "ranInChat" to ::ranInChat,
             "telegram" to ::telegram,
             "telegramLong" to ::telegramLong,
             // The last: it changes the screen.
@@ -1632,7 +1633,12 @@ class ChatShots {
         // Claude was at something of the user's, and that's told of.
         assertFalse(s.hush)
         store.sayIn(id(99), "в никуда", hush = true)
-        // The schedule hears of its own message only: not of what Claude was at before it.
+    }
+
+    /** The schedule hears of its own message only: not of what Claude was at before it. */
+    private fun ranInChat() {
+        // Nothing waits in between: the Claude that isn't there to start would end the work.
+        val s = working()
         val schedule = store.schedule
         val now = System.currentTimeMillis()
         schedule.keepForCheck(mapOf("night" to ChatSchedule.Kept(now, runs = listOf(ChatSchedule.Run(now, now)))))
