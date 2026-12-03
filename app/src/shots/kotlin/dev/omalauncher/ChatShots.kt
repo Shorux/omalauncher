@@ -87,6 +87,7 @@ class ChatShots {
             "question" to ::question,
             "options" to ::options,
             "details" to ::details,
+            "limits" to ::limits,
             "attach" to ::attach,
             "fresh" to ::fresh,
             "folded" to ::folded,
@@ -264,6 +265,11 @@ class ChatShots {
     private fun details() {
         opened()
         shot("11-details", MORE) { App() }
+    }
+
+    private fun limits() {
+        opened()
+        shot("40-limits", LIMITS) { App() }
     }
 
     private fun attach() {
@@ -629,10 +635,14 @@ class ChatShots {
         assertEquals(listOf(20, 12, 3), places.map { at -> s.items.take(s.items.indexOfFirst { it.key == at.key } + 1).count { it is ChatItem.User } })
         assertEquals(24, places[1].block)
         shot("37-found", long = true) { App() }
-        shot("38-found-earlier", OLDER, long = true) { App() }
+        // By what's in a long answer, and by what's nowhere.
+        store.openSaved(chat, "на второй полке")
+        settle { store.current!!.items.isNotEmpty() }
+        shot("38-found-long", long = true) { App() }
         store.openSaved(chat, "такого нет")
         settle { store.current!!.items.isNotEmpty() }
-        shot("39-found-none") { App() }
+        shot("39-found-none", long = true) { App() }
+        assertNull(store.current!!.find)
     }
 
     private fun times() {
@@ -878,7 +888,7 @@ class ChatShots {
         val MODEL = Touch(519f, 1982f)
         val PLUS = Touch(105f, 1982f)
         val NOTES = Touch(300f, 1726f)
-        val OLDER = Touch(800f, 2000f)
+        val LIMITS = Touch(759f, 220f)
         val FOLD = Touch(300f, 1512f)
         val QUEUED = Touch(250f, 1700f)
         val FIRST = Touch(300f, 745f, long = true)

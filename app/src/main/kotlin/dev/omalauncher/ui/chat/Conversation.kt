@@ -8,14 +8,7 @@ import dev.omalauncher.chat.FileChange
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.foundation.Image
-import dev.omalauncher.chat.ChatMode
 import androidx.compose.runtime.mutableStateMapOf
-import android.text.format.DateUtils
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.clickable
@@ -52,7 +45,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -77,7 +68,6 @@ import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
 import dev.omalauncher.chat.ChatDoing
 import dev.omalauncher.chat.ChatItem
-import dev.omalauncher.chat.ChatLimit
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.SavedChat
@@ -92,6 +82,7 @@ internal fun Conversation(
 ) {
     var options by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
+    var limits by remember { mutableStateOf(false) }
     var attaching by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<ChatItem.User?>(null) }
     var filesBack by remember { mutableStateOf<ChatItem.User?>(null) }
@@ -109,7 +100,7 @@ internal fun Conversation(
     if (finding != null) Find(session, finding)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))) {
-            if (finding != null) FindField(finding) { session.find = null } else Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground) { store.show(null) }
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { details = true }.padding(horizontal = 8.dp, vertical = 4.dp)) {
                     BasicText(session.title.ifEmpty { stringResource(R.string.chat_new) }, style = Sans.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -121,15 +112,14 @@ internal fun Conversation(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (!session.unused) {
-                    RoundButton(Mark.Plus, stringResource(R.string.chat_new), Palette.foreground) { store.openNew() }
-                    RoundButton(Mark.More, stringResource(R.string.chat_details), Palette.foreground) { details = true }
-                }
+                LimitsButton(store) { limits = true }
+                if (!session.unused) RoundButton(Mark.More, stringResource(R.string.chat_details), Palette.foreground) { details = true }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalFinding provides finding) { Transcript(store, session, onHold = { held = it }, onChanges = { changed = it }) } }
             val ask = session.asks.firstOrNull()
-            if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else if (finding != null) FindBar(session, finding) else Composer(store, session, onOptions = { options = true }, onAttach = { attaching = true })
+            if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, onOptions = { options = true }, onAttach = { attaching = true })
         }
+        if (limits) Limits(store, session) { limits = false }
         if (options) Options(store, session) { options = false }
         if (attaching) Attach(session) { attaching = false }
         changed?.let { Changes(store, session, it) { changed = null } }
@@ -161,10 +151,6 @@ internal fun Conversation(
                 onChanges = {
                     details = false
                     allChanged = true
-                },
-                onFind = {
-                    details = false
-                    session.find = ""
                 },
             ) { details = false }
         }
@@ -312,8 +298,7 @@ private fun Transcript(
             }
             if (session.hasEarlier) item(key = "earlier") { BasicText(stringResource(R.string.chat_loading_earlier), Modifier.fillMaxWidth().padding(vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, color = Faint, textAlign = TextAlign.Center)) }
         }
-        // The search has a way down of its own.
-        if (away && finding == null) {
+        if (away) {
             Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Container.compositeOver(Palette.background))) {
                 RoundButton(Mark.Down, stringResource(R.string.chat_to_end), Palette.foreground) { scope.launch { list.scrollToItem(0) } }
             }
@@ -390,36 +375,21 @@ internal fun Details(
     session: ChatSession,
     onOptions: () -> Unit,
     onChanges: () -> Unit,
-    onFind: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     val chat = store.saved.firstOrNull { it.id == session.id }
-    LaunchedEffect(session) { session.measure() }
     if (renaming && chat != null) return Rename(store, chat) { renaming = false }
     if (deleting && chat != null) return Delete(store, chat) { deleting = false }
     Sheet(session.title.ifEmpty { stringResource(R.string.chat_new) }, onDismiss) {
         BasicText(folderName(session.cwd), Modifier.padding(start = 14.dp, bottom = 6.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
-        if (session.context100 >= 0) Meter(stringResource(R.string.chat_context), stringResource(R.string.chat_context_value, session.contextTokens / 1000, session.context100), session.context100)
-        for (limit: ChatLimit in store.limits) {
-            val reset = if (limit.resetsAt > 0) DateUtils.getRelativeTimeSpanString(limit.resetsAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString().replaceFirstChar { it.lowercase() } else ""
-            Meter(stringResource(limit.label), stringResource(R.string.chat_limit_value, limit.percent, reset), limit.percent)
-        }
-        if (session.context100 < 0 && store.limits.isEmpty()) BasicText(stringResource(R.string.chat_context_later), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
         Choice(stringResource(R.string.chat_options), store.modelName(session.model) + " · " + stringResource(session.mode.label), false, onOptions)
         val openFolder = LocalOpenFolder.current
-        Action(stringResource(R.string.chat_find), icon = ChatIcons.Search, onClick = onFind)
         Action(stringResource(R.string.chat_changes), icon = ChatIcons.Changes, onClick = onChanges)
         Action(stringResource(R.string.chat_open_folder), icon = ChatIcons.Folder) { openFolder(session.cwd) }
         if (chat != null) {
             val pinned = chat.id in store.pins
-            if (!session.busy) {
-                Action(stringResource(R.string.chat_compact), icon = ChatIcons.Compress) {
-                    onDismiss()
-                    session.compact()
-                }
-            }
             Action(stringResource(if (pinned) R.string.chat_unpin else R.string.chat_pin), icon = ChatIcons.Pin) { store.pin(chat.id, !pinned) }
             Action(stringResource(R.string.chat_rename), icon = ChatIcons.Edit) { renaming = true }
         }

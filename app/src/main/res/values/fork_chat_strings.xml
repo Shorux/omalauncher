@@ -222,12 +222,6 @@
     <string name="chat_plan_remove">Delete the task</string>
     <string name="chat_plan_chats">Past runs</string>
     <string name="chat_plan_from">Repeat on a schedule</string>
-    <string name="chat_find">Find in chat</string>
-    <string name="chat_find_close">Close search</string>
-    <string name="chat_find_clear">Clear</string>
-    <string name="chat_find_count">%1$d of %2$d</string>
-    <string name="chat_find_older">Earlier one</string>
-    <string name="chat_find_newer">Later one</string>
     <string name="chat_lines_more">Lines more: %1$d</string>
     <string name="chat_made_created">created</string>
     <string name="chat_made_deleted">deleted</string>
@@ -240,6 +234,9 @@
     <string name="chat_file_back_same">It\'s the same now as it was before that.</string>
     <string name="chat_file_back_unknown">It can\'t go back: there\'s no copy from before that.</string>
     <string name="chat_file_back_done">It\'s as it was before that.</string>
+    <string name="chat_limits">Limits</string>
+    <string name="chat_limits_here">This chat</string>
+    <string name="chat_context_only_later">The context shows once Claude runs.</string>
     <plurals name="chat_steps">
         <item quantity="one">%1$d step</item>
         <item quantity="other">%1$d steps</item>
