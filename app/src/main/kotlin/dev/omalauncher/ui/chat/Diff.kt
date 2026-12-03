@@ -48,6 +48,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,8 +81,7 @@ private fun groundOf(
 @Composable
 private fun words(line: DiffLine): AnnotatedString {
     val tones = Tone.code
-    val plain = Palette.foreground
-    return remember(line, tones, plain) { AnnotatedString(line.text).shaded(line.shades, tones, line.changed, markOf(if (line.mark == '+') tones.plusMark else tones.minusMark, plain)) }
+    return remember(line, tones) { AnnotatedString(line.text).shaded(line.shades, tones, line.changed, markOf(if (line.mark == '+') tones.plusMark else tones.minusMark, tones.words)) }
 }
 
 /** Said, as the color under it can't be heard. */
@@ -116,7 +116,7 @@ internal fun Change(detail: String) {
                     }
                     Row(Modifier.fillMaxWidth().background(groundOf(line, Tone.code)).padding(horizontal = 14.dp, vertical = 1.dp)) {
                         Sign(line.mark, Modifier.padding(end = 8.dp))
-                        BasicText(words(line), style = CodeStyle, softWrap = false)
+                        BasicText(words(line), style = CodeStyle.copy(color = Tone.code.words), softWrap = false)
                     }
                 }
             }
@@ -215,6 +215,9 @@ private fun HiddenRow(
     contentAlignment = Alignment.CenterStart,
 ) { BasicText(if (row.count == 0) LineDiff.GAP else stringResource(if (row.opens) R.string.chat_lines_more else R.string.chat_lines_same, row.count), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = if (row.opens) FontWeight.Medium else FontWeight.Normal, color = if (row.opens) Palette.accent else Faint)) }
 
+/** What goes on in the next line stays further in than where it began, so that how deep the code is can be seen. */
+private fun under(text: String) = (7.8f * (text.takeWhile { it == ' ' || it == '\t' }.length.coerceAtMost(12) + 2)).sp
+
 @Composable
 private fun LineRow(
     line: DiffLine,
@@ -239,6 +242,6 @@ private fun LineRow(
                 Sign(line.mark, Modifier.padding(start = 8.dp, end = 6.dp).width(sign))
             }
         }
-        BasicText(words(line), (if (wraps) Modifier.weight(1f) else Modifier).padding(end = 12.dp, top = 1.dp, bottom = 1.dp), style = CodeStyle, softWrap = wraps)
+        BasicText(words(line), (if (wraps) Modifier.weight(1f) else Modifier).padding(end = 12.dp, top = 1.dp, bottom = 1.dp), style = CodeStyle.copy(color = Tone.code.words, textIndent = if (wraps) TextIndent(restLine = under(line.text)) else null), softWrap = wraps)
     }
 }

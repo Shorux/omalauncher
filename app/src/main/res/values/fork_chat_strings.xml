@@ -473,7 +473,7 @@
     <string name="chat_line_added">added</string>
     <string name="chat_line_removed">removed</string>
     <string name="chat_edit_one">Edit %1$d of %2$d</string>
-    <string name="chat_picture_save">Save to gallery</string>
+    <string name="chat_picture_save">Save</string>
     <string name="chat_picture_saved">Saved to gallery</string>
     <string name="chat_picture_not_saved">Couldn\'t be saved</string>
     <string name="chat_picture_unseen">The picture couldn\'t be opened</string>

@@ -2090,8 +2090,9 @@ class ChatShots {
                 val c = dev.omalauncher.ui.chat.Tone.contrast(tones.of(shade), ground)
                 assertTrue("$shade in $theme: $c", c >= 4.5f)
             }
-            val marked = tones.plusMark.compositeOver(tones.plusGround.compositeOver(Palette.background))
-            assertTrue("what's other in $theme", dev.omalauncher.ui.chat.Tone.contrast(Palette.foreground, marked) >= 4.5f)
+            for (marked in listOf(tones.plusMark.compositeOver(tones.plusGround.compositeOver(card)), tones.minusMark.compositeOver(tones.minusGround.compositeOver(Palette.background)))) {
+                assertTrue("what's other in $theme", dev.omalauncher.ui.chat.Tone.contrast(tones.words, marked) >= 4.5f)
+            }
         }
         Palette.apply(DARK)
         openedAs("Код") {
@@ -2208,13 +2209,16 @@ class ChatShots {
             screen.picture("144-changes-file")
             screen.press("Ещё строк")
             screen.press("Следующий")
-            screen.shows("Order15.kt")
+            screen.shows("Order8.kt")
             screen.picture("145-changes-next")
             screen.press("Действия с файлом")
             screen.picture("146-changes-menu")
             screen.press("Переносить строки")
             screen.press("Копировать путь")
-            screen.picture("147-changes-unwrapped")
+            Palette.apply(LIGHT)
+            screen.pass()
+            screen.picture("147-changes-unwrapped-light")
+            Palette.apply(DARK)
             dev.omalauncher.ui.chat.DiffLook.wraps = true
         }
     }
@@ -2272,7 +2276,7 @@ class ChatShots {
             screen.picture("148-pictures")
             screen.press("Экран (1).png")
             screen.shows("1 из 6")
-            screen.shows("Сохранить в галерею")
+            screen.shows("Сохранить")
             screen.picture("149-picture-whole")
         }
     }

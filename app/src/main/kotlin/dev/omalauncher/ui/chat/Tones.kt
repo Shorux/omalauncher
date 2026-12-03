@@ -47,6 +47,8 @@ internal object Tone {
         val minusGround: Color,
         val plusMark: Color,
         val minusMark: Color,
+        /** All other words of a diff, also over those. */
+        val words: Color,
     ) {
         fun of(shade: Shade) =
             when (shade) {
@@ -91,12 +93,15 @@ internal object Tone {
                 val minus = bad.copy(alpha = 0.13f)
                 val grounds = listOf(of.background, ground, plus.compositeOver(ground), minus.compositeOver(ground))
 
+                val marks = listOf(good, bad).map { it.copy(alpha = 0.24f) }
+
                 fun read(
                     color: Color,
                     to: Color,
+                    over: List<Color> = grounds,
                 ): Color {
                     var c = color
-                    repeat(30) { if (grounds.any { contrast(c, it) < READABLE }) c = lerp(c, to, 0.08f) }
+                    repeat(30) { if (over.any { contrast(c, it) < READABLE }) c = lerp(c, to, 0.08f) }
                     return c
                 }
                 val strong = if (of.isLight) Color.Black else Color.White
@@ -113,8 +118,9 @@ internal object Tone {
                     minus = read(bad, strong),
                     plusGround = plus,
                     minusGround = minus,
-                    plusMark = good.copy(alpha = 0.24f),
-                    minusMark = bad.copy(alpha = 0.24f),
+                    plusMark = marks[0],
+                    minusMark = marks[1],
+                    words = read(of.foreground, strong, grounds + marks[0].compositeOver(grounds[2]) + marks[1].compositeOver(grounds[3])),
                 )
             }
     }

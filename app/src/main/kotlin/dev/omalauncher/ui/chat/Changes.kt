@@ -241,9 +241,14 @@ private const val SMALL = 3
 /** Too much is in these for them to say anything. */
 private val WIDE = setOf("", "/root", "/root/.config", "/usr", "/var", "/sdcard")
 
+/** The second is before the tenth. */
+private fun order(change: FileChange) = NUMBER.replace(change.path.lowercase()) { it.value.padStart(9, '0') }
+
+private val NUMBER = Regex("\\d+")
+
 /** By the folders they're in, none too long and few of one or two files. */
 internal fun groups(changes: List<FileChange>): List<ChangeGroup> {
-    val all = split(changes.sortedBy { it.path })
+    val all = split(changes.sortedBy(::order))
     val (wide, named) = all.partition { it.folder in WIDE }
     return named.sortedBy { it.folder } + if (wide.isEmpty()) emptyList() else listOf(ChangeGroup("", wide.flatMap { it.files }))
 }
@@ -257,7 +262,7 @@ private fun split(files: List<FileChange>): List<ChangeGroup> {
     val below = files.groupBy { it.path.removePrefix("$own/").substringBefore('/', "") }
     val (big, small) = below.entries.partition { it.key.isNotEmpty() && it.value.size >= SMALL }
     val rest = small.flatMap { it.value }
-    return (if (rest.isEmpty()) emptyList() else listOf(ChangeGroup(own, rest.sortedBy { it.path }))) + big.flatMap { split(it.value) }
+    return (if (rest.isEmpty()) emptyList() else listOf(ChangeGroup(own, rest.sortedBy(::order)))) + big.flatMap { split(it.value) }
 }
 
 @Composable
