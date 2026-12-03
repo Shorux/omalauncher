@@ -360,24 +360,34 @@ private fun ChatRow(
                         R.string.chat_week -> DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
                         else -> DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR
                     }
-                BasicText(DateUtils.formatDateTime(LocalContext.current, at, shown), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (unread) Palette.accent else Faint))
+                BasicText(DateUtils.formatDateTime(LocalContext.current, at, shown), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (unread) Tone.good else Faint))
             }
-            if (unread) Box(Modifier.size(10.dp).clip(CircleShape).background(Palette.accent))
+            if (unread) Box(Modifier.size(10.dp).clip(CircleShape).background(Tone.good))
         }
         val state =
             when {
-                id in store.cut -> stringResource(R.string.chat_cut_short)
-                session != null && session.asks.isNotEmpty() -> stringResource(R.string.chat_waits)
-                session != null && session.busy -> doing(session)
-                id in store.elsewhere -> stringResource(R.string.chat_elsewhere)
-                session != null && session.draft.text.isNotBlank() -> stringResource(R.string.chat_draft, session.draft.text.toString().replace('\n', ' ').take(120))
+                id in store.cut -> stringResource(R.string.chat_cut_short) to Tone.bad
+                session != null && session.asks.isNotEmpty() -> stringResource(R.string.chat_waits) to Tone.waiting
+                session != null && session.busy -> doing(session) to Tone.working
+                id in store.elsewhere -> stringResource(R.string.chat_elsewhere) to Tone.working
+                session != null && session.draft.text.isNotBlank() -> stringResource(R.string.chat_draft, session.draft.text.toString().replace('\n', ' ').take(120)) to Palette.accent
                 else -> null
             }
-        BasicText(
-            store.hits[id] ?: state ?: last,
-            style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (state != null && id !in store.hits) Palette.accent else Faint),
-            maxLines = if (id in store.hits) 2 else 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        val found = store.hits[id]
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (found == null) {
+                when {
+                    id in store.cut -> Spot(Tone.bad)
+                    session != null && session.asks.isNotEmpty() -> Spot(Tone.waiting)
+                    session != null && session.busy || id in store.elsewhere -> Pulse(size = 8)
+                }
+            }
+            BasicText(
+                found ?: state?.first ?: last,
+                style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (found == null) state?.second ?: Faint else Faint),
+                maxLines = if (found != null) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

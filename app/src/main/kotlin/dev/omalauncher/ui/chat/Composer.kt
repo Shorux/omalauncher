@@ -131,8 +131,8 @@ internal fun Composer(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 RoundButton(Mark.Plus, stringResource(R.string.chat_attach), Palette.foreground) { onAttach() }
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Option(stringResource(session.mode.label), session.mode != ChatMode.Ask, onOptions)
-                    Option(store.modelName(session.model), false, onOptions)
+                    Option(stringResource(session.mode.label), toneOf(session.mode), onOptions)
+                    Option(store.modelName(session.model), Faint, onOptions)
                 }
                 if (speech.available && (empty || speech.listening)) {
                     RoundButton(Mark.Mic, stringResource(R.string.chat_dictate), if (speech.listening) Palette.background else Palette.foreground, background = if (speech.listening) Palette.accent else Color.Transparent) {
@@ -158,10 +158,10 @@ internal fun Composer(
 @Composable
 private fun Option(
     text: String,
-    on: Boolean,
+    color: Color,
     onClick: () -> Unit,
 ) = Box(Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 13.dp)) {
-    BasicText(text, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (on) Palette.accent else Faint), maxLines = 1)
+    BasicText(text, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = color), maxLines = 1)
 }
 
 /** A line each: what Claude will read at its next step, or now if the user says so. A tap on the words has the rest. */
@@ -174,7 +174,7 @@ private fun Queued(
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         BasicText(
             buildAnnotatedString {
-                withStyle(SpanStyle(color = Palette.accent)) { append(stringResource(if (message.urgent) R.string.chat_queued_now else R.string.chat_queued) + "  ") }
+                withStyle(SpanStyle(color = if (message.urgent) Tone.working else Tone.waiting)) { append(stringResource(if (message.urgent) R.string.chat_queued_now else R.string.chat_queued) + "  ") }
                 append(message.message.substringBefore(ChatThread.FILES_MARK))
             },
             Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { more = !more }.padding(vertical = 10.dp),
@@ -211,7 +211,8 @@ private fun Tasks(session: ChatSession) {
         if (!open) return
     }
     for (task in tasks) {
-        Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spot(Tone.working, 6)
             BasicText(
                 if (tasks.size == 1) stringResource(R.string.chat_background_one, task.about) else task.about,
                 Modifier.weight(1f),
@@ -344,7 +345,7 @@ internal fun Options(
     onDismiss: () -> Unit,
 ) = Sheet(stringResource(R.string.chat_options), onDismiss) {
     SheetHeading(stringResource(R.string.chat_options_mode))
-    for (mode in ChatMode.entries) Choice(stringResource(mode.label), stringResource(mode.about), session.mode == mode) { session.chooseMode(mode) }
+    for (mode in ChatMode.entries) Choice(stringResource(mode.label), stringResource(mode.about), session.mode == mode, toneOf(mode)) { session.chooseMode(mode) }
     val current = store.models.firstOrNull { it.id == (session.model ?: "default") }
     val efforts = current?.efforts.orEmpty()
     if (efforts.isNotEmpty()) {

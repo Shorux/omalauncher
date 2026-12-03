@@ -1,5 +1,6 @@
 package dev.omalauncher
 
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
@@ -93,6 +94,7 @@ class ChatShots {
         for ((name, draw) in listOf<Pair<String, () -> Unit>>(
             "list" to ::list,
             "listLight" to ::listLight,
+            "tones" to ::tones,
             "finished" to ::finished,
             "finishedLight" to ::finishedLight,
             "live" to ::live,
@@ -238,6 +240,27 @@ class ChatShots {
     private fun listLight() {
         Palette.apply(LIGHT)
         shot("02-list-light") { App() }
+    }
+
+    /** Every color that means something reads on the chat's cards, in any theme, and is of its own hue. */
+    private fun tones() {
+        val ristretto = DARK + mapOf("blue" to "#f38d70", "yellow" to "#f9cc6c", "magenta" to "#a8a9eb", "orange" to "#fb9a77")
+        val latte = mapOf("mode" to "light", "background" to "#eff1f5", "foreground" to "#4c4f69", "blue" to "#1e66f5", "yellow" to "#df8e1d", "green" to "#40a02b", "red" to "#d20f39", "magenta" to "#ea76cb")
+        val grey = mapOf("mode" to "dark", "background" to "#000000", "foreground" to "#ffffff", "blue" to "#888888", "yellow" to "#cccccc", "green" to "#aaaaaa", "red" to "#777777")
+        for (theme in listOf(DARK, LIGHT, ristretto, latte, grey, emptyMap())) {
+            Palette.apply(theme)
+            val tone = dev.omalauncher.ui.chat.Tone
+            val card = Palette.foreground.copy(alpha = 0.12f).compositeOver(Palette.background)
+            val all = listOf(tone.working, tone.waiting, tone.good, tone.bad, tone.thought, tone.orange)
+            for ((i, color) in all.withIndex()) {
+                val c = tone.contrast(color, card)
+                assertTrue("$i of $theme: $c", c >= 4.5f)
+            }
+            assertEquals("$theme", all.size, all.toSet().size)
+            assertTrue("a blue that's blue in $theme", tone.working.blue > tone.working.red)
+        }
+        Palette.apply(ristretto)
+        shot("84-colors") { App() }
     }
 
     private fun finished() {

@@ -294,7 +294,7 @@ internal fun WorkRun(
                 }
             BasicText(label, Modifier.weight(1f, fill = !small), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = if (live) Palette.foreground else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (live && latest.at > 0 && latest.result == null) BasicText(since(latest.at), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
-            if (tools.any { it.failed }) Box(Modifier.size(8.dp).clip(CircleShape).background(Palette.red))
+            if (tools.any { it.failed }) Box(Modifier.size(8.dp).clip(CircleShape).background(Tone.bad))
             Glyph(if (open) Mark.Up else Mark.Down, Faint, 14)
         }
         when {
@@ -309,7 +309,7 @@ internal fun WorkRun(
                     BasicText(
                         stepLabel(act),
                         Modifier.fillMaxWidth().clickable { opened[step.id] = !shown }.padding(horizontal = 16.dp, vertical = 9.dp),
-                        style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (step.failed) Palette.red else Palette.foreground),
+                        style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (step.failed) Tone.bad else Palette.foreground),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -325,7 +325,7 @@ internal fun WorkRun(
 @Composable
 private fun Thought(text: String) =
     Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
-        Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(Palette.accent.copy(alpha = 0.5f)))
+        Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(Tone.thought.copy(alpha = 0.7f)))
         Box(Modifier.padding(start = 12.dp)) { SelectionContainer { Markdown(text.trim(), Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, fontStyle = FontStyle.Italic, color = Palette.foreground.copy(alpha = 0.75f))) } }
     }
 
@@ -376,7 +376,9 @@ internal fun Note(
         }
         return
     }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Palette.red.copy(alpha = 0.14f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // It goes on by itself, or will: nothing broke.
+    val tone = if (item.until > 0 || !item.canContinue) Tone.waiting else Tone.bad
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(tone.copy(alpha = 0.14f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SelectionContainer { BasicText(item.text, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp)) }
         val login = LocalLogin.current
         if ("/login" in item.text) Pill(stringResource(R.string.chat_login), filled = true, onClick = login) else if (later != null) Later(item.until, later) else if (onContinue != null) Pill(stringResource(R.string.chat_continue), filled = true, onClick = onContinue)

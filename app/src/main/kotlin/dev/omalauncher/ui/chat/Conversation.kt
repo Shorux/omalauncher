@@ -111,7 +111,7 @@ internal fun Conversation(
                     val full = if (session.context100 >= 0) " · " + stringResource(R.string.chat_context_short, session.context100) else ""
                     BasicText(
                         if (session.busyElsewhere) stringResource(R.string.chat_elsewhere) else folderName(session.cwd) + full,
-                        style = Sans.copy(fontSize = 13.sp, lineHeight = 17.sp, color = if (session.busyElsewhere) Palette.accent else Faint),
+                        style = Sans.copy(fontSize = 13.sp, lineHeight = 17.sp, color = if (session.busyElsewhere) Tone.working else Faint),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

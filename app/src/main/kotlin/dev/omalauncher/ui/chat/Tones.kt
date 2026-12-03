@@ -1,0 +1,99 @@
+package dev.omalauncher.ui.chat
+
+import android.graphics.Color.RGBToHSV
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import dev.omalauncher.chat.ChatMode
+import dev.omalauncher.ui.Palette
+import dev.omalauncher.ui.ThemePalette
+
+/**
+ * Fork: colors that mean something, the same everywhere in the chat; what they say is always in words or a shape, too.
+ * The theme's own where it's really of that color (one's "blue" can be orange), and always plain to read on its cards.
+ */
+internal object Tone {
+    /** Claude is at it. */
+    val working get() = tones.working
+
+    /** It waits for the user, or wants a look. */
+    val waiting get() = tones.waiting
+
+    val good get() = tones.good
+    val bad get() = tones.bad
+
+    /** Thoughts and plans. */
+    val thought get() = tones.thought
+    val orange get() = tones.orange
+
+    private var made: Tones? = null
+    private val tones get() = made?.takeIf { it.of === Palette.current } ?: Tones(Palette.current).also { made = it }
+
+    private class Tones(
+        val of: ThemePalette,
+    ) {
+        private val card = of.foreground.copy(alpha = 0.12f).compositeOver(of.background)
+
+        private fun tone(
+            names: List<String>,
+            hues: ClosedFloatingPointRange<Float>,
+            dark: Long,
+            light: Long,
+        ): Color {
+            val own = names.mapNotNull { of.named[it] }.firstOrNull { it.hue()?.let { h -> h in hues || h + 360 in hues } == true }
+            var color = own ?: Color(if (of.isLight) light else dark)
+            repeat(20) { if (contrast(color, card) < READABLE) color = lerp(color, if (of.isLight) Color.Black else Color.White, 0.08f) }
+            return color
+        }
+
+        val working = tone(listOf("blue", "bright_blue"), 195f..240f, 0xFF7DB4FF, 0xFF1F5FBF)
+        val waiting = tone(listOf("yellow", "bright_yellow"), 36f..62f, 0xFFF5C95C, 0xFF805600)
+        val good = tone(listOf("green", "bright_green"), 75f..165f, 0xFF9FDB7A, 0xFF2E7033)
+        val bad = tone(listOf("red", "bright_red"), 335f..375f, 0xFFFF7A8E, 0xFFBA1F3C)
+        val thought = tone(listOf("magenta", "bright_magenta"), 236f..320f, 0xFFB9A7F5, 0xFF6A46B8)
+        val orange = tone(listOf("orange"), 12f..36f, 0xFFFFA873, 0xFF9C4710)
+    }
+
+    const val READABLE = 4.5f
+
+    /** Null for a grey. */
+    private fun Color.hue(): Float? {
+        val hsv = FloatArray(3)
+        val c = toArgb()
+        RGBToHSV(c shr 16 and 255, c shr 8 and 255, c and 255, hsv)
+        return hsv[0].takeIf { hsv[1] > 0.2f }
+    }
+
+    fun contrast(
+        a: Color,
+        b: Color,
+    ): Float {
+        val (light, dark) = listOf(a.luminance(), b.luminance()).sortedDescending()
+        return (light + 0.05f) / (dark + 0.05f)
+    }
+}
+
+/** Of a limit, or the context. */
+internal fun fullness(percent: Int) = if (percent >= 85) Tone.bad else if (percent >= 60) Tone.waiting else Tone.good
+
+internal fun toneOf(mode: ChatMode) =
+    when (mode) {
+        ChatMode.Ask -> Faint
+        ChatMode.Edits -> Tone.working
+        ChatMode.Auto -> Tone.waiting
+        ChatMode.Plan -> Tone.thought
+    }
+
+/** What a file is shows before its name is read. */
+internal fun toneOfFile(name: String) =
+    when (name.substringAfterLast('.', "").lowercase()) {
+        "pdf" -> Tone.bad
+        "xls", "xlsx", "ods", "csv", "tsv", "apk" -> Tone.good
+        "doc", "docx", "odt", "rtf", "txt", "md" -> Tone.working
+        "ppt", "pptx", "odp", "html", "htm", "svg" -> Tone.orange
+        "zip", "7z", "rar", "gz", "xz", "zst", "tar", "tgz" -> Tone.waiting
+        "mp3", "ogg", "opus", "m4a", "wav", "flac", "mp4", "mkv", "webm", "mov" -> Tone.thought
+        else -> Faint
+    }
