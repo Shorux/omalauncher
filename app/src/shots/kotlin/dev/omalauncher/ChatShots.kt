@@ -2113,7 +2113,7 @@ class ChatShots {
         // More than the field shows, and what's being said is in sight.
         shot("157-heard") {
             Box(Modifier.fillMaxSize().background(Palette.background).padding(top = 80.dp)) {
-                dev.omalauncher.ui.chat.Heard(dev.omalauncher.ui.chat.Spoken(LONG_MESSAGE + "\n" + LONG_MESSAGE, 300, 300, "и сразу скажи словами, что изменилось в каждой плитке"), "Слушаю…", false, Modifier.padding(16.dp)) {}
+                dev.omalauncher.ui.chat.Heard(dev.omalauncher.ui.chat.Spoken(LONG_MESSAGE + "\n" + LONG_MESSAGE, 311, 311, "и сразу скажи словами, что изменилось в каждой плитке"), "Слушаю…", false, Modifier.padding(16.dp)) {}
             }
         }
         org.robolectric.RuntimeEnvironment.setQualifiers("+w360dp-h800dp")
@@ -2159,14 +2159,16 @@ class ChatShots {
                 dev.omalauncher.voice.Speech.spoken("и проверь")
                 screen.pass()
                 assertEquals("Поправь отступы и проверь", s.draft.text.toString())
+                val sent = s.said
                 screen.press("Надиктовать")
                 screen.press("Отправить")
                 assertEquals("it waits for the last words", "Поправь отступы и проверь", s.draft.text.toString())
                 dev.omalauncher.voice.Speech.spoken("на плитке")
                 screen.pass()
+                assertEquals("sent once, with them", sent + 1, s.said)
                 // There's no Claude here to take it, so it's in the field again.
-                assertEquals("Поправь отступы и проверь на плитке", s.items.filterIsInstance<ChatItem.User>().last().text)
                 settle { !s.busy }
+                assertEquals("Поправь отступы и проверь на плитке", s.draft.text.toString())
             }
 
             Palette.apply(LIGHT)

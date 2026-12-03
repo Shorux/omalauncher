@@ -82,9 +82,12 @@ internal fun Limits(
     if (limits.isEmpty()) Meaning(stringResource(R.string.chat_limits_later))
     val full = session.context100
     SheetHeading(stringResource(R.string.chat_limits_here))
-    if (full < 0) return@Sheet Meaning(stringResource(R.string.chat_context_later))
-    Meter(stringResource(R.string.chat_context), stringResource(R.string.chat_context_value, session.contextTokens / 1000, full), full)
-    Meaning(stringResource(R.string.chat_context_is) + " " + stringResource(if (full >= FULL) R.string.chat_context_full else if (full >= FILLING) R.string.chat_context_filling else R.string.chat_context_free))
+    if (full < 0) {
+        Meaning(stringResource(R.string.chat_context_later))
+    } else {
+        Meter(stringResource(R.string.chat_context), stringResource(R.string.chat_context_value, session.contextTokens / 1000, full), full)
+        Meaning(stringResource(R.string.chat_context_is) + " " + stringResource(if (full >= FULL) R.string.chat_context_full else if (full >= FILLING) R.string.chat_context_filling else R.string.chat_context_free))
+    }
     if (session.id == null) return@Sheet
     val compact = {
         onDismiss()
