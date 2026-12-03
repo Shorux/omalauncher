@@ -1,6 +1,5 @@
 package dev.omalauncher.ui.chat
 
-import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -32,18 +31,17 @@ internal class Reading(
 
     private var newest: Any? = null
     private var tapped: Any? = null
-    private var tappedAt = 0L
+    private var taps = 0
 
     private fun atEnd() = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < NEAR_PX
 
     /** The row [key] is about to open or close: its top stays. */
     fun tap(key: Any) {
-        println("DBG tap $key")
         tapped = key
-        tappedAt = SystemClock.uptimeMillis()
+        taps++
     }
 
-    fun opens(key: Any) = tapped == key && SystemClock.uptimeMillis() - tappedAt < OPENS_MS
+    fun opens(key: Any) = tapped == key
 
     /** [by] rows come under the row [key], or go. */
     fun unfold(
@@ -54,9 +52,13 @@ internal class Reading(
         list.requestScrollToItem((row.index + by).coerceAtLeast(0), -row.offset)
     }
 
+    /** Once it's open, with the pictures in it. */
     suspend fun look() {
+        val tap = taps
         repeat(3) { withFrameNanos {} }
         follows = atEnd()
+        repeat(OPENS_FRAMES) { withFrameNanos {} }
+        if (tap == taps) tapped = null
     }
 
     /** After the rows are known and before they're laid. */
@@ -76,7 +78,7 @@ internal class Reading(
 
     private companion object {
         const val NEAR_PX = 40
-        const val OPENS_MS = 600
+        const val OPENS_FRAMES = 30
     }
 }
 
@@ -143,7 +145,6 @@ private fun Modifier.steady(
     held.again.intValue
     val drawn = measurable.measure(limits)
     held.real = drawn.height
-    if (held.shown >= 0 && held.shown != drawn.height) println("DBG measure $key shown=${held.shown} next=${held.next} real=${drawn.height} waits=${held.waits} opens=${reading.opens(key)} newest=$newest follows=${reading.follows}")
     if (held.next >= 0) held.shown = held.next
     held.next = -1
     val keeps = held.shown >= 0 && held.shown != drawn.height && (reading.opens(key) || newest && !reading.follows)
@@ -154,7 +155,6 @@ private fun Modifier.steady(
             // Moving it now would stop the finger.
             snapshotFlow { reading.list.isScrollInProgress }.first { !it }
             val row = reading.list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
-            println("DBG $key real=${held.real} shown=${held.shown} row=${row?.index}/${row?.offset}/${row?.size} opens=${reading.opens(key)} follows=${reading.follows} first=${reading.list.firstVisibleItemIndex}/${reading.list.firstVisibleItemScrollOffset}")
             // Back at the end, the newest words are what's wanted.
             if (row != null && (reading.opens(key) || !reading.follows)) reading.list.requestScrollToItem(row.index, held.real - held.shown - row.offset)
             held.next = held.real
