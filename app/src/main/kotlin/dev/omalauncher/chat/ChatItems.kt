@@ -343,7 +343,8 @@ class ChatThread(
             // Written while Claude was working.
             "attachment" -> line.optJSONObject("attachment")?.takeIf { it.optString("type") == "queued_command" }?.let {
                 handedBack(it.optJSONObject("origin"), meanwhile = true)
-                userContent(it.opt("prompt"), stopped, it.optString("source_uuid"), meanwhile = true)
+                // Another Claude's words aren't the user's.
+                if (it.optJSONObject("origin")?.optString("kind") != "peer") userContent(it.opt("prompt"), stopped, it.optString("source_uuid"), meanwhile = true)
             }
         }
     }

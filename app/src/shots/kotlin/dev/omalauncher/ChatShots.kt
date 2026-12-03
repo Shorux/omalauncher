@@ -519,6 +519,10 @@ class ChatShots {
         assertEquals(listOf("Tools", "Reply", "Woke", "Reply"), items.map { it.javaClass.simpleName })
         assertEquals(listOf("Третий", "Всё на месте"), (items[2] as ChatItem.Woke).ended.single().let { listOf(it.about, it.said) })
         assertEquals(listOf("Всё на месте", 5), agent(0).let { listOf(it.said, it.tools) })
+        // Read while Claude is at work, it's no message of the user's.
+        thread.saved(JSONObject("""{"type":"attachment","uuid":"7","timestamp":"2026-12-03T10:02:00.000Z","attachment":{"type":"queued_command","prompt":"Another Claude session sent a message:","origin":{"kind":"peer","from":"a3","handback":true,"handbackReportText":"Ещё раз"}}}"""), "")
+        assertEquals(4, items.size)
+        assertEquals("Ещё раз", agent(0).said)
         record.writeText(line("user", "Проверь", 1) + line("assistant", use("s1", "Read", JSONObject().put("file_path", "/root/log.txt")), 2) + line("assistant", use("s2", "SubagentHandback", JSONObject().put("message", "Отчёт **целиком**")), 3))
         assertEquals("Отчёт **целиком**", dev.omalauncher.chat.agentWork(record, "").report)
     }
