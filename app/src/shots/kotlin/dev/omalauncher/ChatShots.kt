@@ -123,6 +123,7 @@ class ChatShots {
             "speed" to ::speed,
             "branch" to ::branch,
             "compacted" to ::compacted,
+            "notified" to ::notified,
             "ready" to ::ready,
             "said" to ::said,
             "telegram" to ::telegram,
@@ -636,6 +637,62 @@ class ChatShots {
         assertEquals(listOf(first.text, "А температуру сделай мельче"), b.items.filterIsInstance<ChatItem.User>().map { it.text })
         assertEquals(was, s.items.size)
         assertTrue(second.after in store.transcript(b.id!!)!!.readText())
+    }
+
+    /** The answer's notification gets what Claude suggests, and a tap on that says it. */
+    private fun notified() {
+        val nm = context.getSystemService(android.app.NotificationManager::class.java)
+        nm.cancelAll()
+
+        fun now() = nm.activeNotifications.single().notification
+
+        fun text(n: android.app.Notification) = n.extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT).toString()
+
+        fun answered(s: ChatSession) {
+            stream(s, """{"type":"message_start"}""")
+            s.read(JSONObject().put("type", "result").put("result", ANSWER))
+        }
+
+        fun suggest(
+            s: ChatSession,
+            words: String,
+        ) = s.read(JSONObject().put("type", "prompt_suggestion").put("suggestion", words))
+        val s = opened()
+        store.shown = false
+        answered(s)
+        assertEquals(listOf("Ответить"), now().actions.map { it.title })
+        suggest(s, "Подними влажность")
+        assertEquals(listOf("Подними влажность", "Ответить"), now().actions.map { it.title })
+        assertTrue(now().flags and android.app.Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        now().actions[0].actionIntent.send()
+        settle { (s.items.last { it is ChatItem.User } as ChatItem.User).text == "Подними влажность" }
+        assertEquals(0, nm.activeNotifications.size)
+        settle { !s.busy }
+        // A long one is there to be read whole.
+        val long = "Сделай, чтобы отступы сохранялись и после смены темы, и проверь на узкой плитке"
+        answered(s)
+        suggest(s, long)
+        assertEquals(listOf("Отправить подсказку", "Ответить"), now().actions.map { it.title })
+        println("notified: " + text(now()))
+        assertTrue(text(now()), long in text(now()) && text(now()).lines().size <= 6)
+        // Too late once something else was said.
+        val old = now().actions[0].actionIntent
+        val asked = s.items.count { it is ChatItem.User }
+        s.sendWords("Другое")
+        settle { !s.busy }
+        old.send()
+        repeat(5) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
+        assertEquals(asked + 1, s.items.count { it is ChatItem.User })
+        // Put away by the user, it doesn't come back.
+        answered(s)
+        nm.cancelAll()
+        suggest(s, "Ещё")
+        assertEquals(0, nm.activeNotifications.size)
+        // Nor is there one while the chat is in front.
+        store.shown = true
+        answered(s)
+        suggest(s, "Ещё раз")
+        assertEquals(0, nm.activeNotifications.size)
     }
 
     private fun ready() {

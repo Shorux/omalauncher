@@ -267,7 +267,9 @@ class ChatSession(
 
     private fun suggest(words: String?) {
         suggested = words
-        id?.let { store.keepSuggested(it, words, talk.lastAssistant) }
+        val id = id ?: return
+        store.keepSuggested(id, words, talk.lastAssistant)
+        if (words != null) store.tellSuggested(id, words)
     }
 
     /** Counts what was said, for the screen to go to it. */
@@ -1100,7 +1102,7 @@ class ChatSession(
         measure()
         val hushed = hush && !ev.optBoolean("is_error")
         hush = false
-        if (!wasStopped && !hushed && !said.trimStart().startsWith(ChatPlan.QUIET)) store.tell(this, context.getString(R.string.chat_notify_done), said)
+        if (!wasStopped && !hushed && !said.trimStart().startsWith(ChatPlan.QUIET)) store.tell(this, context.getString(R.string.chat_notify_done), said, answer = true)
         store.refresh()
         scheduleIdle()
         sayAfterStop()

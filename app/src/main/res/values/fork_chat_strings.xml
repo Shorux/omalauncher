@@ -298,4 +298,6 @@
     <string name="chat_suggest">Suggest what to say</string>
     <string name="chat_suggest_about">After its answer Claude offers the next message, from what the chat is about. A tap sends it, holding it puts it in the field to be changed.</string>
     <string name="chat_suggested_change">Change before sending</string>
+    <string name="chat_notify_suggested">Suggestion: “%1$s”</string>
+    <string name="chat_notify_send">Send suggestion</string>
 </resources>

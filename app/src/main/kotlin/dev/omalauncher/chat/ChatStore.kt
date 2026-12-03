@@ -664,6 +664,8 @@ class ChatStore(
 
     /** Once, as the launcher starts. */
     fun tellCut() {
+        // Notifications from before are still there.
+        answerer
         prefs.edit { putStringSet(WORKING, workingNow.toSet()) }
         if (cut.isEmpty()) return
         files.execute {
@@ -800,10 +802,27 @@ class ChatStore(
         what: String,
         text: String?,
         ask: ChatAsk? = null,
+        answer: Boolean = false,
     ) {
         if (shown && current === session) return
-        session.id?.let { read(it, false) }
+        session.id?.let {
+            read(it, false)
+            if (answer) answers[it] = Triple(session.title, what, text) else answers -= it
+        }
         post(session.id, session.title, what, text, ask)
+    }
+
+    /** Answers told of last, by chat. */
+    private val answers = HashMap<String, Triple<String, String, String?>>()
+
+    /** It comes a moment after the answer: added to its notification, if that's still there, without another sound. */
+    internal fun tellSuggested(
+        id: String,
+        words: String,
+    ) {
+        val (title, what, text) = answers.remove(id) ?: return
+        if (!suggests || context.getSystemService(NotificationManager::class.java).activeNotifications.none { it.tag == CHANNEL && it.id == id.hashCode() }) return
+        post(id, title, what, text, null, suggested = words)
     }
 
     private val icon by lazy { runCatching { context.assets.open("icons/agent-claude.png").use(BitmapFactory::decodeStream) }.getOrNull() }
@@ -815,13 +834,17 @@ class ChatStore(
         text: String?,
         ask: ChatAsk?,
         goOn: Boolean = false,
+        suggested: String? = null,
     ) {
         val nm = context.getSystemService(NotificationManager::class.java)
         if (!nm.areNotificationsEnabled()) return
         nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.chat_name), NotificationManager.IMPORTANCE_HIGH))
         val code = id.hashCode()
         val open = PendingIntent.getActivity(context, code, ChatActivity.intent(context, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val body = text?.let { if (ask == null) plainStart(it, NOTIFIED) else it.trim().take(NOTIFIED) }?.ifEmpty { null }
+        // Nothing is sent that wasn't there to read: what a button has no room for is in the text, which is shorter then.
+        val onButton = suggested != null && suggested.length <= BUTTON
+        val said = text?.let { if (ask != null) it.trim().take(NOTIFIED) else if (suggested == null || onButton) plainStart(it, NOTIFIED) else plainStart(it, NOTIFIED - suggested.length.coerceAtMost(NOTIFIED / 2)).lines().take(4).joinToString("\n") }
+        val body = listOfNotNull(said?.ifEmpty { null }, suggested?.takeUnless { onButton }?.let { context.getString(R.string.chat_notify_suggested, it) }).joinToString("\n\n").ifEmpty { null }
         val n =
             Notification
                 .Builder(context, CHANNEL)
@@ -833,6 +856,7 @@ class ChatStore(
                 .setStyle(body?.let { Notification.BigTextStyle().bigText(it) })
                 .setContentIntent(open)
                 .setAutoCancel(true)
+                .setOnlyAlertOnce(suggested != null)
         if (ask != null && id != null) {
             answerer
             for (allow in listOf(false, true)) {
@@ -849,8 +873,15 @@ class ChatStore(
             n.addAction(Notification.Action.Builder(null, context.getString(R.string.chat_continue), go).build())
         }
         // An answer takes the next words right there; what it waits for leave with takes buttons.
-        if (ask == null && id != null && this.open.any { it.id == id && it.asks.isEmpty() }) {
+        if (ask == null && id != null && this.open.none { it.id == id && it.asks.isNotEmpty() }) {
             answerer
+            if (suggested != null) {
+                val intent = Intent(SUGGESTION).setPackage(context.packageName).putExtra("id", id).putExtra(WORDS, suggested)
+                val send = PendingIntent.getBroadcast(context, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                val action = Notification.Action.Builder(null, if (onButton) suggested else context.getString(R.string.chat_notify_send), send)
+                if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
+                n.addAction(action.build())
+            }
             val words = RemoteInput.Builder(WORDS).setLabel(context.getString(R.string.chat_message)).build()
             val intent = Intent(REPLY).setPackage(context.packageName).putExtra("id", id)
             val send = PendingIntent.getBroadcast(context, code, intent, (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0) or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -862,15 +893,19 @@ class ChatStore(
     }
 
     private val answerer by lazy {
-        context.registerNotExported(IntentFilter(ANSWER).apply { addAction(REPLY) }) { intent ->
+        context.registerNotExported(IntentFilter(ANSWER).apply { listOf(REPLY, SUGGESTION).forEach(::addAction) }) { intent ->
             val id = intent.getStringExtra("id") ?: return@registerNotExported
             context.getSystemService(NotificationManager::class.java).cancel(CHANNEL, id.hashCode())
-            val session = open.firstOrNull { it.id == id } ?: return@registerNotExported
-            if (intent.action == REPLY) {
-                session.sendWords(RemoteInput.getResultsFromIntent(intent)?.getCharSequence(WORDS)?.toString().orEmpty())
+            if (intent.action != ANSWER) {
+                val suggested = intent.getStringExtra(WORDS).takeIf { intent.action == SUGGESTION }
+                // Something else was said meanwhile.
+                if (suggested != null && suggested != prefs.getString(SUGGESTED + id, null)?.substringAfter('\n')) return@registerNotExported
+                // The launcher may have begun anew since.
+                sayIn(id, suggested ?: RemoteInput.getResultsFromIntent(intent)?.getCharSequence(WORDS)?.toString().orEmpty(), hush = false)
                 read(id, true)
                 return@registerNotExported
             }
+            val session = open.firstOrNull { it.id == id } ?: return@registerNotExported
             val ask = session.asks.firstOrNull { it.id == intent.getStringExtra("ask") } ?: return@registerNotExported
             if (intent.getBooleanExtra("allow", false)) session.allow(ask, always = false) else session.deny(ask)
         }
@@ -890,6 +925,10 @@ class ChatStore(
         const val UNREAD = "unread"
         const val SCALE = "textScale"
         val SKIPPED = setOf("node_modules", "build", "target", "dist", "__pycache__", "venv")
+        const val SUGGESTION = "dev.omalauncher.CHAT_SUGGESTION"
+
+        /** So many letters fit on a notification's button beside another. */
+        const val BUTTON = 22
         const val REPLY = "dev.omalauncher.CHAT_REPLY"
         const val THOUGHTS = "thoughts"
         const val SHOW_THOUGHTS = "showThoughts"
