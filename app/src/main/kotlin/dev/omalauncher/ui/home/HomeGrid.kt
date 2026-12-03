@@ -711,7 +711,7 @@ internal fun HomeGrid(
             CompositionLocalProvider(LocalLongPressClaim provides claims) {
                 // Composing the page beyond, a face's shaders drawn with it, as a swipe started held up its first frames.
                 val homeCovered = LocalHomeCovered.current
-                HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 2, key = { slots.getOrNull(it)?.first() ?: -it }, userScrollEnabled = !locked) { slot ->
+                HorizontalPager(pager, Modifier.fillMaxSize().graphicsLayer { blurBy(FOLDER_BLUR * arrange.folderShown.coerceIn(0f, 1f)) }, beyondViewportPageCount = 2, key = { slots.getOrNull(it)?.first() ?: -it }, userScrollEnabled = !locked) { slot ->
                     val shown = pagesAt(slot, slots)
                     val g = gridFor(shown, grid to wide)
                     val covered = remember(homeCovered, pager, slot) { { homeCovered() || pager.layoutInfo.visiblePagesInfo.none { it.index == slot } } }

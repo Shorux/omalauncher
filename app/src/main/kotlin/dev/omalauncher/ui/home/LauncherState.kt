@@ -107,12 +107,10 @@ class LauncherState {
 
     fun open() = animate(1f, Spring.StiffnessMediumLow)
 
-    // Fork: the keyboard leaves together with the drawer, not after it.
+    // Fork: the keyboard leaves together with the drawer, not after it. The bar keeps its focus until the drawer is gone
+    // (PromptBar drops it then): without a field, Gboard changed to its other layout while it slid away.
     fun close() = run {
-        if (drawer.value > 0f) {
-            promptRequest = PromptRequest.Release
-            dev.omalauncher.apps.LaunchOrigin.hideKeyboard()
-        }
+        if (drawer.value > 0f) dev.omalauncher.apps.LaunchOrigin.hideKeyboard()
         animate(0f, Spring.StiffnessMedium)
     }
 
@@ -135,10 +133,7 @@ class LauncherState {
     fun dragBy(fraction: Float) = scope.launch {
         if (fraction != 0f) lastDragUp = fraction > 0
         // Fork: pulling an open drawer down sends the keyboard away at once, so both slide together.
-        if (fraction < 0f && drawer.value >= 0.99f) {
-            promptRequest = PromptRequest.Release
-            dev.omalauncher.apps.LaunchOrigin.hideKeyboard()
-        }
+        if (fraction < 0f && drawer.value >= 0.99f) dev.omalauncher.apps.LaunchOrigin.hideKeyboard()
         drawer.snapTo((drawer.value + fraction).coerceIn(0f, 1f)) }
 
     val pull = Animatable(0f)

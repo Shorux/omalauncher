@@ -210,14 +210,15 @@ internal fun FolderPanel(
     val scale = LauncherStyle.cornerScale.takeIf { it > 0f } ?: 1f
     val round = with(density) { (minOf(p.width, p.height) / 2f).toDp() } / scale
     val radius = round + (20.dp - round) * o
-    Box(Modifier.fillMaxSize().zIndex(4f).background(Palette.overlay.copy(alpha = 0.6f * o)).holdsKeys()) {
+    Box(Modifier.fillMaxSize().zIndex(4f).background(Palette.overlay.copy(alpha = FOLDER_SCRIM * o)).holdsKeys()) {
     Box(Modifier.fillMaxSize().then(grow)) {
         Box(
             Modifier
                 .offset { IntOffset(p.left, p.top) }
                 .size(with(density) { p.width.toDp() }, with(density) { p.height.toDp() })
                 .graphicsLayer { alpha = (o * 5f).coerceAtMost(1f) }
-                .frame(2.dp, Palette.accent, Palette.background, radius = radius),
+                // Fork: a hairline keeps the panel apart from what's blurred behind it.
+                .frame(1.dp, Palette.border.copy(alpha = 0.4f), Palette.background, radius = radius),
         )
     }
     Box(Modifier.fillMaxSize().then(grow).graphicsLayer { alpha = ((open - 0.35f) / 0.5f).coerceIn(0f, 1f) }) {

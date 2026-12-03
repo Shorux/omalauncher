@@ -150,8 +150,7 @@ private fun DesktopScreen(
             runtime,
             state,
             Modifier.fillMaxSize().graphicsLayer {
-                val r = 28.dp.toPx() * state.drawer.value.coerceIn(0f, 1f)
-                renderEffect = if (r > 0.5f && android.os.Build.VERSION.SDK_INT >= 31) androidx.compose.ui.graphics.BlurEffect(r, r, androidx.compose.ui.graphics.TileMode.Decal) else null
+                blurBy(28.dp * state.drawer.value.coerceIn(0f, 1f))
             },
         )
     }
@@ -238,9 +237,8 @@ private fun DesktopScreen(
             Column(Modifier.graphicsLayer {
                 if (!panelShown) translationX = state.barShift() * size.width
                 alpha = state.besideFolder()
-                // Fork: the dock blurs behind the drawer with the rest of home.
-                val r = 28.dp.toPx() * state.drawer.value.coerceIn(0f, 1f)
-                renderEffect = if (r > 0.5f && android.os.Build.VERSION.SDK_INT >= 31) androidx.compose.ui.graphics.BlurEffect(r, r, androidx.compose.ui.graphics.TileMode.Decal) else null
+                // Fork: the dock blurs behind the drawer, and under an open folder, with the rest of home.
+                blurBy(maxOf(28.dp * state.drawer.value.coerceIn(0f, 1f), FOLDER_BLUR * state.folderShown().coerceIn(0f, 1f)))
             }) {
                 CompositionLocalProvider(LocalBackdrop provides backdrop) {
                     // Compose's focus search doesn't go between the strip and home's tiles.
@@ -354,6 +352,7 @@ private fun DesktopScreen(
                     Column(
                         Modifier.graphicsLayer {
                             alpha = state.besideFolder()
+                            blurBy(FOLDER_BLUR * state.folderShown().coerceIn(0f, 1f) * (1f - state.drawer.value.coerceIn(0f, 1f)))
                             // Where the bar shows, continuously: from above the keyboard (or its resting place) to the
                             // top in step with the drawer, less wherever the holder already is.
                             val p = state.drawer.value.coerceIn(0f, 1f)

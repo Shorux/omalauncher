@@ -1,10 +1,16 @@
 package dev.omalauncher.ui.home
 
+import android.os.Build
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 /**
  * Fork: how solid the dock and the prompt bar are. They're layers over home, so an open folder's dimming, drawn on home,
@@ -28,5 +34,16 @@ internal fun Modifier.closesFolder(state: LauncherState): Modifier =
         }
     }
 
-/** FolderPanel's 0.6 of Palette.overlay, itself 0.9 solid. */
-private const val FOLDER_DIM = 0.54f
+/** Fork: home, the dock and the bar blur under an open folder, as they do under the drawer, so a light scrim is enough. */
+internal fun GraphicsLayerScope.blurBy(radius: Dp) {
+    val r = radius.toPx()
+    renderEffect = if (r > 0.5f && Build.VERSION.SDK_INT >= 31) BlurEffect(r, r, TileMode.Decal) else null
+}
+
+/** How much of Palette.overlay an open folder lays over home; more where Android can't blur. */
+internal val FOLDER_SCRIM = if (Build.VERSION.SDK_INT >= 31) 0.35f else 0.6f
+
+internal val FOLDER_BLUR = 18.dp
+
+/** Palette.overlay is 0.9 solid itself. */
+private val FOLDER_DIM = FOLDER_SCRIM * 0.9f
