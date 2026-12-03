@@ -569,7 +569,7 @@
     <string name="chat_set_account_again">%1$s · войти заново</string>
     <string name="chat_set_now_last">%1$s, как выбрано последним</string>
     <string name="chat_set_new_about">Разрешения, модель, папка</string>
-    <string name="chat_set_new_kept">Начатые чаты остаются со своими</string>
+    <string name="chat_set_new_kept">Уже начатые чаты не изменятся</string>
     <string name="chat_set_look_about">Размер текста, мысли, команды</string>
     <string name="chat_set_sample">Так это выглядит</string>
     <string name="chat_set_sample_words">**Готово.** Отступ теперь 16, и текст не прилипает к краю.</string>
@@ -581,4 +581,5 @@
     <string name="chat_set_room_chats">Занимают чаты</string>
     <string name="chat_set_room_files">Вложения</string>
     <string name="chat_set_room_undo">Копии для отката</string>
+    <string name="chat_set_effort">глубина: %1$s</string>
 </resources>

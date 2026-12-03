@@ -553,7 +553,7 @@
     <string name="chat_set_account_again">%1$s · log in again</string>
     <string name="chat_set_now_last">%1$s, as chosen last</string>
     <string name="chat_set_new_about">Permissions, model, folder</string>
-    <string name="chat_set_new_kept">Chats already begun keep theirs</string>
+    <string name="chat_set_new_kept">Chats already begun don’t change</string>
     <string name="chat_set_look_about">Text size, thoughts, commands</string>
     <string name="chat_set_sample">What it looks like</string>
     <string name="chat_set_sample_words">**Done.** The padding is 16 now, and the text no longer sticks to the edge.</string>
@@ -565,4 +565,5 @@
     <string name="chat_set_room_chats">Chats take</string>
     <string name="chat_set_room_files">Attachments</string>
     <string name="chat_set_room_undo">Copies to go back to</string>
+    <string name="chat_set_effort">depth: %1$s</string>
 </resources>

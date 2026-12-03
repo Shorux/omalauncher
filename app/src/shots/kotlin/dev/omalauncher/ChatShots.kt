@@ -1868,7 +1868,7 @@ open class ChatShots {
             screen.press("Высокая")
             screen.picture("175-settings-model")
             screen.back()
-            screen.shows("Opus 5.5 · Высокая")
+            screen.shows("Opus 5.5, глубина: высокая")
             assertEquals(listOf(null, "high"), listOf(before.model, before.effort))
             assertEquals("a chat that's there keeps its own", dev.omalauncher.chat.ChatMode.Ask, store.optionsOf(WORK).mode)
             screen.picture("176-settings-new")

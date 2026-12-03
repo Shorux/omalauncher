@@ -143,7 +143,7 @@ internal fun SettingsScreen(
                             val last = store.optionsOf(null)
                             Group {
                                 Action(stringResource(R.string.chat_options_mode), about = stringResource(last.mode.label).let { if (store.newMode == null) stringResource(R.string.chat_set_now_last, it) else it }) { asked = Asked.Mode }
-                                Action(stringResource(R.string.chat_options_model), about = listOfNotNull(store.modelName(last.model), last.effort?.let { effortName(it) }).joinToString(" · ").let { if (store.newModel == null) stringResource(R.string.chat_set_now_last, it) else it }) { asked = Asked.Model }
+                                Action(stringResource(R.string.chat_options_model), about = listOfNotNull(store.modelName(last.model), last.effort?.let { stringResource(R.string.chat_set_effort, effortName(it).lowercase()) }).joinToString(", ").let { if (store.newModel == null) stringResource(R.string.chat_set_now_last, it) else it }) { asked = Asked.Model }
                                 Action(stringResource(R.string.chat_folder), about = folderWords(store.home())) { asked = Asked.Folder }
                             }
                             Meaning(stringResource(R.string.chat_set_new_kept))
