@@ -233,7 +233,7 @@ internal fun Attachments(session: ChatSession) {
     Row(Modifier.fillMaxWidth().padding(6.dp).clip(RoundedCornerShape(18.dp)).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (file in session.files.toList()) Attached(file) { session.files.remove(file) }
         if (session.copying.isNotEmpty()) {
-            Row(Modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(18.dp)).background(Container).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.heightIn(min = 64.dp).clip(RoundedCornerShape(18.dp)).background(Container).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Spot(Tone.working)
                 BasicText(stringResource(R.string.chat_copying, session.copying.size), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp), maxLines = 1)
                 RoundButton(Mark.Close, stringResource(R.string.chat_cancel), Faint, glyph = 14) { session.copying.clear() }
@@ -254,7 +254,7 @@ private fun Attached(
     val name = shownName(path)
     val size by produceState(0L, path) { value = withContext(Dispatchers.IO) { store.file(path)?.length() ?: 0L } }
     val image by produceState<ImageBitmap?>(null, path) { if (isImage(path)) value = withContext(Dispatchers.IO) { store.file(path)?.let { f -> runCatching { decodeSampled(f, 160, maxBytes = 8L * 1024 * 1024) }.getOrNull()?.asImageBitmap() } } }
-    Row(Modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(18.dp)).background(Container), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.heightIn(min = 64.dp).clip(RoundedCornerShape(18.dp)).background(Container), verticalAlignment = Alignment.CenterVertically) {
         val opens =
             Modifier.clickable(onClickLabel = stringResource(R.string.chat_look), role = Role.Button) {
                 // Or the keyboard would stay over it.
@@ -262,9 +262,9 @@ private fun Attached(
                 open(path)
             }
         if (isImage(path)) {
-            Box(Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(Container).then(opens).semantics { contentDescription = name }) { image?.let { Image(it, null, Modifier.size(72.dp), contentScale = ContentScale.Crop) } }
+            Box(Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(Container).then(opens).semantics { contentDescription = name }) { image?.let { Image(it, null, Modifier.size(64.dp), contentScale = ContentScale.Crop) } }
         } else {
-            Row(opens.heightIn(min = 56.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(opens.heightIn(min = 64.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Image(ChatIcons.File, null, Modifier.size(22.dp), colorFilter = ColorFilter.tint(toneOfFile(path)))
                 Column(Modifier.widthIn(max = 170.dp)) {
                     BasicText(name, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
