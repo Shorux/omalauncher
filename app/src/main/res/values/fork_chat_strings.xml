@@ -431,7 +431,7 @@
     <string name="chat_gone">This chat is gone</string>
     <string name="chat_plan_wrong">Task “%1$s” doesn’t run: its file has a mistake</string>
     <string name="chat_plan_wrong_open">Open the file</string>
-    <string name="chat_plan_wrong_fix">Fix with Claude</string>
+    <string name="chat_plan_wrong_fix">Fix</string>
     <string name="chat_plan_wrong_message">Fix the scheduled task’s file %1$s. It can’t be read: %2$s</string>
     <string name="chat_plan_unsaved">This is what you didn’t save last time.</string>
     <string name="chat_day_other">Another day</string>

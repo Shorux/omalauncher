@@ -265,8 +265,7 @@ internal fun ChatList(
                     val looks = stringResource(R.string.chat_searching)
                     Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) { if (store.found(word)) Glyph(Mark.Search, Faint, 18) else Box(Modifier.semantics { contentDescription = looks }) { Pulse(size = 12) } }
                     Field(search, stringResource(R.string.chat_search), Modifier.weight(1f).padding(vertical = 16.dp), lines = 1)
-                    val clear = stringResource(R.string.chat_search_clear)
-                    Box(Modifier.size(48.dp)) { if (search.text.isNotEmpty()) RoundButton(Mark.Close, clear, Faint) { search.clearText() } }
+                    if (search.text.isNotEmpty()) ClearSearch(search)
                 }
             }
             if (word.isEmpty() && store.name.offered) item(key = "name") { NameOffer(store.name) }
@@ -483,6 +482,12 @@ internal fun lit(
             }
         }
     }
+}
+
+@Composable
+internal fun ClearSearch(search: TextFieldState) {
+    val about = stringResource(R.string.chat_search_clear)
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { search.clearText() }.semantics { contentDescription = about }, contentAlignment = Alignment.Center) { Glyph(Mark.Close, Faint, 14) }
 }
 
 /** A draft in one line: its words, or the files it has. */

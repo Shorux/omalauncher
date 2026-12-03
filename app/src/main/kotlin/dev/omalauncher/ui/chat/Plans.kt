@@ -167,7 +167,7 @@ private fun WrongPlan(
     val open = LocalOpenFile.current
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Tone.bad.copy(alpha = 0.14f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         BasicText(stringResource(R.string.chat_plan_wrong, wrong.name), style = Sans.copy(fontWeight = FontWeight.Medium))
-        BasicText(wrong.why, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 3, overflow = TextOverflow.Ellipsis)
+        BasicText(wrong.why, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 2, overflow = TextOverflow.Ellipsis)
         val ask = stringResource(R.string.chat_plan_wrong_message, wrong.path, wrong.why)
         Pills(Modifier.padding(top = 8.dp)) {
             Pill(stringResource(R.string.chat_plan_wrong_open)) { open(wrong.path) }

@@ -1812,7 +1812,7 @@ class ChatShots {
         store.refresh()
         settle { store.saved.size == 80 }
         assertTrue(store.hasOlder)
-        shot("112-list-months") { Listed(from = 40) }
+        shot("112-list-months") { Listed(from = 66) }
         store.search("синий чайник")
         settle { store.found("синий чайник") }
         assertFalse(store.hasOlder)
@@ -1834,12 +1834,14 @@ class ChatShots {
         settle { store.found("чайник") }
         shot("113-found-in-list") { Listed("чайник") }
         Palette.apply(LIGHT)
-        shot("114-not-found") { Listed("самовар", "/root") }
+        shot("114-not-found", long = true) { Listed("самовар", "/root") }
         Palette.apply(DARK)
         store.receive(emptyList(), "https://example.com/recipe Плов на четверых", null, this)
         shot("115-share-many") { App() }
         store.drop()
 
+        assertEquals("Сделал: было 28", store.around("Сделал: было 28", 8, 4))
+        assertEquals("…и увидел синий чайник на полке", store.around("Вчера вечером я шёл домой и увидел **синий** чайник на\nполке", 45, 6))
         val today = java.time.YearMonth.now()
         assertEquals(today.minusMonths(3), dev.omalauncher.ui.chat.sectionOf(today.minusMonths(3).atDay(5).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()))
         assertEquals(R.string.chat_today, dev.omalauncher.ui.chat.sectionOf(System.currentTimeMillis()))
@@ -2200,7 +2202,7 @@ class ChatShots {
         val LIMITS = Touch(759f, 220f)
         val FOLD = Touch(300f, 1512f)
         val QUEUED = Touch(250f, 1700f)
-        val OTHER_DAY = Touch(400f, 1250f)
+        val OTHER_DAY = Touch(712f, 1198f)
         val FIRST = Touch(300f, 745f, long = true)
 
         fun id(n: Int) = "00000000-0000-0000-0000-00000000000$n"

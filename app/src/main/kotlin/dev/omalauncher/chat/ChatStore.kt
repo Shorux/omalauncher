@@ -591,6 +591,20 @@ class ChatStore(
         }
     }
 
+    /** The words at [at] with those beside them, from a whole one, as they're read: where it's cut, they're still in sight. */
+    internal fun around(
+        text: String,
+        at: Int,
+        length: Int,
+    ): String {
+        val near = (at - 24).coerceAtLeast(0)
+        val from = if (near == 0) 0 else text.indexOfAny(charArrayOf(' ', '\n'), near).let { if (it in 0 until at) it + 1 else near }
+
+        fun plain(part: String) = part.replace("**", "").replace("`", "").replace('\n', ' ')
+        // What's looked for stays as it was written.
+        return (if (from > 0) "…" else "") + plain(text.substring(from, at)) + text.substring(at, at + length) + plain(text.substring(at + length, (at + length + 90).coerceAtMost(text.length)))
+    }
+
     /** The last place it's in. */
     @WorkerThread
     private fun find(
@@ -606,7 +620,7 @@ class ChatStore(
             for (item in said) {
                 val text = (item as? ChatItem.User)?.text ?: (item as? ChatItem.Reply)?.text ?: continue
                 val at = text.indexOf(words, ignoreCase = true)
-                if (at >= 0) hit = (if (at > 30) "…" else "") + text.substring((at - 30).coerceAtLeast(0), (at + words.length + 90).coerceAtMost(text.length)).replace('\n', ' ')
+                if (at >= 0) hit = around(text, at, words.length)
             }
         }
         return hit

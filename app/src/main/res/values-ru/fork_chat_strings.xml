@@ -445,7 +445,7 @@
     <string name="chat_gone">Этого чата больше нет</string>
     <string name="chat_plan_wrong">Задача «%1$s» не работает: в её файле ошибка</string>
     <string name="chat_plan_wrong_open">Открыть файл</string>
-    <string name="chat_plan_wrong_fix">Исправить с Claude</string>
+    <string name="chat_plan_wrong_fix">Исправить</string>
     <string name="chat_plan_wrong_message">Исправь файл задачи из расписания %1$s. Он не читается: %2$s</string>
     <string name="chat_plan_unsaved">Здесь то, что ты не сохранил в прошлый раз.</string>
     <string name="chat_day_other">Другой день</string>

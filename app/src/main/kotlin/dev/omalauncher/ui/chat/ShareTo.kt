@@ -23,9 +23,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -77,7 +74,7 @@ internal fun ShareTo(
         if (word.isNotEmpty()) LaunchedEffect(Unit) { store.older(all = true) }
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(18.dp)).background(Container).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Field(search, stringResource(R.string.chat_search), Modifier.weight(1f).padding(vertical = 14.dp), lines = 1)
-            Box(Modifier.size(48.dp)) { if (search.text.isNotEmpty()) RoundButton(Mark.Close, stringResource(R.string.chat_search_clear), Faint) { search.clearText() } }
+            if (search.text.isNotEmpty()) ClearSearch(search)
         }
     }
     val found = all.filter { word.isEmpty() || it.title.contains(word, ignoreCase = true) || it.last.contains(word, ignoreCase = true) }.take(SHOWN)
