@@ -2056,6 +2056,8 @@ open class ChatShots {
             screen.press("4 действия")
             screen.press("Проверить виджет")
             screen.picture("127-steps-open")
+            screen.shows("Переносить строки")
+            assertFalse("a command's lines are whole at first", screen.sees("Не переносить"))
             screen.press("Проверить виджет")
             screen.press("Правит: weather.owl")
             screen.press("Notion: ищет")
@@ -2938,6 +2940,24 @@ open class ChatShots {
             shot("132-no-net") { App() }
             s.end()
 
+            // It broke off in the middle: what had come stays to be read, and isn't there twice once it's said again.
+            fun go(n: Int) = File(log.path + ".go$n").writeText("")
+            say(s, "break off")
+            until("thought lost") { s.retrying }
+            assertTrue("nothing is thought over meanwhile", s.items.last() is ChatItem.User)
+            shot("170-broke-off-thinking") { App() }
+            go(1)
+            until("half of it") { s.retrying && (s.items.last() as? ChatItem.Reply)?.text == "Half of the" }
+            shot("171-broke-off-words") { App() }
+            go(2)
+            until("whole") { !s.busy }
+            assertEquals("Half of the answer, and the rest", (s.items.last() as ChatItem.Reply).text)
+            assertEquals(1, s.items.takeLastWhile { it !is ChatItem.User }.size)
+            say(s, "break off whole")
+            until("said at once") { !s.busy && (s.items.last() as? ChatItem.Reply)?.text == "All at once" }
+            assertEquals(1, s.items.takeLastWhile { it !is ChatItem.User }.size)
+            s.end()
+
             // A new chat's first words, with nothing of it written down yet.
             store.openNew()
             val n = store.current!!
@@ -3633,6 +3653,29 @@ open class ChatShots {
                 if "work on" in text:
                     at_work = True
                     return
+                def words(some):
+                    event(type="content_block_start", content_block=dict(type="text"))
+                    event(type="content_block_delta", delta=dict(type="text_delta", text=some))
+                def said(some): out(type="assistant", parent_tool_use_id=None, message=dict(content=[dict(type="text", text=some)]))
+                def again(): out(type="system", subtype="api_retry", attempt=1, max_retries=10, error_status=None, error="unknown")
+                if "break off" in text:
+                    whole = "All at once"
+                    if "whole" in text:
+                        words("All at")
+                        again()
+                    else:
+                        whole = "Half of the answer, and the rest"
+                        event(type="content_block_start", content_block=dict(type="thinking"))
+                        again()
+                        while not os.path.exists("LOG.go1"): time.sleep(0.02)
+                        event(type="message_start")
+                        words("Half of the")
+                        again()
+                        while not os.path.exists("LOG.go2"): time.sleep(0.02)
+                        event(type="message_start")
+                        words(whole)
+                    said(whole)
+                    return out(type="result", is_error=False, result=whole)
                 event(type="content_block_start", content_block=dict(type="text"))
                 event(type="content_block_delta", delta=dict(type="text_delta", text="Answer to " + text))
                 out(type="result", is_error=False, result="Answer to " + text)

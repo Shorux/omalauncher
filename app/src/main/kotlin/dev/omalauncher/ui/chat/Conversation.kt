@@ -410,7 +410,7 @@ private fun Transcript(
                         Reply(item, row.answer, live = i == 0 && session.busy, made, row.given + createdFor(made).filter { it !in row.seen }, { onChanges(row.asked) }) { onMore(item) }
                     }
                     is ChatItem.Woke -> WokeLine(item, onTask)
-                    is ChatItem.Tools -> if (item.ofAgents) AgentRun(session, item, onAgent) else WorkRun(item, live = i == 0 && session.busy, showThoughts = store.thoughts)
+                    is ChatItem.Tools -> if (item.ofAgents) AgentRun(session, item, onAgent) else WorkRun(item, live = i == 0 && session.busy && !session.retrying, showThoughts = store.thoughts)
                     is ChatItem.Note -> {
                         val goesOn = item.canContinue && i == 0 && !session.busy
                         if (goesOn && forNet(store, session, item)) {

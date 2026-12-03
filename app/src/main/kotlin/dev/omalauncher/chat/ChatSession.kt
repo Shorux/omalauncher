@@ -1352,6 +1352,11 @@ class ChatSession(
             "assistant" ->
                 if (ev.isNull("parent_tool_use_id")) {
                     flush()
+                    if (!ev.optBoolean("is_api_error_message")) {
+                        if (retrying) talk.takeBack()
+                        talk.whole()
+                        retry = null
+                    }
                     talk.lastAssistant = ev.optString("uuid").ifEmpty { talk.lastAssistant }
                     for (block in ev.optJSONObject("message")?.optJSONArray("content")?.objects().orEmpty()) {
                         when (block.optString("type")) {
@@ -1426,6 +1431,11 @@ class ChatSession(
             }
             "api_retry" -> {
                 gotIt()
+                // What came so far stays to be read until it's said again, and may then come whole instead of bit by bit.
+                flush()
+                talk.dropEmpty()
+                streamed = false
+                doing = ChatDoing.Waiting
                 retry = ChatTrouble.again(ev)
             }
             // What's said is written down as Claude's server is asked.
@@ -1480,6 +1490,8 @@ class ChatSession(
                 }
                 // Or it has read of them by now.
                 ended.clear()
+                if (retrying) talk.takeBack()
+                talk.whole()
                 retry = null
                 streamed = false
                 doing = ChatDoing.Waiting

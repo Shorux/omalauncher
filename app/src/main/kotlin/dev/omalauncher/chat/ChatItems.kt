@@ -195,6 +195,36 @@ class ChatThread(
         } else {
             items += ChatItem.Reply(key(), "", now())
         }
+        begun = Begun(items.last().key, (last as? ChatItem.Reply)?.text.orEmpty())
+    }
+
+    /** A part of the answer that isn't whole yet: the item it's in, and what was there before it, or which step it is. */
+    private class Begun(
+        val key: Long,
+        val before: String = "",
+        val step: String = "",
+    )
+
+    private var begun: Begun? = null
+
+    /** The part that was coming is all there. */
+    fun whole() {
+        begun = null
+    }
+
+    /** The part that was coming broke off, and is said again from its start. */
+    fun takeBack() {
+        val part = begun ?: return
+        begun = null
+        val at = items.indexOfLast { it.key == part.key }
+        when (val item = items.getOrNull(at)) {
+            is ChatItem.Reply -> if (part.before.isBlank()) items.removeAt(at) else items[at] = item.copy(text = part.before)
+            is ChatItem.Tools -> {
+                val steps = item.steps.filter { it.id != part.step }
+                if (steps.isEmpty()) items.removeAt(at) else items[at] = item.copy(steps = steps)
+            }
+            else -> {}
+        }
     }
 
     fun text(more: String) {
@@ -203,7 +233,10 @@ class ChatThread(
         if (last is ChatItem.Reply) items[items.lastIndex] = last.copy(text = last.text + more, at = now()) else items += ChatItem.Reply(key(), more, now())
     }
 
-    fun newThought(at: Long = 0) = step(ChatStep("thought${++thoughts}", null, "", at = at))
+    fun newThought(at: Long = 0) {
+        step(ChatStep("thought${++thoughts}", null, "", at = at))
+        begun = Begun(items.last().key, step = "thought$thoughts")
+    }
 
     fun thought(more: String) {
         val last = items.lastOrNull()
