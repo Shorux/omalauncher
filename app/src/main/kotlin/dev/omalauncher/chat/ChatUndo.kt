@@ -376,7 +376,8 @@ class ChatUndo(
             logFile.appendText(write(look))
         }
         if (touched) writeAtomically(indexFile, index.entries.joinToString("\n") { (path, e) -> path + "\t" + e.stamp + "\t" + e.held }.toByteArray())
-        Log.i(TAG, "${changes.size} of ${index.size} changed, looked for ${System.currentTimeMillis() - began} ms")
+        val took = System.currentTimeMillis() - began
+        if (took >= ChatTimes.LONG_MS) ChatTimes.keep("files $took ms, ${changes.size} of ${index.size} changed")
         tidy()
         return changes.size
     }

@@ -384,6 +384,48 @@ class ChatPage(
     val follows: String?,
 )
 
+/** The lines with what the user and Claude said: most of a transcript is pictures and what tools gave, which needn't even be made text. */
+internal inline fun saidLines(
+    file: File,
+    take: (String) -> Unit,
+) = file.inputStream().use { from ->
+    val block = ByteArray(256 * 1024)
+    var line = ByteArray(16 * 1024)
+    var size = 0
+    var long = false
+    while (true) {
+        val n = from.read(block)
+        var at = 0
+        while (at < n) {
+            var end = at
+            while (end < n && block[end] != '\n'.code.toByte()) end++
+            if (size + end - at > MAX_SAID) long = true
+            if (!long) {
+                if (size + end - at > line.size) line = line.copyOf(maxOf(line.size * 2, size + end - at))
+                System.arraycopy(block, at, line, size, end - at)
+                size += end - at
+            }
+            at = end + 1
+            if (end == n) break
+            if (!long && said(line, size)) take(String(line, 0, size, Charsets.UTF_8))
+            size = 0
+            long = false
+        }
+        if (n < 0) break
+    }
+}
+
+internal const val MAX_SAID = 200_000
+
+internal fun said(
+    line: ByteArray,
+    size: Int,
+): Boolean {
+    // One byte a letter is quick to make, and the names looked for are plain.
+    val plain = String(line, 0, size, Charsets.ISO_8859_1)
+    return "\"type\":\"user\"" in plain && "\"tool_use_id\"" !in plain || "\"type\":\"assistant\"" in plain && "\"type\":\"text\"" in plain || "\"type\":\"queued_command\"" in plain
+}
+
 /** A transcript's lines from [end] back, without the pictures in them. */
 internal class LinesBack(
     private val f: RandomAccessFile,

@@ -14,6 +14,10 @@ import dev.omalauncher.ui.chat.Changes
 import dev.omalauncher.chat.LineDiff
 import dev.omalauncher.chat.FileChange
 import dev.omalauncher.ui.chat.find
+import dev.omalauncher.ui.chat.Details
+import dev.omalauncher.ui.chat.Limits
+import dev.omalauncher.ui.chat.TurnRows
+import dev.omalauncher.chat.changes
 import dev.omalauncher.chat.ChatThread
 import dev.omalauncher.chat.ChatItem
 import androidx.compose.ui.Modifier
@@ -112,8 +116,11 @@ class ChatShots {
             "diff" to ::diff,
             "made" to ::made,
             "found" to ::found,
+            "speed" to ::speed,
             "telegram" to ::telegram,
             "telegramLong" to ::telegramLong,
+            // The last: it changes the screen.
+            "biggest" to ::biggest,
         )) {
             runCatching {
                 chats()
@@ -643,6 +650,67 @@ class ChatShots {
         settle { store.current!!.items.isNotEmpty() }
         shot("39-found-none", long = true) { App() }
         assertNull(store.current!!.find)
+    }
+
+    /** As big as the owner's biggest, three quarters of it pictures. The numbers are for comparing, a phone is slower. */
+    private fun speed() {
+        val picture = "A".repeat(700_000)
+        val output = "строка вывода команды, каких много\n".repeat(60)
+        chat(id(9), "Огромный чат", 1) {
+            for (n in 1..900) {
+                user("Вопрос $n", 1000 - n)
+                for (k in 1..6) {
+                    tool("h$n-$k", "Edit", JSONObject().put("file_path", "/root/f$k.kt").put("old_string", "было $n").put("new_string", "стало $n"), 1000 - n)
+                    if (k == 1 && n % 14 == 0) picture("h$n-$k", picture, 1000 - n) else result("h$n-$k", output, 1000 - n)
+                }
+                say("Ответ $n: " + "довольно длинный рассказ о том, что сделано. ".repeat(12), 1000 - n)
+            }
+        }
+        store.refresh()
+        settle { store.saved.size == 6 }
+        val chat = store.saved.first { it.id == id(9) }
+
+        fun <T> timed(
+            what: String,
+            work: () -> T,
+        ): T {
+            val began = System.nanoTime()
+            return work().also { println("speed: $what ${(System.nanoTime() - began) / 1_000_000} ms") }
+        }
+        println("speed: " + (chat.file.length() shr 20) + " MB")
+        timed("first page") { ChatThread.page(chat.file, "") }
+        timed("first page again") { ChatThread.page(chat.file, "") }
+        val all = timed("all of it") { ChatThread.page(chat.file, "", upTo = 0) }.items
+        timed("search") {
+            store.search("рассказ О ТОМ")
+            settle { !store.searching }
+        }
+        assertEquals(setOf(id(9)), store.hits.keys)
+        val rows = TurnRows()
+        val first = timed("rows") { rows.of(all, true) }
+        timed("rows, 100 more times") { repeat(100) { rows.of(all.toList(), true) } }
+        assertEquals(first, TurnRows().of(all, true))
+        assertEquals(first.size, rows.of(all, true).size)
+        timed("changes of all") { assertEquals(6, changes(all).size) }
+    }
+
+    /** Text twice as big as Android's usual on a narrow phone: nothing may be cut off that can't be read elsewhere. */
+    private fun biggest() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("+w320dp-h700dp")
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        val s = opened()
+        val item = s.items.filterIsInstance<ChatItem.User>().first()
+        shot("50-big-chat") { App() }
+        shot("51-big-limits") { Over { Limits(store, s) {} } }
+        shot("52-big-details") { Over { Details(store, s, {}, {}) {} } }
+        shot("53-big-changes") { Over { Changes(store, s, item.uuid) {} } }
+        shot("54-big-plan") { Over { PlanSheet(store, ChatPlan("morning", "Утренняя сводка", "Собери утреннюю сводку", days = emptySet())) {} } }
+        shot("55-big-message") { Over { MessageMenu(s, item, {}, {}) {} } }
+        store.show(null)
+        shot("56-big-list") { App() }
+        val w = working()
+        asks(w, "Bash", JSONObject().put("command", "rm -r ~/.cache/old-widgets").put("description", "Удалить старый кеш"), """[{"type":"addRules"}]""")
+        shot("57-big-permission") { App() }
     }
 
     private fun times() {

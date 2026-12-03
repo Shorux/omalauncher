@@ -82,6 +82,10 @@ class ChatStore(
 ) {
     private val prefs = context.getSharedPreferences("chat", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
+    init {
+        ChatTimes.file = File(proot.rootfs, "root/.local/state/claude-chats/times")
+    }
+
     private val files = Executors.newSingleThreadExecutor { Thread(it, "chat-list").apply { isDaemon = true } }
 
     var saved by mutableStateOf<List<SavedChat>>(emptyList())
@@ -318,11 +322,13 @@ class ChatStore(
         if (words.length < 3) return
         val chats = saved
         searcher.execute {
+            val began = System.currentTimeMillis()
             for (chat in chats) {
                 if (looked != words) return@execute
                 val hit = runCatching { find(chat.file, words) }.getOrNull() ?: continue
                 main.post { if (looked == words) hits = hits + (chat.id to hit) }
             }
+            ChatTimes.keep("search ${System.currentTimeMillis() - began} ms, ${chats.size} chats, ${chats.sumOf { it.file.length() } shr 20} MB")
             main.post { if (looked == words) searching = false }
         }
     }
@@ -334,19 +340,15 @@ class ChatStore(
         words: String,
     ): String? {
         var hit: String? = null
-        file.bufferedReader().useLines { lines ->
-            for (line in lines) {
-                // Pictures and files read whole: nothing that was said.
-                if (line.length > 200_000 || !line.contains(words, ignoreCase = true)) continue
-                if (looked != words) return null
-                if ("\"type\":\"user\"" !in line && "\"type\":\"assistant\"" !in line) continue
-                val said = ArrayList<ChatItem>()
-                runCatching { ChatThread(said).saved(JSONObject(line), "") }
-                for (item in said) {
-                    val text = (item as? ChatItem.User)?.text ?: (item as? ChatItem.Reply)?.text ?: continue
-                    val at = text.indexOf(words, ignoreCase = true)
-                    if (at >= 0) hit = (if (at > 30) "…" else "") + text.substring((at - 30).coerceAtLeast(0), (at + words.length + 90).coerceAtMost(text.length)).replace('\n', ' ')
-                }
+        saidLines(file) { line ->
+            if (looked != words) return null
+            if (!line.contains(words, ignoreCase = true)) return@saidLines
+            val said = ArrayList<ChatItem>()
+            runCatching { ChatThread(said).saved(JSONObject(line), "") }
+            for (item in said) {
+                val text = (item as? ChatItem.User)?.text ?: (item as? ChatItem.Reply)?.text ?: continue
+                val at = text.indexOf(words, ignoreCase = true)
+                if (at >= 0) hit = (if (at > 30) "…" else "") + text.substring((at - 30).coerceAtLeast(0), (at + words.length + 90).coerceAtMost(text.length)).replace('\n', ' ')
             }
         }
         return hit

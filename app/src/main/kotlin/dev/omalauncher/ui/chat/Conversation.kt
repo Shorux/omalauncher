@@ -3,7 +3,9 @@ package dev.omalauncher.ui.chat
 import androidx.compose.ui.text.style.TextAlign
 import dev.omalauncher.chat.ChatPlan
 import dev.omalauncher.chat.ChatThoughts
+import dev.omalauncher.chat.ChatTimes
 import dev.omalauncher.chat.changes
+import dev.omalauncher.chat.turns
 import dev.omalauncher.chat.FileChange
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.ColorFilter
@@ -187,35 +189,55 @@ internal fun withoutThoughts(
     }
 
 /** A turn that's over shows its question and answer; what led there is one line between them. */
-internal fun turnRows(
-    items: List<ChatItem>,
-    busy: Boolean,
-): List<TurnRow> {
-    val out = ArrayList<TurnRow>()
-    var i = 0
-    while (i < items.size) {
-        var began = 0L
-        var asked = ""
-        (items[i] as? ChatItem.User)?.let {
-            out += TurnRow.One(it)
-            began = it.at
-            asked = it.uuid
-            i++
+internal class TurnRows {
+    private class Kept(
+        val turn: List<ChatItem>,
+        val live: Boolean,
+        val thoughts: Boolean,
+        val rows: List<TurnRow>,
+    )
+
+    private var kept = HashMap<Long, Kept>()
+
+    /** Words come many times a second, and only the last turn changes with them. */
+    fun of(
+        items: List<ChatItem>,
+        busy: Boolean,
+        thoughts: Boolean = true,
+    ): List<TurnRow> {
+        val turns = turns(items)
+        val now = HashMap<Long, Kept>(turns.size * 2)
+        val out = ArrayList<TurnRow>()
+        turns.forEachIndexed { n, turn ->
+            val live = busy && n == turns.lastIndex
+            val old = kept[turn.first().key]?.takeIf { k -> k.live == live && k.thoughts == thoughts && k.turn.size == turn.size && turn.indices.all { k.turn[it] === turn[it] } }
+            val it = old ?: Kept(turn, live, thoughts, rows(if (thoughts) turn else withoutThoughts(turn, live), live))
+            now[turn.first().key] = it
+            out += it.rows
         }
-        var end = i
-        while (end < items.size && items[end] !is ChatItem.User) end++
-        val turn = items.subList(i, end)
-        val answer = if (busy && end == items.size) -1 else turn.indexOfLast { it is ChatItem.Reply }
+        kept = now
+        return out
+    }
+
+    private fun rows(
+        items: List<ChatItem>,
+        live: Boolean,
+    ): List<TurnRow> {
+        val user = items.firstOrNull() as? ChatItem.User
+        val out = ArrayList<TurnRow>()
+        if (user != null) out += TurnRow.One(user)
+        val turn = if (user != null) items.drop(1) else items
+        val answer = if (live) -1 else turn.indexOfLast { it is ChatItem.Reply }
         val head = if (answer > 0) turn.subList(0, answer) else emptyList()
         val folds = head.any { it is ChatItem.Tools } && head.none { it is ChatItem.Note && it.error }
         if (folds) {
+            val began = user?.at ?: 0
             val ended = (turn[answer] as ChatItem.Reply).at
             out += TurnRow.Fold("fold${head.first().key}", head.toList(), if (began in 1 until ended) ended - began else 0)
         }
-        for (n in (if (folds) answer else 0) until turn.size) out += TurnRow.One(turn[n], n == answer, if (n == answer) changes(turn) else emptyList(), if (n == answer) asked else "")
-        i = end
+        for (n in (if (folds) answer else 0) until turn.size) out += TurnRow.One(turn[n], n == answer, if (n == answer) changes(turn) else emptyList(), if (n == answer) user?.uuid.orEmpty() else "")
+        return out
     }
-    return out
 }
 
 @Composable
@@ -226,8 +248,10 @@ private fun Transcript(
     onChanges: (String) -> Unit,
 ) {
     val opened = remember { mutableStateMapOf<String, Boolean>() }
+    val turnRows = remember { TurnRows() }
     val shown =
-        turnRows(if (store.thoughts == ChatThoughts.Never) withoutThoughts(session.items.toList(), session.busy) else session.items.toList(), session.busy)
+        ChatTimes
+            .of("rows", ChatTimes.FRAME_MS, { r: List<TurnRow> -> "${r.size}" }) { turnRows.of(session.items.toList(), session.busy, store.thoughts != ChatThoughts.Never) }
             .flatMap { row -> if (row is TurnRow.Fold && opened[row.key] == true) listOf(row) + row.items.map { TurnRow.One(it) } else listOf(row) }
             .asReversed()
     if (shown.isEmpty()) {

@@ -237,7 +237,7 @@ class ChatSession(
         val stopped = context.getString(R.string.chat_stopped)
         val id = id
         thread(name = "chat-load", isDaemon = true) {
-            val page = runCatching { ChatThread.page(from, stopped, upTo = upTo) }.onFailure { Log.w(TAG, "can't read the chat", it) }.getOrNull()
+            val page = runCatching { ChatTimes.of("open", about = { p: ChatPage -> "${(from.length() - p.start) shr 10} KB, ${p.items.size} items" }) { ChatThread.page(from, stopped, upTo = upTo) } }.onFailure { Log.w(TAG, "can't read the chat", it) }.getOrNull()
             val saved = page?.items.orEmpty()
             val held = id != null && store.heldElsewhere(id) != null
             main.post {
@@ -289,7 +289,7 @@ class ChatSession(
         val stopped = context.getString(R.string.chat_stopped)
         val follows = follows
         thread(name = "chat-load", isDaemon = true) {
-            val page = runCatching { ChatThread.page(f, stopped, end, follows = follows) }.onFailure { Log.w(TAG, "can't read the chat", it) }.getOrNull()
+            val page = runCatching { ChatTimes.of("earlier", about = { p: ChatPage -> "${(end - p.start) shr 10} KB, ${p.items.size} items" }) { ChatThread.page(f, stopped, end, follows = follows) } }.onFailure { Log.w(TAG, "can't read the chat", it) }.getOrNull()
             main.post {
                 loadingEarlier = false
                 // Read anew meanwhile.
