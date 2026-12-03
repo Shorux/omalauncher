@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Fork: the newest pictures in the chat's attach sheet (ui/chat/Recent.kt), only after a tap there. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Fork: scheduled chats begin on the minute, also from the phone's sleep. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Fork: scheduled chats with Claude (ChatSchedule) run while the phone sleeps. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-feature

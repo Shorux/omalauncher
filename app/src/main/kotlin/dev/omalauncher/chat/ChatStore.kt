@@ -148,17 +148,22 @@ class ChatStore(
     internal fun begin(
         plan: ChatPlan,
         last: String?,
+        message: String = plan.message,
+        run: ChatSchedule.RunOf? = null,
     ) {
         files.execute {
             val file = last?.takeIf { plan.sameChat || plan.chat != null }?.let { id -> transcripts().filter { it.name == "$id.jsonl" }.maxByOrNull { it.lastModified() } }
             val theirs = if (plan.chat != null) file?.let(::describe) else null
             main.post {
                 val id = if (file != null) last else null
-                if (id != null) open.firstOrNull { it.id == id }?.let { return@post if (it.busy && plan.chat == null) Unit else it.sendWords(plan.message) }
+                if (id != null) open.firstOrNull { it.id == id }?.let { return@post it.sendWords(message, run) }
                 val session = ChatSession(context, proot, id, theirs?.title ?: plan.chatTitle(), theirs?.cwd ?: plan.folder, this, plan)
-                if (file != null) session.load(file)
+                if (file != null) {
+                    restoreDraft(session)
+                    session.load(file)
+                }
                 open += session
-                session.sendWords(plan.message)
+                session.sendWords(message, run)
             }
         }
     }
@@ -752,7 +757,7 @@ class ChatStore(
         open += session
         lost -= chat.id
         session.sendWords(context.getString(R.string.chat_updated_message))
-        unread.forEach(session::sendWords)
+        unread.forEach { session.sendWords(it) }
     }
 
     /** [goOn]: with the work that was cut off. */

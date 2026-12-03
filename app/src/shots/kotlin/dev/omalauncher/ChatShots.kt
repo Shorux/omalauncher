@@ -16,10 +16,12 @@ import dev.omalauncher.ui.chat.ReadySheet
 import dev.omalauncher.chat.ChatName
 import dev.omalauncher.chat.ChatReady
 import dev.omalauncher.ui.chat.PlanSheet
+import dev.omalauncher.ui.chat.PlanView
 import dev.omalauncher.ui.chat.PlanList
 import dev.omalauncher.ui.chat.FilesBack
 import dev.omalauncher.chat.ChatThoughts
 import dev.omalauncher.chat.ChatPlan
+import dev.omalauncher.chat.ChatSchedule
 import dev.omalauncher.chat.ChatUndone
 import dev.omalauncher.chat.ChatUndo
 import org.junit.Assert.assertEquals
@@ -1584,6 +1586,28 @@ class ChatShots {
         store.schedule.began(morning, WORK)
         shot("27-plans") { Box(Modifier.fillMaxSize().background(Palette.background)) { PlanList(store) {} } }
         shot("28-plan") { Over { PlanSheet(store, morning) {} } }
+        val schedule = store.schedule
+        val how = ChatSchedule.Run.How.entries
+        val day = 86_400_000L
+        val now = System.currentTimeMillis()
+        val answers = listOf("Сегодня +4 и дождь, в календаре две встречи: в 11:00 и в 16:30. Заряд 82 %.", "Claude не отвечает: нет сети. Проверь интернет и запусти ещё раз.")
+        val past = listOf(how[1], how[3], how[1], how[5], how[6], how[7]).mapIndexed { i, h -> ChatSchedule.Run(now - i * day, now - i * day + if (i == 2) 9 * 60_000L else 2_000L, now - i * day + 11 * 60_000L, h, WORK, if (i < 3) answers[i % 2] else "") }
+        val kept = schedule.kept
+        schedule.keepForCheck(kept + (morning.name to kept.getValue(morning.name).copy(runs = past)) + ("builds" to ChatSchedule.Kept(now, runs = past.drop(1))))
+        shot("96-plans-ran") { Box(Modifier.fillMaxSize().background(Palette.background)) { PlanList(store) {} } }
+        shot("97-plan-view") { Over { PlanView(store, morning, {}) {} } }
+        // What's kept is read back as it was, and one that was at work went with the launcher.
+        for (run in past) assertEquals(run, ChatSchedule.Run.of(run.toJson()))
+        assertEquals(ChatSchedule.Run.How.Cut, ChatSchedule.Run.of(past[0].copy(how = ChatSchedule.Run.How.Working).toJson()).how)
+        assertEquals(0L, past[0].late)
+        assertEquals(9 * 60_000L, past[2].late)
+        schedule.keepForCheck(kept + (morning.name to kept.getValue(morning.name).copy(runs = listOf(ChatSchedule.Run(now, now)))))
+        schedule.ended(ChatSchedule.RunOf(morning.name, now), ChatSchedule.Run.How.Quiet, "[quiet] Нового нет.", WORK)
+        val run = schedule.kept.getValue(morning.name).runs.single()
+        assertEquals(listOf(ChatSchedule.Run.How.Quiet, "Нового нет.", WORK), listOf(run.how, run.said, run.chat))
+        // What's over stays as it ended.
+        schedule.ended(ChatSchedule.RunOf(morning.name, now), ChatSchedule.Run.How.Cut, "", null)
+        assertEquals(ChatSchedule.Run.How.Quiet, schedule.kept.getValue(morning.name).runs.single().how)
         shot("29-list-plans") { App() }
         assertTrue(File(context.filesDir, "arch/root/.config/omalauncher/schedule/morning.json").isFile)
     }
@@ -1608,6 +1632,18 @@ class ChatShots {
         // Claude was at something of the user's, and that's told of.
         assertFalse(s.hush)
         store.sayIn(id(99), "в никуда", hush = true)
+        // The schedule hears of its own message only: not of what Claude was at before it.
+        val schedule = store.schedule
+        val now = System.currentTimeMillis()
+        schedule.keepForCheck(mapOf("night" to ChatSchedule.Kept(now, runs = listOf(ChatSchedule.Run(now, now)))))
+
+        fun run() = schedule.kept.getValue("night").runs.single()
+        s.sendWords("Разбери день", ChatSchedule.RunOf("night", now))
+        s.read(JSONObject("""{"type":"result","result":"Плитка готова."}"""))
+        assertEquals(ChatSchedule.Run.How.Working, run().how)
+        s.read(JSONObject().put("type", "user").put("isReplay", true).put("uuid", s.queued.last().uuid))
+        s.read(JSONObject("""{"type":"result","result":"День разобран, три заметки."}"""))
+        assertEquals(listOf(ChatSchedule.Run.How.Done, "День разобран, три заметки.", WORK), listOf(run().how, run().said, run().chat))
     }
 
     private fun telegram() {

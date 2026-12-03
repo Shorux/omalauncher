@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.FileObserver
 import android.os.Handler
 import android.os.Looper
@@ -46,6 +47,49 @@ class ChatSchedule(
         /** Chats it began, the latest first. */
         val chats: List<String> = emptyList(),
         val ranAt: Long = 0,
+        /** The latest first. */
+        val runs: List<Run> = emptyList(),
+    )
+
+    /** One time a task's time came, and what came of it. */
+    @Immutable
+    data class Run(
+        /** When it should have begun. */
+        val due: Long,
+        val began: Long,
+        val ended: Long = 0,
+        val how: How = How.Working,
+        val chat: String? = null,
+        /** The answer's beginning, or what went wrong. */
+        val said: String = "",
+    ) {
+        enum class How { Working, Done, Quiet, Failed, Stopped, Cut, Missed, Busy }
+
+        val late get() = (began - due).takeIf { it >= SOME_MS && how != How.Missed && how != How.Busy } ?: 0L
+
+        fun toJson(): JSONObject = JSONObject().put("due", due).put("began", began).put("ended", ended).put("how", how.name).put("chat", chat ?: JSONObject.NULL).put("said", said)
+
+        companion object {
+            /** Less isn't late: Linux and Claude take a while to come up. */
+            const val SOME_MS = 5 * 60_000L
+
+            fun of(o: JSONObject) =
+                Run(
+                    o.getLong("due"),
+                    o.getLong("began"),
+                    o.getLong("ended"),
+                    // It went with the launcher.
+                    How.entries.firstOrNull { it.name == o.getString("how") }?.takeIf { it != How.Working } ?: How.Cut,
+                    if (o.isNull("chat")) null else o.getString("chat"),
+                    o.getString("said"),
+                )
+        }
+    }
+
+    /** Which one a chat is at. */
+    internal data class RunOf(
+        val plan: String,
+        val began: Long,
     )
 
     var plans by mutableStateOf<List<ChatPlan>>(emptyList())
@@ -71,7 +115,8 @@ class ChatSchedule(
                 o.keys().asSequence().associateWith { name ->
                     val k = o.getJSONObject(name)
                     val chats = k.getJSONArray("chats")
-                    Kept(k.getLong("since"), (0 until chats.length()).map(chats::getString), k.optLong("ranAt"))
+                    val runs = k.optJSONArray("runs") ?: JSONArray()
+                    Kept(k.getLong("since"), (0 until chats.length()).map(chats::getString), k.optLong("ranAt"), (0 until runs.length()).mapNotNull { i -> runCatching { Run.of(runs.getJSONObject(i)) }.getOrNull() })
                 }
         }
     }
@@ -148,12 +193,16 @@ class ChatSchedule(
             if (!ready) continue
             done(plan, now)
             // Hours late, a morning's news is no news; the next time isn't far. What's for once is done all the same.
-            if (plan.repeat == ChatPlan.Repeat.Once || now - due < LATE_MS) run(plan) else Log.i(TAG, "${plan.name} is too late")
+            if (plan.repeat == ChatPlan.Repeat.Once || now - due < LATE_MS) run(plan, due) else add(plan, Run(due, now, now, Run.How.Missed))
             plan.next(at(now))?.let { wake = minOf(wake, it.toInstant().toEpochMilli()) }
         }
         val alarms = context.getSystemService(AlarmManager::class.java)
         val intent = PendingIntent.getBroadcast(context, 0, Intent(context, Receiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        if (wake == Long.MAX_VALUE) alarms.cancel(intent) else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, wake, intent)
+        if (wake == Long.MAX_VALUE) alarms.cancel(intent) else if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
+            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, wake, intent)
+        } else {
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, wake, intent)
+        }
     }
 
     private fun done(
@@ -166,15 +215,48 @@ class ChatSchedule(
     }
 
     /** Now, whatever its time. */
-    fun run(plan: ChatPlan) {
+    fun run(
+        plan: ChatPlan,
+        due: Long = System.currentTimeMillis(),
+    ) {
+        val now = System.currentTimeMillis()
         val last = plan.chat ?: kept[plan.name]?.chats?.firstOrNull()
         // In a chat of the user's it waits for its turn.
-        if (plan.chat == null && store.open.any { it.busy && (it.plan?.name == plan.name || it.id != null && it.id == last) }) return
+        if (plan.chat == null && store.open.any { it.busy && (it.plan?.name == plan.name || it.id != null && it.id == last) }) return add(plan, Run(due, now, now, Run.How.Busy))
         Log.i(TAG, "begins ${plan.name}")
         awake(context)
-        kept = kept + (plan.name to (kept[plan.name] ?: Kept(System.currentTimeMillis())).copy(ranAt = System.currentTimeMillis()))
+        kept = kept + (plan.name to (kept[plan.name] ?: Kept(now)).copy(ranAt = now))
+        val run = Run(due, now, chat = plan.chat)
+        add(plan, run)
+        // A reminder to go to bed is another thing in the morning.
+        val message = if (run.late == 0L) plan.message else plan.message + "\n\n" + context.getString(R.string.chat_run_late_note, hour(due, at(due).toLocalDate() != at(now).toLocalDate()), hour(now, false))
+        store.begin(plan, last, message, RunOf(plan.name, now))
+    }
+
+    private fun hour(
+        ms: Long,
+        day: Boolean,
+    ) = at(ms).let { "%d:%02d".format(it.hour, it.minute) + if (day) " (%02d.%02d)".format(it.dayOfMonth, it.monthValue) else "" }
+
+    private fun add(
+        plan: ChatPlan,
+        run: Run,
+    ) {
+        val old = kept[plan.name] ?: Kept(run.began)
+        kept = kept + (plan.name to old.copy(runs = (listOf(run) + old.runs).take(MAX_RUNS)))
         save()
-        store.begin(plan, last)
+    }
+
+    internal fun ended(
+        of: RunOf,
+        how: Run.How,
+        said: String,
+        chat: String?,
+    ) {
+        val old = kept[of.plan] ?: return
+        val words = plainStart(said.trim().removePrefix(ChatPlan.QUIET).trim(), MAX_SAID)
+        kept = kept + (of.plan to old.copy(runs = old.runs.map { if (it.began == of.began && it.how == Run.How.Working) it.copy(ended = System.currentTimeMillis(), how = how, said = words, chat = chat ?: it.chat) else it }))
+        save()
     }
 
     internal fun began(
@@ -234,9 +316,13 @@ class ChatSchedule(
         plans.firstOrNull { it.chat == id && it.name == GO_ON + id.take(8) }?.let(::remove)
     }
 
+    internal fun keepForCheck(all: Map<String, Kept>) {
+        kept = all
+    }
+
     private fun save() {
         val o = JSONObject()
-        for ((name, k) in kept) o.put(name, JSONObject().put("since", k.since).put("chats", JSONArray(k.chats)).put("ranAt", k.ranAt))
+        for ((name, k) in kept) o.put(name, JSONObject().put("since", k.since).put("chats", JSONArray(k.chats)).put("ranAt", k.ranAt).put("runs", JSONArray(k.runs.map { it.toJson() })))
         prefs.edit { putString(KEPT, o.toString()) }
     }
 
@@ -261,6 +347,8 @@ class ChatSchedule(
         private const val KEPT = "kept"
         private const val GO_ON = "limit-"
         private const val MAX_CHATS = 30
+        private const val MAX_RUNS = 20
+        private const val MAX_SAID = 240
         private const val LATE_MS = 10 * 3_600_000L
 
         /** Until Claude works, which keeps the phone awake by itself (KeepAlive). */

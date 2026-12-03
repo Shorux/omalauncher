@@ -621,7 +621,10 @@ class ChatSession(
         say(context.getString(R.string.chat_continue_message))
     }
 
-    private fun say(text: String): Boolean {
+    private fun say(
+        text: String,
+        run: ChatSchedule.RunOf? = null,
+    ): Boolean {
         val id = id
         val closing = waiting
         if (process == null && closing == null && id == null && from == null && !start()) return false
@@ -633,7 +636,9 @@ class ChatSession(
         if (busy) {
             queued += message
             store.keepUnread(this)
+            if (run != null) toRun[message.uuid] = run
         } else {
+            if (run != null) running += run
             startedAt = System.currentTimeMillis()
             doing = ChatDoing.Waiting
             answered = false
@@ -670,6 +675,7 @@ class ChatSession(
         flush()
         queued -= message
         store.keepUnread(this)
+        toRun.remove(uuid)?.let(running::add)
         talk.dropEmpty()
         talk.user(message.message, message.uuid)
         store.undo.begin(this, uuid, store.elsewhere.isNotEmpty())
@@ -698,6 +704,7 @@ class ChatSession(
                 } else {
                     busy = false
                     made.onFailure { talk.note(context.getString(R.string.chat_cant_start, it.message.orEmpty()), error = true) }
+                    ran(ChatSchedule.Run.How.Failed, lastNote(), waiting = true)
                 }
             }
         }
@@ -720,6 +727,7 @@ class ChatSession(
                 } else {
                     busy = false
                     store.working(this, false)
+                    ran(ChatSchedule.Run.How.Failed, lastNote(), waiting = true)
                 }
             }
         }
@@ -730,6 +738,7 @@ class ChatSession(
             waiting = null
             busy = false
             store.working(this, false)
+            ran(ChatSchedule.Run.How.Stopped, waiting = true)
             talk.note(context.getString(R.string.chat_stopped))
             return
         }
@@ -775,9 +784,32 @@ class ChatSession(
         respond(ask, json("behavior" to "deny", "message" to message))
     }
 
-    /** From a notification. */
-    internal fun sendWords(text: String) {
-        if (text.isNotBlank()) say(text.trim())
+    /** From a notification, or the schedule: [run] is told how it ends. */
+    internal fun sendWords(
+        text: String,
+        run: ChatSchedule.RunOf? = null,
+    ) {
+        if (text.isBlank()) return
+        if (!say(text.trim(), run) && run != null) store.schedule.ended(run, ChatSchedule.Run.How.Failed, lastNote(), id)
+    }
+
+    /** Claude is at them. */
+    private val running = ArrayList<ChatSchedule.RunOf>()
+
+    /** They wait for it to read their message. */
+    private val toRun = HashMap<String, ChatSchedule.RunOf>()
+
+    private fun lastNote() = (items.lastOrNull() as? ChatItem.Note)?.text.orEmpty()
+
+    private fun ran(
+        how: ChatSchedule.Run.How,
+        said: String = "",
+        waiting: Boolean = false,
+    ) {
+        val over = if (waiting) running + toRun.values else running.toList()
+        running.clear()
+        if (waiting) toRun.clear()
+        for (run in over) store.schedule.ended(run, how, said, id)
     }
 
     fun answer(
@@ -829,6 +861,7 @@ class ChatSession(
 
     /** What's said once the work is stopped. */
     private var afterStop: String? = null
+    private var runAfterStop: ChatSchedule.RunOf? = null
 
     /** For words that change the work at hand: it ends, the command it runs too, and Claude begins from them. */
     fun stopAndSend(message: ChatQueued) {
@@ -837,6 +870,7 @@ class ChatSession(
             if (answer?.optBoolean("cancelled") != true || !queued.removeAll { it.uuid == message.uuid }) return@request
             store.keepUnread(this)
             afterStop = message.message
+            runAfterStop = toRun.remove(message.uuid)
             if (busy) stop() else sayAfterStop()
         }
     }
@@ -844,7 +878,9 @@ class ChatSession(
     private fun sayAfterStop() {
         val words = afterStop ?: return
         afterStop = null
-        say(words)
+        val run = runAfterStop
+        runAfterStop = null
+        say(words, run)
     }
 
     /** Back to the field, if Claude hasn't read it yet. */
@@ -852,6 +888,7 @@ class ChatSession(
         request(json("subtype" to "cancel_async_message", "message_uuid" to message.uuid)) { answer ->
             if (answer?.optBoolean("cancelled") != true || !queued.removeAll { it.uuid == message.uuid }) return@request
             store.keepUnread(this)
+            toRun.remove(message.uuid)?.let { store.schedule.ended(it, ChatSchedule.Run.How.Stopped, "", id) }
             draft.edit { replace(0, length, if (length == 0) message.message else message.message + "\n\n" + asCharSequence()) }
         }
     }
@@ -1186,6 +1223,11 @@ class ChatSession(
             }
         }
         answered = false
+        when {
+            wasStopped -> ran(ChatSchedule.Run.How.Stopped)
+            limit != null || ev.optBoolean("is_error") -> ran(ChatSchedule.Run.How.Failed, lastNote().ifEmpty { said })
+            else -> ran(if (said.trimStart().startsWith(ChatPlan.QUIET)) ChatSchedule.Run.How.Quiet else ChatSchedule.Run.How.Done, said)
+        }
         talk.dropEmpty()
         talk.dropWoke()
         if (tasks.isEmpty()) store.undo.end(this, store.elsewhere.isNotEmpty())
@@ -1269,7 +1311,11 @@ class ChatSession(
         sayAfterStop()
     }
 
-    private fun settle(goesOn: Boolean = false) {
+    private fun settle(
+        goesOn: Boolean = false,
+        why: String = "",
+    ) {
+        val wasStopped = stopping
         flush()
         store.undo.end(this, store.elsewhere.isNotEmpty())
         main.removeCallbacks(idle)
@@ -1286,6 +1332,7 @@ class ChatSession(
         val unread = queued.map { it.message }
         queued.clear()
         if (goesOn) return
+        ran(if (wasStopped) ChatSchedule.Run.How.Stopped else if (why.isEmpty()) ChatSchedule.Run.How.Cut else ChatSchedule.Run.How.Failed, why, waiting = true)
         store.keepUnread(this)
         giveBack(unread)
     }
@@ -1324,10 +1371,11 @@ class ChatSession(
         // Once: if Android is at it again, the user has a say.
         val goesOn = cut && code == KILLED && id != null && System.currentTimeMillis() - wentOnAt > GO_ON_EVERY
         val unread = queued.map { it.message }
-        settle(goesOn)
-        if (!cut) return
+        val toGoOn = queued.map { toRun[it.uuid] }
         // Killed, which here is Android, short of memory or at its limit of programs; 143 is a window of Claude Code's that took the chat.
         val killed = code == KILLED || code == 143 || why.isEmpty()
+        settle(goesOn, if (killed) "" else why.takeLast(300))
+        if (!cut) return
         val crowded = killed && crowded(context)
         val text = if (goesOn) context.getString(R.string.chat_killed_goes_on) else if (killed) context.getString(R.string.chat_killed) else why.takeLast(500)
         talk.note(if (crowded) text + "\n\n" + context.getString(R.string.chat_killed_crowded) else text, error = true, canContinue = !goesOn, crowded = crowded)
@@ -1337,8 +1385,10 @@ class ChatSession(
         main.postDelayed({
             if (said == before && !busy && !busyElsewhere && this in store.open) {
                 goOn()
-                unread.forEach { say(it) }
+                toRun.clear()
+                unread.forEachIndexed { i, words -> say(words, toGoOn[i]) }
             } else {
+                ran(ChatSchedule.Run.How.Cut, waiting = true)
                 giveBack(unread)
                 store.keepUnread(this)
             }

@@ -219,7 +219,6 @@
     <string name="chat_plan_same_chat">Продолжать один и тот же чат</string>
     <string name="chat_plan_run">Запустить сейчас</string>
     <string name="chat_plan_remove">Удалить задачу</string>
-    <string name="chat_plan_chats">Прошлые запуски</string>
     <string name="chat_plan_from">Повторять по расписанию</string>
     <string name="chat_lines_more">Ещё строк: %1$d</string>
     <string name="chat_made_created">создан</string>
@@ -402,4 +401,20 @@
     <string name="chat_updated_message">Лаунчер обновился и прервал работу. Продолжай с того места, где остановился.</string>
     <string name="chat_behind_lost">Лаунчер закрылся, и то, чего Claude ждал в фоне, прервалось: %1$s</string>
     <string name="chat_recent_none">Снимков не нашлось. Возможно, доступ есть не ко всем фото.</string>
+    <string name="chat_plans_later">Потом</string>
+    <string name="chat_plans_over">Выключены и прошли</string>
+    <string name="chat_plan_edit">Изменить</string>
+    <string name="chat_plan_on">Включена</string>
+    <string name="chat_plan_open">Открыть чат</string>
+    <string name="chat_runs">Как прошло</string>
+    <string name="chat_runs_none">Ещё не запускалась</string>
+    <string name="chat_run_failed">Не вышло</string>
+    <string name="chat_run_stopped">Остановлена</string>
+    <string name="chat_run_cut">Прервалась</string>
+    <string name="chat_run_missed">Пропущена</string>
+    <string name="chat_run_late">Опоздала на %1$s</string>
+    <string name="chat_run_missed_why">Должна была начаться: %1$s. Телефон был выключен, или лаунчер не работал.</string>
+    <string name="chat_run_busy_why">Прошлый запуск ещё не закончился.</string>
+    <string name="chat_run_cut_why">Лаунчер или Claude закрылся, не закончив.</string>
+    <string name="chat_run_late_note">(Задача стояла на %1$s, а начинается в %2$s: телефон не дал раньше. Учти это, если время важно.)</string>
 </resources>

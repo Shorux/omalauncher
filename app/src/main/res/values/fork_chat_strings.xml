@@ -219,7 +219,6 @@
     <string name="chat_plan_same_chat">Go on in the same chat</string>
     <string name="chat_plan_run">Run it now</string>
     <string name="chat_plan_remove">Delete the task</string>
-    <string name="chat_plan_chats">Past runs</string>
     <string name="chat_plan_from">Repeat on a schedule</string>
     <string name="chat_lines_more">Lines more: %1$d</string>
     <string name="chat_made_created">created</string>
@@ -388,4 +387,20 @@
     <string name="chat_updated_message">The launcher was updated, which cut off the work. Continue from where you stopped.</string>
     <string name="chat_behind_lost">The launcher closed, and what Claude was waiting for in the background ended: %1$s</string>
     <string name="chat_recent_none">No pictures found. Perhaps not all photos may be seen.</string>
+    <string name="chat_plans_later">Later</string>
+    <string name="chat_plans_over">Off or past</string>
+    <string name="chat_plan_edit">Change</string>
+    <string name="chat_plan_on">On</string>
+    <string name="chat_plan_open">Open the chat</string>
+    <string name="chat_runs">How it went</string>
+    <string name="chat_runs_none">Hasn’t run yet</string>
+    <string name="chat_run_failed">Failed</string>
+    <string name="chat_run_stopped">Stopped</string>
+    <string name="chat_run_cut">Cut off</string>
+    <string name="chat_run_missed">Missed</string>
+    <string name="chat_run_late">%1$s late</string>
+    <string name="chat_run_missed_why">It was to begin: %1$s. The phone was off, or the launcher wasn’t running.</string>
+    <string name="chat_run_busy_why">The one before wasn’t done yet.</string>
+    <string name="chat_run_cut_why">The launcher or Claude closed before it was done.</string>
+    <string name="chat_run_late_note">(This was set for %1$s and begins at %2$s: the phone didn’t let it sooner. Mind that if the time matters.)</string>
 </resources>
