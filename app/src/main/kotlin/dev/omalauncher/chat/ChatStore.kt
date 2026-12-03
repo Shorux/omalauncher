@@ -44,6 +44,7 @@ import java.io.File
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 @Immutable
@@ -236,6 +237,15 @@ class ChatStore(
     var unread by mutableStateOf(prefs.getStringSet(UNREAD, null)?.toSet().orEmpty())
         internal set
 
+    /** By hand, too: one to come back to, or one that needs no look. */
+    fun mark(
+        id: String,
+        seen: Boolean,
+    ) {
+        if (seen) hush(id)
+        read(id, seen)
+    }
+
     private fun read(
         id: String,
         read: Boolean,
@@ -323,6 +333,7 @@ class ChatStore(
         if (session != null) open -= session
         if (current === session) current = null
         saved = saved.filter { it.id != chat.id }
+        moving++
         pin(chat.id, false)
         face.forget(chat.id)
         name.forget(chat.id)
@@ -330,9 +341,13 @@ class ChatStore(
             closeElsewhere(chat.id)
             val bin = File(deletedDir, chat.file.parentFile?.name.orEmpty()).apply { mkdirs() }
             chat.file.renameTo(File(bin, chat.file.name))
+            main.post { moving-- }
             refresh()
         }
     }
+
+    /** Chats on their way to the deleted ones or back: a list read before that would show them where they were. */
+    private var moving = 0
 
     private val deletedDir get() = File(proot.rootfs, "root/.claude/deleted-chats")
 
@@ -341,9 +356,11 @@ class ChatStore(
 
     fun restore(chat: SavedChat) {
         deleted = deleted.filter { it.id != chat.id }
+        moving++
         files.execute {
             val project = File(projects, chat.file.parentFile?.name.orEmpty()).apply { mkdirs() }
             chat.file.renameTo(File(project, chat.file.name))
+            main.post { moving-- }
             refresh()
         }
     }
@@ -505,22 +522,87 @@ class ChatStore(
 
     @Volatile private var looked = ""
 
+    /** What [hits] are for. */
+    var sought by mutableStateOf("")
+        private set
+
+    /** Whether [hits] are all there is for [words]. */
+    fun found(words: String) = words.length < FIND_FROM || sought == words && !searching
+
+    /** What was found for [words] in each file as it was then: coming back to the list, or a letter more, reads only what may have them. */
+    private class Sought(
+        val words: String,
+        val files: ConcurrentHashMap<String, Pair<Long, String?>> = ConcurrentHashMap(),
+    )
+
+    private var soughtLast = Sought("")
+
+    /** How many files the last search read. */
+    @Volatile internal var readToFind = 0
+        private set
+
     fun search(words: String) {
         looked = words
-        hits = emptyMap()
-        searching = words.length >= 3
-        if (words.length < 3) return
-        val chats = saved
+        sought = words
+        searching = words.length >= FIND_FROM
+        if (words.length < FIND_FROM) {
+            hits = emptyMap()
+            soughtLast = Sought("")
+            return
+        }
+        val before = soughtLast
+        // Those still right stay: the list doesn't empty and fill again at each letter.
+        hits = hits.filterValues { it.contains(words, ignoreCase = true) }
+        val now = if (before.words == words) before else Sought(words)
+        soughtLast = now
+        older(all = true) { look(words, before.takeIf { it.words.isNotEmpty() && words.contains(it.words, ignoreCase = true) }, now) }
+    }
+
+    private fun look(
+        words: String,
+        before: Sought?,
+        now: Sought,
+    ) {
+        if (looked != words) return
+        // What's above others in the list is found first, so nothing comes in over it.
+        val chats = saved.sortedByDescending { it.id in pins }
         searcher.execute {
             val began = System.currentTimeMillis()
+            var read = 0
             for (chat in chats) {
                 if (looked != words) return@execute
-                val hit = runCatching { find(chat.file, words) }.getOrNull() ?: continue
-                main.post { if (looked == words) hits = hits + (chat.id to hit) }
+                val at = chat.file.lastModified()
+                val known = before?.files?.get(chat.file.path)?.takeIf { it.first == at }
+                val hit =
+                    if (known != null && (known.second == null || now === before)) {
+                        known.second
+                    } else {
+                        read++
+                        runCatching { find(chat.file, words) }.getOrNull()
+                    }
+                // Not whole when something else was typed meanwhile.
+                if (looked != words) return@execute
+                now.files[chat.file.path] = at to hit
+                if (hit != null) main.post { if (looked == words) hits = hits + (chat.id to hit) }
             }
-            ChatTimes.keep("search ${System.currentTimeMillis() - began} ms, ${chats.size} chats, ${chats.sumOf { it.file.length() } shr 20} MB")
+            readToFind = read
+            ChatTimes.keep("search ${System.currentTimeMillis() - began} ms, $read of ${chats.size} chats, ${chats.sumOf { it.file.length() } shr 20} MB")
             main.post { if (looked == words) searching = false }
         }
+    }
+
+    /** The words at [at] with those beside them, from a whole one, as they're read: where it's cut, they're still in sight. */
+    internal fun around(
+        text: String,
+        at: Int,
+        length: Int,
+    ): String {
+        val near = (at - 24).coerceAtLeast(0)
+        val from = if (near == 0) 0 else text.indexOfAny(charArrayOf(' ', '\n'), near).let { if (it in 0 until at) it + 1 else near }
+
+        fun plain(part: String) = part.replace("**", "").replace("`", "").replace('\n', ' ')
+        // What's looked for stays as it was written.
+        return (if (from > 0) "…" else "") + plain(text.substring(from, at)) + text.substring(at, at + length) + plain(text.substring(at + length, (at + length + 90).coerceAtMost(text.length)))
     }
 
     /** The last place it's in. */
@@ -538,7 +620,7 @@ class ChatStore(
             for (item in said) {
                 val text = (item as? ChatItem.User)?.text ?: (item as? ChatItem.Reply)?.text ?: continue
                 val at = text.indexOf(words, ignoreCase = true)
-                if (at >= 0) hit = (if (at > 30) "…" else "") + text.substring((at - 30).coerceAtLeast(0), (at + words.length + 90).coerceAtMost(text.length)).replace('\n', ' ')
+                if (at >= 0) hit = around(text, at, words.length)
             }
         }
         return hit
@@ -626,6 +708,7 @@ class ChatStore(
 
     /** The one begun and left without sending is still there. */
     fun openNew(): ChatSession {
+        begunNew = true
         val session =
             open.firstOrNull { it.unused }
                 ?: ChatSession(context, proot, null, "", home(), this).also {
@@ -681,18 +764,32 @@ class ChatStore(
         show(session)
     }
 
+    /** What was written and not sent, with its files, by chat; a new one's is under "". */
+    var drafts by mutableStateOf(prefs.all.filterKeys { it.startsWith(DRAFT) }.entries.associate { (key, text) -> key.removePrefix(DRAFT) to text.toString() })
+        private set
+
+    /** Whether a new chat was opened since the launcher started: until then one left before is only written down. */
+    private var begunNew = false
+
     /** The launcher can go at any time, for its update too: what wasn't sent, or read by Claude, is there again after. */
-    private fun keepDrafts() =
+    private fun keepDrafts() {
+        val now = drafts.toMutableMap()
         prefs.edit {
-            if (open.none { it.unused }) remove(DRAFT)
+            if (begunNew && open.none { it.unused }) {
+                remove(DRAFT)
+                now -= ""
+            }
             for (s in open) {
                 val id = s.id ?: if (s.unused) "" else continue
                 val text = s.draft.text.toString()
                 if (s.id != null) if (s.queued.isEmpty()) remove(QUEUED + id) else putString(QUEUED + id, JSONArray(s.queued.map { it.message }).toString())
                 val all = if (s.files.isEmpty()) text else text + ChatThread.FILES_MARK + s.files.joinToString("\n")
                 if (all.isBlank()) remove(DRAFT + id) else putString(DRAFT + id, all)
+                if (all.isBlank()) now -= id else now[id] = all
             }
         }
+        drafts = now
+    }
 
     /** Chats the launcher went away from while Claude worked. */
     var cut by mutableStateOf(prefs.getStringSet(WORKING, null)?.toSet().orEmpty())
@@ -770,28 +867,56 @@ class ChatStore(
             val file = transcripts().filter { it.name == "$id.jsonl" }.maxByOrNull { it.lastModified() }
             val chat = file?.let(::describe)
             main.post {
-                if (chat != null) openSaved(chat) else show(null)
+                val there = open.firstOrNull { it.id == id }
+                if (chat != null) {
+                    openSaved(chat)
+                } else {
+                    show(there)
+                    if (there == null) Toast.makeText(context, R.string.chat_gone, Toast.LENGTH_LONG).show()
+                }
                 if (chat != null && goOn) current?.takeIf { it.id == id && !it.busy }?.goOn()
             }
         }
     }
 
-    fun refresh() {
+    /** How many are listed, the latest. Those before them are read once they're wanted: each takes a while the first time. */
+    @Volatile private var most = MAX_CHATS
+
+    /** There are chats before the listed ones. */
+    var hasOlder by mutableStateOf(false)
+        private set
+
+    /** More of them, or [all]. */
+    fun older(
+        all: Boolean = false,
+        then: () -> Unit = {},
+    ) {
+        if (!hasOlder) return then()
+        most = if (all) Int.MAX_VALUE else most + MAX_CHATS
+        refresh(then)
+    }
+
+    fun refresh(then: () -> Unit = {}) {
         files.execute {
             // A chat that moved to another folder has a transcript in each, the newest with all of it.
             val held = runCatching { pinsFile.readLines().filter { it.isNotBlank() }.toSet() }.getOrNull()
             val all = transcripts().sortedByDescending { it.lastModified() }.distinctBy { it.name }
-            val list = all.filterIndexed { i, f -> i < MAX_CHATS || f.name.removeSuffix(".jsonl") in held.orEmpty() }.mapNotNull(::describe).sortedByDescending { it.at }
+            val upTo = most
+            val list = ChatTimes.of("list", about = { "${it.size} chats" }) { all.filterIndexed { i, f -> i < upTo || f.name.removeSuffix(".jsonl") in held.orEmpty() }.mapNotNull(::describe).sortedByDescending { it.at } }
             val busyThere = allWindows().filter { it.optString("status") == "busy" }.map { it.optString("sessionId") }.toSet()
             val gone = deletedDir.listFiles().orEmpty().flatMap { it.listFiles { f -> f.name.endsWith(".jsonl") }.orEmpty().toList() }.sortedByDescending { it.lastModified() }.take(MAX_CHATS).mapNotNull(::describe)
             main.post {
-                saved = list
+                if (moving == 0) {
+                    saved = list
+                    deleted = gone
+                }
+                hasOlder = all.size > upTo
                 if (held != null && pinning == 0) pins = held
-                deleted = gone
                 elsewhere = busyThere - open.filter { it.running }.mapNotNull { it.id }.toSet()
                 listed = true
                 for (s in open) list.firstOrNull { it.id == s.id }?.let { s.title = it.title }
                 name.list((list.filter { it.id in pins } + list).distinct().filter { it.id !in schedule.past }.take(SHARED).associate { it.id to it.title })
+                then()
             }
         }
     }
@@ -1220,6 +1345,9 @@ class ChatStore(
         const val SHARED = 5
         const val WORK_DIR = "${Proot.GUEST_HOME}/claude"
         const val MAX_CHATS = 80
+
+        /** Letters a search of the messages begins with. */
+        const val FIND_FROM = 3
         const val HEAD_LINES = 60
         const val CLOSE_MS = 4_000L
         const val TITLE_BYTES = 128L * 1024

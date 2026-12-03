@@ -436,4 +436,19 @@
     <string name="chat_agent_report_of">Итог агента: %1$s</string>
     <string name="chat_agent_report_bad">Агент не справился: %1$s</string>
     <string name="chat_agent_whole">Показать весь итог</string>
+    <string name="chat_none_about">Нажми «Новый чат» и напиши, что нужно.</string>
+    <string name="chat_search_clear">Очистить поиск</string>
+    <string name="chat_search_all">Искать во всех папках</string>
+    <string name="chat_unread">Есть новый ответ</string>
+    <string name="chat_mark_unread">Отметить непрочитанным</string>
+    <string name="chat_mark_read">Отметить прочитанным</string>
+    <string name="chat_gone">Этого чата больше нет</string>
+    <string name="chat_plan_wrong">Задача «%1$s» не работает: в её файле ошибка</string>
+    <string name="chat_plan_wrong_open">Открыть файл</string>
+    <string name="chat_plan_wrong_fix">Исправить</string>
+    <string name="chat_plan_wrong_message">Исправь файл задачи из расписания %1$s. Он не читается: %2$s</string>
+    <string name="chat_plan_unsaved">Здесь то, что ты не сохранил в прошлый раз.</string>
+    <string name="chat_day_other">Другой день</string>
+    <string name="chat_month_before">Предыдущий месяц</string>
+    <string name="chat_month_after">Следующий месяц</string>
 </resources>

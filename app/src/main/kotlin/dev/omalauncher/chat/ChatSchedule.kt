@@ -98,6 +98,18 @@ class ChatSchedule(
     var kept by mutableStateOf<Map<String, Kept>>(emptyMap())
         private set
 
+    /** A file that says no task, and why: what it was for doesn't run. */
+    @Immutable
+    data class Wrong(
+        val name: String,
+        val why: String,
+    ) {
+        val path get() = "${ChatPlan.DIR}/$name.json"
+    }
+
+    var wrong by mutableStateOf<List<Wrong>>(emptyList())
+        private set
+
     private val prefs = context.getSharedPreferences("chat-schedule", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
     private val files = Executors.newSingleThreadExecutor { Thread(it, TAG).apply { isDaemon = true } }
@@ -147,22 +159,29 @@ class ChatSchedule(
 
     fun load() =
         files.execute {
-            val wrong = ArrayList<String>()
+            val wrong = ArrayList<Wrong>()
             val read =
                 dir.listFiles { f -> f.name.endsWith(".json") && !f.name.startsWith(".") }.orEmpty().sortedBy { it.name }.mapNotNull { f ->
-                    runCatching { ChatPlan.parse(f.name.removeSuffix(".json"), f.readText()) }.onFailure { wrong += f.name + ": " + it.message }.getOrNull()
+                    runCatching { ChatPlan.parse(f.name.removeSuffix(".json"), f.readText()) }.onFailure { wrong += Wrong(f.name.removeSuffix(".json"), it.message.orEmpty()) }.getOrNull()
                 }
             val errors = File(dir, "errors.txt")
-            runCatching { if (wrong.isEmpty()) errors.delete() else errors.writeText(wrong.joinToString("\n", postfix = "\n")) }
-            main.post { take(read) }
+            runCatching { if (wrong.isEmpty()) errors.delete() else errors.writeText(wrong.joinToString("\n", postfix = "\n") { it.name + ".json: " + it.why }) }
+            main.post { take(read, wrong) }
         }
 
-    private fun take(read: List<ChatPlan>) {
+    private fun take(
+        read: List<ChatPlan>,
+        broken: List<Wrong>,
+    ) {
         val now = System.currentTimeMillis()
         val before = plans.associateBy { it.name }
         val first = plans.isEmpty() && before.isEmpty()
         plans = read
+        wrong = broken
+        // How a task went isn't forgotten for a comma missing in its file.
+        val known = kept.filterKeys { name -> broken.any { it.name == name } }
         kept =
+            known +
             read.associate { plan ->
                 val old = kept[plan.name]
                 val was = before[plan.name]
@@ -284,9 +303,25 @@ class ChatSchedule(
     fun remove(plan: ChatPlan) {
         plans = plans.filter { it.name != plan.name }
         kept = kept - plan.name
+        keepUnsaved(plan.name, null)
         save()
         files.execute { File(dir, plan.name + ".json").delete() }
         check()
+    }
+
+    /** One begun or changed and not saved; [name]: of one the list has, or null for a new one. */
+    internal fun unsaved(name: String?): ChatPlan? =
+        runCatching {
+            val o = JSONObject(prefs.getString(UNSAVED + name.orEmpty(), null) ?: return null)
+            // A name of its own is the task's first words; here it's what was written.
+            ChatPlan.parse(o.getString("name"), o.getString("plan")).copy(title = JSONObject(o.getString("plan")).optString("title"))
+        }.getOrNull()
+
+    internal fun keepUnsaved(
+        name: String?,
+        plan: ChatPlan?,
+    ) = prefs.edit {
+        if (plan == null || plan.message.isBlank()) remove(UNSAVED + name.orEmpty()) else putString(UNSAVED + name.orEmpty(), JSONObject().put("name", plan.name).put("plan", plan.toJson().toString()).toString())
     }
 
     /** The one that goes on in the chat [id] once the plan's limit begins anew. */
@@ -345,6 +380,7 @@ class ChatSchedule(
 
     companion object {
         private const val KEPT = "kept"
+        private const val UNSAVED = "unsaved:"
         private const val GO_ON = "limit-"
         private const val MAX_CHATS = 30
         private const val MAX_RUNS = 20

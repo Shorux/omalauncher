@@ -156,8 +156,11 @@ class ChatShots {
             "ranInChat" to ::ranInChat,
             "telegram" to ::telegram,
             "telegramLong" to ::telegramLong,
+            "listed" to ::listed,
+            "plansKept" to ::plansKept,
             // The last: it changes the screen.
             "biggest" to ::biggest,
+            "listedBig" to ::listedBig,
         )) {
             runCatching {
                 chats()
@@ -1768,6 +1771,168 @@ class ChatShots {
         shot("59-big-details-whole") { Over { Details(store, w, {}, {}, {}) {} } }
     }
 
+    /** Another launcher over the same files, as after its update. */
+    private fun anew(count: Int) {
+        store = ChatStore(context, Proot(context))
+        store.patience = 0
+        store.shown = true
+        settle { store.listed && store.saved.size == count }
+    }
+
+    @Composable
+    private fun Listed(
+        word: String = "",
+        folder: String? = null,
+        from: Int = 0,
+    ) = Box(Modifier.fillMaxSize().background(Palette.background)) {
+        dev.omalauncher.ui.chat.ChatList(
+            store,
+            androidx.compose.runtime.remember { androidx.compose.foundation.text.input.TextFieldState(word) },
+            androidx.compose.foundation.lazy.rememberLazyListState(from),
+            androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(folder) },
+        ) {}
+    }
+
+    /** The list with what was written and not sent, hundreds of chats, and what's found in them. */
+    private fun listed() {
+        val prefs = context.getSharedPreferences("chat", Context.MODE_PRIVATE)
+        prefs.edit().putString("draft:", "Придумай имя для нового виджета").putString("draft:" + id(2), ChatThread.FILES_MARK + "/root/Downloads/chat/1796299049823-Отчёт.pdf").commit()
+        anew(5)
+        assertEquals(setOf("", id(2)), store.drafts.keys)
+        store.schedule.goOnAt(id(3), "Расходы за ноябрь", "/root", now + 3_600_000L)
+        store.mark(id(4), false)
+        assertEquals(setOf(id(4)), store.unread)
+        // A new chat's words stay though another chat was opened since.
+        opened()
+        store.show(null)
+        store.shown = false
+        store.shown = true
+        assertEquals("Придумай имя для нового виджета", store.drafts[""])
+        shot("110-list-drafts") { Listed() }
+        assertEquals("Придумай имя для нового виджета", store.openNew().draft.text.toString())
+        store.current!!.draft.edit { replace(0, length, "") }
+        store.show(null)
+        store.shown = false
+        assertFalse("" in store.drafts || prefs.contains("draft:"))
+        store.shown = true
+        store.mark(id(4), true)
+        assertTrue(store.unread.isEmpty())
+        store.schedule.dropGoOn(id(3))
+
+        // One on its way to the deleted ones isn't back for a moment.
+        val gone = store.saved.first { it.id == id(3) }
+        store.refresh()
+        store.delete(gone)
+        settle {
+            assertTrue(store.saved.none { it.id == gone.id })
+            store.deleted.size == 1
+        }
+        // The chosen folder's only chat was that one, and its chip is gone too.
+        shot("111-folder-gone") { Listed(folder = "/root") }
+        store.restore(store.deleted.single())
+        settle { store.saved.size == 5 && store.deleted.isEmpty() }
+        store.openId(id(77))
+        settle { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == context.getString(R.string.chat_gone) }
+
+        val topics = listOf("Рецепт плова", "Ремонт велосипеда", "Письмо в банк", "План поездки", "Заметки с урока")
+        for (n in 10..199) {
+            chat(id(n), topics[n % 5] + " $n", 60 * 24 * n / 2) {
+                user("Вопрос $n", 60 * 24 * n / 2 + 1)
+                say(if (n == 199 || n == 40) "На полке стоит синий чайник, а рядом с ним сахарница и чашки." else "Ответ $n", 60 * 24 * n / 2)
+            }
+        }
+        store.refresh()
+        settle { store.saved.size == 80 }
+        assertTrue(store.hasOlder)
+        shot("112-list-months") { Listed(from = 66) }
+        store.search("синий чайник")
+        settle { store.found("синий чайник") }
+        assertFalse(store.hasOlder)
+        assertEquals(195, store.saved.size)
+        assertEquals(setOf(id(40), id(199)), store.hits.keys)
+        assertEquals(195, store.readToFind)
+        // Back from a chat found, nothing is read again, nor goes away meanwhile.
+        store.search("синий чайник")
+        assertEquals(2, store.hits.size)
+        settle { store.found("синий чайник") }
+        assertEquals(0, store.readToFind)
+        // A letter more is looked for where the rest was.
+        store.search("синий чайник, а")
+        assertEquals(2, store.hits.size)
+        settle { store.found("синий чайник, а") }
+        assertEquals(2, store.readToFind)
+        assertEquals(2, store.hits.size)
+        store.search("чайник")
+        settle { store.found("чайник") }
+        shot("113-found-in-list") { Listed("чайник") }
+        Palette.apply(LIGHT)
+        // Typed, it's looked for by itself, a moment later by the real clock; the second picture is of when that's over.
+        shot("114-not-found", Touch(500f, 1500f, long = true)) { Listed("самовар", "/root") }
+        assertEquals("самовар", store.sought)
+        settle { store.found("самовар") }
+        shot("114-not-found", long = true) { Listed("самовар", "/root") }
+        Palette.apply(DARK)
+        store.receive(emptyList(), "https://example.com/recipe Плов на четверых", null, this)
+        shot("115-share-many") { App() }
+        store.drop()
+
+        assertEquals("Сделал: было 28", store.around("Сделал: было 28", 8, 4))
+        assertEquals("…и увидел синий чайник на полке", store.around("Вчера вечером я шёл домой и увидел **синий** чайник на\nполке", 45, 6))
+        val today = java.time.YearMonth.now()
+        assertEquals(today.minusMonths(3), dev.omalauncher.ui.chat.sectionOf(today.minusMonths(3).atDay(5).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()))
+        assertEquals(R.string.chat_today, dev.omalauncher.ui.chat.sectionOf(System.currentTimeMillis()))
+        assertEquals(mapOf("/root/a/app" to "a/app", "/root/b/app" to "b/app", "/root/claude" to "claude"), dev.omalauncher.ui.chat.folderNames(listOf("/root/a/app", "/root/b/app", "/root/claude")))
+    }
+
+    /** A task's file with a mistake is told of, and nothing written in its sheet is lost. */
+    private fun plansKept() {
+        val schedule = store.schedule
+        val morning = ChatPlan("morning", "Утренняя сводка", "Собери утреннюю сводку", days = emptySet())
+        val night = ChatPlan("night", "Разбор дня", "Разбери день", time = java.time.LocalTime.of(22, 30))
+        schedule.put(morning)
+        schedule.put(night)
+        val runs = listOf(ChatSchedule.Run(now, now, now + 60_000, ChatSchedule.Run.How.Done, WORK, "Готово."))
+        schedule.keepForCheck(schedule.kept + ("night" to ChatSchedule.Kept(now, runs = runs)))
+        val file = File(context.filesDir, "arch/root/.config/omalauncher/schedule/night.json")
+        settle { file.isFile }
+        val text = file.readText()
+        file.writeText(text.replace("22:30", "25:30"))
+        schedule.load()
+        settle { schedule.wrong.size == 1 }
+        assertEquals("night", schedule.wrong.single().name)
+        assertEquals(listOf("morning"), schedule.plans.map { it.name })
+        shot("116-plans-wrong") { Box(Modifier.fillMaxSize().background(Palette.background)) { PlanList(store) {} } }
+        file.writeText(text)
+        schedule.load()
+        settle { schedule.wrong.isEmpty() }
+        assertEquals(runs, schedule.kept.getValue("night").runs)
+
+        val new = dev.omalauncher.ui.chat.newPlan("")
+        shot("117-plan-days") { Over { PlanSheet(store, new.copy(repeat = ChatPlan.Repeat.Once)) {} } }
+        assertNull(schedule.unsaved(null))
+        val left = new.copy(message = "Напомни поздравить маму", title = "", repeat = ChatPlan.Repeat.Once, date = java.time.LocalDate.now().plusDays(24), time = java.time.LocalTime.of(10, 15))
+        schedule.keepUnsaved(null, left)
+        assertEquals(left, schedule.unsaved(null))
+        shot("118-plan-unsaved", OTHER_DAY) { Over { PlanSheet(store, dev.omalauncher.ui.chat.newPlan("")) {} } }
+        assertEquals(left.message, schedule.unsaved(null)?.message)
+        assertEquals(left.date, schedule.unsaved(null)?.date)
+        // One with words it was given, or there already, has nothing of that.
+        shot("117-plan-there") { Over { PlanSheet(store, morning) {} } }
+        assertNull(schedule.unsaved("morning"))
+        schedule.keepUnsaved("morning", morning.copy(message = "Другое"))
+        schedule.remove(morning)
+        assertNull(schedule.unsaved("morning"))
+    }
+
+    private fun listedBig() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("+w320dp-h700dp")
+        context.getSharedPreferences("chat", Context.MODE_PRIVATE).edit().putString("draft:", "Придумай имя для нового виджета").commit()
+        anew(5)
+        store.search("виджет")
+        settle { store.found("виджет") }
+        shot("119-big-found") { Listed("виджет") }
+    }
+
     private fun times() {
         val zone = java.time.ZoneId.of("Asia/Tashkent")
         // A Thursday.
@@ -2073,6 +2238,7 @@ class ChatShots {
         val LIMITS = Touch(759f, 220f)
         val FOLD = Touch(300f, 1512f)
         val QUEUED = Touch(250f, 1700f)
+        val OTHER_DAY = Touch(712f, 1198f)
         val FIRST = Touch(300f, 745f, long = true)
 
         fun id(n: Int) = "00000000-0000-0000-0000-00000000000$n"
