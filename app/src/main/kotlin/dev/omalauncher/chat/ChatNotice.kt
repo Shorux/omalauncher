@@ -57,8 +57,14 @@ internal data class ChatNotice(
                 val suggestion = suggested?.takeUnless { onButton || files.size == 1 }
                 // Android cuts off what's under its last line, so there's room for the suggestion first.
                 val whole = text?.let { plainStart(withoutPictures(it, files), NOTIFIED) }
-                val said = if (suggestion == null) whole else whole?.let { fit(it, LINES - lines(context.getString(R.string.chat_notify_suggested, suggestion))) }
-                val names = files.map { it.substringAfterLast('/') }.filter { it !in said.orEmpty() }
+                val said =
+                    when {
+                        // Or Android leaves it out.
+                        picture != null -> whole?.let { fit(it, BESIDE_PICTURE) }
+                        suggestion != null -> whole?.let { fit(it, LINES - lines(context.getString(R.string.chat_notify_suggested, suggestion))) }
+                        else -> whole
+                    }
+                val names = if (picture != null) emptyList() else files.map { it.substringAfterLast('/') }.filter { it !in said.orEmpty() }
                 val attached = names.take(FILES).joinToString(", ").ifEmpty { null }?.let { "📎 " + it + if (names.size > FILES) "…" else "" }
                 // An answer speaks for itself.
                 listOfNotNull(said?.ifEmpty { null }, attached, suggestion?.let { context.getString(R.string.chat_notify_suggested, it) }).joinToString("\n\n").ifEmpty { first }
@@ -229,6 +235,7 @@ internal data class ChatNotice(
         /** A notification's, with the empty one before a suggestion, and the letters that surely fit on one. */
         private const val LINES = 8
         private const val LINE = 30
+        private const val BESIDE_PICTURE = 3
         private const val LATER_MS = 60_000L
 
         /** Where the codes of those with a field begin. */

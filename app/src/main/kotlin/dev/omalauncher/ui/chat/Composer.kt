@@ -75,6 +75,7 @@ internal fun Composer(
     onOptions: () -> Unit,
     onAttach: () -> Unit,
     onReady: (ReadyScreen) -> Unit,
+    onTask: (ChatTask) -> Unit,
 ) {
     val context = LocalContext.current
     val speech = remember { Speech(context) }
@@ -95,7 +96,7 @@ internal fun Composer(
             // What's in the background is only a line of small text; a card is for what waits to be read.
             val card = session.queued.isNotEmpty()
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (card) Container else Color.Transparent).heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(vertical = if (card) 4.dp else 0.dp)) {
-                Tasks(session)
+                Tasks(session, onTask)
                 for (message in session.queued.toList()) Queued(session, message)
             }
         }
@@ -199,7 +200,10 @@ private fun Queued(
 
 /** One is named at once, more are counted until opened. */
 @Composable
-private fun Tasks(session: ChatSession) {
+private fun Tasks(
+    session: ChatSession,
+    onTask: (ChatTask) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     val tasks: List<ChatTask> = session.tasks.toList()
     if (tasks.isEmpty()) return
@@ -212,7 +216,7 @@ private fun Tasks(session: ChatSession) {
         if (!open) return
     }
     for (task in tasks) {
-        Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.clip(RoundedCornerShape(14.dp)).clickable { onTask(task) }.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Spot(Tone.working, 6)
             BasicText(
                 if (tasks.size == 1) stringResource(R.string.chat_background_one, task.about) else task.about,

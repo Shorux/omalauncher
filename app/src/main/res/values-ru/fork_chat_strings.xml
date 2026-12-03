@@ -384,4 +384,15 @@
     <string name="chat_share_to">Куда отправить?</string>
     <string name="chat_share_in">В существующий чат</string>
     <string name="chat_share_failed">Не получилось прочитать файл</string>
+    <string name="chat_behind_done">Готово в фоне: %1$s</string>
+    <string name="chat_behind_failed">Не вышло в фоне: %1$s</string>
+    <string name="chat_behind_stopped">Остановлено в фоне: %1$s</string>
+    <string name="chat_behind_told">Новое в фоне: %1$s</string>
+    <string name="chat_behind_runs">Работает в фоне</string>
+    <string name="chat_behind_over">Закончилось</string>
+    <string name="chat_behind_silent">Пока ничего не вывела</string>
+    <string name="chat_behind_said_nothing">Ничего не вывела</string>
+    <string name="chat_behind_gone">Вывод посмотреть нельзя</string>
+    <string name="chat_behind_said">Последний вывод</string>
+    <string name="chat_behind_command">Команда</string>
 </resources>

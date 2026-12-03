@@ -69,11 +69,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
 import dev.omalauncher.chat.given
+import dev.omalauncher.chat.parts
+import dev.omalauncher.chat.shownIn
 import dev.omalauncher.chat.createdFor
 import dev.omalauncher.chat.ChatDoing
 import dev.omalauncher.chat.ChatItem
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
+import dev.omalauncher.chat.ChatTask
 import dev.omalauncher.chat.SavedChat
 import dev.omalauncher.ui.Palette
 import kotlinx.coroutines.delay
@@ -96,6 +99,7 @@ internal fun Conversation(
     var changed by remember { mutableStateOf<String?>(null) }
     var allChanged by remember { mutableStateOf(false) }
     var planned by remember { mutableStateOf<ChatPlan?>(null) }
+    var task by remember { mutableStateOf<ChatTask?>(null) }
     LaunchedEffect(session) {
         while (true) {
             if (store.shown) session.follow()
@@ -121,10 +125,11 @@ internal fun Conversation(
                 LimitsButton(store) { limits = true }
                 if (!session.unused) RoundButton(Mark.More, stringResource(R.string.chat_details), Palette.foreground) { details = true }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalFinding provides finding) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }) } }
+            Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalFinding provides finding) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = { task = it }) } }
             val ask = session.asks.firstOrNull()
-            if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, onOptions = { options = true }, onAttach = { attaching = true }, onReady = { ready = it })
+            if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, onOptions = { options = true }, onAttach = { attaching = true }, onReady = { ready = it }, onTask = { task = it })
         }
+        task?.let { TaskSheet(store, session, it) { task = null } }
         if (limits) Limits(store, session) { limits = false }
         if (options) Options(store, session) { options = false }
         if (attaching) Attach(session) { attaching = false }
@@ -193,6 +198,8 @@ internal sealed interface TurnRow {
         val asked: String = "",
         /** Files sent to the user in it. */
         val given: List<String> = emptyList(),
+        /** Files that are to be seen in the answers before it already. */
+        val seen: Set<String> = emptySet(),
     ) : TurnRow
 
     data class Fold(
@@ -251,16 +258,30 @@ internal class TurnRows {
         val user = items.firstOrNull() as? ChatItem.User
         val out = ArrayList<TurnRow>()
         if (user != null) out += TurnRow.One(user)
-        val turn = if (user != null) items.drop(1) else items
-        val answer = if (live) -1 else turn.indexOfLast { it is ChatItem.Reply }
-        val head = if (answer > 0) turn.subList(0, answer) else emptyList()
-        val folds = head.any { it is ChatItem.Tools } && head.none { it is ChatItem.Note && it.error }
-        if (folds) {
-            val began = user?.at ?: 0
-            val ended = (turn[answer] as ChatItem.Reply).at
-            out += TurnRow.Fold("fold${head.first().key}", head.toList(), if (began in 1 until ended) ended - began else 0)
+        val parts = parts(if (user != null) items.drop(1) else items)
+        // What was changed for the message is under its last answer.
+        val last = parts.indices.lastOrNull { n -> !(live && n == parts.lastIndex) && parts[n].any { it is ChatItem.Reply } }
+        parts.forEachIndexed { n, part ->
+            val woke = part.first() as? ChatItem.Woke
+            if (woke != null) out += TurnRow.One(woke)
+            val did = if (woke != null) part.drop(1) else part
+            val answer = if (live && n == parts.lastIndex) -1 else did.indexOfLast { it is ChatItem.Reply }
+            val head = if (answer > 0) did.subList(0, answer) else emptyList()
+            val folds = head.any { it is ChatItem.Tools } && head.none { it is ChatItem.Note && it.error }
+            if (folds) {
+                val began = woke?.at ?: user?.at ?: 0
+                val ended = (did[answer] as ChatItem.Reply).at
+                out += TurnRow.Fold("fold${head.first().key}", head.toList(), if (began in 1 until ended) ended - began else 0)
+            }
+            for (i in (if (folds) answer else 0) until did.size) {
+                out +=
+                    when {
+                        i != answer -> TurnRow.One(did[i])
+                        n != last -> TurnRow.One(did[i], true, given = given(part))
+                        else -> TurnRow.One(did[i], true, changes(items), user?.uuid.orEmpty(), given(part), shownIn(parts.take(n).flatten()))
+                    }
+            }
         }
-        for (n in (if (folds) answer else 0) until turn.size) out += TurnRow.One(turn[n], n == answer, if (n == answer) changes(turn) else emptyList(), if (n == answer) user?.uuid.orEmpty() else "", if (n == answer) given(turn) else emptyList())
         return out
     }
 }
@@ -272,6 +293,7 @@ private fun Transcript(
     onHold: (ChatItem.User) -> Unit,
     onMore: (ChatItem.Reply) -> Unit,
     onChanges: (String) -> Unit,
+    onTask: (ChatTask) -> Unit,
 ) {
     val opened = remember { mutableStateMapOf<String, Boolean>() }
     val turnRows = remember { TurnRows() }
@@ -352,8 +374,9 @@ private fun Transcript(
                     is ChatItem.User -> UserBubble(item) { onHold(item) }
                     is ChatItem.Reply -> {
                         val made = made(store, session, row)
-                        Reply(item, row.answer, made, row.given + createdFor(made), { onChanges(row.asked) }) { onMore(item) }
+                        Reply(item, row.answer, made, row.given + createdFor(made).filter { it !in row.seen }, { onChanges(row.asked) }) { onMore(item) }
                     }
+                    is ChatItem.Woke -> WokeLine(item, onTask)
                     is ChatItem.Tools -> WorkRun(item, live = i == 0 && session.busy, showThoughts = store.thoughts)
                     is ChatItem.Note -> {
                         val goesOn = item.canContinue && i == 0 && !session.busy
@@ -393,6 +416,8 @@ private fun limited(until: Long): Boolean {
     return now < until
 }
 
+private const val KNOWS = 6
+
 @Composable
 private fun Welcome(
     store: ChatStore,
@@ -400,7 +425,8 @@ private fun Welcome(
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         BasicText(stringResource(R.string.chat_hello), style = Sans.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold))
-        for (idea in listOf(R.string.chat_idea_phone, R.string.chat_idea_widget, R.string.chat_idea_files)) {
+        // For whoever is new to it.
+        for (idea in if (store.saved.size > KNOWS) emptyList() else listOf(R.string.chat_idea_phone, R.string.chat_idea_widget, R.string.chat_idea_files)) {
             val text = stringResource(idea)
             BasicText(
                 text,

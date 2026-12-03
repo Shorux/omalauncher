@@ -115,6 +115,7 @@ class ChatShots {
             "fresh" to ::fresh,
             "folded" to ::folded,
             "menu" to ::menu,
+            "woke" to ::woke,
             "queue" to ::queue,
             "commands" to ::commands,
             "cutOff" to ::cutOff,
@@ -384,6 +385,80 @@ class ChatShots {
         settle { store.current!!.items.size > 2 }
         shot("16-folded") { App() }
         shot("17-unfolded", FOLD) { App() }
+    }
+
+    /** Claude goes on by itself after what it left in the background; its answer from before stays in sight. */
+    private fun woke() {
+        fun notice(
+            id: String,
+            how: String,
+            about: String,
+        ) = "<task-notification>\n<task-id>$id</task-id>\n<status>$how</status>\n<summary>Background command \"$about\" $how (exit code 0)</summary>\n</task-notification>"
+
+        fun began(
+            id: String,
+            name: String,
+        ) = "Command running in background with ID: $id. Output is being written to: /root/tasks/$id.output. You will be notified when it completes."
+        chat(id(7), "Новая версия", 1) {
+            user("Собери новую версию", 30)
+            tool("w1", "Bash", JSONObject().put("command", "./build").put("description", "Запустить сборку"), 29)
+            result("w1", began("b1x", "build"), 29)
+            say("Сборка идёт, обычно 7 минут. Вот что в ней: список чатов и уведомления.", 28)
+            user(notice("b1x", "completed", "Жду сборку новой версии"), 20)
+            tool("w2", "Bash", JSONObject().put("command", "cat version").put("description", "Посмотреть номер"), 20)
+            result("w2", "102", 20)
+            say("Готова версия **1.15.0.102**, можно обновляться.\n\n![Снимок](/root/claude/shot.png)", 19)
+            user(notice("b2x", "failed", "Загружаю снимки"), 18)
+            user(notice("b3x", "stopped", "Слежу за журналом"), 18)
+            say("Это закончилась старая загрузка, делать ничего не нужно.", 18)
+            // Told when the chat was opened anew, and nothing came of it.
+            user(notice("b4x", "stopped", "Старое"), 3)
+            user("Обновился", 2)
+            tool("w3", "Bash", JSONObject().put("command", "./wait").put("description", "Дождаться проверки"), 2)
+            result("w3", began("b5x", "wait"), 2)
+            say("Жду проверку.", 1)
+        }
+        store.refresh()
+        settle { store.saved.size == 6 }
+        store.openSaved(store.saved.first { it.id == id(7) })
+        val s = store.current!!
+        settle { s.items.size > 2 }
+        val woke = s.items.filterIsInstance<ChatItem.Woke>()
+        assertEquals(listOf(listOf("Жду сборку новой версии"), listOf("Загружаю снимки", "Слежу за журналом")), woke.map { w -> w.ended.map { it.about } })
+        assertEquals(2, s.items.count { it is ChatItem.User })
+        val rows = dev.omalauncher.ui.chat.TurnRows().of(s.items.toList(), false)
+        val ones = rows.filterIsInstance<dev.omalauncher.ui.chat.TurnRow.One>()
+        assertEquals(4, ones.count { it.answer })
+        assertEquals(setOf("/root/claude/shot.png"), ones.last { it.answer && it.asked == (s.items.first() as ChatItem.User).uuid }.seen)
+        shot("90-woke") { App() }
+
+        // As it comes.
+        s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"${id(7)}","permissionMode":"auto"}"""))
+        s.read(JSONObject("""{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"b5x","description":"Жду проверку на сервере"}]}"""))
+        val out = File(context.filesDir, "arch/root/tasks").apply { mkdirs() }
+        File(out, "b5x.output").writeText("> Task :app:compile\n  1%\r 50%\r100%\n\u001b[32mBUILD\u001b[0m идёт\n")
+        val task = s.tasks.single()
+        assertEquals("> Task :app:compile\n100%\nBUILD идёт", dev.omalauncher.chat.lastWords(File(out, "b5x.output")))
+        shot("91-behind", long = true) { Over { dev.omalauncher.ui.chat.TaskSheet(store, s, task) {} } }
+        s.read(JSONObject("""{"type":"system","subtype":"background_tasks_changed","tasks":[]}"""))
+        s.read(JSONObject().put("type", "system").put("subtype", "task_notification").put("task_id", "b5x").put("status", "completed").put("summary", "Background command \"Жду проверку на сервере\" completed (exit code 0)"))
+        assertEquals(2, s.items.count { it is ChatItem.Woke })
+        stream(s, """{"type":"message_start"}""")
+        assertEquals("Жду проверку на сервере", (s.items.last() as ChatItem.Woke).ended.single().about)
+        stream(s, """{"type":"content_block_start","content_block":{"type":"text"}}""")
+        stream(s, """{"type":"content_block_delta","delta":{"type":"text_delta","text":"Проверка прошла."}}""")
+        s.read(JSONObject("""{"type":"result","result":"Проверка прошла."}"""))
+        assertEquals(3, s.items.count { it is ChatItem.Woke })
+        // One that's read while Claude works is no reason to go on.
+        s.read(JSONObject().put("type", "system").put("subtype", "task_notification").put("task_id", "b6x").put("status", "completed").put("summary", "x"))
+        stream(s, """{"type":"message_start"}""")
+        s.read(JSONObject().put("type", "system").put("subtype", "task_notification").put("task_id", "b7x").put("status", "completed").put("summary", "y"))
+        stream(s, """{"type":"message_start"}""")
+        s.read(JSONObject("""{"type":"result","result":""}"""))
+        assertEquals(3, s.items.count { it is ChatItem.Woke })
+        // A new chat from an answer knows nothing of what came by itself after it.
+        store.branch(s, s.items.first { it is ChatItem.Reply })
+        assertEquals(0, store.current!!.items.count { it is ChatItem.Woke })
     }
 
     private fun menu() = shot("18-menu", FIRST) { App() }
@@ -1033,7 +1108,7 @@ class ChatShots {
         s.read(JSONObject().put("type", "result").put("result", "![Кот на луне](/root/claude/График.png)\n\nТеперь это кот."))
         settle { messages().size == 2 }
         assertEquals(listOf("Открыть", "Поделиться", "Ответить"), titles())
-        assertEquals("Теперь это кот.", messages().last().text.toString().substringBefore("\n"))
+        assertEquals("Теперь это кот.", messages().last().text.toString())
         s.items.add(ChatItem.User(-21, "И всё вместе", emptyList()))
         gives("График.png", "Отчёт.pdf")
         settle { "📎" in messages().last().text }

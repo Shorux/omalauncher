@@ -241,7 +241,7 @@ class ChatSession(
         at: ChatItem,
     ) {
         val i = old.items.indexOfFirst { it.key == at.key }
-        val end = if (i >= 0 && at is ChatItem.User) i else if (i < 0) old.items.size else (i + 1 until old.items.size).firstOrNull { old.items[it] is ChatItem.User } ?: old.items.size
+        val end = if (i >= 0 && at is ChatItem.User) i else if (i < 0) old.items.size else (i + 1 until old.items.size).firstOrNull { old.items[it] is ChatItem.User || old.items[it] is ChatItem.Woke } ?: old.items.size
         val after = old.lastBefore(end)
         from = old.id ?: old.from
         branched = true
@@ -257,7 +257,7 @@ class ChatSession(
         talk.note(context.getString(R.string.chat_branched))
     }
 
-    private fun lastBefore(end: Int) = if (end < items.size) (items[end] as ChatItem.User).after else talk.lastAssistant
+    private fun lastBefore(end: Int) = if (end < items.size) items[end].let { if (it is ChatItem.Woke) it.after else (it as ChatItem.User).after } else talk.lastAssistant
 
     /** Where in the transcript what's shown begins; -1 before any is. */
     private var start = -1L
@@ -934,6 +934,7 @@ class ChatSession(
         pending.clear()
         answers.clear()
         tasks.clear()
+        ended.clear()
         thread(name = "chat-read", isDaemon = true) {
             runCatching {
                 p.inputStream.bufferedReader().forEachLine { line ->
@@ -1055,6 +1056,7 @@ class ChatSession(
             "api_retry" -> retrying = true
             "status" -> if (ev.optString("status") == "compacting") doing = ChatDoing.Compacting else if (doing == ChatDoing.Compacting) doing = ChatDoing.Waiting
             "compact_boundary" -> talk.note(context.getString(R.string.chat_compacted))
+            "task_notification" -> ended += ChatEnded.of(ev.optString("task_id"), ev.optString("status"), ev.optString("summary"))
             "background_tasks_changed" -> {
                 tasks.clear()
                 tasks += ev.optJSONArray("tasks")?.objects().orEmpty().map { ChatTask(it.optString("task_id"), it.optString("description")) }
@@ -1073,7 +1075,10 @@ class ChatSession(
                     (items.lastOrNull { it is ChatItem.User } as? ChatItem.User)?.let { store.undo.begin(this, it.uuid, store.elsewhere.isNotEmpty()) }
                     store.working(this, true)
                     startedAt = System.currentTimeMillis()
+                    talk.woke(ended.toList())
                 }
+                // Or it has read of them by now.
+                ended.clear()
                 retrying = false
                 streamed = false
                 doing = ChatDoing.Waiting
@@ -1122,6 +1127,12 @@ class ChatSession(
         pending.clear()
     }
 
+    /** By the message they were made for. */
+    private val toldFiles = HashSet<Pair<String, String>>()
+
+    /** In the background, and Claude goes on because of it next. */
+    private val ended = ArrayList<ChatEnded>()
+
     /** Claude Code's words on a limit that's used up, and what it knows of it. */
     private var refused: String? = null
     private var refusedUntil = 0L
@@ -1169,6 +1180,7 @@ class ChatSession(
         }
         answered = false
         talk.dropEmpty()
+        talk.dropWoke()
         if (tasks.isEmpty()) store.undo.end(this, store.elsewhere.isNotEmpty())
         measure()
         val hushed = hush && !ev.optBoolean("is_error")
@@ -1194,8 +1206,15 @@ class ChatSession(
         val id = id?.takeIf(store::tells) ?: return
         val turn = turns(items.toList()).lastOrNull() ?: return
         val uuid = (turn.first() as? ChatItem.User)?.uuid.orEmpty()
-        val sent = given(turn) + picturesIn(said)
-        store.undo.did(setOf(uuid), named(turn)) { found, known -> store.tellFiles(id, sent + if (uuid in known) createdFor(and(found, changes(turn))) else emptyList()) }
+        val parts = parts(turn)
+        val sent = given(parts.last()) + picturesIn(said)
+        // It was told of them with an answer before this one.
+        val before = shownIn(parts.dropLast(1).flatten())
+        store.undo.did(setOf(uuid), named(turn)) { found, known ->
+            val made = if (uuid in known) createdFor(and(found, changes(turn))).filter { it !in before && uuid to it !in toldFiles } else emptyList()
+            toldFiles += made.map { uuid to it }
+            store.tellFiles(id, sent + made)
+        }
     }
 
     private fun ask(ev: JSONObject) {

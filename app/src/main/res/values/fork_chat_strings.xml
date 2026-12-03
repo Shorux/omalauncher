@@ -370,4 +370,15 @@
     <string name="chat_share_to">Send it where?</string>
     <string name="chat_share_in">To a chat</string>
     <string name="chat_share_failed">Couldn’t read the file</string>
+    <string name="chat_behind_done">Done in the background: %1$s</string>
+    <string name="chat_behind_failed">Failed in the background: %1$s</string>
+    <string name="chat_behind_stopped">Stopped in the background: %1$s</string>
+    <string name="chat_behind_told">News from the background: %1$s</string>
+    <string name="chat_behind_runs">Runs in the background</string>
+    <string name="chat_behind_over">It’s over</string>
+    <string name="chat_behind_silent">Nothing said yet</string>
+    <string name="chat_behind_said_nothing">It said nothing</string>
+    <string name="chat_behind_gone">There’s no output to see</string>
+    <string name="chat_behind_said">Latest output</string>
+    <string name="chat_behind_command">Command</string>
 </resources>

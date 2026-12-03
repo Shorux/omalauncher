@@ -80,6 +80,11 @@ internal fun given(
 
 internal fun createdFor(changes: List<FileChange>): List<String> = changes.filter { it.what == ChatUndone.What.Created && it.path.startsWith("/sdcard/") }.map { it.path }
 
+private val LINKED = Regex("]\\((/[^)\\n]+)\\)")
+
+/** Files the user has seen by the end of [items]: sent, or in the words. */
+internal fun shownIn(items: List<ChatItem>): Set<String> = given(items).toSet() + items.filterIsInstance<ChatItem.Reply>().flatMap { reply -> LINKED.findAll(reply.text).map { it.groupValues[1].trim() } }
+
 internal const val SEND_FILE = "SendUserFile"
 
 private val SHOWN_PICTURE = Regex("!\\[[^\\]\\n]*]\\((/[^)\\n]+)\\)")

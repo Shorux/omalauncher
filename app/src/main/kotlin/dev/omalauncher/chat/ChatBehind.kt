@@ -1,0 +1,52 @@
+package dev.omalauncher.chat
+
+import java.io.File
+import java.io.RandomAccessFile
+
+/** Fork: what's known of something Claude left in the background. [output]: the file its words go to, as Linux names it. */
+internal class ChatBehind(
+    val command: String,
+    val began: Long,
+    val output: String?,
+)
+
+internal fun behind(
+    items: List<ChatItem>,
+    id: String,
+): ChatBehind? {
+    if (id.isEmpty()) return null
+    for (item in items.asReversed()) {
+        val step = (item as? ChatItem.Tools)?.steps?.firstOrNull { it.act != null && it.result?.contains(id) == true && "/$id.output" in it.result } ?: continue
+        return ChatBehind(step.detail, step.at, Regex("(/\\S+/${Regex.escape(id)}\\.output)").find(step.result!!)?.groupValues?.get(1))
+    }
+    return null
+}
+
+/** The last lines of [file] as a terminal would show them; null when it's another agent's own record. */
+internal fun lastWords(
+    file: File,
+    lines: Int = 60,
+): String? {
+    val text =
+        RandomAccessFile(file, "r").use { f ->
+            val from = (f.length() - 32 * 1024).coerceAtLeast(0)
+            f.seek(from)
+            val data = ByteArray((f.length() - from).toInt())
+            f.readFully(data)
+            String(data, Charsets.UTF_8).let { if (from > 0) it.substringAfter('\n', it) else it }
+        }
+    if (text.startsWith("{\"")) return null
+    return text
+        .replace(ESCAPES, "")
+        .replace("\r\n", "\n")
+        .lines()
+        // Progress is written over itself.
+        .map { it.trimEnd('\r').substringAfterLast('\r').trimEnd() }
+        .joinToString("\n")
+        .trim('\n')
+        .lines()
+        .takeLast(lines)
+        .joinToString("\n")
+}
+
+private val ESCAPES = Regex("\u001b(\\[[0-9;?]*[ -/]*[@-~]|\\][^\u0007\u001b]*(\u0007|\u001b\\\\)|[@-Z\\\\^_=>])")

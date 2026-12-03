@@ -51,6 +51,55 @@ sealed interface ChatItem {
         /** The plan's limit is used up until then. */
         val until: Long = 0,
     ) : ChatItem
+
+    /** What goes on after it Claude began by itself: something it had left in the background ended. */
+    data class Woke(
+        override val key: Long,
+        val ended: List<ChatEnded>,
+        val at: Long = 0,
+        /** See [User.after]. */
+        val after: String? = null,
+    ) : ChatItem
+}
+
+/** A background task that's over, or told something. */
+@Immutable
+data class ChatEnded(
+    val id: String,
+    val about: String,
+    val how: How,
+) {
+    enum class How { Done, Failed, Stopped, Told }
+
+    companion object {
+        fun of(
+            id: String,
+            status: String,
+            summary: String,
+        ) = ChatEnded(
+            id,
+            // Background command "Wait for the build" completed (exit code 0)
+            (Regex("\"(.+)\"", RegexOption.DOT_MATCHES_ALL).find(summary)?.groupValues?.get(1) ?: summary).replace('\n', ' ').trim(),
+            when (status) {
+                "completed" -> How.Done
+                "failed" -> How.Failed
+                "stopped", "killed" -> How.Stopped
+                else -> How.Told
+            },
+        )
+
+        private val ONE = Regex("<task-notification>(.*?)</task-notification>", RegexOption.DOT_MATCHES_ALL)
+
+        /** As they are in a transcript. */
+        fun all(text: String): List<ChatEnded> =
+            ONE
+                .findAll(text)
+                .map { m ->
+                    fun tag(name: String) = m.groupValues[1].substringAfter("<$name>", "").substringBefore("</$name>").trim()
+                    of(tag("task-id"), tag("status"), tag("summary"))
+                }.filter { it.about.isNotEmpty() }
+                .toList()
+    }
 }
 
 /** A tool call, or a thought when [act] is null: its words are [detail]. */
@@ -93,6 +142,7 @@ class ChatThread(
     ) {
         val parts = text.split(FILES_MARK, limit = 2)
         val files = parts.getOrNull(1)?.lines()?.filter { it.startsWith("/") }.orEmpty() + VOICE_PICTURE.findAll(parts[0]).map { it.groupValues[1] }
+        dropWoke()
         val words = parts[0].replace(VOICE_NOTE, "").replace(VOICE_PICTURE, "").trim()
         items += ChatItem.User(key(), if (words.isEmpty() && files.isEmpty()) parts[0].trim() else words, files, now(), uuid, lastAssistant)
     }
@@ -183,6 +233,18 @@ class ChatThread(
         items += ChatItem.Note(key(), text, error, canContinue, undo, crowded, until)
     }
 
+    fun woke(ended: List<ChatEnded>) {
+        if (ended.isEmpty()) return
+        dropEmpty()
+        val last = items.lastOrNull()
+        if (last is ChatItem.Woke) items[items.lastIndex] = last.copy(ended = last.ended + ended, at = now()) else items += ChatItem.Woke(key(), ended, now(), lastAssistant)
+    }
+
+    /** Nothing came of it. */
+    fun dropWoke() {
+        if (items.lastOrNull() is ChatItem.Woke) items.removeAt(items.lastIndex)
+    }
+
     /** Replies that came to nothing, and thoughts Claude keeps to itself. */
     fun dropEmpty() {
         val last = items.lastOrNull()
@@ -225,7 +287,7 @@ class ChatThread(
                 lastAssistant = line.optString("uuid").ifEmpty { lastAssistant }
             }
             // Written while Claude was working.
-            "attachment" -> line.optJSONObject("attachment")?.takeIf { it.optString("type") == "queued_command" }?.let { userContent(it.opt("prompt"), stopped, it.optString("source_uuid")) }
+            "attachment" -> line.optJSONObject("attachment")?.takeIf { it.optString("type") == "queued_command" }?.let { userContent(it.opt("prompt"), stopped, it.optString("source_uuid"), meanwhile = true) }
         }
     }
 
@@ -233,6 +295,7 @@ class ChatThread(
         content: Any?,
         stopped: String,
         uuid: String,
+        meanwhile: Boolean = false,
     ) {
         if (content is JSONArray) {
             for (block in content.objects()) {
@@ -248,7 +311,9 @@ class ChatThread(
         val text = raw.replace(REMINDER, "").trim()
         when {
             text.startsWith("[Request interrupted") -> note(stopped)
-            // Commands, their output and notices of background tasks.
+            // One that came while Claude worked is read then, and is an attachment.
+            text.startsWith("<task-notification>") || text.startsWith("[SYSTEM NOTIFICATION") && "<task-notification>" in text -> if (!meanwhile) woke(ChatEnded.all(text))
+            // Commands and their output.
             text.isEmpty() || text.startsWith("<") || text.startsWith("[SYSTEM NOTIFICATION") -> Unit
             else -> user(text, uuid)
         }
@@ -326,6 +391,7 @@ class ChatThread(
                 runCatching { thread.saved(JSONObject(line), stopped) }
             }
             thread.dropEmpty()
+            thread.dropWoke()
             return ChatPage(items, start, from, thread.lastAssistant, if (end == file.length()) filled(lines.filterIndexed { i, _ -> i !in gone }) else null)
         }
 
@@ -558,6 +624,13 @@ data class FileChange(
 internal fun turns(items: List<ChatItem>): List<List<ChatItem>> {
     val out = ArrayList<ArrayList<ChatItem>>()
     for (item in items) if (item is ChatItem.User || out.isEmpty()) out += arrayListOf(item) else out.last() += item
+    return out
+}
+
+/** Of a turn: what Claude did when asked, and each time it went on by itself after. */
+internal fun parts(turn: List<ChatItem>): List<List<ChatItem>> {
+    val out = ArrayList<ArrayList<ChatItem>>()
+    for (item in turn) if (item is ChatItem.Woke || out.isEmpty()) out += arrayListOf(item) else out.last() += item
     return out
 }
 
