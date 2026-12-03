@@ -352,6 +352,8 @@ private fun ChatRow(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (id != null && store.schedule.kept.values.any { id in it.chats }) ClockMark()
             val unread = id in store.unread
+            // What waits for an answer isn't done.
+            val news = if (session != null && session.asks.isNotEmpty()) Tone.waiting else Tone.good
             BasicText(title.ifEmpty { stringResource(R.string.chat_new) }, Modifier.weight(1f), style = Sans.copy(fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (at != null) {
                 val shown =
@@ -360,9 +362,9 @@ private fun ChatRow(
                         R.string.chat_week -> DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
                         else -> DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR
                     }
-                BasicText(DateUtils.formatDateTime(LocalContext.current, at, shown), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (unread) Tone.good else Faint))
+                BasicText(DateUtils.formatDateTime(LocalContext.current, at, shown), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (unread) news else Faint))
             }
-            if (unread) Box(Modifier.size(10.dp).clip(CircleShape).background(Tone.good))
+            if (unread) Box(Modifier.size(10.dp).clip(CircleShape).background(news))
         }
         val state =
             when {
