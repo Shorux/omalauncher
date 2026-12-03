@@ -66,6 +66,23 @@ internal fun saveWhole(
 }
 
 /**
+ * Fork: what a file was when it was listed, for `--was`: a program that syncs a folder writes only over what it has
+ * seen. [NO_FILE] is the stamp of a name nothing has.
+ */
+internal fun stampOf(
+    modified: Long,
+    size: Long,
+): String = "$modified:$size"
+
+internal const val NO_FILE = "none"
+
+/** Fork: whether `tree` leaves [path] out: it, or a folder it's in, is among [skip]. */
+internal fun skipped(
+    path: String,
+    skip: Collection<String>,
+): Boolean = skip.any { path == it || path.startsWith("$it/") }
+
+/**
  * Makes [dest] safe to copy to from the phone: a link there goes, rather than being followed by Android on its own
  * paths to anywhere, the launcher's files too; so does a pipe or the like, which writing to would block on.
  */
@@ -149,6 +166,37 @@ class PhoneFolders(
         val docs = ArrayList<Doc>()
         query(uri)?.use { c -> while (c.moveToNext()) docs += c.doc(dir.tree, dir.path) }
         return docs.sortedWith(compareBy<Doc>({ !it.isDir }, { it.name.lowercase() }))
+    }
+
+    /**
+     * Fork: everything under [dir], without what's in [skip] (paths under [dir]). A folder that can't be read fails
+     * the whole: left out, its files would look deleted.
+     */
+    fun tree(
+        dir: Doc,
+        skip: Collection<String> = emptyList(),
+    ): List<Doc> {
+        val all = ArrayList<Doc>()
+        val left = ArrayDeque(listOf(dir))
+        while (left.isNotEmpty()) {
+            val at = left.removeFirst()
+            val cursor = query(DocumentsContract.buildChildDocumentsUriUsingTree(at.tree, at.id)) ?: throw IOException("cannot list ${at.path}")
+            cursor.use { c ->
+                while (c.moveToNext()) {
+                    val doc = c.doc(at.tree, at.path)
+                    if (skipped(doc.path.removePrefix(dir.path + "/"), skip)) continue
+                    all += doc
+                    if (doc.isDir) left += doc
+                }
+            }
+        }
+        return all
+    }
+
+    /** Fork: a file, or a folder nothing is in. */
+    fun deleteOne(doc: Doc) {
+        if (doc.isDir && tree(doc).isNotEmpty()) throw IOException("${doc.path} isn't empty")
+        delete(doc)
     }
 
     fun child(

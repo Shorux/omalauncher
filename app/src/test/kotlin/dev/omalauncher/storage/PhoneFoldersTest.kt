@@ -108,6 +108,17 @@ class PhoneFoldersTest {
         assertEquals("a cloud drive", null, storagePathOf("com.google.android.apps.docs.storage", "primary:Pictures"))
     }
 
+    @Test fun treeLeavesOutAFolderAndWhatsInIt() {
+        val skip = listOf(".git", ".obsidian/plugins")
+        for (path in listOf(".git", ".git/config", ".obsidian/plugins/x/main.js")) assertTrue(path, skipped(path, skip))
+        for (path in listOf(".gitignore", ".obsidian/app.json", "notes/.git", ".obsidian")) assertFalse(path, skipped(path, skip))
+    }
+
+    @Test fun aStampTellsAnEditWithinASecond() {
+        assertEquals("1796256014123:67", stampOf(1796256014123, 67))
+        assertFalse(stampOf(1796256014123, 67) == stampOf(1796256014124, 67))
+    }
+
     @Test fun pastedNamesDontClash() {
         assertEquals("a.txt", FilesFs.freeName(listOf("b.txt"), "a.txt"))
         assertEquals("a (copy).txt", FilesFs.freeName(listOf("a.txt"), "a.txt"))

@@ -144,6 +144,21 @@ class OmalauncherScriptTest {
         assertEquals(listOf("ls", "Camera"), received)
     }
 
+    @Test fun aStampGoesBeforeThePaths() {
+        File(dir, "a.txt").writeText("a")
+        assertEquals(0, run("put", "--was=12:3", "a.txt", "Notes/a b.txt").code)
+        assertEquals(listOf("put", "--was=12:3", File(dir, "a.txt").path, "Notes/a b.txt"), received)
+        assertEquals(0, run("rm", "Notes/a b.txt", "--was=none").code)
+        assertEquals(listOf("rm", "--was=none", "Notes/a b.txt"), received)
+        assertEquals(0, run("tree", "Notes", ".git", "a b").code)
+        assertEquals(listOf("tree", "Notes", ".git", "a b"), received)
+        received = null
+        for (args in listOf(arrayOf("get", "--was=1:2", "Notes/a", "."), arrayOf("put", "--was=1:2", "a.txt", "a.txt", "Notes"), arrayOf("rm"), arrayOf("rm", "a", "b"), arrayOf("tree"), arrayOf("rm", "--was=", "a"))) {
+            assertEquals(args.joinToString(" "), 2, run(*args).code)
+        }
+        assertEquals("nothing went to the launcher", null, received)
+    }
+
     @Test fun folderCopiesCheckTheirArguments() {
         received = null
         for (args in listOf(arrayOf("get", "Camera/a.jpg"), arrayOf("put", "a.txt"), arrayOf("put", "missing.txt", "Documents"), arrayOf("folders", "x"), arrayOf("pick", "a", "b"))) {

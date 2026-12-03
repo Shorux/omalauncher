@@ -5,7 +5,9 @@ import android.os.FileObserver
 import android.util.Log
 import androidx.annotation.AnyThread
 import dev.omalauncher.BuildConfig
+import dev.omalauncher.storage.NO_FILE
 import dev.omalauncher.storage.PhoneFolders
+import dev.omalauncher.storage.stampOf
 import dev.omalauncher.PickActivity
 import dev.omalauncher.R
 import dev.omalauncher.ui.files.mimeOf
@@ -114,6 +116,8 @@ class PhoneBridge(
                     "ls" -> withContext(Dispatchers.IO) { ls(args.getOrNull(1).orEmpty()) }
                     "get" -> withContext(Dispatchers.IO) { get(args.drop(1)) }
                     "put" -> withContext(Dispatchers.IO) { put(args.drop(1)) }
+                    "tree" -> withContext(Dispatchers.IO) { tree(args.drop(1)) }
+                    "rm" -> withContext(Dispatchers.IO) { rm(args.drop(1)) }
                     "pick" -> pick(args.getOrNull(1)?.takeIf { it.isNotEmpty() } ?: Proot.GUEST_DOWNLOADS)
                     "link" -> link().handle(args.drop(1), deviceSync())
                     "devices" -> link().devices(args.drop(1), deviceSync())
@@ -222,12 +226,58 @@ class PhoneBridge(
         return Answer.Ok(Lst(written))
     }
 
-    private fun put(args: List<String>): Answer {
+    /** Fork: `ls` of all the folders under one at once; one by one takes seconds for a few hundred files. */
+    private fun tree(args: List<String>): Answer {
+        val doc = folders.find(args.firstOrNull().orEmpty()) ?: return noSuch(args.firstOrNull().orEmpty())
+        if (!doc.isDir) return Answer.Error("tree: ${doc.path} is a file")
+        return Answer.Ok(
+            Lst(
+                folders.tree(doc, args.drop(1).map { it.trim('/') }.filter { it.isNotEmpty() }).map {
+                    val path = it.path.removePrefix(doc.path + "/")
+                    Obj(mapOf("path" to Str(path), "dir" to bool(it.isDir), "size" to Num(it.size.toDouble()), "modified" to Num((it.modified / 1000).toDouble()), "stamp" to Str(stampOf(it.modified, it.size))))
+                },
+            ),
+        )
+    }
+
+    /** Fork: null when [doc] is as `--was` says, or it says nothing. */
+    private fun changed(
+        was: String?,
+        doc: PhoneFolders.Doc?,
+        path: String,
+    ): Answer? {
+        val now = doc?.let { stampOf(it.modified, it.size) } ?: NO_FILE
+        return if (was == null || was == now) null else Answer.Error("changed: $path is $now")
+    }
+
+    /** Fork: files and empty folders only, so a wrong path can't take a whole folder along. */
+    private fun rm(all: List<String>): Answer {
+        val was = all.firstOrNull()?.takeIf { it.startsWith(WAS) }?.removePrefix(WAS)
+        val path = all.drop(if (was == null) 0 else 1).singleOrNull()?.trim('/') ?: return Answer.Usage("rm: <folder>/<path>")
+        if ('/' !in path) return Answer.Usage("rm: $path is a whole phone folder")
+        val doc = folders.find(path) ?: return noSuch(path)
+        changed(was, doc, path)?.let { return it }
+        folders.deleteOne(doc)
+        return Answer.Ok(null)
+    }
+
+    private fun put(all: List<String>): Answer {
+        // Fork: only over what `tree` said is there.
+        val was = all.firstOrNull()?.takeIf { it.startsWith(WAS) }?.removePrefix(WAS)
+        return if (was == null) put(all, null) else put(all.drop(1), was)
+    }
+
+    private fun put(
+        args: List<String>,
+        was: String?,
+    ): Answer {
         if (args.size < 2) return Answer.Usage("put: <linux path>... <folder>[/path]")
         val sources = args.dropLast(1).map { p -> (proot.guestFile(p)?.takeIf { it.exists() } ?: return Answer.Error("put: $p can't be read from Linux")) }
         val dest = args.last().trim('/')
         val all = folders.folders()
         val there = folders.find(dest, all)
+        if (was != null && there?.isDir == true) return Answer.Usage("put: --was is for a file, $dest is a folder")
+        changed(was, there, dest)?.let { return it }
         val written = ArrayList<Value>()
         if (there?.isDir == true) {
             for (src in sources) written += Str(folders.copyOut(src, there).path)
@@ -308,8 +358,9 @@ class PhoneBridge(
     private companion object {
         const val COMMAND = "omalauncher"
         const val OLD_COMMAND = "phone"
+        const val WAS = "--was="
         const val SCRIPT = "$COMMAND.sh"
-        val COMMANDS = listOf("location", "calendar", "airpods", "battery", "notify", "share", "folders", "ls", "get", "put", "pick", "devices", "version")
+        val COMMANDS = listOf("location", "calendar", "airpods", "battery", "notify", "share", "folders", "ls", "get", "put", "tree", "rm", "pick", "devices", "version")
         const val NO_NOTIFICATIONS = "the launcher may not post notifications; turn them on in its settings (permissions), or the \"agents and scripts\" ones in Android's"
         const val NOT_ALLOWED = "the launcher isn't allowed the %s; a widget that shows it asks, or Android's settings for the app"
         const val LOCATION_MS = 10_000L

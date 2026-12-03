@@ -62,6 +62,8 @@ omalauncher folders           # the phone folders you let Linux reach
 omalauncher ls Camera         # what's in one
 omalauncher get Camera/IMG_1.jpg .          # copy from one into Linux
 omalauncher put report.pdf Documents        # and back
+omalauncher tree Documents    # everything in it, its folders too
+omalauncher rm Documents/report.pdf
 omalauncher pick              # Android's file picker; what you pick is copied to ~/Downloads
 omalauncher devices          # the other phones and Omarchy computers that sync with this one
 omalauncher version           # the launcher's version and the commands it has

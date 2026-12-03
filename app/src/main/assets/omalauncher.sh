@@ -41,6 +41,15 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
                                   copies Linux files or folders into a phone
                                   folder, as cp -r does, leaving out links inside
                                   a folder; prints the paths written
+       omalauncher tree <folder[/path]> [path to leave out]...
+                                  everything under one: [{path, dir, size,
+                                  modified, stamp}]
+       omalauncher rm <folder/path>
+                                  deletes a phone file, or an empty folder;
+                                  prints nothing
+       omalauncher put|rm --was=<stamp> ...
+                                  only if the file there still has the stamp
+                                  tree gave it (none: if there's no file yet)
        omalauncher pick [dir]     Android's file picker, for the user to choose
                                   files from anywhere on the phone (Download
                                   too); copies them into dir (~/Downloads) and
@@ -91,10 +100,11 @@ case $1 in
   -h | --help | help) usage help ;;
   --version) set -- version ;;
 esac
-# No command has options yet: one given is refused, so adding some later breaks no script.
+# One given to a command that has none is refused, so adding some later breaks no script.
 cmd=$1
 shift
 words=()
+was=()
 while [ $# -gt 0 ]; do
   case $1 in
     --)
@@ -103,6 +113,13 @@ while [ $# -gt 0 ]; do
       break
       ;;
     -h | --help) usage help ;;
+    --was=?*)
+      if [ "$cmd" != put ] && [ "$cmd" != rm ]; then
+        echo "omalauncher: $cmd has no option $1" >&2
+        exit 2
+      fi
+      was=("$1")
+      ;;
     -?*)
       echo "omalauncher: $cmd has no option $1 (put -- before a word that starts with -)" >&2
       exit 2
@@ -145,7 +162,10 @@ case $1 in
       args+=("$(absolute "$f")")
     done
     set -- "${args[@]}" "${!#}"
+    [ ${#was[@]} -eq 0 ] || [ $# -eq 3 ] || usage
     ;;
+  tree) [ $# -ge 2 ] && [ -n "$2" ] || usage ;;
+  rm) [ $# -eq 2 ] && [ -n "$2" ] || usage ;;
   pick)
     [ $# -le 2 ] || usage
     [ $# -eq 1 ] || set -- pick "$(absolute "$2")"
@@ -155,6 +175,7 @@ case $1 in
   link) [ $# -ge 3 ] || usage ;;
   *) usage ;;
 esac
+[ ${#was[@]} -eq 0 ] || set -- "$1" "${was[@]}" "${@:2}"
 if [ ! -d "$inbox" ]; then
   echo "omalauncher: the launcher isn't listening; is it running?" >&2
   exit 4
