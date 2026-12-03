@@ -23,6 +23,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import dev.omalauncher.chat.SavedChat
 import dev.omalauncher.R
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.voice.isImage
@@ -59,16 +72,32 @@ internal fun ShareTo(
     val all = (store.saved.filter { it.id == store.current?.id } + store.saved.filter { it.id in store.pins } + store.saved.filter { it.id !in store.schedule.past }).distinctBy { it.id }
     if (all.isEmpty()) return@Sheet
     SheetHeading(stringResource(R.string.chat_share_in))
-    if (all.size > SHOWN) {
-        Field(search, stringResource(R.string.chat_search), Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(18.dp)).background(Container).padding(horizontal = 16.dp, vertical = 14.dp), lines = 1)
-    }
-    for (chat in all.filter { word.isEmpty() || it.title.contains(word, ignoreCase = true) }.take(SHOWN)) {
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { store.shareTo(chat) }.heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            BasicText(chat.title, style = Sans.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            BasicText(clock(chat.at) + " · " + chat.last, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (all.size > SHOWN || store.hasOlder) {
+        // Any of them can be looked for, not only those listed so far.
+        if (word.isNotEmpty()) LaunchedEffect(Unit) { store.older(all = true) }
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(18.dp)).background(Container).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Field(search, stringResource(R.string.chat_search), Modifier.weight(1f).padding(vertical = 14.dp), lines = 1)
+            Box(Modifier.size(48.dp)) { if (search.text.isNotEmpty()) RoundButton(Mark.Close, stringResource(R.string.chat_search_clear), Faint) { search.clearText() } }
         }
     }
+    val found = all.filter { word.isEmpty() || it.title.contains(word, ignoreCase = true) || it.last.contains(word, ignoreCase = true) }.take(SHOWN)
+    // As high as it was with all of them: the sheet stands on the screen's bottom, and the field would go down from under the finger.
+    var height by remember { mutableIntStateOf(0) }
+    Column(Modifier.heightIn(min = with(LocalDensity.current) { height.toDp() }).onSizeChanged { height = maxOf(height, it.height) }) {
+        if (found.isEmpty()) EmptyNote(stringResource(R.string.chat_not_found), null)
+        for (chat in found) Target(chat, word) { store.shareTo(chat) }
+    }
+}
+
+@Composable
+private fun Target(
+    chat: SavedChat,
+    word: String,
+    onClick: () -> Unit,
+) = Column(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 9.dp),
+    verticalArrangement = Arrangement.Center,
+) {
+    BasicText(lit(chat.title, word), style = Sans.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    BasicText(AnnotatedString(clock(chat.at) + " · ") + lit(chat.last, word), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }

@@ -422,4 +422,20 @@
     <string name="chat_agent_report_of">Agent’s result: %1$s</string>
     <string name="chat_agent_report_bad">Agent failed: %1$s</string>
     <string name="chat_agent_whole">Show the whole result</string>
+    <string name="chat_none_about">Tap “New chat” and say what you need.</string>
+    <string name="chat_search_clear">Clear the search</string>
+    <string name="chat_search_all">Look in all folders</string>
+    <string name="chat_unread">Has a new answer</string>
+    <string name="chat_mark_unread">Mark as unread</string>
+    <string name="chat_mark_read">Mark as read</string>
+    <string name="chat_gone">This chat is gone</string>
+    <string name="chat_plan_wrong">Task “%1$s” doesn’t run: its file has a mistake</string>
+    <string name="chat_plan_wrong_open">Open the file</string>
+    <string name="chat_plan_wrong_fix">Fix with Claude</string>
+    <string name="chat_plan_wrong_message">Fix the scheduled task’s file %1$s. It can’t be read: %2$s</string>
+    <string name="chat_plan_unsaved">This is what you didn’t save last time.</string>
+    <string name="chat_day_other">Another day</string>
+    <string name="chat_day_hide">Hide the calendar</string>
+    <string name="chat_month_before">Previous month</string>
+    <string name="chat_month_after">Next month</string>
 </resources>

@@ -1,5 +1,22 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.unit.Dp
+import dev.omalauncher.chat.ChatThread
+import dev.omalauncher.chat.soon
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.semantics.contentDescription
@@ -138,7 +155,18 @@ fun ChatScreen(
     val density = LocalDensity.current
     val session = store.current
     var plans by remember { mutableStateOf(false) }
-    BackHandler { if (session != null) store.show(null) else if (plans) plans = false else onExit() }
+    val focus = LocalFocusManager.current
+    BackHandler {
+        when {
+            session != null -> store.show(null)
+            plans -> plans = false
+            search.text.isNotEmpty() -> {
+                search.clearText()
+                focus.clearFocus()
+            }
+            else -> onExit()
+        }
+    }
     CompositionLocalProvider(LocalStore provides store, LocalOpenFile provides openFile, LocalLogin provides onLogin, LocalOpenFolder provides onFolder, LocalDensity provides Density(density.density, density.fontScale * store.textScale)) {
         Box(Modifier.fillMaxSize().background(Palette.background)) {
             AnimatedContent(
@@ -182,14 +210,13 @@ private fun Picture(
 }
 
 @Composable
-private fun ChatList(
+internal fun ChatList(
     store: ChatStore,
     search: TextFieldState,
     list: LazyListState,
     chosen: MutableState<String?>,
     onPlans: () -> Unit,
 ) {
-    var folder by chosen
     var menu by remember { mutableStateOf<SavedChat?>(null) }
     var renaming by remember { mutableStateOf<SavedChat?>(null) }
     var deleting by remember { mutableStateOf<SavedChat?>(null) }
@@ -206,60 +233,99 @@ private fun ChatList(
     }
     val word = search.text.toString().trim()
     val past = store.schedule.past
+    val folders = store.saved.filter { it.id !in past }.map { it.cwd }.distinct().sorted()
+    // The last chat of the chosen one may be gone, and the chips with it.
+    val folder = chosen.value?.takeIf { it in folders && folders.size > 1 }
     val found = store.saved.filter { (word.isNotEmpty() || it.id !in past) && (folder == null || it.cwd == folder) && (word.isEmpty() || it.title.contains(word, ignoreCase = true) || it.last.contains(word, ignoreCase = true) || it.id in store.hits || it.cwd.contains(word, ignoreCase = true)) }
     LaunchedEffect(word) {
-        delay(400)
+        if (word.isNotEmpty()) delay(400)
         store.search(word)
     }
     val (pinned, others) = found.partition { it.id in store.pins }
     // Not in the list of saved ones yet, so they're put where they'll be in it.
     val fresh = if (word.isEmpty()) store.open.filter { s -> (s.running || s.busy || s.unsent) && (folder == null || s.cwd == folder) && store.saved.none { it.id == s.id } } else emptyList()
     val (begun, quiet) = fresh.partition { it.busy || it.asks.isNotEmpty() || it.tasks.isNotEmpty() }
+    val waits = store.open.filter { it.asks.isNotEmpty() }.mapNotNull { it.id }
     val busy = store.open.filter { it.busy || it.asks.isNotEmpty() || it.tasks.isNotEmpty() }.mapNotNull { it.id } + store.elsewhere
+    val row: @Composable (SavedChat) -> Unit = { chat ->
+        ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, store.drafts[chat.id], word, { menu = chat }) { store.openSaved(chat, word.takeIf { chat.id in store.hits }) }
+    }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.ime)), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 128.dp)) {
             item(key = "title") {
                 Row(Modifier.padding(start = 12.dp, top = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     BasicText(stringResource(R.string.chat_title), Modifier.weight(1f), style = Sans.copy(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold))
                     val about = stringResource(R.string.chat_plans)
-                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onPlans).semantics { contentDescription = about }, contentAlignment = Alignment.Center) { Image(ChatIcons.Clock, null, Modifier.size(26.dp), colorFilter = ColorFilter.tint(Palette.foreground)) }
+                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onPlans).semantics { contentDescription = about }, contentAlignment = Alignment.Center) { Image(ChatIcons.Clock, null, Modifier.size(26.dp), colorFilter = ColorFilter.tint(Palette.foreground)) }
                 }
             }
             item(key = "search") {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Container).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Glyph(Mark.Search, Faint, 18)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Container).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Here rather than on a line of its own, which would move all that's found.
+                    val looks = stringResource(R.string.chat_searching)
+                    Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) { if (store.found(word)) Glyph(Mark.Search, Faint, 18) else Box(Modifier.semantics { contentDescription = looks }) { Pulse(size = 12) } }
                     Field(search, stringResource(R.string.chat_search), Modifier.weight(1f).padding(vertical = 16.dp), lines = 1)
-                    if (word.isNotEmpty()) Box(Modifier.clip(CircleShape).clickable { search.edit { replace(0, length, "") } }.padding(10.dp)) { Glyph(Mark.Close, Faint, 14) }
+                    val clear = stringResource(R.string.chat_search_clear)
+                    Box(Modifier.size(48.dp)) { if (search.text.isNotEmpty()) RoundButton(Mark.Close, clear, Faint) { search.clearText() } }
                 }
             }
             if (word.isEmpty() && store.name.offered) item(key = "name") { NameOffer(store.name) }
-            val folders = store.saved.map { it.cwd }.distinct()
             if (folders.size > 1) {
                 item(key = "folders") {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Chip(stringResource(R.string.chat_all), folder == null) { folder = null }
-                        for (f in folders) Chip(if (f == "/root") stringResource(R.string.chat_home) else f.substringAfterLast('/'), folder == f) { folder = f }
+                    val names = remember(folders) { folderNames(folders) }
+                    Row(Modifier.toEdges(12.dp).horizontalScroll(rememberScrollState()).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Chip(stringResource(R.string.chat_all), folder == null) { chosen.value = null }
+                        for (f in folders) Chip(if (f == "/root") stringResource(R.string.chat_home) else names.getValue(f), folder == f) { chosen.value = f }
                     }
                 }
             }
-            if (store.searching) item(key = "searching") { BasicText(stringResource(R.string.chat_searching), Modifier.padding(12.dp), style = Sans.copy(fontSize = 14.sp, color = Faint)) }
-            if (store.listed && !store.searching && found.isEmpty() && fresh.isEmpty()) item(key = "none") { BasicText(stringResource(if (store.saved.isEmpty()) R.string.chat_none else R.string.chat_not_found), Modifier.padding(12.dp), style = Sans.copy(color = Faint)) }
+            // One begun and left is a tap away, also after the launcher's update.
+            val new = if (word.isEmpty() && folder == null) store.drafts[""] else null
+            if (!store.listed) {
+                item(key = "loading") { Loading() }
+            } else if (found.isEmpty() && fresh.isEmpty() && new == null && store.found(word)) {
+                item(key = "none") {
+                    if (store.saved.isEmpty()) {
+                        EmptyNote(stringResource(R.string.chat_none), stringResource(R.string.chat_none_about))
+                    } else {
+                        Column {
+                            EmptyNote(stringResource(R.string.chat_not_found), null)
+                            if (folder != null) Pill(stringResource(R.string.chat_search_all), Modifier.padding(start = 12.dp)) { chosen.value = null }
+                        }
+                    }
+                }
+            }
             if (pinned.isNotEmpty()) item(key = "pinned") { Heading(stringResource(R.string.chat_pinned)) }
-            items(pinned, key = { it.id }) { chat -> ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, { menu = chat }) { store.openSaved(chat, word.takeIf { chat.id in store.hits }) } }
-            val (working, rest) = others.partition { it.id in busy }
+            items(pinned, key = { it.id }) { row(it) }
+            // What waits for the user goes first.
+            val working = others.filter { it.id in busy }.sortedByDescending { it.id in waits }
             if (begun.isNotEmpty() || working.isNotEmpty()) item(key = "working") { Heading(stringResource(R.string.chat_now)) }
-            items(begun) { s -> ChatRow(store, null, s.title, "", null, s, null) { store.show(s) } }
-            items(working, key = { it.id }) { chat -> ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, { menu = chat }) { store.openSaved(chat, word.takeIf { chat.id in store.hits }) } }
-            val days = rest.groupBy { dayOf(it.at) }
-            for ((day, chats) in if (quiet.isEmpty()) days else mapOf(R.string.chat_today to emptyList<SavedChat>()) + days) {
-                item(key = "day$day") { Heading(stringResource(day)) }
-                if (day == R.string.chat_today) items(quiet) { s -> ChatRow(store, null, s.title, "", null, s, null) { store.show(s) } }
-                items(chats, key = { it.id }) { chat -> ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, { menu = chat }) { store.openSaved(chat, word.takeIf { chat.id in store.hits }) } }
+            items(begun) { s -> ChatRow(store, null, s.title, "", null, s, null, word, null) { store.show(s) } }
+            items(working, key = { it.id }) { row(it) }
+            val days = LinkedHashMap<Any, List<SavedChat>>()
+            if (quiet.isNotEmpty() || new != null) days[R.string.chat_today] = emptyList()
+            days += others.filter { it.id !in busy }.groupBy { sectionOf(it.at) }
+            for ((day, chats) in days) {
+                item(key = "day$day") { Heading(if (day is YearMonth) monthName(day) else stringResource(day as Int)) }
+                if (day == R.string.chat_today) {
+                    if (new != null) item(key = "new") { ChatRow(store, null, "", "", null, null, new, word, null) { store.openNew() } }
+                    items(quiet) { s -> ChatRow(store, null, s.title, "", null, s, null, word, null) { store.show(s) } }
+                }
+                items(chats, key = { it.id }) { row(it) }
+            }
+            if (store.hasOlder) {
+                item(key = "older") {
+                    // As long as the end of the list is in sight.
+                    var read by remember { mutableIntStateOf(0) }
+                    LaunchedEffect(read) { store.older { read++ } }
+                    BasicText(stringResource(R.string.chat_loading_earlier), Modifier.padding(12.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
+                }
             }
             if (store.deleted.isNotEmpty() && word.isEmpty()) {
                 item(key = "deleted") { Action(stringResource(R.string.chat_deleted) + " · " + store.deleted.size, Faint) { binned = true } }
             }
         }
+        if (binned && store.deleted.isEmpty()) binned = false
         if (binned) {
             Sheet(stringResource(R.string.chat_deleted), { binned = false }) {
                 BasicText(stringResource(R.string.chat_deleted_about), Modifier.padding(start = 8.dp, bottom = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
@@ -274,6 +340,7 @@ private fun ChatList(
                 }
             }
         }
+        val begin = stringResource(R.string.chat_new)
         Row(
             Modifier
                 .align(Alignment.BottomEnd)
@@ -281,7 +348,9 @@ private fun ChatList(
                 .padding(20.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .background(Palette.accent)
-                .clickable { store.openNew() }
+                .clickable(role = Role.Button) { store.openNew() }
+                // Its words go away as the list is scrolled.
+                .semantics { contentDescription = begin }
                 .padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -289,7 +358,7 @@ private fun ChatList(
             // Scrolled, it makes room for the chats under it.
             val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 40 } }
             AnimatedVisibility(atTop, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
-                BasicText(stringResource(R.string.chat_new), Modifier.padding(start = 10.dp), style = Sans.copy(color = Palette.background, fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
+                BasicText(begin, Modifier.padding(start = 10.dp), style = Sans.copy(color = Palette.background, fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
             }
         }
         menu?.let { chat ->
@@ -297,6 +366,11 @@ private fun ChatList(
             Sheet(chat.title, { menu = null }) {
                 Action(stringResource(if (held) R.string.chat_unpin else R.string.chat_pin), icon = ChatIcons.Pin) {
                     store.pin(chat.id, !held)
+                    menu = null
+                }
+                val unread = chat.id in store.unread
+                Action(stringResource(if (unread) R.string.chat_mark_read else R.string.chat_mark_unread), icon = ChatIcons.Chat) {
+                    store.mark(chat.id, unread)
                     menu = null
                 }
                 Action(stringResource(R.string.chat_rename), icon = ChatIcons.Edit) {
@@ -342,8 +416,86 @@ internal fun dayOf(at: Long): Int {
     }
 }
 
+/** What a chat is under: one of the last days, or its month. */
+internal fun sectionOf(at: Long): Any = dayOf(at).let { if (it == R.string.chat_earlier) YearMonth.from(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault())) else it }
+
+/** With the year, unless it's this one. */
+internal fun monthName(month: YearMonth): String = month.format(DateTimeFormatter.ofPattern(if (month.year == YearMonth.now().year) "LLLL" else "LLLL yyyy", Locale.getDefault())).replaceFirstChar { it.uppercase() }
+
+/** By their last part, or two where that's the same. */
+internal fun folderNames(folders: List<String>): Map<String, String> {
+    val short = folders.groupingBy { it.substringAfterLast('/') }.eachCount()
+    return folders.associateWith { f -> f.substringAfterLast('/').let { if (short[it] == 1) it else f.split('/').takeLast(2).joinToString("/") } }
+}
+
+/** As wide as the screen though its list has margins: what scrolls sideways goes on to the edge. */
+private fun Modifier.toEdges(margin: Dp) =
+    layout { it, limits ->
+        val more = margin.roundToPx()
+        val wide = it.measure(limits.copy(minWidth = limits.maxWidth + more * 2, maxWidth = limits.maxWidth + more * 2))
+        layout(limits.maxWidth, wide.height) { wide.place(-more, 0) }
+    }
+
+/** Where chats will be, if they take long enough to be seen missing. */
 @Composable
-private fun Heading(text: String) = BasicText(text, Modifier.padding(start = 12.dp, top = 14.dp, bottom = 6.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
+private fun Loading() {
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(300)
+        slow = true
+    }
+    if (!slow) return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(30.dp)) {
+        for (wide in listOf(0.6f, 0.45f, 0.7f, 0.5f)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.fillMaxWidth(wide).height(16.dp).clip(CircleShape).background(Container))
+                Box(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(Container))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun EmptyNote(
+    title: String,
+    about: String?,
+) {
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        BasicText(title, style = Sans.copy(fontWeight = FontWeight.Medium))
+        if (about != null) BasicText(about, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint))
+    }
+}
+
+/** With the words looked for marked, as they are in the chat. */
+@Composable
+internal fun lit(
+    text: String,
+    word: String,
+): AnnotatedString {
+    val style = SpanStyle(background = Palette.accent.copy(alpha = 0.35f), color = Palette.foreground)
+    return remember(text, word, style) {
+        buildAnnotatedString {
+            append(text)
+            var at = if (word.isEmpty()) -1 else text.indexOf(word, ignoreCase = true)
+            while (at >= 0) {
+                addStyle(style, at, at + word.length)
+                at = text.indexOf(word, at + word.length, ignoreCase = true)
+            }
+        }
+    }
+}
+
+/** A draft in one line: its words, or the files it has. */
+internal fun draftWords(
+    text: String,
+    files: List<String>,
+) = text.replace('\n', ' ').trim().take(120).ifEmpty { files.joinToString { shownName(it) } }
+
+/** As [ChatStore.drafts] keeps it. */
+internal fun draftWords(kept: String?) = kept?.split(ChatThread.FILES_MARK, limit = 2)?.let { draftWords(it[0], it.getOrNull(1)?.lines().orEmpty()) }.orEmpty()
+
+@Composable
+private fun Heading(text: String) = BasicText(text, Modifier.semantics { heading() }.padding(start = 12.dp, top = 14.dp, bottom = 6.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
 
 @Composable
 private fun ChatRow(
@@ -353,19 +505,29 @@ private fun ChatRow(
     last: String,
     at: Long?,
     session: ChatSession?,
+    /** The draft of one that isn't open, as [ChatStore.drafts] has it. */
+    kept: String?,
+    word: String,
     onMenu: (() -> Unit)?,
     onOpen: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val unread = id in store.unread
+    val news = stringResource(R.string.chat_unread)
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).combinedClickable(onClick = onOpen, onLongClick = onMenu).padding(horizontal = 12.dp, vertical = 11.dp),
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .combinedClickable(onClick = onOpen, onLongClick = onMenu, onLongClickLabel = stringResource(R.string.chat_more))
+            .semantics { if (unread) stateDescription = news }
+            .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (id != null && store.schedule.kept.values.any { id in it.chats }) ClockMark()
-            val unread = id in store.unread
             // What waits for an answer isn't done.
-            val news = if (session != null && session.asks.isNotEmpty()) Tone.waiting else Tone.good
-            BasicText(title.ifEmpty { stringResource(R.string.chat_new) }, Modifier.weight(1f), style = Sans.copy(fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val tone = if (session != null && session.asks.isNotEmpty()) Tone.waiting else Tone.good
+            BasicText(lit(title.ifEmpty { stringResource(R.string.chat_new) }, word), Modifier.weight(1f), style = Sans.copy(fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (at != null) {
                 val shown =
                     when (dayOf(at)) {
@@ -373,10 +535,12 @@ private fun ChatRow(
                         R.string.chat_week -> DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
                         else -> DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR
                     }
-                BasicText(DateUtils.formatDateTime(LocalContext.current, at, shown), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (unread) news else Faint))
+                BasicText(DateUtils.formatDateTime(context, at, shown), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (unread) tone else Faint))
             }
-            if (unread) Box(Modifier.size(10.dp).clip(CircleShape).background(news))
+            if (unread) Box(Modifier.size(10.dp).clip(CircleShape).background(tone))
         }
+        val goesOn = if (id != null && session?.busy != true) store.schedule.goOnOf(id)?.let(store.schedule::nextOf) else null
+        val draft = if (session != null) draftWords(session.draft.text.toString(), session.files) else draftWords(kept)
         val state =
             when {
                 id in store.cut -> stringResource(R.string.chat_cut_short) to Tone.bad
@@ -384,7 +548,8 @@ private fun ChatRow(
                 session != null && session.busy -> doing(session) to Tone.working
                 id in store.elsewhere -> stringResource(R.string.chat_elsewhere) to Tone.working
                 session != null && session.tasks.isNotEmpty() -> (if (session.tasks.size == 1) stringResource(R.string.chat_background_one, session.tasks[0].about) else stringResource(R.string.chat_background, session.tasks.size)) to Faint
-                session != null && session.draft.text.isNotBlank() -> stringResource(R.string.chat_draft, session.draft.text.toString().replace('\n', ' ').take(120)) to Palette.accent
+                draft.isNotEmpty() -> stringResource(R.string.chat_draft, draft) to Palette.accent
+                goesOn != null -> stringResource(R.string.chat_go_on_planned, soon(context, goesOn.toInstant().toEpochMilli())) to Palette.foreground
                 else -> null
             }
         val found = store.hits[id]
@@ -398,7 +563,7 @@ private fun ChatRow(
                 }
             }
             BasicText(
-                found ?: state?.first ?: last,
+                lit(found ?: state?.first ?: last, if (found == null && state != null) "" else word),
                 style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (found == null) state?.second ?: Faint else Faint),
                 maxLines = if (found != null) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
