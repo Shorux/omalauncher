@@ -1,7 +1,6 @@
 package dev.omalauncher.apps
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import kotlin.math.abs
@@ -17,7 +16,7 @@ class IconShapeTest {
         margin: Double,
         round: Double,
         shiftY: Double = 0.0,
-    ) = IconShape.square(size) { x, y ->
+    ) = IconShape.unround(size) { x, y ->
         val half = size * (0.5 - margin)
         val r = half * 2 * round
         val dx = max(0.0, abs(x + 0.5 - size / 2.0) - (half - r))
@@ -29,7 +28,7 @@ class IconShapeTest {
     fun squaresAreFoundWithAndWithoutMargins() {
         for (size in sizes) {
             for (margin in listOf(0.0, 0.06, 0.13)) {
-                for (round in listOf(0.0, 0.05, 0.2, 0.3, 0.38)) assertNotNull("$size $margin $round", rounded(size, margin, round))
+                for (round in listOf(0.0, 0.05, 0.2, 0.3, 0.38)) assertEquals("$size $margin $round", false, rounded(size, margin, round)?.free)
             }
         }
     }
@@ -47,10 +46,16 @@ class IconShapeTest {
     }
 
     @Test
-    fun glyphsAndEmptyPicturesAreLeftAlone() {
-        assertNull(IconShape.square(100) { _, _ -> 0 })
-        // A wide logo, and a plus.
-        assertNull(IconShape.square(100) { _, y -> if (y in 35..65) 255 else 0 })
-        assertNull(IconShape.square(100) { x, y -> if (x in 40..60 || y in 40..60) 255 else 0 })
+    fun freeShapesAreToldFromSquares() {
+        assertNull(IconShape.unround(100) { _, _ -> 0 })
+        // A wide logo, a tall card and a plus.
+        assertEquals(true, IconShape.unround(100) { _, y -> if (y in 35..65) 255 else 0 }?.free)
+        assertEquals(true, IconShape.unround(100) { x, _ -> if (x in 20..80) 255 else 0 }?.free)
+        assertEquals(true, IconShape.unround(100) { x, y -> if (x in 40..60 || y in 40..60) 255 else 0 }?.free)
+    }
+
+    
+    fun aRoundIconMayHaveANotch() {
+        assertNull(IconShape.unround(100) { x, y -> if (hypot(x - 49.5, y - 49.5) <= 50 && !(x > 78 && y > 78)) 255 else 0 })
     }
 }
