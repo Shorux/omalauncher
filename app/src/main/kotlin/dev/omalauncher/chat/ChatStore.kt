@@ -862,7 +862,7 @@ class ChatStore(
                 .setSmallIcon(Icon.createWithBitmap(face.mark))
                 .setColor(CLAUDE)
                 .setCategory(Notification.CATEGORY_MESSAGE)
-                .setStyle(Notification.MessagingStyle(face.user).setConversationTitle(name).setGroupConversation(false).addMessage(words, System.currentTimeMillis(), face.claude))
+                .setStyle(Notification.MessagingStyle(face.user).setConversationTitle(name).setGroupConversation(false).addMessage(words, System.currentTimeMillis(), face.claude(face.avatar(id, name))))
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 // Or Android counts the suggestion that comes after an answer as another message.

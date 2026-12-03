@@ -2,6 +2,8 @@ package dev.omalauncher
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import dev.omalauncher.ui.chat.AnswerMenu
@@ -679,7 +681,18 @@ class ChatShots {
         assertTrue(store.face.mark.getPixel(0, 0) ushr 24 == 0 && store.face.mark.getPixel(48, 48) ushr 24 == 255)
         shot("69-face") {
             androidx.compose.foundation.layout.Column {
-                for (bitmap in listOf(store.face.avatar, store.face.mark)) androidx.compose.foundation.Image(bitmap.asImageBitmap(), null, androidx.compose.ui.Modifier.size(200.dp))
+                // As Android shows them: the middle two thirds, cut to a circle.
+                for (row in listOf("Claude UI", "«Отступы»", "🚀 Йод", "7 виджетов", "jQuery", "Щётка", "Фото", "Ёлка", "🙂").withIndex().chunked(3)) {
+                    androidx.compose.foundation.layout.Row {
+                        for ((i, title) in row) {
+                            val whole = store.face.avatar("chat$i", title)
+                            val edge = whole.width / 6
+                            val shown = android.graphics.Bitmap.createBitmap(whole, edge, edge, whole.width - 2 * edge, whole.height - 2 * edge)
+                            androidx.compose.foundation.Image(shown.asImageBitmap(), null, androidx.compose.ui.Modifier.padding(8.dp).size(100.dp).clip(androidx.compose.foundation.shape.CircleShape))
+                        }
+                    }
+                }
+                androidx.compose.foundation.Image(store.face.mark.asImageBitmap(), null, androidx.compose.ui.Modifier.size(100.dp))
             }
         }
         suggest(s, "Подними влажность")
