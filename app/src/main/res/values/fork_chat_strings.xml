@@ -16,7 +16,7 @@
     <string name="chat_loading">Opening the chat…</string>
     <string name="chat_hello">What shall we do?</string>
     <string name="chat_copy">Copy</string>
-    <string name="chat_message">Message Claude</string>
+    <string name="chat_message">Message</string>
     <string name="chat_attach">Attach</string>
     <string name="chat_send">Send</string>
     <string name="chat_stop">Stop</string>
@@ -88,8 +88,8 @@
     <string name="chat_idea_files">Look through my latest downloads and sort them</string>
     <string name="chat_context_short">context %1$d%%</string>
     <string name="chat_context">Context</string>
-    <string name="chat_context_value">%1$dk tokens, %2$d%%</string>
-    <string name="chat_context_later">Context and limits show once Claude runs.</string>
+    <string name="chat_context_value">%2$d%%, %1$dk tokens</string>
+    <string name="chat_context_later">How full this chat is shows once Claude runs.</string>
     <string name="chat_limit_5h">Limit for 5 hours</string>
     <string name="chat_limit_7d">Limit for the week</string>
     <string name="chat_limit_value">%1$d%%, resets %2$s</string>
@@ -229,9 +229,8 @@
     <string name="chat_file_back_same">It\'s the same now as it was before that.</string>
     <string name="chat_file_back_unknown">It can\'t go back: there\'s no copy from before that.</string>
     <string name="chat_file_back_done">It\'s as it was before that.</string>
-    <string name="chat_limits">Limits</string>
+    <string name="chat_limits">Limits and context</string>
     <string name="chat_limits_here">This chat</string>
-    <string name="chat_context_only_later">The context shows once Claude runs.</string>
     <plurals name="chat_steps">
         <item quantity="one">%1$d step</item>
         <item quantity="other">%1$d steps</item>
@@ -289,10 +288,10 @@
     <string name="chat_ready_front">Put first</string>
     <string name="chat_editing_elsewhere">A new chat begins, and this one stays as it is</string>
     <string name="chat_ready">Suggestions and requests</string>
-    <string name="chat_ready_about">Always there over the empty field. A tap sends a request, holding it opens its settings.</string>
+    <string name="chat_ready_about">Always over the empty field. Holding one opens its settings.</string>
     <string name="chat_ready_own">Your own requests</string>
     <string name="chat_suggest">Suggest what to say</string>
-    <string name="chat_suggest_about">After its answer Claude offers the next message, from what the chat is about. A tap sends it, holding it puts it in the field to be changed.</string>
+    <string name="chat_suggest_about">The next message, from what the chat is about. A tap sends it, holding it puts it in the field.</string>
     <string name="chat_suggested_change">Change before sending</string>
     <string name="chat_notify_suggested">Suggestion: %1$s</string>
     <string name="chat_notify_send">Send suggestion</string>
@@ -445,7 +444,6 @@
     <string name="chat_unheard">It hadn\'t read your last message: the words are back in the field.</string>
     <string name="chat_mode_refused">This model can\'t work as “%1$s”</string>
     <string name="chat_copying">Attaching: %1$d</string>
-    <string name="chat_detach">Remove</string>
     <string name="chat_asks_more">Waiting after this: %1$d</string>
     <string name="chat_ask_unseen">Not shown here, as it\'s too long. Letters: %1$d</string>
     <string name="chat_question">Claude\'s question</string>
@@ -459,4 +457,23 @@
     <string name="chat_steps_before">Show %1$d before</string>
     <string name="chat_step_picture">picture</string>
     <string name="chat_step_schedule">Changes the schedule</string>
+    <string name="chat_close">Close</string>
+    <string name="chat_look">Look at it</string>
+    <string name="chat_detach_one">Remove: %1$s</string>
+    <string name="chat_field_whole">Full screen</string>
+    <string name="chat_pasted">Pasted</string>
+    <string name="chat_pasted_about">Long text attached as a file</string>
+    <string name="chat_dictate_done">Finish dictating</string>
+    <string name="chat_dictate_finishing">Finishing…</string>
+    <string name="chat_dictate_preparing">Getting ready…</string>
+    <string name="chat_attach_clipboard">Picture from the clipboard</string>
+    <string name="chat_effort_about">More of it makes answers better, but slower and the limit go faster.</string>
+    <string name="chat_limits_later">Limits show once Claude runs.</string>
+    <string name="chat_context_is">It\'s all Claude remembers of the chat. The more there is, the faster the limit goes.</string>
+    <string name="chat_context_free">There\'s room enough, nothing to do.</string>
+    <string name="chat_context_filling">When one thing is done, compact the context: Claude keeps what matters and forgets the details. Something new is better begun in a new chat.</string>
+    <string name="chat_context_full">There\'s hardly any room left, and soon Claude will compact the context by itself, even in the middle of work. Better now: it keeps what matters and forgets the details.</string>
+    <string name="chat_context_nearly">The context is %1$d%% full</string>
+    <string name="chat_compact_busy">The context can be compacted when Claude is done.</string>
+    <string name="chat_context_what">What to do</string>
 </resources>

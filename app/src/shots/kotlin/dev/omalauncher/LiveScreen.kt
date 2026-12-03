@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -36,7 +37,11 @@ internal class LiveScreen(
     private lateinit var screen: ActivityController<ComponentActivity>
     private val view: View get() = screen.get().window.decorView
 
-    fun show(content: @Composable () -> Unit) {
+    fun show(
+        /** In dp, as much as it takes of the screen's bottom. */
+        keyboard: Int = 0,
+        content: @Composable () -> Unit,
+    ) {
         shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
@@ -49,6 +54,7 @@ internal class LiveScreen(
                 .Builder()
                 .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (60 * density).toInt(), 0, 0))
                 .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (24 * density).toInt()))
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, (keyboard * density).toInt()))
                 .build()
         repeat(3) {
             pass(5)
@@ -99,6 +105,20 @@ internal class LiveScreen(
         assertTrue("\"$words\" isn't pressed", node?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
         pass()
     }
+
+    /** As a keyboard does: at once, where the cursor is. */
+    fun type(words: String) {
+        val field = nodes().lastOrNull { it.config.getOrNull(SemanticsActions.InsertTextAtCursor) != null } ?: throw AssertionError("no field")
+        assertTrue(field.config.getOrNull(SemanticsActions.InsertTextAtCursor)!!.action!!.invoke(AnnotatedString(words)))
+        pass()
+    }
+
+    /** All that can be pressed has a name. */
+    fun nameless() =
+        root()!!.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true).filter { node ->
+            node.config.getOrNull(SemanticsActions.OnClick) != null && node.config.getOrNull(SemanticsActions.SetText) == null && node.boundsInWindow.height > 0 &&
+                node.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty() && node.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty()
+        }.map { "${it.boundsInWindow} ${it.config}" }
 
     /** Back to what was before, by so many pixels. */
     fun scroll(by: Float) {

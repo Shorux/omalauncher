@@ -87,7 +87,8 @@ internal fun Conversation(
     store: ChatStore,
     session: ChatSession,
 ) {
-    var options by remember { mutableStateOf(false) }
+    var options by remember { mutableStateOf<OptionsOf?>(null) }
+    var writing by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
     var limits by remember { mutableStateOf(false) }
     var attaching by remember { mutableStateOf(false) }
@@ -130,14 +131,14 @@ internal fun Conversation(
                 LimitsButton(store) { limits = true }
                 if (!session.unused) RoundButton(Mark.More, stringResource(R.string.chat_details), Palette.foreground) { details = true }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }) } }
+            Box(Modifier.weight(1f).fillMaxWidth().steady(writing && session.asks.isEmpty())) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }) } }
             val ask = session.asks.firstOrNull()
-            if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, onOptions = { options = true }, onAttach = { attaching = true }, onReady = { ready = it }, onTask = onTask)
+            if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, writing, { writing = it }, onOptions = { options = it }, onAttach = { attaching = true }, onLimits = { limits = true }, onReady = { ready = it }, onTask = onTask)
         }
         task?.let { TaskSheet(store, session, it) { task = null } }
         agent?.let { AgentSheet(store, session, it, { one -> agent = one }) { agent = null } }
         if (limits) Limits(store, session) { limits = false }
-        if (options) Options(store, session) { options = false }
+        options?.let { Options(store, session, it) { options = null } }
         if (attaching) Attach(session) { attaching = false }
         changed?.let { Changes(store, session, it) { changed = null } }
         if (allChanged) Changes(store, session, null) { allChanged = false }
@@ -178,7 +179,7 @@ internal fun Conversation(
                 session,
                 onOptions = {
                     details = false
-                    options = true
+                    options = OptionsOf.All
                 },
                 onChanges = {
                     details = false
