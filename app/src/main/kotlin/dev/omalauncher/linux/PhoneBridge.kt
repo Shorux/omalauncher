@@ -19,6 +19,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import androidx.core.content.FileProvider
+import dev.omalauncher.system.copyText
 import dev.omalauncher.system.postLinuxNotification
 import dev.omalauncher.upgrade.Managed
 import dev.omalauncher.upgrade.Policy
@@ -112,6 +113,7 @@ class PhoneBridge(
                     "location" -> location()
                     "calendar" -> calendar(args.getOrNull(1))
                     "battery" -> battery()
+                    "copy" -> copy(args.getOrNull(1).orEmpty())
                     "update" -> Answer.Ok(null).also { update() }
                     "steps" -> steps(args.getOrNull(1))
                     "share" -> share(args.drop(1).filter { it.isNotEmpty() })
@@ -172,6 +174,14 @@ class PhoneBridge(
         if (!all.stepsGranted()) return Answer.Denied(NOT_ALLOWED.format("steps"))
         val walked = withTimeoutOrNull(STEPS_MS) { withContext(Dispatchers.IO) { all.walked(n) } }
         return if (walked != null) Answer.Ok(walked) else Answer.Error("Health Connect doesn't say; is the launcher in front?")
+    }
+
+    /** Fork: wl-copy opens a window of its own to be let at the clipboard, which takes the keyboard from a field. */
+    private fun copy(text: String): Answer {
+        if (text.isEmpty()) return Answer.Usage("copy: a text")
+        if (text.length > MAX_COPY) return Answer.Usage("copy: $MAX_COPY characters at most")
+        context.copyText("Linux", text)
+        return Answer.Ok(null)
     }
 
     private fun battery(): Answer {
@@ -375,8 +385,9 @@ class PhoneBridge(
         const val COMMAND = "omalauncher"
         const val OLD_COMMAND = "phone"
         const val WAS = "--was="
+        const val MAX_COPY = 100_000
         const val SCRIPT = "$COMMAND.sh"
-        val COMMANDS = listOf("location", "calendar", "airpods", "battery", "notify", "share", "folders", "ls", "get", "put", "tree", "rm", "pick", "devices", "update", "steps", "version")
+        val COMMANDS = listOf("location", "calendar", "airpods", "battery", "notify", "share", "folders", "ls", "get", "put", "tree", "rm", "pick", "devices", "copy", "update", "steps", "version")
         const val NO_NOTIFICATIONS = "the launcher may not post notifications; turn them on in its settings (permissions), or the \"agents and scripts\" ones in Android's"
         const val NOT_ALLOWED = "the launcher isn't allowed the %s; a widget that shows it asks, or Android's settings for the app"
         const val LOCATION_MS = 10_000L

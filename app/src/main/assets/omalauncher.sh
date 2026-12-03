@@ -73,6 +73,8 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
        omalauncher-sync call <request>...
                                   a request to a device this phone follows, as
                                   JSON (omalauncher-sync --help lists them)
+       omalauncher copy <text>    puts the text on the phone's clipboard; prints
+                                  nothing
        omalauncher update         looks for a newer launcher now; the launcher
                                   tells the user of one in a notification with a
                                   button to install it; prints nothing
@@ -176,6 +178,7 @@ case $1 in
     ;;
   tree) [ $# -ge 2 ] && [ -n "$2" ] || usage ;;
   rm) [ $# -eq 2 ] && [ -n "$2" ] || usage ;;
+  copy) [ $# -eq 2 ] && [ -n "$2" ] || usage ;;
   pick)
     [ $# -le 2 ] || usage
     [ $# -eq 1 ] || set -- pick "$(absolute "$2")"

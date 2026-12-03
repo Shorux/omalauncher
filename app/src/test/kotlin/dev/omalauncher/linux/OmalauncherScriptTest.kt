@@ -144,6 +144,13 @@ class OmalauncherScriptTest {
         assertEquals(listOf("ls", "Camera"), received)
     }
 
+    @Test fun aCopiedTextGoesWhole() {
+        assertEquals(0, run("copy", "line one\nline two").code)
+        assertEquals(listOf("copy", "line one\nline two"), received)
+        assertEquals(2, run("copy", "two", "words").code)
+        assertEquals(2, run("copy", "").code)
+    }
+
     @Test fun aStampGoesBeforeThePaths() {
         File(dir, "a.txt").writeText("a")
         assertEquals(0, run("put", "--was=12:3", "a.txt", "Notes/a b.txt").code)
