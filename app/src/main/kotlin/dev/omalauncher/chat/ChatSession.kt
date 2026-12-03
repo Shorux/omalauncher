@@ -1615,8 +1615,8 @@ class ChatSession(
         hush = false
         // Claude had nothing to say of what ended in the background.
         val nothing = woken && !ev.optBoolean("is_error") && (said.isBlank() || said.trim() == ChatThread.NOTHING)
-        // More of that is still at work, and the last of it is what's waited for.
-        val partly = woken && tasks.isNotEmpty()
+        // More of that is still at work, and the last of it is what's waited for. A server left running isn't.
+        val partly = woken && tasks.any { System.currentTimeMillis() - it.at < SOON_MS }
         if (!wasStopped && !hushed && !waitsOn && !nothing && !said.trimStart().startsWith(ChatPlan.QUIET)) {
             val note = items.lastOrNull() as? ChatItem.Note
             when {
@@ -1827,6 +1827,8 @@ class ChatSession(
     private var burying = 0
 
     private companion object {
+        /** What runs for longer than that in the background isn't waited for. */
+        const val SOON_MS = 60 * 60_000L
 
         const val IDLE_MS = 5 * 60_000L
         const val CONNECT_MS = 8_000
