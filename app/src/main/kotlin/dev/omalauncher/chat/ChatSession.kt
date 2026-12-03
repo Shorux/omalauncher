@@ -1327,7 +1327,9 @@ class ChatSession(
         const val PROMPT =
             "The user reads your replies in a chat app on their phone, not in a terminal. It renders markdown, but the screen is " +
                 "narrow: keep tables to two or three short columns and code lines short where you can. It also shows the description of each " +
-                "command and task you run: write those in the user's language. " + ChatPlan.HOW
+                "command and task you run: write those in the user's language. A picture on a line of its own, ![what it is](/full/path.png), is shown " +
+                "in the reply, and a full path in backticks opens when it's tapped. What you make for the user to keep goes to /sdcard/Download, " +
+                "/sdcard/Documents or /sdcard/Pictures. " + ChatPlan.HOW
     }
 }
 

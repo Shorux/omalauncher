@@ -53,9 +53,9 @@ private fun counts(
     added: Int,
     removed: Int,
 ) = buildAnnotatedString {
-    if (added > 0) withStyle(SpanStyle(color = Palette.green)) { append("+$added") }
+    if (added > 0) withStyle(SpanStyle(color = Tone.good)) { append("+$added") }
     if (added > 0 && removed > 0) append(" ")
-    if (removed > 0) withStyle(SpanStyle(color = Palette.red)) { append("−$removed") }
+    if (removed > 0) withStyle(SpanStyle(color = Tone.bad)) { append("−$removed") }
 }
 
 /** Under an answer: the files that changed on the way to it. */
@@ -183,7 +183,7 @@ private fun ChangeRow(
                 ChatUndone.What.Deleted -> R.string.chat_made_deleted
                 else -> null
             }
-        if (what != null) BasicText(stringResource(what), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+        if (what != null) BasicText(stringResource(what), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (change.what == ChatUndone.What.Created) Tone.good else Tone.bad))
     }
     Glyph(if (open) Mark.Up else Mark.Down, Faint, 14)
 }
@@ -326,7 +326,7 @@ private fun UndoneRow(
                 ChatUndone.What.Deleted -> R.string.chat_back_deleted
                 else -> null
             }
-        if (will != null && !row.lost) BasicText(stringResource(will), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (row.what == ChatUndone.What.Created) Palette.red else Palette.green))
+        if (will != null && !row.lost) BasicText(stringResource(will), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (row.what == ChatUndone.What.Created) Tone.bad else Tone.good))
     }
 }
 

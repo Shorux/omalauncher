@@ -154,7 +154,7 @@ internal fun Pills(
     }
 }
 
-internal enum class Mark { Back, Plus, Send, Stop, Close, Up, Down, Mic, Search, More }
+internal enum class Mark { Back, Plus, Send, Stop, Close, Up, Down, Mic, Search, More, Check }
 
 @Composable
 internal fun RoundButton(
@@ -221,6 +221,10 @@ private fun DrawScope.glyph(
         Mark.Close -> {
             line(0.15f, 0.15f, 0.85f, 0.85f)
             line(0.85f, 0.15f, 0.15f, 0.85f)
+        }
+        Mark.Check -> {
+            line(0.14f, 0.54f, 0.4f, 0.8f)
+            line(0.4f, 0.8f, 0.88f, 0.26f)
         }
         Mark.Up -> {
             line(0.2f, 0.65f, 0.5f, 0.35f)
@@ -347,6 +351,7 @@ internal fun Choice(
     title: String,
     about: String?,
     on: Boolean,
+    tone: Color? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -354,10 +359,13 @@ internal fun Choice(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            BasicText(title, style = Sans.copy(fontWeight = FontWeight.Medium))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (tone != null) Spot(tone)
+                BasicText(title, style = Sans.copy(fontWeight = FontWeight.Medium))
+            }
             if (!about.isNullOrEmpty()) BasicText(about, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
         }
-        if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(Palette.accent))
+        if (on) Glyph(Mark.Check, Palette.accent, 18)
     }
 }
 
@@ -387,10 +395,20 @@ internal fun Toggle(
     contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
 ) { Box(Modifier.size(24.dp).clip(CircleShape).background(Palette.background)) }
 
+/** Fork: a state's color, beside its words. */
 @Composable
-internal fun Pulse() {
+internal fun Spot(
+    color: Color,
+    size: Int = 8,
+) = Box(Modifier.size(size.dp).clip(CircleShape).background(color))
+
+@Composable
+internal fun Pulse(
+    color: Color = Tone.working,
+    size: Int = 10,
+) {
     val strength by rememberInfiniteTransition().animateFloat(0.35f, 1f, infiniteRepeatable(tween(800), RepeatMode.Reverse))
-    Box(Modifier.size(10.dp).alpha(strength).clip(CircleShape).background(Palette.accent))
+    Box(Modifier.size(size.dp).alpha(strength).clip(CircleShape).background(color))
 }
 
 /** Minutes and seconds from [at], counting on. */
@@ -429,7 +447,7 @@ internal fun Meter(
             BasicText(value, style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
         }
         Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Palette.foreground.copy(alpha = 0.12f))) {
-            Box(Modifier.fillMaxWidth(percent.coerceIn(0, 100) / 100f).fillMaxHeight().clip(CircleShape).background(if (percent >= 85) Palette.red else Palette.accent))
+            Box(Modifier.fillMaxWidth(percent.coerceIn(0, 100) / 100f).fillMaxHeight().clip(CircleShape).background(fullness(percent)))
         }
     }
 }

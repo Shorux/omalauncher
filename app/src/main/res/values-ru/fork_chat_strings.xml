@@ -362,4 +362,16 @@
     <string name="chat_cmd_pdf">Файлы PDF</string>
     <string name="chat_at_time">в\u00A0%1$s</string>
     <string name="chat_at_day">%1$s в\u00A0%2$s</string>
+    <string name="chat_file_gone">Файла уже нет</string>
+    <string name="chat_file_stays">Этот файл нельзя передать другим приложениям</string>
+    <string name="chat_file_no_app">Нет приложения для этого файла</string>
+    <string name="chat_step_file">Отправляет файл</string>
+    <string name="chat_does_find">ищет</string>
+    <string name="chat_does_look">смотрит</string>
+    <string name="chat_does_create">создаёт</string>
+    <string name="chat_does_edit">меняет</string>
+    <string name="chat_does_delete">удаляет</string>
+    <string name="chat_does_send">отправляет</string>
+    <string name="chat_quoted">«%1$s»</string>
+    <string name="chat_does_save">сохраняет</string>
 </resources>

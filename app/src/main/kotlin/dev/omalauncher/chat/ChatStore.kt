@@ -190,6 +190,10 @@ class ChatStore(
 
     fun modelName(model: String?) = models.firstOrNull { it.id == (model ?: "default") }?.let { if (model == null) it.about.substringBefore(" · ") else it.name } ?: model ?: "Claude"
 
+    /** A folder, too. */
+    @WorkerThread
+    fun place(guestPath: String): File? = proot.guestFile(guestPath)
+
     @WorkerThread
     fun file(guestPath: String): File? = proot.guestFile(guestPath)?.takeIf { it.isFile }
 
@@ -217,7 +221,7 @@ class ChatStore(
 
     /** Chats with an answer the user hasn't seen. */
     var unread by mutableStateOf(prefs.getStringSet(UNREAD, null)?.toSet().orEmpty())
-        private set
+        internal set
 
     private fun read(
         id: String,
@@ -230,7 +234,7 @@ class ChatStore(
 
     /** Ids of chats other windows are at work in. */
     var elsewhere by mutableStateOf<Set<String>>(emptySet())
-        private set
+        internal set
 
     internal fun learned(init: JSONObject) {
         init.optJSONArray("models")?.toString()?.let {
@@ -667,7 +671,7 @@ class ChatStore(
 
     /** Chats the launcher went away from while Claude worked. */
     var cut by mutableStateOf(prefs.getStringSet(WORKING, null)?.toSet().orEmpty())
-        private set
+        internal set
 
     private val workingNow = HashSet<String>()
 

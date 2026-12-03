@@ -1,5 +1,7 @@
 package dev.omalauncher.ui.chat
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.ColorFilter
@@ -87,7 +89,7 @@ import dev.omalauncher.ui.Palette
 
 internal val LocalStore = staticCompositionLocalOf<ChatStore> { error("no chats") }
 
-/** Opens a file of Linux's: a picture here, anything else in the editor. */
+/** Opens a file of Linux's: a picture here, text in the editor, anything else in the app the phone has for it. */
 internal val LocalOpenFile = staticCompositionLocalOf<(String) -> Unit> { {} }
 
 internal val LocalOpenFolder = staticCompositionLocalOf<(String) -> Unit> { {} }
@@ -107,7 +109,22 @@ fun ChatScreen(
     onExit: () -> Unit,
 ) {
     var picture by remember { mutableStateOf<String?>(null) }
-    val openFile: (String) -> Unit = remember(onEdit) { { path -> if (isImage(path)) picture = path else onEdit(path) } }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val openFile: (String) -> Unit =
+        remember(onEdit, onFolder) {
+            { path ->
+                scope.launch {
+                    val file = withContext(Dispatchers.IO) { store.place(path) }
+                    when (withContext(Dispatchers.IO) { fileKind(file, path.substringAfterLast('/')) }) {
+                        FileKind.Gone -> toast(context, R.string.chat_file_gone)
+                        FileKind.Folder -> onFolder(path)
+                        FileKind.Text -> onEdit(path)
+                        FileKind.Other -> if (isImage(path)) picture = path else handOver(context, file, share = false)
+                    }
+                }
+            }
+        }
     // Here, so the list is as it was left when a chat is closed.
     val search = rememberTextFieldState()
     val list = rememberLazyListState()
@@ -149,7 +166,11 @@ private fun Picture(
     val image by produceState<ImageBitmap?>(null, path) { value = withContext(Dispatchers.IO) { store.file(path)?.let { f -> runCatching { decodeSampled(f, 1400, maxBytes = 64L * 1024 * 1024) }.getOrNull()?.asImageBitmap() } } }
     Box(Modifier.fillMaxSize().background(Color.Black).clickable(interactionSource = null, indication = null) {}, contentAlignment = Alignment.Center) {
         image?.let { ZoomableImage(it, shownName(path), Modifier.fillMaxSize()) }
-        Box(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(12.dp)) { RoundButton(Mark.Close, stringResource(R.string.chat_back), Color.White, background = Color.White.copy(alpha = 0.2f), onClick = onDismiss) }
+        val context = LocalContext.current
+        Row(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ShareButton(Color.White, Color.White.copy(alpha = 0.2f)) { handOver(context, store.file(path), share = true) }
+            RoundButton(Mark.Close, stringResource(R.string.chat_back), Color.White, background = Color.White.copy(alpha = 0.2f), onClick = onDismiss)
+        }
     }
 }
 
@@ -331,6 +352,8 @@ private fun ChatRow(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (id != null && store.schedule.kept.values.any { id in it.chats }) ClockMark()
             val unread = id in store.unread
+            // What waits for an answer isn't done.
+            val news = if (session != null && session.asks.isNotEmpty()) Tone.waiting else Tone.good
             BasicText(title.ifEmpty { stringResource(R.string.chat_new) }, Modifier.weight(1f), style = Sans.copy(fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (at != null) {
                 val shown =
@@ -339,24 +362,34 @@ private fun ChatRow(
                         R.string.chat_week -> DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
                         else -> DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR
                     }
-                BasicText(DateUtils.formatDateTime(LocalContext.current, at, shown), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (unread) Palette.accent else Faint))
+                BasicText(DateUtils.formatDateTime(LocalContext.current, at, shown), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (unread) news else Faint))
             }
-            if (unread) Box(Modifier.size(10.dp).clip(CircleShape).background(Palette.accent))
+            if (unread) Box(Modifier.size(10.dp).clip(CircleShape).background(news))
         }
         val state =
             when {
-                id in store.cut -> stringResource(R.string.chat_cut_short)
-                session != null && session.asks.isNotEmpty() -> stringResource(R.string.chat_waits)
-                session != null && session.busy -> doing(session)
-                id in store.elsewhere -> stringResource(R.string.chat_elsewhere)
-                session != null && session.draft.text.isNotBlank() -> stringResource(R.string.chat_draft, session.draft.text.toString().replace('\n', ' ').take(120))
+                id in store.cut -> stringResource(R.string.chat_cut_short) to Tone.bad
+                session != null && session.asks.isNotEmpty() -> stringResource(R.string.chat_waits) to Tone.waiting
+                session != null && session.busy -> doing(session) to Tone.working
+                id in store.elsewhere -> stringResource(R.string.chat_elsewhere) to Tone.working
+                session != null && session.draft.text.isNotBlank() -> stringResource(R.string.chat_draft, session.draft.text.toString().replace('\n', ' ').take(120)) to Palette.accent
                 else -> null
             }
-        BasicText(
-            store.hits[id] ?: state ?: last,
-            style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (state != null && id !in store.hits) Palette.accent else Faint),
-            maxLines = if (id in store.hits) 2 else 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        val found = store.hits[id]
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (found == null) {
+                when {
+                    id in store.cut -> Spot(Tone.bad)
+                    session != null && session.asks.isNotEmpty() -> Spot(Tone.waiting)
+                    session != null && session.busy || id in store.elsewhere -> Pulse(size = 8)
+                }
+            }
+            BasicText(
+                found ?: state?.first ?: last,
+                style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (found == null) state?.second ?: Faint else Faint),
+                maxLines = if (found != null) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

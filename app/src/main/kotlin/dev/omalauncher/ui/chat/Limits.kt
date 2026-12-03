@@ -42,7 +42,7 @@ internal fun LimitsButton(
     val used = current(store).maxOfOrNull { it.percent.coerceIn(0, 100) }
     val about = stringResource(R.string.chat_limits) + if (used != null) ", $used%" else ""
     val track = Palette.foreground.copy(alpha = 0.22f)
-    val color = if ((used ?: 0) >= 85) Palette.red else Palette.accent
+    val color = fullness(used ?: 0)
     Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick).semantics { contentDescription = about }, contentAlignment = Alignment.Center) {
         Box(
             Modifier.size(30.dp).drawBehind {

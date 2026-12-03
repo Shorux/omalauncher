@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
+import dev.omalauncher.chat.ChatConnector
 import dev.omalauncher.chat.ChatItem
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStep
@@ -89,8 +90,7 @@ internal fun UserBubble(
                 }
             }
             for (file in item.files.filter(::isImage)) Thumbnail(file)
-            val openFile = LocalOpenFile.current
-            for (file in item.files.filterNot(::isImage)) BasicText("📎 " + shownName(file), Modifier.clickable { openFile(file) }, style = Sans.copy(fontSize = 14.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            for (file in item.files.filterNot(::isImage)) FileCard(file)
         }
         if (item.at > 0) BasicText(clock(item.at), Modifier.padding(end = 6.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
     }
@@ -147,9 +147,13 @@ internal fun shownName(path: String) = path.substringAfterLast('/').replace(Rege
 internal fun Thumbnail(path: String) {
     val store = LocalStore.current
     val openFile = LocalOpenFile.current
-    val image by produceState<ImageBitmap?>(null, path) { value = withContext(Dispatchers.IO) { store.file(path)?.let { f -> runCatching { decodeSampled(f, 400, maxBytes = 16L * 1024 * 1024) }.getOrNull()?.asImageBitmap() } } }
+    var read by remember(path) { mutableStateOf(false) }
+    val image by produceState<ImageBitmap?>(null, path) {
+        value = withContext(Dispatchers.IO) { store.file(path)?.let { f -> runCatching { decodeSampled(f, 400, maxBytes = 16L * 1024 * 1024) }.getOrNull()?.asImageBitmap() } }
+        read = true
+    }
     image?.let { Image(it, shownName(path), Modifier.widthIn(max = 220.dp).heightIn(max = 260.dp).clip(RoundedCornerShape(16.dp)).clickable { openFile(path) }, contentScale = ContentScale.Fit) }
-        ?: BasicText("📎 " + shownName(path), style = Sans.copy(fontSize = 14.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        ?: if (read) FileCard(path) else Box(Modifier.size(52.dp))
 }
 
 @Composable
@@ -158,6 +162,8 @@ internal fun Reply(
     /** The turn's last words, the answer: what's said between steps has nothing to copy. */
     answer: Boolean,
     changes: List<FileChange>,
+    /** Files for the user. */
+    given: List<String>,
     onChanges: () -> Unit,
     onMore: () -> Unit,
 ) {
@@ -166,6 +172,7 @@ internal fun Reply(
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth()) {
         SelectionContainer { Markdown(words, Sans, item.key) }
+        Given(given, words)
         if (changes.isNotEmpty()) Changed(changes, onChanges)
         if (answer) {
             FlowRow(Modifier.padding(top = 2.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -209,6 +216,20 @@ private fun Small(
 
 @Composable
 internal fun stepLabel(act: Act): String {
+    ChatConnector.of(act.what)?.let { connector ->
+        val does =
+            when (connector.does) {
+                ChatConnector.Does.Find -> stringResource(R.string.chat_does_find)
+                ChatConnector.Does.Look -> stringResource(R.string.chat_does_look)
+                ChatConnector.Does.Create -> stringResource(R.string.chat_does_create)
+                ChatConnector.Does.Save -> stringResource(R.string.chat_does_save)
+                ChatConnector.Does.Edit -> stringResource(R.string.chat_does_edit)
+                ChatConnector.Does.Delete -> stringResource(R.string.chat_does_delete)
+                ChatConnector.Does.Send -> stringResource(R.string.chat_does_send)
+                null -> connector.tool
+            }
+        return connector.name + ": " + does + if (connector.about.isEmpty()) "" else " " + stringResource(R.string.chat_quoted, connector.about)
+    }
     val own =
         when (act.what) {
             "AskUserQuestion" -> R.string.chat_step_question
@@ -217,6 +238,7 @@ internal fun stepLabel(act: Act): String {
             "Monitor", "TaskOutput" -> R.string.chat_step_watch
             "TaskStop" -> R.string.chat_step_task_stop
             "SendMessage" -> R.string.chat_step_message
+            SEND_FILE -> R.string.chat_step_file
             else -> null
         }.takeIf { act.verb == Act.Verb.Tool }
     val verb =
@@ -272,7 +294,7 @@ internal fun WorkRun(
                 }
             BasicText(label, Modifier.weight(1f, fill = !small), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = if (live) Palette.foreground else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (live && latest.at > 0 && latest.result == null) BasicText(since(latest.at), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
-            if (tools.any { it.failed }) Box(Modifier.size(8.dp).clip(CircleShape).background(Palette.red))
+            if (tools.any { it.failed }) Box(Modifier.size(8.dp).clip(CircleShape).background(Tone.bad))
             Glyph(if (open) Mark.Up else Mark.Down, Faint, 14)
         }
         when {
@@ -287,7 +309,7 @@ internal fun WorkRun(
                     BasicText(
                         stepLabel(act),
                         Modifier.fillMaxWidth().clickable { opened[step.id] = !shown }.padding(horizontal = 16.dp, vertical = 9.dp),
-                        style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (step.failed) Palette.red else Palette.foreground),
+                        style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (step.failed) Tone.bad else Palette.foreground),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -303,7 +325,7 @@ internal fun WorkRun(
 @Composable
 private fun Thought(text: String) =
     Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
-        Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(Palette.accent.copy(alpha = 0.5f)))
+        Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(Tone.thought.copy(alpha = 0.7f)))
         Box(Modifier.padding(start = 12.dp)) { SelectionContainer { Markdown(text.trim(), Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, fontStyle = FontStyle.Italic, color = Palette.foreground.copy(alpha = 0.75f))) } }
     }
 
@@ -354,7 +376,9 @@ internal fun Note(
         }
         return
     }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Palette.red.copy(alpha = 0.14f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // It goes on by itself, or will: nothing broke.
+    val tone = if (item.until > 0 || !item.canContinue) Tone.waiting else Tone.bad
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(tone.copy(alpha = 0.14f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SelectionContainer { BasicText(item.text, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp)) }
         val login = LocalLogin.current
         if ("/login" in item.text) Pill(stringResource(R.string.chat_login), filled = true, onClick = login) else if (later != null) Later(item.until, later) else if (onContinue != null) Pill(stringResource(R.string.chat_continue), filled = true, onClick = onContinue)

@@ -1,5 +1,6 @@
 package dev.omalauncher
 
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
@@ -93,6 +94,7 @@ class ChatShots {
         for ((name, draw) in listOf<Pair<String, () -> Unit>>(
             "list" to ::list,
             "listLight" to ::listLight,
+            "tones" to ::tones,
             "finished" to ::finished,
             "finishedLight" to ::finishedLight,
             "live" to ::live,
@@ -128,6 +130,7 @@ class ChatShots {
             "noThoughts" to ::noThoughts,
             "pulled" to ::pulled,
             "diff" to ::diff,
+            "given" to ::givenFiles,
             "made" to ::made,
             "found" to ::found,
             "speed" to ::speed,
@@ -237,6 +240,40 @@ class ChatShots {
     private fun listLight() {
         Palette.apply(LIGHT)
         shot("02-list-light") { App() }
+    }
+
+    /** Every color that means something reads on the chat's cards, in any theme, and is of its own hue. */
+    private fun tones() {
+        val ristretto = DARK + mapOf("blue" to "#f38d70", "yellow" to "#f9cc6c", "magenta" to "#a8a9eb", "orange" to "#fb9a77")
+        val latte = mapOf("mode" to "light", "background" to "#eff1f5", "foreground" to "#4c4f69", "blue" to "#1e66f5", "yellow" to "#df8e1d", "green" to "#40a02b", "red" to "#d20f39", "magenta" to "#ea76cb")
+        val grey = mapOf("mode" to "dark", "background" to "#000000", "foreground" to "#ffffff", "blue" to "#888888", "yellow" to "#cccccc", "green" to "#aaaaaa", "red" to "#777777")
+        for (theme in listOf(DARK, LIGHT, ristretto, latte, grey, emptyMap())) {
+            Palette.apply(theme)
+            val tone = dev.omalauncher.ui.chat.Tone
+            val card = Palette.foreground.copy(alpha = 0.12f).compositeOver(Palette.background)
+            val all = listOf(tone.working, tone.waiting, tone.good, tone.bad, tone.thought, tone.orange)
+            for ((i, color) in all.withIndex()) {
+                val c = tone.contrast(color, card)
+                assertTrue("$i of $theme: $c", c >= 4.5f)
+            }
+            assertEquals("$theme", all.size, all.toSet().size)
+            assertTrue("a blue that's blue in $theme", tone.working.blue > tone.working.red)
+        }
+        Palette.apply(ristretto)
+        val s = working()
+        store.show(null)
+        val others = store.saved.map { it.id }.filter { it != WORK }
+        store.cut = setOf(others[0])
+        store.elsewhere = setOf(others[1])
+        store.unread = setOf(others[2])
+        shot("84-colors") { App() }
+        Palette.apply(LIGHT)
+        shot("85-colors-light") { App() }
+        asks(s, "Bash", JSONObject().put("command", "rm -r ~/.cache/old-widgets").put("description", "Удалить старый кеш"))
+        shot("86-waits-light") { App() }
+        store.cut = emptySet()
+        store.elsewhere = emptySet()
+        store.unread = emptySet()
     }
 
     private fun finished() {
@@ -986,6 +1023,39 @@ class ChatShots {
     }
 
     /** What commands did shows as what Claude's own tools do, and one file goes back by itself. */
+    private fun givenFiles() {
+        fun words(
+            tool: String,
+            input: String,
+        ) = dev.omalauncher.chat.ChatConnector.of(dev.omalauncher.chat.chatAct(tool, JSONObject(input)).what)!!.let { "${it.name} ${it.does} ${it.about}" }
+        assertEquals("Telegram Find такси", words("mcp__tg-user__tg_search", """{"query":"такси"}"""))
+        assertEquals("Telegram Look Али", words("mcp__tg-user__tg_read_chat", """{"chat":"Али","limit":5}"""))
+        assertEquals("Google Drive Find ", words("mcp__claude_ai_Google_Drive__search_files", "{}"))
+        assertEquals("Obsidian Edit Чат", words("mcp__claude_ai_Obsidian__mozg_edit", """{"note":"Чат"}"""))
+        val tmp = File(context.filesDir, "arch/root/claude").apply { mkdirs() }
+        File(tmp, "Отчёт за ноябрь.pdf").writeBytes(ByteArray(240_000))
+        chat(id(9), "Отчёт", 1) {
+            user("Сделай отчёт за ноябрь", 3)
+            tool("g0", "mcp__tg-user__tg_search", JSONObject().put("query", "такси"), 2)
+            result("g0", "ok", 2)
+            tool("g1", "SendUserFile", JSONObject().put("files", JSONArray(listOf("/root/claude/Отчёт за ноябрь.pdf", "/root/claude/gone.zip"))).put("caption", "Отчёт"), 2)
+            result("g1", "1 file delivered", 2)
+            say("Готово: такси 1 240 000 сум, еда 2 100 000.", 1)
+        }
+        store.refresh()
+        settle { store.saved.any { it.id == id(9) } }
+        store.openSaved(store.saved.first { it.id == id(9) })
+        settle { store.current!!.items.size == 3 }
+        shot("82-given") { App() }
+        store.current!!.items.add(ChatItem.User(-9, "Добавь сюда", listOf("/root/claude/Отчёт за ноябрь.pdf")))
+        store.current!!.items.add(ChatItem.Tools(-10, listOf(dev.omalauncher.chat.ChatStep("g2", dev.omalauncher.chat.chatAct("mcp__tg-user__tg_search", JSONObject("""{"query":"такси"}""")), "{}", "ok"))))
+        shot("83-connector") { App() }
+        val file = File(tmp, "Отчёт за ноябрь.pdf")
+        assertEquals(dev.omalauncher.ui.chat.FileKind.Other, dev.omalauncher.ui.chat.fileKind(file, file.name))
+        assertEquals(dev.omalauncher.ui.chat.FileKind.Folder, dev.omalauncher.ui.chat.fileKind(tmp, tmp.name))
+        assertEquals(dev.omalauncher.ui.chat.FileKind.Gone, dev.omalauncher.ui.chat.fileKind(File(tmp, "нет"), "нет"))
+    }
+
     private fun made() {
         val s = opened()
         val item = s.items.filterIsInstance<ChatItem.User>().last()

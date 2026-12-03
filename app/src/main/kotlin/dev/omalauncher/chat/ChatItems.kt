@@ -579,11 +579,7 @@ fun chatAct(
         name == "Agent" || name == "Task" -> Act(Act.Verb.Subtask, input.optString("description").take(60))
         name == "Skill" -> Act(Act.Verb.Tool, input.optString("skill"))
         name == "TaskCreate" || name == "TaskUpdate" -> Act(Act.Verb.Plan, input.optString("subject").take(60))
-        // mcp__claude_ai_Google_Drive__search_files: Google Drive: search files
-        name.startsWith("mcp__") -> {
-            val parts = name.removePrefix("mcp__").split("__", limit = 2)
-            Act(Act.Verb.Tool, (parts[0].removePrefix("claude_ai_") + ": " + parts.getOrElse(1) { "" }).replace('_', ' ').replace('-', ' '))
-        }
+        name.startsWith("mcp__") -> Act(Act.Verb.Tool, ChatConnector.pack(name, input))
         else -> Steps.label(name, input).let { if (it.verb == Act.Verb.Tool) Act(Act.Verb.Tool, name) else it }
     }
 
@@ -617,6 +613,7 @@ fun toolDetail(
             "ExitPlanMode" -> input.optString("plan")
             "AskUserQuestion" -> input.optJSONArray("questions")?.objects().orEmpty().joinToString("\n") { it.optString("question") }
             "Agent", "Task" -> input.optString("prompt")
+            "SendUserFile" -> (input.optJSONArray("files")?.let { files -> (0 until files.length()).map { files.optString(it) } }.orEmpty() + input.optString("caption")).joinToString("\n")
             "Read", "Glob", "Grep", "WebFetch", "WebSearch" -> input.firstString("file_path", "pattern", "url", "query")
             else -> if (telegramAct(name) != null) telegramDetail(input) else if (input.length() == 0) "" else input.toString(2)
         }

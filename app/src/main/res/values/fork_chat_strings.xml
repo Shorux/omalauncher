@@ -348,4 +348,16 @@
     <string name="chat_cmd_pdf">PDF files</string>
     <string name="chat_at_time">at %1$s</string>
     <string name="chat_at_day">%1$s at %2$s</string>
+    <string name="chat_file_gone">The file is gone</string>
+    <string name="chat_file_stays">Other apps can’t have this file</string>
+    <string name="chat_file_no_app">No app for this file</string>
+    <string name="chat_step_file">Sends a file</string>
+    <string name="chat_does_find">searches for</string>
+    <string name="chat_does_look">looks at</string>
+    <string name="chat_does_create">creates</string>
+    <string name="chat_does_edit">changes</string>
+    <string name="chat_does_delete">deletes</string>
+    <string name="chat_does_send">sends</string>
+    <string name="chat_quoted">“%1$s”</string>
+    <string name="chat_does_save">saves</string>
 </resources>

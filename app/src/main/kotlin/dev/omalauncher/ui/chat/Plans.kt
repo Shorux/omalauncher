@@ -114,7 +114,7 @@ internal fun PlanList(
             }
             if (schedule.plans.isNotEmpty() && held) {
                 item(key = "held") {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Palette.accent.copy(alpha = 0.16f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Tone.waiting.copy(alpha = 0.14f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         BasicText(stringResource(R.string.chat_plans_held), style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp))
                         Pill(stringResource(R.string.chat_allow), filled = true) { letRun(context) }
                     }
@@ -164,7 +164,7 @@ private fun PlanRow(
                     kept != null && kept.ranAt > 0 -> stringResource(R.string.chat_plan_ran, clock(kept.ranAt))
                     else -> stringResource(R.string.chat_plan_off)
                 }
-            BasicText(state, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (working || next != null) Palette.accent else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(state, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (working) Tone.working else if (next != null) Palette.foreground.copy(alpha = 0.85f) else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         // One whose day is past has nothing to turn on.
         if (plan.repeat != ChatPlan.Repeat.Once || next(plan)) Toggle(plan.on) { store.schedule.put(plan.copy(on = !plan.on)) }
@@ -270,14 +270,14 @@ internal fun PlanSheet(
         BasicText(
             if (next == null) stringResource(R.string.chat_plan_past) else stringResource(R.string.chat_plan_next, dayAndTime(next)),
             Modifier.padding(horizontal = 14.dp, vertical = 4.dp).align(Alignment.CenterHorizontally),
-            style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (next == null) Palette.red else Palette.accent),
+            style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (next == null) Tone.bad else Faint),
         )
         Switch(stringResource(R.string.chat_plan_quiet), plan.quiet) { plan = plan.copy(quiet = it) }
         if (plan.repeat != ChatPlan.Repeat.Once) Switch(stringResource(R.string.chat_plan_same_chat), plan.sameChat) { plan = plan.copy(sameChat = it) }
         Choice(stringResource(R.string.chat_options), listOf(stringResource(plan.mode.label), store.modelName(plan.model), folderName(plan.folder)).joinToString(" · "), false) { how = !how }
         if (how) {
             SheetHeading(stringResource(R.string.chat_options_mode))
-            for (mode in ChatMode.entries) Choice(stringResource(mode.label), stringResource(mode.about), plan.mode == mode) { plan = plan.copy(mode = mode) }
+            for (mode in ChatMode.entries) Choice(stringResource(mode.label), stringResource(mode.about), plan.mode == mode, toneOf(mode)) { plan = plan.copy(mode = mode) }
             SheetHeading(stringResource(R.string.chat_options_model))
             Chips {
                 Chip(stringResource(R.string.chat_model_default), plan.model == null) { plan = plan.copy(model = null) }
