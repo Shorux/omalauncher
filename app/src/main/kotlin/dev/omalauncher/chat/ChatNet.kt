@@ -24,8 +24,8 @@ import javax.net.ssl.SSLSocketFactory
 import kotlin.concurrent.thread
 
 /**
- * Fork: chats that go on by themselves once there's a connection: those the user told to, and messages sent without one.
- * No others do, as it's the user's usage. They're kept, so the launcher may be closed meanwhile.
+ * Fork: chats that go on by themselves once there's a connection: those that broke off without one, unless the user
+ * doesn't want it ([ChatStore.goesOnByNet]), and messages sent without one. They're kept, so the launcher may be closed meanwhile.
  */
 @MainThread
 internal class ChatNet(

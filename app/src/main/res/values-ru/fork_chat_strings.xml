@@ -571,7 +571,7 @@
     <string name="chat_set_look_about">Размер текста, мысли, команды</string>
     <string name="chat_set_sample">Так это выглядит</string>
     <string name="chat_set_sample_words">**Готово.** Отступ теперь 16, и текст не прилипает к краю.</string>
-    <string name="chat_set_writing_about">Подсказки, диктовка</string>
+    <string name="chat_set_writing_about">Подсказки, обрывы сети, диктовка</string>
     <string name="chat_set_notices_about">О чём сообщать, звук</string>
     <string name="chat_set_claude">Claude</string>
     <string name="chat_set_claude_about">Лимиты, общие правила, аккаунт</string>
@@ -583,4 +583,7 @@
     <string name="chat_menu">Действия с чатом</string>
     <string name="chat_changes_about">Какие файлы правил Claude</string>
     <string name="chat_context_unknown">Станет известен, когда Claude запустится</string>
+    <string name="chat_lost_message">В фоне прервалось: %1$s. Посмотри, что успело сделаться, и продолжи это тоже: помощников с их места, а команды запусти снова, если они ещё нужны.</string>
+    <string name="chat_set_net">Продолжать после обрыва сети</string>
+    <string name="chat_set_net_about">Чат сам продолжит работу, когда связь появится</string>
 </resources>

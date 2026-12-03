@@ -555,7 +555,7 @@
     <string name="chat_set_look_about">Text size, thoughts, commands</string>
     <string name="chat_set_sample">What it looks like</string>
     <string name="chat_set_sample_words">**Done.** The padding is 16 now, and the text no longer sticks to the edge.</string>
-    <string name="chat_set_writing_about">Suggestions, dictation</string>
+    <string name="chat_set_writing_about">Suggestions, lost connection, dictation</string>
     <string name="chat_set_notices_about">What to tell of, sound</string>
     <string name="chat_set_claude">Claude</string>
     <string name="chat_set_claude_about">Limits, rules for all chats, account</string>
@@ -567,4 +567,7 @@
     <string name="chat_menu">Chat actions</string>
     <string name="chat_changes_about">Which files Claude changed</string>
     <string name="chat_context_unknown">Known once Claude starts</string>
+    <string name="chat_lost_message">Cut off in the background: %1$s. See how far it got and go on with that too: agents from where they were, and commands begun again if still needed.</string>
+    <string name="chat_set_net">Go on after a lost connection</string>
+    <string name="chat_set_net_about">The chat goes on by itself once there is one</string>
 </resources>

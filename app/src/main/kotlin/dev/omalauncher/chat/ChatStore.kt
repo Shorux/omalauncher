@@ -163,6 +163,9 @@ class ChatStore(
     /** Seconds of silence that end what's dictated. */
     var pause by Kept(prefs.getInt(PAUSE, 5)) { putInt(PAUSE, it) }
 
+    /** A chat that broke off for want of a connection goes on once there is one. */
+    var goesOnByNet by Kept(prefs.getBoolean(BY_NET, true)) { putBoolean(BY_NET, it) }
+
     /** Otherwise a notification comes only when Claude waits for the user, or broke off. */
     var tellsAnswers by Kept(prefs.getBoolean(ANSWERS, true)) { putBoolean(ANSWERS, it) }
 
@@ -988,9 +991,9 @@ class ChatStore(
         restoreDraft(session, unread = false)
         session.load(chat.file)
         open += session
-        lost -= chat.id
+        val behind = lost.remove(chat.id).orEmpty()
         // With nothing begun there's nothing to go on with.
-        session.sendWords(first ?: context.getString(R.string.chat_updated_message))
+        session.sendWords(first ?: goOnWords(context, R.string.chat_updated_message, behind))
         unread.forEach { session.sendWords(it) }
     }
 
@@ -1517,6 +1520,7 @@ class ChatStore(
         const val SCALE = "textScale"
         const val WRAPS = "wraps"
         const val PAUSE = "pause"
+        const val BY_NET = "goesOnByNet"
         const val ANSWERS = "tellsAnswers"
         const val NEW_MODE = "newMode"
         const val NEW_MODEL = "newModel"

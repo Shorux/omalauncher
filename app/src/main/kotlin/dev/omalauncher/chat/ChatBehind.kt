@@ -1,5 +1,7 @@
 package dev.omalauncher.chat
 
+import android.content.Context
+import dev.omalauncher.R
 import java.io.File
 import java.io.RandomAccessFile
 
@@ -9,6 +11,13 @@ internal class ChatBehind(
     val began: Long,
     val output: String?,
 )
+
+/** [words] to go on with, and what's to be begun again besides. */
+internal fun goOnWords(
+    context: Context,
+    words: Int,
+    lost: String,
+) = context.getString(words) + if (lost.isBlank()) "" else " " + context.getString(R.string.chat_lost_message, lost)
 
 /** What Claude called the command that has gone on as [id]; empty when that isn't here. */
 internal fun nameOf(

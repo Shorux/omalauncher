@@ -167,6 +167,7 @@ internal fun SettingsScreen(
                         Page.Writing ->
                             Group {
                                 Switch(stringResource(R.string.chat_suggest), store.suggests, stringResource(R.string.chat_set_suggest_about)) { store.suggests = it }
+                                Switch(stringResource(R.string.chat_set_net), store.goesOnByNet, stringResource(R.string.chat_set_net_about)) { store.goesOnByNet = it }
                                 Picks(stringResource(R.string.chat_set_pause), listOf(3, 5, 10).map { it to stringResource(R.string.chat_set_seconds, it) }, store.pause, stringResource(R.string.chat_set_pause_about)) { store.pause = it }
                             }
                         Page.Notices ->

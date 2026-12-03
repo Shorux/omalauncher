@@ -685,10 +685,13 @@ open class ChatShots {
         val go = context.getString(R.string.chat_updated_message)
         me.lastUpdateTime = System.currentTimeMillis()
         val after = again()
-        settle { after.open.size == 2 && after.open.all { go in said(it) || it.items.any { i -> i is ChatItem.Note } } }
+        settle { after.open.size == 2 && after.open.all { said(it).any { w -> w.startsWith(go) } || it.items.any { i -> i is ChatItem.Note } } }
         val two = after.open.first { it.id == id(2) }
         println("updated: " + after.open.map { said(it) + it.queued.map { q -> q.message } + it.draft.text })
         assertTrue(go in said(two))
+        // Claude isn't told by itself of what was in the background.
+        val three = after.open.first { it.id == id(3) }
+        assertTrue("${said(three)}", said(three).any { it.startsWith(go) && "Жду сборку" in it })
         val all = said(two) + two.queued.map { it.message } + two.draft.text.toString()
         assertEquals("$all", 1, all.count { "И проверь размер" in it })
         assertTrue("$all", "Черновик" in two.draft.text)
@@ -1882,7 +1885,7 @@ open class ChatShots {
             screen.press("Переносить строки команд")
             screen.picture("177-settings-look-wrapped")
             screen.back()
-            screen.press("Подсказки, диктовка")
+            screen.press("Подсказки, обрывы сети")
             screen.press("10 с")
             assertEquals(listOf(true, 10), listOf(store.wraps, store.pause))
             screen.picture("178-settings-writing")
@@ -1913,7 +1916,7 @@ open class ChatShots {
             screen.picture("179-settings-light")
             Palette.apply(DARK)
             screen.back()
-            assertFalse("back at the list", screen.has("Подсказки, диктовка"))
+            assertFalse("back at the list", screen.has("Подсказки, обрывы сети"))
             // From a chat, which is there after it.
             store.openSaved(store.saved.first { it.id == WORK })
             screen.pass()
@@ -3225,7 +3228,8 @@ open class ChatShots {
             assertEquals(1, said(s).count { it == "Проверь плитку на узком экране" })
             assertTrue(net.waits.isEmpty() && s.held.isEmpty() && s.items.none { it is ChatItem.Note })
 
-            // Claude gave up: it's the user who says that it goes on.
+            // Claude gave up, and the user wants to say themselves that it goes on.
+            store.goesOnByNet = false
             say(s, "no net")
             until("given up") { !s.busy }
             assertTrue(net.waits.isEmpty())
@@ -3267,6 +3271,27 @@ open class ChatShots {
             assertTrue(net.waits.isEmpty())
             until("other") { !s.busy && heard("Другое") == 1 }
             assertEquals(1, heard(go))
+
+            // Otherwise it goes on by itself, as after the launcher's update, and says nothing of it meanwhile.
+            store.goesOnByNet = true
+            File(log.path + ".go").delete()
+            say(s, "no net, by itself")
+            until("trying") { s.retrying }
+            net.lost()
+            up = false
+            File(log.path + ".go").writeText("")
+            until("waits by itself") { !s.busy && WORK in net.waits }
+            assertEquals(0, nm.activeNotifications.size)
+            up = true
+            net.found()
+            until("went on by itself") { !s.busy && heard(go) == 2 && net.waits.isEmpty() }
+            // With a network there and no way to Claude, the user is told: it may take them to make one.
+            up = false
+            say(s, "no net, and no way")
+            until("waits for a way") { !s.busy && WORK in net.waits }
+            settle { nm.activeNotifications.isNotEmpty() }
+            s.stopWaiting()
+            assertTrue(net.waits.isEmpty())
         } finally {
             store.open.toList().forEach { it.end() }
             nm.cancelAll()

@@ -296,8 +296,8 @@ class ChatSession(
     /** The note that says so, after them. */
     private var heldNote: Long? = null
 
-    /** How many times more it may wait for a connection by itself, if it's gone on by that and lost it again. */
-    private var netTries = 0
+    /** How many times more it may wait for a connection by itself, if it's gone on by that and lost it again; less than 0 if it hasn't. */
+    private var netTries = -1
 
     private fun hold(message: ChatQueued) {
         items.removeAll { it.key == heldNote }
@@ -491,6 +491,7 @@ class ChatSession(
                 val last = saved.lastOrNull()
                 if (!windowed && !busy && held.isEmpty() && (last is ChatItem.User || last is ChatItem.Tools)) talk.note(context.getString(R.string.chat_cut), error = true, canContinue = true)
                 val lost = id?.let(store::lostIn)
+                if (lost != null) behindLost = lost
                 if (!windowed && !busy && held.isEmpty() && last is ChatItem.Reply && lost != null) talk.note(context.getString(R.string.chat_behind_lost, lost), error = true, canContinue = true)
                 goOnToAll()
             }
@@ -799,12 +800,15 @@ class ChatSession(
         val back = takeReturned()
         if (back == null) {
             // In a new one there's nothing to go on with.
-            if (id != null || from != null) say(context.getString(R.string.chat_continue_message), own = false)
+            if (id != null || from != null) say(goOnWords(context, R.string.chat_continue_message, behindLost), own = false)
         } else {
             if (say(back)) nameBy(back.substringBefore(ChatThread.FILES_MARK)) else putBack(emptyList(), back)
             store.keepDrafts()
         }
     }
+
+    /** What was in the background when Claude was cut off: it isn't told of that by itself. */
+    private var behindLost = ""
 
     /** What Claude hadn't read and is in the field again; what was written besides stays there. */
     private fun takeReturned(): String? {
@@ -858,7 +862,8 @@ class ChatSession(
         id?.let(store.schedule::dropGoOn)
         if (held.isEmpty()) store.net.drop(netKey)
         if (asks.isEmpty()) id?.let(store::past)
-        netTries = 0
+        netTries = -1
+        behindLost = ""
         val message = ChatQueued(UUID.randomUUID().toString(), text)
         if (busy) {
             queued += message
@@ -1056,7 +1061,7 @@ class ChatSession(
         run: ChatSchedule.RunOf? = null,
     ) {
         if (text.isBlank()) return
-        val own = text != context.getString(R.string.chat_continue_message) && text != context.getString(R.string.chat_updated_message)
+        val own = listOf(R.string.chat_continue_message, R.string.chat_updated_message).none { text.startsWith(context.getString(it)) }
         if (say(text.trim(), run, own)) return store.keepDrafts()
         if (run != null) store.schedule.ended(run, ChatSchedule.Run.How.Failed, lastNote(), id) else if (own) putBack(emptyList(), text.trim())
     }
@@ -1625,9 +1630,10 @@ class ChatSession(
             else -> ran(if (said.trimStart().startsWith(ChatPlan.QUIET)) ChatSchedule.Run.How.Quiet else ChatSchedule.Run.How.Done, said)
         }
         if (unread) takeAllBack()
-        val left = netTries
-        netTries = 0
-        // The user said it's to go on with the connection, and that's gone again.
+        // It went on with the connection, and that's gone again; or it's the first time, and the user wants it so.
+        val first = netTries < 0
+        val left = if (!first) netTries else if (store.goesOnByNet && plan == null) ChatNet.TRIES else 0
+        netTries = -1
         val waitsOn = left > 0 && !wasStopped && trouble != null && ChatTrouble.of(trouble) == ChatTrouble.Net && canHold
         if (waitsOn) waitForNet(left)
         talk.dropEmpty()
@@ -1640,7 +1646,9 @@ class ChatSession(
         val nothing = woken && !ev.optBoolean("is_error") && (said.isBlank() || said.trim() == ChatThread.NOTHING)
         // More of that is still at work, and the last of it is what's waited for. A server left running isn't.
         val partly = woken && tasks.any { System.currentTimeMillis() - it.at < SOON_MS }
-        if (!wasStopped && !hushed && !waitsOn && !nothing && !said.trimStart().startsWith(ChatPlan.QUIET)) {
+        // With a network there, and no way to Claude, it may take the user to make one.
+        val waitsSilently = waitsOn && !(first && !store.net.none())
+        if (!wasStopped && !hushed && !waitsSilently && !nothing && !said.trimStart().startsWith(ChatPlan.QUIET)) {
             val note = items.lastOrNull() as? ChatItem.Note
             when {
                 limit != null -> store.tell(this, ChatNotice.What.Limit, note?.text ?: limit, until = note?.until ?: 0)
@@ -1799,6 +1807,7 @@ class ChatSession(
         // What it waited for in the background is gone with it.
         val waited = tasks.isNotEmpty() && code == KILLED
         val cut = (busy || waited) && !stopping
+        if (cut && code == KILLED) behindLost = tasks.joinToString(", ") { it.about }
         // Once: if Android is at it again, the user has a say.
         val goesOn = cut && code == KILLED && (id != null || unheard != null) && System.currentTimeMillis() - wentOnAt > GO_ON_EVERY
         val lost = unheard != null
