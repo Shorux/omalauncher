@@ -36,6 +36,7 @@ import dev.omalauncher.voice.objects
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -696,7 +697,7 @@ class ChatStore(
             // A chat that moved to another folder has a transcript in each, the newest with all of it.
             val held = runCatching { pinsFile.readLines().filter { it.isNotBlank() }.toSet() }.getOrNull()
             val all = transcripts().sortedByDescending { it.lastModified() }.distinctBy { it.name }
-            val list = all.filterIndexed { i, f -> i < MAX_CHATS || f.name.removeSuffix(".jsonl") in held.orEmpty() }.mapNotNull(::describe)
+            val list = all.filterIndexed { i, f -> i < MAX_CHATS || f.name.removeSuffix(".jsonl") in held.orEmpty() }.mapNotNull(::describe).sortedByDescending { it.at }
             val busyThere = allWindows().filter { it.optString("status") == "busy" }.map { it.optString("sessionId") }.toSet()
             val gone = deletedDir.listFiles().orEmpty().flatMap { it.listFiles { f -> f.name.endsWith(".jsonl") }.orEmpty().toList() }.sortedByDescending { it.lastModified() }.take(MAX_CHATS).mapNotNull(::describe)
             main.post {
@@ -754,10 +755,13 @@ class ChatStore(
         var title = ""
         var last = ""
         var named = false
+        // Claude writes to it as it starts and ends, too, with nothing said.
+        var said = 0L
         // A picture there can be longer than the little that's usually enough.
         for (bytes in listOf(TITLE_BYTES, TITLE_BYTES * 32)) {
             if (title.isNotEmpty() && last.isNotEmpty()) break
             for (line in ChatThread.tail(file, bytes).asReversed()) {
+                if (said == 0L && ("\"type\":\"user\"" in line || "\"type\":\"assistant\"" in line)) said = runCatching { Instant.parse(JSONObject(line).getString("timestamp")).toEpochMilli() }.getOrDefault(0L)
                 if (last.isEmpty() && "\"type\":\"last-prompt\"" in line) last = runCatching { JSONObject(line).optString("lastPrompt") }.getOrDefault("").let { ChatThread.ownWords(it) }
                 // The user's name for it goes before Claude's.
                 if (!named && "\"type\":\"custom-title\"" in line) {
@@ -765,10 +769,10 @@ class ChatStore(
                     named = true
                 }
                 if (title.isEmpty() && "\"type\":\"ai-title\"" in line) title = JSONObject(line).optString("aiTitle")
-                if (named && last.isNotEmpty()) break
+                if (named && last.isNotEmpty() && said > 0) break
             }
         }
-        return SavedChat(file.name.removeSuffix(".jsonl"), title.ifEmpty { first.lineSequence().first().take(80) }, cwd.ifEmpty { Proot.GUEST_HOME }, at, file, last.ifEmpty { first }.replace('\n', ' ').take(200))
+        return SavedChat(file.name.removeSuffix(".jsonl"), title.ifEmpty { first.lineSequence().first().take(80) }, cwd.ifEmpty { Proot.GUEST_HOME }, if (said > 0) said else at, file, last.ifEmpty { first }.replace('\n', ' ').take(200))
     }
 
     /** Claude Code keeps ~/.claude/sessions/<pid>.json for each window; one that was killed leaves its file behind. */

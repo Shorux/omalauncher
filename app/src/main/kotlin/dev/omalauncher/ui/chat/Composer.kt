@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +65,7 @@ import dev.omalauncher.chat.ChatThread
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.ui.rememberAskPermission
 import dev.omalauncher.voice.Speech
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 @Composable
@@ -85,6 +87,8 @@ internal fun Composer(
     val askMic = rememberAskPermission(android.Manifest.permission.RECORD_AUDIO) { if (it) hear() }
     val empty = session.draft.text.isBlank() && session.files.isEmpty()
     LaunchedEffect(empty) { if (!empty && !session.busy) store.undo.ahead(store.elsewhere.isNotEmpty()) }
+    // A draft kept from before isn't writing.
+    LaunchedEffect(session) { snapshotFlow { session.draft.text.toString() }.drop(1).collect { if (it.isNotBlank()) session.warm() } }
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (session.tasks.isNotEmpty() || session.queued.isNotEmpty()) {
             // What's in the background is only a line of small text; a card is for what waits to be read.
