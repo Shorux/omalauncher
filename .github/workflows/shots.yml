@@ -61,7 +61,6 @@ jobs:
           SAID: ${{ github.event.head_commit.message }}
         run: |
           rm -rf app/build/shots app/build/reports/tests app/build/test-results
-          (while sleep 4; do echo "MEM $(free -m | awk '/Mem/{print $3"/"$2}') $(ps -eo rss,comm --sort=-rss | head -7 | tail -6 | awk '{printf "%d ", $1/1024}') $(ls -t app/build/shots 2>/dev/null | head -4 | tr '\n' ' ')"; done) &
           # "[only offline undo]" in what the commit says: just those checks.
           only=$(printf '%s' "$SAID" | sed -n 's/.*\[only \([A-Za-z ,]*\)\].*/\1/p' | head -1)
           ./gradlew :app:testFossDebugUnitTest --tests '*ChatShots*' --tests '*IconShapeTest*' -Pshots -Ponly="$only" --no-configuration-cache
