@@ -204,7 +204,7 @@ class ChatUndo(
                 if (look.tags.none { it in known }) continue
                 val shared = look.tags.any { it !in messages }
                 for (c in look.changes) {
-                    if ("/.git/" in c.path || listOfNotNull(c.before, c.after).none { it.kind in "flb" } || shared && !named(c.path)) continue
+                    if ("/.git/" in c.path || listOfNotNull(c.before, c.after).none { it.kind in "flb" } || shared && !named(c.path) || foreign(c.path)) continue
                     val run = runs.getOrPut(c.path) { ArrayList() }
                     val last = run.lastOrNull()
                     // What somebody else did in between isn't Claude's.
@@ -412,7 +412,8 @@ class ChatUndo(
             for (it in walkers.invoke(Walk(host.toPath(), guest, places.toSet(), top = true, inRepo = false))) found(it.path, it.stamp, it.mtime, it.hold)
         }
         for (path in index.keys.filter { it !in seen }) {
-            if (!outside(path)) changes += Change(path, index.getValue(path).held, null)
+            // Other apps' files were looked at once too: those are only let go of.
+            if (!outside(path) && !foreign(path)) changes += Change(path, index.getValue(path).held, null)
             touched = true
         }
         index.keys.retainAll(seen)
@@ -492,7 +493,7 @@ class ChatUndo(
                 if ("/l2s/" !in target && !target.substringAfterLast('/').startsWith(".l2s.")) return Found(path, "l" + mtime + "/" + attrs.fileKey().hashCode(), mtime) { Held('l', 0, 0, target) }
                 about = runCatching { Files.readAttributes(file, BasicFileAttributes::class.java) }.getOrNull() ?: return null
             }
-            if (!about.isRegularFile) return null
+            if (!about.isRegularFile || guest.startsWith(PHONE) && !Files.isWritable(file)) return null
             val mtime = about.lastModifiedTime().toMillis()
             val limit = if (repo && "/.git/" !in path) REPO_BYTES else MAX_BYTES
             return Found(path, "${about.size()}/$mtime/${about.fileKey().hashCode()}", mtime) { hold(file, about.size(), mtime, limit) }
@@ -542,12 +543,15 @@ class ChatUndo(
         }
         return before.mapNotNull { (path, then) ->
             val now = index[path]?.held
-            if (then == null && now == null || then != null && then.same(now) || now == null && outside(path)) return@mapNotNull null
+            if (then == null && now == null || then != null && then.same(now) || now == null && outside(path) || foreign(path)) return@mapNotNull null
             val what = if (then == null) ChatUndone.What.Created else if (now == null) ChatUndone.What.Deleted else ChatUndone.What.Changed
             val lost = then != null && (if (then.kind == 'f') !blob(then.text).isFile else then.kind != 'l' && then.kind != 'p' && aside(path) == null)
             ChatUndone(path, what, path in later, path in shared, lost) to Change(path, then, now)
         }
     }
+
+    /** A screenshot, say: Linux sees pictures of other apps, but they can't be Claude's doing, as it can't touch them. */
+    private fun foreign(path: String) = path.startsWith(PHONE) && host(path)?.let { it.isFile && !it.canWrite() } == true
 
     private fun aside(path: String) = asides.listFiles().orEmpty().sortedByDescending { it.lastModified() }.map { File(it, path) }.firstOrNull { it.exists() }
 
@@ -638,6 +642,7 @@ class ChatUndo(
     internal companion object {
         const val BACK = "back:"
         private const val OTHERS = "others"
+        private const val PHONE = "/sdcard"
 
         private const val WAIT_MS = 4_000L
         private const val WALKERS = 6
