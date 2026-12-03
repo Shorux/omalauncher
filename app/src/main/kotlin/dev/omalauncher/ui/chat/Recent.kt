@@ -16,9 +16,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -39,7 +42,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -81,19 +86,22 @@ private fun recentPhotos(context: Context): List<RecentPhoto> {
     return out
 }
 
-/** The newest pictures, mostly screenshots, without leaving for the gallery; until they may be seen, what offers that. */
+/** The newest pictures, mostly screenshots, without leaving for the gallery; until they may be seen, what offers that. [others]: the other ways. */
 @Composable
-internal fun Recent(onAttach: (List<Uri>) -> Unit) {
-    if (Build.VERSION.SDK_INT < 33) return
+internal fun Recent(
+    onAttach: (List<Uri>) -> Unit,
+    others: @Composable () -> Unit,
+) {
+    if (Build.VERSION.SDK_INT < 33) return others()
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED) }
     val ask = rememberAskPermission(Manifest.permission.READ_MEDIA_IMAGES) { allowed = it }
     if (!allowed) {
         Action(stringResource(R.string.chat_recent), icon = ChatIcons.Clock, about = stringResource(R.string.chat_recent_about), onClick = ask)
-        return
+        return others()
     }
     val photos by produceState<List<RecentPhoto>?>(null) { value = withContext(Dispatchers.IO) { runCatching { recentPhotos(context) }.getOrDefault(emptyList()) } }
-    RecentRow(photos, onAttach)
+    RecentRow(photos, onAttach, others)
 }
 
 /** Null while they're looked for, at the height they'll have. */
@@ -101,8 +109,9 @@ internal fun Recent(onAttach: (List<Uri>) -> Unit) {
 internal fun RecentRow(
     photos: List<RecentPhoto>?,
     onAttach: (List<Uri>) -> Unit,
+    others: @Composable () -> Unit,
 ) {
-    if (photos?.isEmpty() == true) return
+    if (photos?.isEmpty() == true) return others()
     val chosen = remember { mutableStateListOf<Uri>() }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (photos == null) repeat(4) { Box(Modifier.size(88.dp).clip(RoundedCornerShape(20.dp)).background(Container)) }
@@ -127,5 +136,13 @@ internal fun RecentRow(
             }
         }
     }
-    if (chosen.isNotEmpty()) Pill(stringResource(R.string.chat_recent_attach, chosen.size), Modifier.fillMaxWidth().padding(bottom = 8.dp), filled = true) { onAttach(chosen.toList()) }
+    // In the others' place, or the next picture would move from under the finger.
+    var height by remember { mutableIntStateOf(0) }
+    if (chosen.isEmpty()) {
+        Column(Modifier.onSizeChanged { height = it.height }) { others() }
+    } else {
+        Box(Modifier.fillMaxWidth().height(with(LocalDensity.current) { height.toDp() })) {
+            Pill(stringResource(R.string.chat_recent_attach, chosen.size), Modifier.fillMaxWidth().padding(top = 4.dp), filled = true) { onAttach(chosen.toList()) }
+        }
+    }
 }

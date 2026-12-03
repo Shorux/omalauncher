@@ -531,10 +531,11 @@ class ChatShots {
         val photos = listOf(0xFF4C3A38, 0xFF305070, 0xFF3F6B45, 0xFF7A5C2E, 0xFF5B3F73, 0xFF2F5F66).mapIndexed { i, c -> photo(i, c.toInt()) }
         val sheet: @Composable () -> Unit = {
             dev.omalauncher.ui.chat.Sheet(context.getString(R.string.chat_attach), {}) {
-                dev.omalauncher.ui.chat.RecentRow(photos) {}
-                dev.omalauncher.ui.chat.Action(context.getString(R.string.chat_attach_photos), icon = dev.omalauncher.ui.chat.ChatIcons.Photo) {}
-                dev.omalauncher.ui.chat.Action(context.getString(R.string.chat_attach_camera), icon = dev.omalauncher.ui.chat.ChatIcons.Camera) {}
-                dev.omalauncher.ui.chat.Action(context.getString(R.string.chat_attach_files), icon = dev.omalauncher.ui.chat.ChatIcons.File) {}
+                dev.omalauncher.ui.chat.RecentRow(photos, {}) {
+                    dev.omalauncher.ui.chat.Action(context.getString(R.string.chat_attach_photos), icon = dev.omalauncher.ui.chat.ChatIcons.Photo) {}
+                    dev.omalauncher.ui.chat.Action(context.getString(R.string.chat_attach_camera), icon = dev.omalauncher.ui.chat.ChatIcons.Camera) {}
+                    dev.omalauncher.ui.chat.Action(context.getString(R.string.chat_attach_files), icon = dev.omalauncher.ui.chat.ChatIcons.File) {}
+                }
             }
         }
         shot("94-recent", long = true) { Over(sheet) }
