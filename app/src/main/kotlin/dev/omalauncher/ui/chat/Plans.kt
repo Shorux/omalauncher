@@ -266,7 +266,7 @@ internal fun PlanView(
     var removing by remember { mutableStateOf(false) }
     if (!removing) return PlanDetails(store, plan, onEdit, { removing = true }, onDismiss)
     Sheet(stringResource(R.string.chat_plan_remove_ask), { removing = false }) {
-        BasicText(plan.title + "\n" + stringResource(R.string.chat_plan_remove_about), Modifier.padding(horizontal = 8.dp), style = Sans.copy(color = Faint))
+        BasicText(plan.title + "\n" + stringResource(R.string.chat_plan_remove_about), Modifier.padding(horizontal = 14.dp), style = Sans.copy(color = Faint))
         Pills(Modifier.padding(top = 18.dp)) {
             Pill(stringResource(R.string.chat_cancel)) { removing = false }
             Pill(stringResource(R.string.chat_delete), filled = true) {

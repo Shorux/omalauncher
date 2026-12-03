@@ -577,7 +577,7 @@ internal fun Delete(
     chat: SavedChat,
     onDismiss: () -> Unit,
 ) = Sheet(stringResource(R.string.chat_delete_ask), onDismiss) {
-    BasicText(chat.title + "\n" + stringResource(R.string.chat_delete_about), Modifier.padding(horizontal = 8.dp), style = Sans.copy(color = Faint))
+    BasicText(chat.title + "\n" + stringResource(R.string.chat_delete_about), Modifier.padding(horizontal = 14.dp), style = Sans.copy(color = Faint))
     Pills(Modifier.padding(top = 18.dp)) {
         Pill(stringResource(R.string.chat_cancel), onClick = onDismiss)
         Pill(stringResource(R.string.chat_delete), filled = true, color = Tone.bad) {
