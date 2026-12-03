@@ -47,6 +47,11 @@
 (`app/src/shots`, `.github/workflows/shots.yml`), `chat-shots` ждёт и кладёт картинки в `~/.cache/chat-shots`. Потом
 `git merge origin/preview` в `custom`.
 
+Параллельная работа агентов над чатом: у каждого своя копия и ветка, `~/src/omalauncher-a` = `preview-a`, так же `b` и `c`.
+Картинки: `CHAT=a chat-shots`, `CHAT=a chat-shots-sheet ИМЯ НОМЕР…` (лежат в `~/.cache/chat-shots-a`). Ветки постоянные:
+перед работой влить в них `origin/preview`, готовое ведущая сессия вливает в `preview`, проверяет всё вместе и только
+потом в `custom`. Сами агенты в `preview` и `custom` не пушат.
+
 Виджеты (`~/.config/omalauncher/widgets`) сборки не требуют. Но если виджету нужна новая возможность лаунчера, сначала
 владелец обновляется, потом меняется виджет, иначе на старой версии он сломается.
 
