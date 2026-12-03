@@ -7,6 +7,7 @@ import dev.omalauncher.voice.firstString
 import dev.omalauncher.voice.objects
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.File
 import java.io.RandomAccessFile
 import java.time.Instant
@@ -128,7 +129,14 @@ data class ChatStep(
     /** When it began, if it was seen to. */
     val at: Long = 0,
     val agent: ChatAgent? = null,
-)
+) {
+    /** By the user: nothing went wrong. */
+    val refused get() = failed && result != null && REFUSED.any { result.startsWith(it) }
+
+    private companion object {
+        val REFUSED = listOf("The user said no to this", "The user wants the plan changed", "The user doesn't want to", "[Request interrupted")
+    }
+}
 
 class ChatThread(
     private val items: MutableList<ChatItem>,
@@ -250,7 +258,7 @@ class ChatThread(
             val at = item.steps.indexOfFirst { it.id == id }
             if (at < 0) continue
             val steps = item.steps.toMutableList()
-            steps[at] = steps[at].copy(result = text.trim().take(MAX_DETAIL), failed = failed, agent = steps[at].agent?.answered(text.trim(), failed, now()))
+            steps[at] = steps[at].copy(result = cut(toolResult(text, steps[at].act)), failed = failed, agent = steps[at].agent?.answered(text.trim(), failed, now()))
             items[i] = item.copy(steps = steps)
             return
         }
@@ -400,6 +408,11 @@ class ChatThread(
 
         const val MAX_DETAIL = 6_000
 
+        /** The last line of what's longer than that. */
+        const val CUT = "\n" + LineDiff.GAP
+
+        internal fun cut(text: String) = text.trim().let { if (it.length <= MAX_DETAIL) it else it.take(MAX_DETAIL) + CUT }
+
         /** The call an agent gives its report with, where Claude decides by itself what's allowed. */
         internal const val HANDBACK = "SubagentHandback"
 
@@ -411,7 +424,7 @@ class ChatThread(
 
         private val VOICE_PICTURE = Regex("\\[The user attached a picture: (\\S+) — look at it\\.\\]")
 
-        private val REMINDER = Regex("<system-reminder>.*?</system-reminder>", RegexOption.DOT_MATCHES_ALL)
+        internal val REMINDER = Regex("<system-reminder>.*?</system-reminder>", RegexOption.DOT_MATCHES_ALL)
 
         /** What the user said, without the voice screen's notes to Claude; empty when there's only part of one. */
         fun ownWords(prompt: String) =
@@ -420,7 +433,13 @@ class ChatThread(
         fun resultText(content: Any?): String =
             when (content) {
                 is String -> content
-                is JSONArray -> content.objects().joinToString("\n") { if (it.optString("type") == "text") it.optString("text") else "[${it.optString("type")}]" }
+                is JSONArray -> content.objects().joinToString("\n") {
+                    when (it.optString("type")) {
+                        "text" -> it.optString("text")
+                        "tool_reference" -> it.optString("tool_name")
+                        else -> "[${it.optString("type")}]"
+                    }
+                }
                 else -> ""
             }
 
@@ -749,7 +768,7 @@ fun chatAct(
     when {
         name == "Agent" || name == "Task" -> Act(Act.Verb.Subtask, input.optString("description").take(60))
         name == "Skill" -> Act(Act.Verb.Tool, input.optString("skill"))
-        name == "TaskCreate" || name == "TaskUpdate" -> Act(Act.Verb.Plan, input.optString("subject").take(60))
+        name == "TaskCreate" || name == "TaskUpdate" || name == "TaskList" || name == "TaskGet" -> Act(Act.Verb.Plan, input.optString("subject").take(60))
         name.startsWith("mcp__") -> Act(Act.Verb.Tool, ChatConnector.pack(name, input))
         else -> Steps.label(name, input).let { if (it.verb == Act.Verb.Tool) Act(Act.Verb.Tool, name) else it }
     }
@@ -779,17 +798,64 @@ fun toolDetail(
     val text =
         when (name) {
             "Bash" -> input.optString("command")
-            "Edit" -> input.optString("file_path") + "\n" + marked("- ", input.optString("old_string")) + "\n" + marked("+ ", input.optString("new_string"))
+            // Claude names the lines around, too: only what's different counts.
+            "Edit" -> input.optString("file_path") + "\n" + LineDiff.of(input.optString("old_string"), input.optString("new_string")).text
+            "NotebookEdit" -> input.optString("notebook_path") + "\n" + marked("+ ", input.optString("new_source"))
             "Write" -> input.optString("file_path") + "\n" + marked("+ ", input.optString("content"))
             "ExitPlanMode" -> input.optString("plan")
             "AskUserQuestion" -> input.optJSONArray("questions")?.objects().orEmpty().joinToString("\n") { it.optString("question") }
             "Agent", "Task" -> input.optString("prompt")
             "SendUserFile" -> (input.optJSONArray("files")?.let { files -> (0 until files.length()).map { files.optString(it) } }.orEmpty() + input.optString("caption")).joinToString("\n")
             "Read", "Glob", "Grep", "WebFetch", "WebSearch" -> input.firstString("file_path", "pattern", "url", "query")
-            else -> if (telegramAct(name) != null) telegramDetail(input) else if (input.length() == 0) "" else input.toString(2)
+            else -> if (telegramAct(name) != null) telegramDetail(input) else readable(input)
         }
-    return text.trim().take(ChatThread.MAX_DETAIL)
+    return ChatThread.cut(text)
 }
+
+/** For people, not programs: a name and what it is on each line. */
+internal fun readable(
+    json: Any?,
+    indent: String = "",
+): String =
+    when (json) {
+        is JSONObject ->
+            json
+                .keys()
+                .asSequence()
+                .filterNot { json.isNull(it) || json.opt(it).let { v -> v == "" || v is JSONArray && v.length() == 0 || v is JSONObject && v.length() == 0 } }
+                .joinToString("\n") { key ->
+                    val value = json.opt(key)
+                    val text = readable(value, "$indent  ")
+                    val below = '\n' in text || value is JSONObject || value is JSONArray && value.opt(0) is JSONObject
+                    "$indent$key:" + if (!below) " ${text.trim()}" else if (value is String) "\n" + text.prependIndent("$indent  ") else "\n$text"
+                }
+        is JSONArray -> {
+            val parts = (0 until json.length()).map { json.opt(it) }
+            if (parts.any { it is JSONObject || it is JSONArray }) parts.joinToString("\n") { readable(it, indent).let { t -> indent + "- " + t.trimStart().replace("\n", "\n  ") } } else parts.joinToString(", ")
+        }
+        else -> json.toString()
+    }
+
+private val ERROR_TAG = Regex("</?tool_use_error>")
+
+/** What a tool gave, without what's there for Claude and for a terminal. */
+internal fun toolResult(
+    text: String,
+    act: Act?,
+): String {
+    val plain = text.replace(ChatThread.REMINDER, "").replace(ERROR_TAG, "").let { if ('\u001b' in it) it.replace(ESCAPES, "") else it }.trim()
+    // A connector answers as a program does.
+    val json = act?.what?.startsWith("mcp__") == true && plain.length <= MAX_JSON && (plain.startsWith("{") && plain.endsWith("}") || plain.startsWith("[{") && plain.endsWith("}]"))
+    if (!json) return plain
+    return runCatching {
+        val from = JSONTokener(plain)
+        val value = from.nextValue()
+        // All of it, or it's something else that only begins so.
+        if (from.nextClean() == '\u0000') readable(value) else plain
+    }.getOrDefault(plain).ifBlank { plain }
+}
+
+private const val MAX_JSON = 60_000
 
 private fun marked(
     mark: String,

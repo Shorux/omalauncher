@@ -436,4 +436,13 @@
     <string name="chat_agent_report_of">Итог агента: %1$s</string>
     <string name="chat_agent_report_bad">Агент не справился: %1$s</string>
     <string name="chat_agent_whole">Показать весь итог</string>
+    <string name="chat_code">Код</string>
+    <string name="chat_code_wrap">Переносить строки</string>
+    <string name="chat_code_lines">Не переносить</string>
+    <string name="chat_step_failed">не вышло</string>
+    <string name="chat_step_refused">ты отказал</string>
+    <string name="chat_steps_failed">не вышло: %1$d</string>
+    <string name="chat_steps_before">Показать ещё %1$d, что раньше</string>
+    <string name="chat_step_picture">картинка</string>
+    <string name="chat_step_schedule">Меняет расписание</string>
 </resources>

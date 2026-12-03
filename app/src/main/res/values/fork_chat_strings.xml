@@ -422,4 +422,13 @@
     <string name="chat_agent_report_of">Agent’s result: %1$s</string>
     <string name="chat_agent_report_bad">Agent failed: %1$s</string>
     <string name="chat_agent_whole">Show the whole result</string>
+    <string name="chat_code">Code</string>
+    <string name="chat_code_wrap">Wrap lines</string>
+    <string name="chat_code_lines">Keep lines whole</string>
+    <string name="chat_step_failed">failed</string>
+    <string name="chat_step_refused">refused</string>
+    <string name="chat_steps_failed">%1$d failed</string>
+    <string name="chat_steps_before">Show %1$d before</string>
+    <string name="chat_step_picture">picture</string>
+    <string name="chat_step_schedule">Changes the schedule</string>
 </resources>

@@ -1,0 +1,106 @@
+package dev.omalauncher
+
+import android.content.ComponentName
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import org.junit.Assert.assertTrue
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.shadows.ShadowChoreographer
+import java.io.File
+import java.io.Closeable
+import java.time.Duration
+
+/** Fork: a screen that stays while things happen in it, and is asked where its words are. See [ChatShots]. */
+internal class LiveScreen(
+    private val context: Context,
+    private val out: File,
+) : Closeable {
+    private lateinit var screen: ActivityController<ComponentActivity>
+    private val view: View get() = screen.get().window.decorView
+
+    fun show(content: @Composable () -> Unit) {
+        shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        screen = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        WindowCompat.setDecorFitsSystemWindows(screen.get().window, false)
+        screen.get().setContent { content() }
+        val density = context.resources.displayMetrics.density
+        val bars =
+            WindowInsetsCompat
+                .Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (60 * density).toInt(), 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (24 * density).toInt()))
+                .build()
+        repeat(3) {
+            pass(5)
+            view.dispatchApplyWindowInsets(bars.toWindowInsets()!!)
+        }
+        pass()
+    }
+
+    fun pass(times: Int = 25) =
+        repeat(times) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(32))
+            Thread.sleep(3)
+        }
+
+    private fun root(of: View = view): RootForTest? = of as? RootForTest ?: (of as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { root(g.getChildAt(it)) } }
+
+    private fun nodes(): List<SemanticsNode> = root()!!.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
+
+    private fun find(words: String) =
+        nodes().filter { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { words in it.text } || node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { words in it }
+        }
+
+    /** Where the place with these words begins, from the window's top. */
+    fun y(words: String): Float = find(words).firstOrNull()?.positionInWindow?.y ?: throw AssertionError("no \"$words\"")
+
+    /** The end of it is on the screen, over what's typed in. */
+    fun sees(words: String) = find(words).any { it.boundsInWindow.height > 0 }
+
+    fun press(words: String) {
+        var node: SemanticsNode? = find(words).firstOrNull() ?: throw AssertionError("no \"$words\"")
+        while (node != null && node.config.getOrNull(SemanticsActions.OnClick) == null) node = node.parent
+        assertTrue("\"$words\" isn't pressed", node?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
+        pass()
+    }
+
+    /** Back to what was before, by so many pixels. */
+    fun scroll(by: Float) {
+        val list = nodes().filter { it.config.getOrNull(SemanticsActions.ScrollBy) != null && it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null }.maxBy { it.size.height }
+        val back = list.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)!!.reverseScrolling
+        list.config.getOrNull(SemanticsActions.ScrollBy)!!.action!!.invoke(0f, if (back) by else -by)
+        pass(40)
+    }
+
+    fun picture(name: String) {
+        val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(picture))
+        File(out, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        println("shot $name")
+    }
+
+    override fun close() {
+        screen.pause().stop().destroy()
+    }
+}

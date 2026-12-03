@@ -61,12 +61,13 @@ internal fun AgentRun(
     onAgent: (String) -> Unit,
 ) {
     var all by remember { mutableStateOf(false) }
+    val tap = rememberTap()
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(vertical = 4.dp)) {
         if (item.steps.size > 1) BasicText(agentsDone(session, item), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
         val some = if (all || item.steps.size <= SHOWN + 1) item.steps else item.steps.take(SHOWN)
         for (step in some) AgentRow(session, step) { onAgent(step.id) }
         if (some.size < item.steps.size) {
-            Box(Modifier.fillMaxWidth().clickable { all = true }.heightIn(min = 48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth().clickable { tap(); all = true }.heightIn(min = 48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
                 BasicText(stringResource(R.string.chat_agents_more, item.steps.size - some.size), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = Palette.accent))
             }
         }
@@ -252,14 +253,7 @@ private fun Did(
                 Thought(one.detail)
                 continue
             }
-            BasicText(
-                stepLabel(act),
-                Modifier.fillMaxWidth().clickable { opened[one.id] = opened[one.id] != true }.padding(horizontal = 16.dp, vertical = 9.dp),
-                style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (one.failed) Tone.bad else Palette.foreground),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (opened[one.id] == true) StepDetail(one)
+            StepRow(one, act, opened[one.id] == true) { opened[one.id] = opened[one.id] != true }
         }
         if (some.size < did.size) {
             Box(Modifier.fillMaxWidth().clickable { all = true }.heightIn(min = 48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
