@@ -471,8 +471,8 @@
     <string name="chat_limits_later">Limits show once Claude runs.</string>
     <string name="chat_context_is">It\'s all Claude remembers of the chat. The more there is, the faster the limit goes.</string>
     <string name="chat_context_free">There\'s room enough, nothing to do.</string>
-    <string name="chat_context_filling">When one thing is done, compact the context: Claude keeps what matters and forgets the details. Something new is better begun in a new chat.</string>
-    <string name="chat_context_full">There\'s hardly any room left, and soon Claude will compact the context by itself, even in the middle of work. Better now: it keeps what matters and forgets the details.</string>
+    <string name="chat_context_filling">Something new is better begun in a new chat. Here it\'s time to compact the context: Claude keeps what matters and forgets the details.</string>
+    <string name="chat_context_full">Soon Claude will compact the context by itself, even in the middle of work. Better now: it keeps what matters and forgets the details.</string>
     <string name="chat_context_nearly">The context is %1$d%% full</string>
     <string name="chat_compact_busy">The context can be compacted when Claude is done.</string>
     <string name="chat_context_what">What to do</string>

@@ -80,7 +80,8 @@ internal class LiveScreen(
 
     private fun find(words: String) =
         nodes().filter { node ->
-            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { words in it.text } || node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { words in it }
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { words in it.text } || node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { words in it } ||
+                node.config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty().contains(words)
         }
 
     /** Where the place with these words begins, from the window's top. */

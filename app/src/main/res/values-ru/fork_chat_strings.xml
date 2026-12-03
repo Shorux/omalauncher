@@ -485,8 +485,8 @@
     <string name="chat_limits_later">Лимиты появятся, когда Claude запустится.</string>
     <string name="chat_context_is">Это всё, что Claude помнит из чата. Чем больше, тем быстрее уходит лимит.</string>
     <string name="chat_context_free">Места хватает, делать ничего не нужно.</string>
-    <string name="chat_context_filling">Закончится одно дело — сожми контекст: Claude запомнит главное, подробности забудет. Новое дело лучше начать в новом чате.</string>
-    <string name="chat_context_full">Место почти кончилось, и скоро Claude сожмёт контекст сам, даже посреди работы. Лучше сейчас: он запомнит главное, подробности забудет.</string>
+    <string name="chat_context_filling">Новое дело лучше начать в новом чате. А здесь контекст пора сжать: Claude запомнит главное, подробности забудет.</string>
+    <string name="chat_context_full">Скоро Claude сожмёт контекст сам, даже посреди работы. Лучше сейчас: главное он запомнит, подробности забудет.</string>
     <string name="chat_context_nearly">Контекст заполнен на %1$d%%</string>
     <string name="chat_compact_busy">Сжать контекст можно, когда Claude закончит.</string>
     <string name="chat_context_what">Что делать</string>

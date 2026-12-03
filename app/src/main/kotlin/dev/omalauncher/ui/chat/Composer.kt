@@ -173,7 +173,10 @@ internal fun Composer(
         speech.error?.let { BasicText(it.replaceFirstChar(Char::uppercase), Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Tone.bad)) }
         Column((if (whole) Modifier.weight(1f) else Modifier).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Container).padding(6.dp)) {
             var lines by remember { mutableIntStateOf(1) }
-            if (whole || lines >= MANY_LINES) Box(Modifier.align(Alignment.End)) { Words(stringResource(if (whole) R.string.chat_less else R.string.chat_field_whole), Faint, if (whole) Mark.Down else Mark.Up) { onWhole(!whole) } }
+            val growing = whole || lines >= MANY_LINES
+            // Its button has room of its own under it.
+            val around = Modifier.padding(start = 14.dp, end = 14.dp, top = if (growing) 2.dp else 12.dp, bottom = 12.dp)
+            if (growing) Box(Modifier.align(Alignment.End)) { Words(stringResource(if (whole) R.string.chat_less else R.string.chat_field_whole), Faint, if (whole) Mark.Down else Mark.Up) { onWhole(!whole) } }
             Attachments(session)
             Box(Modifier.weight(1f, fill = whole).fillMaxWidth()) {
                 val paste = remember(session) { longPaste { text -> context.mainExecutor.execute { attachPaste(context, session, text) } } }
@@ -190,7 +193,7 @@ internal fun Composer(
                             // A picture or a file, from the keyboard or the clipboard.
                             val picture = content.hasMediaType(MediaType.Image)
                             content.consume { item -> item.uri?.takeIf { picture || item.text.isNullOrEmpty() }?.let { session.attach(listOf(it), keep = content) } != null }
-                        }.padding(horizontal = 14.dp, vertical = 12.dp),
+                        }.then(around),
                     lines = if (whole) Int.MAX_VALUE else LINES,
                     input = paste,
                     onLines = { lines = it },
@@ -200,7 +203,7 @@ internal fun Composer(
                         spoken(session.draft, touched, speech.text),
                         stringResource(R.string.chat_listening),
                         whole,
-                        Modifier.fillMaxWidth().then(if (whole) Modifier.fillMaxHeight() else Modifier).padding(horizontal = 14.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().then(if (whole) Modifier.fillMaxHeight() else Modifier).then(around),
                         finish,
                     )
                 }
@@ -268,7 +271,7 @@ private fun Option(
     about: String,
     color: Color,
     onClick: () -> Unit,
-) = Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = "$about: $text" }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+) = Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = "$about: $text" }.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
     BasicText(text, Modifier.clearAndSetSemantics {}, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = color), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
