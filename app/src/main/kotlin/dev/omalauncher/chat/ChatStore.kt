@@ -158,6 +158,26 @@ class ChatStore(
         }
     }
 
+    /** Says [text] in the chat [id] without showing it. [hush]: its answer is read elsewhere and needs no notification. */
+    fun sayIn(
+        id: String,
+        text: String,
+        hush: Boolean,
+    ) {
+        files.execute {
+            val saved = transcripts().filter { it.name == "$id.jsonl" }.maxByOrNull { it.lastModified() }?.let(::describe)
+            main.post {
+                val session =
+                    open.firstOrNull { it.id == id }
+                        ?: saved?.let { ChatSession(context, proot, it.id, it.title, it.cwd, this).apply { load(it.file) } }?.also { open += it }
+                        ?: return@post
+                // What the user asked before this is still told of.
+                if (!session.busy) session.hush = hush
+                session.sendWords(text)
+            }
+        }
+    }
+
     internal fun keepOptions(session: ChatSession) {
         val options = listOf(session.mode.flag, session.model.orEmpty(), session.effort.orEmpty()).joinToString("|")
         prefs.edit {

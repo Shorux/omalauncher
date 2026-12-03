@@ -124,6 +124,7 @@ class ChatShots {
             "branch" to ::branch,
             "compacted" to ::compacted,
             "ready" to ::ready,
+            "said" to ::said,
             "telegram" to ::telegram,
             "telegramLong" to ::telegramLong,
             // The last: it changes the screen.
@@ -893,6 +894,16 @@ class ChatShots {
     private fun pulled() {
         opened()
         shot("31-pulled", MORE, pull = 700f) { App() }
+    }
+
+    private fun said() {
+        val s = working()
+        store.sayIn(WORK, "такси 25", hush = true)
+        settle { s.queued.isNotEmpty() }
+        assertEquals("такси 25", s.queued.last().message)
+        // Claude was at something of the user's, and that's told of.
+        assertFalse(s.hush)
+        store.sayIn(id(99), "в никуда", hush = true)
     }
 
     private fun telegram() {

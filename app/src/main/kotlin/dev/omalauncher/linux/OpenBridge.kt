@@ -25,6 +25,8 @@ class OpenBridge(
     private val onOpenVoice: () -> Unit,
     private val onEdit: (String, String) -> Unit,
     private val onOpenChat: (String?) -> Unit,
+    /** A chat's id, the words, and whether it answers without a notification. */
+    private val onSayInChat: (String, String, Boolean) -> Unit,
 ) {
     private val fifo = File(proot.runtimeDir, "open.fifo")
     private val guestFifo = "${Proot.GUEST_RUNTIME_DIR}/${fifo.name}"
@@ -54,6 +56,13 @@ class OpenBridge(
         if (url.startsWith(FILES_PREFIX)) return onOpenFiles(url.removePrefix(FILES_PREFIX))
         if (url == VOICE_PREFIX) return onOpenVoice()
         // Fork: chats with Claude Code.
+        SAY.matchEntire(url)?.destructured?.let { (id, how, name) ->
+            val words = File(proot.runtimeDir, name)
+            val text = runCatching { words.readText() }.getOrDefault("")
+            words.delete()
+            if (text.isNotBlank() && text.length <= MAX_WORDS) onSayInChat(id, text, how == "hush")
+            return
+        }
         if (url.startsWith(CHAT_PREFIX)) return onOpenChat(url.removePrefix(CHAT_PREFIX).takeIf { CHAT_ID.matches(it) })
         // Written by the omarchy-edit shim: its reply FIFO (no spaces, made by mktemp) and the file.
         if (url.startsWith(EDIT_PREFIX)) {
@@ -99,7 +108,15 @@ class OpenBridge(
             Managed.text(File(bin, CHAT_COMMAND), Policy.Owned, executable = true) {
                 """
                 #!/bin/sh
-                # omalauncher: opens the chats with Claude Code; with a session's id that chat, with "new" a new one
+                # omalauncher: opens the chats with Claude Code; with a session's id that chat, with "new" a new one.
+                # <id> say [hush]: says there what's on stdin, without opening it; hush: no notification of the answer
+                if [ "${'$'}2" = say ]; then
+                    words=${'$'}(mktemp ${Proot.GUEST_RUNTIME_DIR}/say.XXXXXX) || exit 1
+                    cat > "${'$'}words"
+                    timeout 2 sh -c 'printf "%s\n" "${'$'}1" > $guestFifo' sh "$SAY_PREFIX${'$'}1 ${'$'}{3:-tell} ${'$'}{words##*/}" && exit 0
+                    rm -f "${'$'}words"
+                    exit 4
+                fi
                 timeout 2 sh -c 'printf "%s\n" "${'$'}1" > $guestFifo' sh "$CHAT_PREFIX${'$'}1"
                 """.trimIndent() + "\n"
             },
@@ -141,5 +158,8 @@ class OpenBridge(
         const val VOICE_PREFIX = "omarchy-voice:"
         const val CHAT_PREFIX = "omalauncher-chat:"
         val CHAT_ID = Regex("new|[0-9a-f-]{36}")
+        const val SAY_PREFIX = "omalauncher-say:"
+        val SAY = Regex("$SAY_PREFIX([0-9a-f-]{36}) (tell|hush) (say\\.[A-Za-z0-9]{6})")
+        const val MAX_WORDS = 64 * 1024
     }
 }

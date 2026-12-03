@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.BatteryManager
 import android.os.FileObserver
 import android.os.PowerManager
 import android.os.SystemClock
@@ -150,7 +149,7 @@ class KeepAlive(
                 val working = leases.listFiles().orEmpty().count(::alive) > 0
                 val now = SystemClock.elapsedRealtime()
                 if (working) until = now + GRACE_MS
-                val hold = now < until && !batteryLow()
+                val hold = now < until
                 if (hold != wake.isHeld) Log.i(TAG, if (hold) "Claude works: awake" else "Claude is idle: may sleep")
                 // The timeout lets go of it if this thread ever can't.
                 if (hold) wake.acquire(CHECK_MS * 3) else if (wake.isHeld) wake.release()
@@ -172,12 +171,6 @@ class KeepAlive(
         return false
     }
 
-    private fun batteryLow(): Boolean {
-        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return false
-        val level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, 100) * 100 / battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
-        return battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) == 0 && level < LOW_BATTERY
-    }
-
     private companion object {
         const val COMMAND = "omalauncher-awake"
 
@@ -195,8 +188,6 @@ class KeepAlive(
 
         const val CHECK_MS = 60_000L
         const val IDLE_CHECK_MS = 30 * 60_000L
-
-        const val LOW_BATTERY = 15
 
         private fun hook(state: String) = """[{"hooks":[{"type":"command","command":"$COMMAND $state","timeout":5}]}]"""
 

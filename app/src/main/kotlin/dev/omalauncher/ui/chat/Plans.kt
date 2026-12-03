@@ -120,7 +120,6 @@ internal fun PlanList(
                     }
                 }
             }
-            if (schedule.waitsForCharge) item(key = "charge") { BasicText(stringResource(R.string.chat_plans_charge), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Palette.accent)) }
             items(schedule.plans, key = { it.name }) { plan -> PlanRow(store, plan) { edited = plan } }
         }
         Row(

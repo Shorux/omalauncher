@@ -82,8 +82,8 @@ git diff            # решить, сохранив и правку автор�
 - Страница-виджет (face), в поле которой печатают, не обводится рамкой фокуса и не теряет углы (`Home.kt`).
 - Фон и сон (`linux/KeepAlive.kt`): исполняемые файлы из `~/.config/omalauncher/background` всегда запущены, убитые
   Android поднимаются снова, при включении экрана сразу. Процессор не спит, только пока работает Claude: его хуки
-  (`/etc/claude-code/managed-settings.d/omalauncher.json`, `omalauncher-awake`) ведут файлы в `/run/user/0/awake`;
-  ниже 15 % без зарядки телефон спит как обычно.
+  (`/etc/claude-code/managed-settings.d/omalauncher.json`, `omalauncher-awake`) ведут файлы в `/run/user/0/awake`,
+  при любом заряде (владелец решил 03.12.2026: расписания и ответы не ждут зарядки).
 - Закреплённые чаты общие с виджетом «чаты Claude»: `~/.local/state/claude-chats/pins`, по номеру в строке.
 - Чат с Claude (`chat/`, `ui/chat/`, `ChatActivity.kt`, «Поделиться» через `.ShareToChat`, слова в `fork_chat_strings.xml`): обёртка над `claude -p` со stream-json,
   внешне по идеям мобильного чата Orca. Claude работает только по делу: запускается с сообщением, через 5 минут простоя
@@ -94,8 +94,9 @@ git diff            # решить, сохранив и правку автор�
   что сделали команды; где снимков нет — из правок самого Claude (`changes`). Чат, найденный поиском по списку, открывается на найденном месте (`ui/chat/Find.kt`);
   поиска в самом чате нет: владелец его убрал 03.12.2026. Лимиты и контекст — своей кнопкой в шапке (`Limits.kt`). Что в чате шло долго,
   пишется в Linux: `~/.local/state/claude-chats/times` (`ChatTimes`), другого способа увидеть это на телефоне нет. Расписание (`ChatPlan`, `ChatSchedule`): файлы
-  `~/.config/omalauncher/schedule/*.json`, ошибки в них в `errors.txt` рядом; будит `AlarmManager`, при заряде ниже 15% ждёт
-  зарядки; ответ, начатый с `[quiet]`, приходит без уведомления. Из Linux: `omalauncher-chat [номер сессии|new]`.
+  `~/.config/omalauncher/schedule/*.json`, ошибки в них в `errors.txt` рядом; будит `AlarmManager`, при любом заряде;
+  ответ, начатый с `[quiet]`, приходит без уведомления. Из Linux: `omalauncher-chat [номер сессии|new]`;
+  сказать в чат, не открывая его: `echo текст | omalauncher-chat <номер> say [hush]` (`hush` — ответ без уведомления; так говорит страница «Мозг»).
 - Telegram владельца в чате (MCP `tg-user`, ставится отдельно, здесь только вид): действие, которое что-то меняет, показано словами
   и целиком («Кому / Текст / Файлы»), без «Всегда разрешать»; длинное не подтвердить из уведомления (`chat/TelegramAsk.kt`, `ui/chat/TelegramAsk.kt`).
 - Ветка чата: «Ещё» под ответом или удержание своего сообщения → новый чат с этого места (`ChatStore.branch`, `ChatSession.goOnFrom`,

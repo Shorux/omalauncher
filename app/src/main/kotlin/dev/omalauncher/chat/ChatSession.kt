@@ -145,6 +145,9 @@ class ChatSession(
     var effort by mutableStateOf(kept.effort)
         private set
 
+    /** For the answer to come, see [ChatStore.sayIn]. */
+    internal var hush = false
+
     val items = mutableStateListOf<ChatItem>()
     val asks = mutableStateListOf<ChatAsk>()
     val files = mutableStateListOf<String>()
@@ -1082,7 +1085,9 @@ class ChatSession(
         talk.dropEmpty()
         if (tasks.isEmpty()) store.undo.end(this, store.elsewhere.isNotEmpty())
         measure()
-        if (!wasStopped && !said.trimStart().startsWith(ChatPlan.QUIET)) store.tell(this, context.getString(R.string.chat_notify_done), said)
+        val hushed = hush && !ev.optBoolean("is_error")
+        hush = false
+        if (!wasStopped && !hushed && !said.trimStart().startsWith(ChatPlan.QUIET)) store.tell(this, context.getString(R.string.chat_notify_done), said)
         store.refresh()
         scheduleIdle()
         sayAfterStop()

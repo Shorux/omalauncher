@@ -193,7 +193,6 @@
     <string name="chat_plans">Расписание</string>
     <string name="chat_plans_about">Claude сам начнёт чат в нужное время и пришлёт уведомление с ответом. Можно и просто попросить в любом чате: «Каждое утро присылай…».</string>
     <string name="chat_plans_held">Пока телефон спит, Android может задержать задачи или оставить их без интернета. Разреши лаунчеру работать в фоне.</string>
-    <string name="chat_plans_charge">Задача ждёт зарядки: осталось меньше 15%.</string>
     <string name="chat_plan">Задача</string>
     <string name="chat_plan_new">Новая задача</string>
     <string name="chat_plan_idea_morning">Собери утреннюю сводку: погода, календарь на сегодня и заряд телефона</string>

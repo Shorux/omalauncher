@@ -3,6 +3,8 @@ package dev.omalauncher
 import android.app.ActivityManager
 import android.content.ComponentCallbacks
 import android.content.Context
+import android.os.Looper
+import android.os.Handler
 import android.content.res.Configuration
 import android.content.Intent
 import android.net.Uri
@@ -119,7 +121,7 @@ class Runtime(
     val themes = ThemeStore(context, proot, style, isLinux = { linux }, onConfigChanged = ::syncGuest)
     private val audio = AudioBridge(proot)
     private val sessionBus = SessionBus(proot)
-    private val openBridge = OpenBridge(context, proot, onOpenFiles = ::openFiles, onOpenVoice = ::openVoice, onEdit = ::edit, onOpenChat = ::openChat)
+    private val openBridge = OpenBridge(context, proot, onOpenFiles = ::openFiles, onOpenVoice = ::openVoice, onEdit = ::edit, onOpenChat = ::openChat, onSayInChat = ::sayInChat)
     val agents = AgentStore(proot, text = { id, arg -> context.getString(id, arg) }, onChanged = ::syncGuest)
     val pacman = Pacman(context, proot)
     val widgets = WidgetEngine(context, proot, this)
@@ -710,6 +712,15 @@ class Runtime(
     /** Fork: chats with Claude Code. */
     fun openChat(id: String? = null) {
         InstantActivity.startInstantly(context, ChatActivity.intent(context, id))
+    }
+
+    /** Fork: from Linux, such as a widget's field. */
+    private fun sayInChat(
+        id: String,
+        text: String,
+        hush: Boolean,
+    ) {
+        Handler(Looper.getMainLooper()).post { chats.sayIn(id, text, hush) }
     }
 
     fun openVoice() {

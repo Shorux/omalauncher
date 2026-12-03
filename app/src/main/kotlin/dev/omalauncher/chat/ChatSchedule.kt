@@ -6,7 +6,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.BatteryManager
 import android.os.FileObserver
 import android.os.Handler
 import android.os.Looper
@@ -54,10 +53,6 @@ class ChatSchedule(
     var kept by mutableStateOf<Map<String, Kept>>(emptyMap())
         private set
 
-    /** One is due, and the battery is too low for it. */
-    var waitsForCharge by mutableStateOf(false)
-        private set
-
     private val prefs = context.getSharedPreferences("chat-schedule", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
     private val files = Executors.newSingleThreadExecutor { Thread(it, TAG).apply { isDaemon = true } }
@@ -101,8 +96,6 @@ class ChatSchedule(
         }
         // Its times are the clock's on the wall.
         context.registerNotExported(IntentFilter(Intent.ACTION_TIME_CHANGED).apply { addAction(Intent.ACTION_TIMEZONE_CHANGED) }) { check() }
-        // What waits for the charger needn't wait for its next look as well.
-        context.registerNotExported(IntentFilter(Intent.ACTION_POWER_CONNECTED)) { if (waitsForCharge) main.postDelayed(::check, 3_000) }
         load()
     }
 
@@ -142,7 +135,6 @@ class ChatSchedule(
     fun check() {
         val now = System.currentTimeMillis()
         var wake = Long.MAX_VALUE
-        var waits = false
         for (plan in plans) {
             if (!plan.on) continue
             val since = kept[plan.name]?.since ?: continue
@@ -153,17 +145,11 @@ class ChatSchedule(
                 continue
             }
             if (!ready) continue
-            if (batteryLow()) {
-                waits = true
-                wake = minOf(wake, now + CHARGE_MS)
-                continue
-            }
             done(plan, now)
             // Hours late, a morning's news is no news; the next time isn't far. What's for once is done all the same.
             if (plan.repeat == ChatPlan.Repeat.Once || now - due < LATE_MS) run(plan) else Log.i(TAG, "${plan.name} is too late")
             plan.next(at(now))?.let { wake = minOf(wake, it.toInstant().toEpochMilli()) }
         }
-        waitsForCharge = waits
         val alarms = context.getSystemService(AlarmManager::class.java)
         val intent = PendingIntent.getBroadcast(context, 0, Intent(context, Receiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         if (wake == Long.MAX_VALUE) alarms.cancel(intent) else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, wake, intent)
@@ -226,12 +212,6 @@ class ChatSchedule(
         prefs.edit { putString(KEPT, o.toString()) }
     }
 
-    private fun batteryLow(): Boolean {
-        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return false
-        val level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, 100) * 100 / battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
-        return battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) == 0 && level < LOW_BATTERY
-    }
-
     /** Asleep, Android lets an app it watches the battery use of do little even then. */
     fun held() = !context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
 
@@ -252,8 +232,6 @@ class ChatSchedule(
     companion object {
         private const val KEPT = "kept"
         private const val MAX_CHATS = 30
-        private const val LOW_BATTERY = 15
-        private const val CHARGE_MS = 30 * 60_000L
         private const val LATE_MS = 10 * 3_600_000L
 
         /** Until Claude works, which keeps the phone awake by itself (KeepAlive). */

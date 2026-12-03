@@ -193,7 +193,6 @@
     <string name="chat_plans">Schedule</string>
     <string name="chat_plans_about">Claude begins a chat by itself at the time you set and sends its answer as a notification. You can also ask for it in any chat: “Every morning, send me…”.</string>
     <string name="chat_plans_held">While the phone sleeps, Android may hold tasks up or leave them without a connection. Let the launcher run in the background.</string>
-    <string name="chat_plans_charge">A task waits for the charger: there\'s less than 15% left.</string>
     <string name="chat_plan">Task</string>
     <string name="chat_plan_new">New task</string>
     <string name="chat_plan_idea_morning">Make a morning summary: weather, today\'s calendar and the phone\'s battery</string>
