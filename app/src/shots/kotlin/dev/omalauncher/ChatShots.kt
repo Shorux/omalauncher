@@ -1834,8 +1834,8 @@ class ChatShots {
         settle { store.found("чайник") }
         shot("113-found-in-list") { Listed("чайник") }
         Palette.apply(LIGHT)
-        // Typed, it's looked for by itself; the second picture is of when that's over.
-        shot("114-not-found", long = true) { Listed("самовар", "/root") }
+        // Typed, it's looked for by itself, a moment later by the real clock; the second picture is of when that's over.
+        shot("114-not-found", Touch(500f, 1500f, long = true)) { Listed("самовар", "/root") }
         assertEquals("самовар", store.sought)
         settle { store.found("самовар") }
         shot("114-not-found", long = true) { Listed("самовар", "/root") }
