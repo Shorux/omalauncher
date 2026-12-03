@@ -1844,6 +1844,8 @@ open class ChatShots {
         settle { store.saved.isNotEmpty() }
         val before = store.openNew()
         assertEquals(dev.omalauncher.chat.ChatMode.Ask, before.mode)
+        // Without words in it it isn't kept.
+        before.draft.edit { append("Начатое") }
         store.show(null)
         LiveScreen(context, out).use { screen ->
             screen.show { App() }

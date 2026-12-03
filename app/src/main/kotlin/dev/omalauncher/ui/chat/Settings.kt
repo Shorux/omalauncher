@@ -96,10 +96,10 @@ internal fun SettingsScreen(
                 BasicText(title, Modifier.padding(start = 8.dp).semantics { heading() }, style = Sans.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold))
             }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 24.dp)) {
-                val last = stringResource(R.string.chat_set_as_last)
+                val last = store.optionsOf(null)
                 Group(stringResource(R.string.chat_set_new)) {
-                    Action(stringResource(R.string.chat_options_mode), about = store.newMode?.let { stringResource(it.label) } ?: last) { asked = Asked.Mode }
-                    Action(stringResource(R.string.chat_options_model), about = store.newModel?.let { id -> listOfNotNull(store.modelName(id.ifEmpty { null }), store.newEffort?.let { effortName(it) }).joinToString(" · ") } ?: last) { asked = Asked.Model }
+                    Action(stringResource(R.string.chat_options_mode), about = stringResource(last.mode.label).let { if (store.newMode == null) stringResource(R.string.chat_set_now_last, it) else it }) { asked = Asked.Mode }
+                    Action(stringResource(R.string.chat_options_model), about = listOfNotNull(store.modelName(last.model), last.effort?.let { effortName(it) }).joinToString(" · ").let { if (store.newModel == null) stringResource(R.string.chat_set_now_last, it) else it }) { asked = Asked.Model }
                     Action(stringResource(R.string.chat_folder), about = folderWords(store.home())) { asked = Asked.Folder }
                 }
                 Group(stringResource(R.string.chat_set_look)) {

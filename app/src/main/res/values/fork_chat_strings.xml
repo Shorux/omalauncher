@@ -555,4 +555,5 @@
     <string name="chat_set_room_of">Chats %1$s, attachments %2$s, copies to go back to %3$s</string>
     <string name="chat_set_counting">Counting…</string>
     <string name="chat_set_account_again">%1$s · log in again</string>
+    <string name="chat_set_now_last">%1$s, as chosen last</string>
 </resources>
