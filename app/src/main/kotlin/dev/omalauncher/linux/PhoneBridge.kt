@@ -35,6 +35,7 @@ import dev.omalauncher.widgets.runtime.Aap
 import dev.omalauncher.widgets.runtime.AirPods
 import dev.omalauncher.widgets.runtime.PhoneCalendar
 import dev.omalauncher.widgets.runtime.PhoneLocation
+import dev.omalauncher.widgets.runtime.Wellbeing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -66,6 +67,7 @@ class PhoneBridge(
     private val deviceSync: () -> DeviceSync,
     /** Fork: has the launcher look for a newer one of itself. */
     private val update: () -> Unit,
+    private val wellbeing: () -> Wellbeing,
     private val scope: CoroutineScope,
 ) {
     private val inbox = File(proot.runtimeDir, "phone")
@@ -111,6 +113,7 @@ class PhoneBridge(
                     "calendar" -> calendar(args.getOrNull(1))
                     "battery" -> battery()
                     "update" -> Answer.Ok(null).also { update() }
+                    "steps" -> steps(args.getOrNull(1))
                     "share" -> share(args.drop(1).filter { it.isNotEmpty() })
                     "version" -> Answer.Ok(Obj(mapOf("version" to Str(BuildConfig.VERSION_NAME), "versionCode" to Num(BuildConfig.VERSION_CODE.toDouble()), "commands" to Lst(COMMANDS.map(::Str)))))
                     "notify" -> notify(args.getOrNull(1).orEmpty(), args.getOrNull(2)?.takeIf { it.isNotEmpty() }, args.getOrNull(3)?.takeIf { it.isNotEmpty() })
@@ -160,6 +163,15 @@ class PhoneBridge(
         if (title.isBlank()) return Answer.Usage("notify: a title")
         val posted = context.postLinuxNotification(title, text, chat)
         return if (posted) Answer.Ok(null) else Answer.Denied(NO_NOTIFICATIONS)
+    }
+
+    /** Fork: each day's steps from Health Connect. */
+    private suspend fun steps(days: String?): Answer {
+        val n = if (days.isNullOrEmpty()) 1 else days.toIntOrNull()?.takeIf { it in 1..MAX_STEP_DAYS } ?: return Answer.Usage("days: 1 to $MAX_STEP_DAYS")
+        val all = wellbeing()
+        if (!all.stepsGranted()) return Answer.Denied(NOT_ALLOWED.format("steps"))
+        val walked = withTimeoutOrNull(STEPS_MS) { withContext(Dispatchers.IO) { all.walked(n) } }
+        return if (walked != null) Answer.Ok(walked) else Answer.Error("Health Connect doesn't say; is the launcher in front?")
     }
 
     private fun battery(): Answer {
@@ -364,7 +376,7 @@ class PhoneBridge(
         const val OLD_COMMAND = "phone"
         const val WAS = "--was="
         const val SCRIPT = "$COMMAND.sh"
-        val COMMANDS = listOf("location", "calendar", "airpods", "battery", "notify", "share", "folders", "ls", "get", "put", "tree", "rm", "pick", "devices", "update", "version")
+        val COMMANDS = listOf("location", "calendar", "airpods", "battery", "notify", "share", "folders", "ls", "get", "put", "tree", "rm", "pick", "devices", "update", "steps", "version")
         const val NO_NOTIFICATIONS = "the launcher may not post notifications; turn them on in its settings (permissions), or the \"agents and scripts\" ones in Android's"
         const val NOT_ALLOWED = "the launcher isn't allowed the %s; a widget that shows it asks, or Android's settings for the app"
         const val LOCATION_MS = 10_000L
@@ -374,6 +386,8 @@ class PhoneBridge(
         const val PICK_MS = 110_000L
         const val DAYS = 14
         const val MAX_DAYS = 366
+        const val MAX_STEP_DAYS = 30
+        const val STEPS_MS = 10_000L
         const val MAX_EVENTS = 1000
         val CONTROLS = Aap.MODES + listOf("next", "conversation", "oneBud", "earDetection", "adaptiveLevel")
 

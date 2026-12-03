@@ -10,9 +10,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
+import dev.omalauncher.widgets.lang.Lst
 import dev.omalauncher.widgets.lang.Null
 import dev.omalauncher.widgets.lang.Num
 import dev.omalauncher.widgets.lang.Obj
+import dev.omalauncher.widgets.lang.Str
 import dev.omalauncher.widgets.lang.Value
 import dev.omalauncher.widgets.lang.bool
 import kotlinx.coroutines.Dispatchers
@@ -78,13 +80,14 @@ class Wellbeing(
         return total / 1000
     }
 
-    private suspend fun steps(): Long? {
+    /** Steps of one day, today's so far; null when Health Connect doesn't say, as it may not while the launcher is in the background. */
+    private suspend fun steps(day: LocalDate = LocalDate.now()): Long? {
         if (Build.VERSION.SDK_INT < 34 || !stepsGranted()) return null
         val hc = context.getSystemService(android.health.connect.HealthConnectManager::class.java) ?: return null
         val range =
             android.health.connect.TimeInstantRangeFilter.Builder()
-                .setStartTime(java.time.Instant.ofEpochMilli(midnight()))
-                .setEndTime(java.time.Instant.now())
+                .setStartTime(day.atStartOfDay(ZoneId.systemDefault()).toInstant())
+                .setEndTime(minOf(java.time.Instant.now(), day.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant()))
                 .build()
         val request =
             android.health.connect.AggregateRecordsRequest.Builder<Long>(range)
@@ -107,6 +110,17 @@ class Wellbeing(
                 )
             }.onFailure { if (cont.isActive) cont.resume(null) }
         }
+    }
+
+    /** The last [days] days, today last: [{date, steps}]; null when Health Connect doesn't say. */
+    suspend fun walked(days: Int): Value? {
+        val today = LocalDate.now()
+        return Lst(
+            (days - 1 downTo 0).map { ago ->
+                val day = today.minusDays(ago.toLong())
+                Obj(mapOf("date" to Str(day.toString()), "steps" to Num((steps(day) ?: return null).toDouble())))
+            },
+        )
     }
 
     private suspend fun read(): Value {

@@ -23,6 +23,8 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
                                   adaptiveLevel <0-100>
        omalauncher battery        {level, charging, status, plugged, saver,
                                   temp, voltage, health, technology, cycles}
+       omalauncher steps [days]   steps by day, today last: [{date, steps}], only
+                                  today unless given
        omalauncher notify <title> [text]
                                   a notification on the phone (tapped, it opens
                                   the Claude chat it's from, or the home screen);
@@ -136,7 +138,7 @@ set -- "$cmd" ${words[@]+"${words[@]}"}
 case $1 in
   location | battery | version | update | folders) [ $# -eq 1 ] || usage ;;
   ls) [ $# -le 2 ] || usage ;;
-  calendar) [ $# -le 2 ] || usage ;;
+  calendar | steps) [ $# -le 2 ] || usage ;;
   airpods) [ $# -le 3 ] || usage ;;
   notify)
     [ $# -ge 2 ] && [ $# -le 3 ] && [ -n "$2" ] || usage
