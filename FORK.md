@@ -87,6 +87,9 @@ git diff            # решить, сохранив и правку автор�
   Android поднимаются снова, при включении экрана сразу. Процессор не спит, только пока работает Claude: его хуки
   (`/etc/claude-code/managed-settings.d/omalauncher.json`, `omalauncher-awake`) ведут файлы в `/run/user/0/awake`,
   при любом заряде (владелец решил 03.12.2026: расписания и ответы не ждут зарядки).
+- Уведомления для программ в Linux (`linux/NoticeFiles.kt`, зовёт `MediaListener`): приложения из `~/.config/omalauncher/notices` (package в строке),
+  каждое их уведомление — файл JSON `{id, package, title, text, at}` в `~/.local/state/omalauncher/notices`, программа его забирает и удаляет.
+  Нет списка — ничего не пишется. Владелец разрешил это 03.12.2026; его список и программа живут вне репозитория.
 - Закреплённые чаты общие с виджетом «чаты Claude»: `~/.local/state/claude-chats/pins`, по номеру в строке.
 - Чат с Claude (`chat/`, `ui/chat/`, `ChatActivity.kt`, «Поделиться» через `.ShareToChat`, слова в `fork_chat_strings.xml`): обёртка над `claude -p` со stream-json,
   внешне по идеям мобильного чата Orca. Claude работает только по делу: запускается с сообщением, через 5 минут простоя

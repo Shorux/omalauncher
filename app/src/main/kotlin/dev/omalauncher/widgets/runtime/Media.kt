@@ -23,6 +23,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import dev.omalauncher.apps.AppLabels
+import dev.omalauncher.linux.NoticeFiles
 import dev.omalauncher.widgets.lang.Lst
 import dev.omalauncher.widgets.lang.Null
 import dev.omalauncher.widgets.lang.Num
@@ -52,6 +53,7 @@ class MediaListener : NotificationListenerService() {
         connected = this
         NotificationDots.connected(this)
         VoipCalls.connected(this)
+        NoticeFiles.connected(this) // Fork: for a program in Linux
         changes.update { it + 1 }
     }
 
@@ -67,6 +69,7 @@ class MediaListener : NotificationListenerService() {
     ) {
         if (sbn != null && rankingMap != null) NotificationDots.posted(this, sbn, rankingMap)
         if (sbn != null) VoipCalls.posted(this, sbn)
+        if (sbn != null) NoticeFiles.posted(this, sbn) // Fork
         changes.update { it + 1 }
     }
 
