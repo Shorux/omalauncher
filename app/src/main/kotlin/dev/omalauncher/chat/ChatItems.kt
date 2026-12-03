@@ -37,7 +37,10 @@ sealed interface ChatItem {
     data class Tools(
         override val key: Long,
         val steps: List<ChatStep>,
-    ) : ChatItem
+    ) : ChatItem {
+        /** Agents Claude gave work to are a card of their own. */
+        val ofAgents get() = steps.firstOrNull()?.agent != null
+    }
 
     data class Note(
         override val key: Long,
@@ -68,6 +71,9 @@ data class ChatEnded(
     val id: String,
     val about: String,
     val how: How,
+    /** Of an agent: how many tool calls it made, and how long it took. */
+    val tools: Int = 0,
+    val took: Long = 0,
 ) {
     enum class How { Done, Failed, Stopped, Told }
 
@@ -96,7 +102,7 @@ data class ChatEnded(
                 .findAll(text)
                 .map { m ->
                     fun tag(name: String) = m.groupValues[1].substringAfter("<$name>", "").substringBefore("</$name>").trim()
-                    of(tag("task-id"), tag("status"), tag("summary"))
+                    of(tag("task-id"), tag("status"), tag("summary")).copy(tools = tag("tool_uses").toIntOrNull() ?: 0, took = tag("duration_ms").toLongOrNull() ?: 0)
                 }.filter { it.about.isNotEmpty() }
                 .toList()
     }
@@ -112,6 +118,7 @@ data class ChatStep(
     val failed: Boolean = false,
     /** When it began, if it was seen to. */
     val at: Long = 0,
+    val agent: ChatAgent? = null,
 )
 
 class ChatThread(
@@ -193,12 +200,30 @@ class ChatThread(
         name: String,
         input: JSONObject,
         at: Long = 0,
-    ) = step(ChatStep(id, chatAct(name, input), toolDetail(name, input), at = at))
+    ) = step(ChatStep(id, chatAct(name, input), toolDetail(name, input), at = at, agent = if (name == "Agent" || name == "Task") ChatAgent(input.optString("description").ifBlank { input.optString("prompt").trim().lineSequence().first().take(60) }, began = now()) else null))
+
+    /** The agent of the latest such step; null when there's none here. */
+    internal fun agent(
+        which: (ChatStep) -> Boolean,
+        change: (ChatAgent) -> ChatAgent,
+    ): ChatAgent? {
+        for (i in items.indices.reversed()) {
+            val item = items[i] as? ChatItem.Tools ?: continue
+            if (!item.ofAgents) continue
+            val at = item.steps.indexOfFirst(which)
+            if (at < 0) continue
+            val old = item.steps[at].agent ?: return null
+            val new = change(old)
+            if (new != old) items[i] = item.copy(steps = item.steps.toMutableList().also { it[at] = it[at].copy(agent = new) })
+            return new
+        }
+        return null
+    }
 
     private fun step(step: ChatStep) {
         dropEmpty()
         val last = items.lastOrNull()
-        if (last is ChatItem.Tools) {
+        if (last is ChatItem.Tools && last.ofAgents == (step.agent != null)) {
             if (last.steps.none { it.id == step.id }) items[items.lastIndex] = last.copy(steps = last.steps + step)
         } else {
             items += ChatItem.Tools(key(), listOf(step))
@@ -215,7 +240,7 @@ class ChatThread(
             val at = item.steps.indexOfFirst { it.id == id }
             if (at < 0) continue
             val steps = item.steps.toMutableList()
-            steps[at] = steps[at].copy(result = text.trim().take(MAX_DETAIL), failed = failed)
+            steps[at] = steps[at].copy(result = text.trim().take(MAX_DETAIL), failed = failed, agent = steps[at].agent?.answered(text.trim(), failed, now()))
             items[i] = item.copy(steps = steps)
             return
         }
@@ -258,12 +283,24 @@ class ChatThread(
     fun saved(
         line: JSONObject,
         stopped: String,
+        /** It's an agent's own. */
+        ofAgent: Boolean = false,
     ) {
         this.line = -(line.optString("uuid").hashCode().toLong() and 0xffffffffL) * 1000 - 1
         lineAt = runCatching { Instant.parse(line.optString("timestamp")).toEpochMilli() }.getOrDefault(0L)
-        if (line.optBoolean("isMeta") || line.optBoolean("isSidechain") || line.optBoolean("isCompactSummary")) return
+        if (line.optBoolean("isMeta") || line.optBoolean("isSidechain") && !ofAgent || line.optBoolean("isCompactSummary")) return
         when (line.optString("type")) {
-            "user" -> userContent(line.optJSONObject("message")?.opt("content"), stopped, line.optString("uuid"))
+            "user" -> {
+                val content = line.optJSONObject("message")?.opt("content")
+                userContent(content, stopped, line.optString("uuid"))
+                val done = line.optJSONObject("toolUseResult")
+                val by = done?.optString("agentId").orEmpty()
+                if (done != null && by.isNotEmpty()) {
+                    val call = (content as? JSONArray)?.objects().orEmpty().firstOrNull { it.optString("type") == "tool_result" }?.optString("tool_use_id")
+                    val took = done.optLong("totalDurationMs")
+                    agent({ it.id == call }) { it.copy(id = by, tools = maxOf(it.tools, done.optInt("totalToolUseCount")), ended = if (took > 0 && it.began > 0) it.began + took else it.ended) }
+                }
+            }
             // Claude Code's words, not Claude's.
             "assistant" -> if (line.optBoolean("isApiErrorMessage")) {
                 val why = line.optJSONObject("message")?.optJSONArray("content")?.objects().orEmpty().joinToString("\n") { it.optString("text") }
@@ -312,7 +349,11 @@ class ChatThread(
         when {
             text.startsWith("[Request interrupted") -> note(stopped)
             // One that came while Claude worked is read then, and is an attachment.
-            text.startsWith("<task-notification>") || text.startsWith("[SYSTEM NOTIFICATION") && "<task-notification>" in text -> if (!meanwhile) woke(ChatEnded.all(text))
+            text.startsWith("<task-notification>") || text.startsWith("[SYSTEM NOTIFICATION") && "<task-notification>" in text -> {
+                val ended = ChatEnded.all(text)
+                for (one in ended) agent({ it.agent?.id == one.id }) { it.ended(one, now()) }
+                if (!meanwhile) woke(ended)
+            }
             // Commands and their output.
             text.isEmpty() || text.startsWith("<") || text.startsWith("[SYSTEM NOTIFICATION") -> Unit
             else -> user(text, uuid)
@@ -393,6 +434,26 @@ class ChatThread(
             thread.dropEmpty()
             thread.dropWoke()
             return ChatPage(items, start, from, thread.lastAssistant, if (end == file.length()) filled(lines.filterIndexed { i, _ -> i !in gone }) else null)
+        }
+
+        internal fun ofAgent(
+            file: File,
+            stopped: String,
+        ): List<ChatItem> {
+            val lines = ArrayDeque<String>()
+            RandomAccessFile(file, "r").use { f ->
+                val end = file.length()
+                val back = LinesBack(f, end)
+                while (end - back.end < PAGE_BYTES) {
+                    val line = back.next() ?: break
+                    if (WANTED.any { it in line }) lines.addFirst(line)
+                }
+            }
+            val items = ArrayList<ChatItem>()
+            val thread = ChatThread(items)
+            for (line in lines) runCatching { thread.saved(JSONObject(line), stopped, ofAgent = true) }
+            thread.dropEmpty()
+            return items
         }
 
         /** How many tokens the chat takes, and the model it's in, as of its last answer. */

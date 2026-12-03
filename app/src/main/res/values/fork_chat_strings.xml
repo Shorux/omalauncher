@@ -405,4 +405,18 @@
     <string name="chat_run_late_note">(This was set for %1$s and begins at %2$s: the phone didn’t let it sooner. Mind that if the time matters.)</string>
     <string name="chat_plan_remove_ask">Delete the task?</string>
     <string name="chat_plan_remove_about">The chats it began stay.</string>
+    <string name="chat_agents">Agents: %1$d</string>
+    <string name="chat_agents_done">Agents: %1$d of %2$d done</string>
+    <string name="chat_agents_more">Show %1$d more</string>
+    <string name="chat_agent_one">Agent: %1$s</string>
+    <string name="chat_agent_begins">Beginning</string>
+    <string name="chat_agent_done">Done</string>
+    <string name="chat_agent_failed">Failed</string>
+    <string name="chat_agent_stopped">Stopped</string>
+    <string name="chat_agent_cut">Cut off</string>
+    <string name="chat_agent_report">Result</string>
+    <string name="chat_agent_did">What it did</string>
+    <string name="chat_agent_did_latest">What it did, the latest first</string>
+    <string name="chat_agent_told">What it was told</string>
+    <string name="chat_agent_gone">The record of its work is gone.</string>
 </resources>

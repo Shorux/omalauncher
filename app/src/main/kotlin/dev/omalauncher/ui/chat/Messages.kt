@@ -280,14 +280,14 @@ internal fun WorkRun(
 }
 
 @Composable
-private fun Thought(text: String) =
+internal fun Thought(text: String) =
     Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
         Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(Tone.thought.copy(alpha = 0.7f)))
         Box(Modifier.padding(start = 12.dp)) { SelectionContainer { Markdown(text.trim(), Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, fontStyle = FontStyle.Italic, color = Palette.foreground.copy(alpha = 0.75f))) } }
     }
 
 @Composable
-private fun StepDetail(step: ChatStep) {
+internal fun StepDetail(step: ChatStep) {
     Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val change = step.act?.verb == Act.Verb.Edit || step.act?.verb == Act.Verb.Write
         val picture = step.act?.verb == Act.Verb.Read && isImage(step.detail)

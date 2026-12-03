@@ -118,6 +118,7 @@ class ChatShots {
             "folded" to ::folded,
             "menu" to ::menu,
             "woke" to ::woke,
+            "agents" to ::agents,
             "updated" to ::updated,
             "recent" to ::recent,
             "queue" to ::queue,
@@ -393,6 +394,104 @@ class ChatShots {
     }
 
     /** Claude goes on by itself after what it left in the background; its answer from before stays in sight. */
+    /** Agents Claude gave work to: at it, done, and read back from the transcripts. */
+    private fun agents() {
+        val s = working()
+        val names = listOf("Разобрать уведомления" to "x1", "Сравнить листы с Material 3" to "x2", "Найти, где теряется черновик" to "x3")
+
+        fun sys(
+            what: String,
+            n: Int,
+            vararg more: Pair<String, Any>,
+        ) = s.read(JSONObject().put("type", "system").put("subtype", what).put("task_id", names[n].second).put("tool_use_id", "ag$n").also { for ((k, v) in more) it.put(k, v) })
+
+        fun did(
+            n: Int,
+            name: String,
+            input: JSONObject,
+        ) = s.read(JSONObject().put("type", "assistant").put("parent_tool_use_id", "ag$n").put("message", JSONObject().put("content", JSONArray().put(JSONObject().put("type", "tool_use").put("id", "in$n").put("name", name).put("input", input)))))
+
+        names.forEachIndexed { n, (about, _) ->
+            s.read(JSONObject().put("type", "assistant").put("message", JSONObject().put("content", JSONArray().put(JSONObject().put("type", "tool_use").put("id", "ag$n").put("name", "Agent").put("input", JSONObject().put("description", about).put("prompt", "Прочитай код чата и скажи, что в нём можно улучшить. Ничего не меняй: нужен только список с местами в коде и причинами, по одной строке на каждое."))))))
+            sys("task_started", n, "task_type" to "local_agent", "is_backgrounded" to false)
+        }
+        did(0, "Read", JSONObject().put("file_path", "/root/src/chat/ChatNotice.kt"))
+        did(1, "Grep", JSONObject().put("pattern", "RoundedCornerShape"))
+        sys("task_progress", 1, "usage" to JSONObject().put("tool_uses", 4))
+        sys("task_notification", 2, "status" to "completed", "summary" to "Черновик «теряется» при выходе.", "usage" to JSONObject().put("tool_uses", 12).put("duration_ms", 95_000))
+        s.read(JSONObject("""{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"ag2","content":"Черновик теряется при выходе."}]}}"""))
+        val card = s.items.last() as ChatItem.Tools
+        assertTrue(card.ofAgents)
+        assertEquals(listOf(true, true, false), card.steps.map { s.atWork(it) })
+        assertEquals(listOf(0, 4, 12), card.steps.map { it.agent!!.tools })
+        assertEquals(95_000L, card.steps[2].agent!!.let { it.ended - it.began })
+        shot("98-agents") { App() }
+
+        val dir = File(context.filesDir, "arch/root/.claude/projects").walk().first { it.name == "$WORK.jsonl" }.parentFile!!
+        val own = File(dir, "$WORK/subagents").apply { mkdirs() }
+
+        fun line(
+            type: String,
+            content: Any,
+            n: Int,
+        ) = JSONObject().put("type", type).put("isSidechain", true).put("uuid", "u$n").put("timestamp", "2026-12-03T10:00:0$n.000Z").put("message", JSONObject().put("role", type).put("content", content)).toString() + "\n"
+
+        fun use(
+            id: String,
+            name: String,
+            input: JSONObject,
+        ) = JSONArray().put(JSONObject().put("type", "tool_use").put("id", id).put("name", name).put("input", input))
+        val record = File(own, "agent-x1.jsonl")
+        record.writeText(
+            line("user", "Прочитай код чата", 1) +
+                line("assistant", use("s1", "Grep", JSONObject().put("pattern", "NotificationCompat")), 2) +
+                line("user", JSONArray("""[{"type":"tool_result","tool_use_id":"s1","content":"ChatNotice.kt:41"}]"""), 3) +
+                line("assistant", JSONArray("""[{"type":"text","text":"Уведомления собираются в одном месте, смотрю его."}]"""), 4) +
+                line("assistant", use("s2", "Read", JSONObject().put("file_path", "/root/src/chat/ChatNotice.kt")), 5),
+        )
+        shot("99-agent", long = true) { Over { dev.omalauncher.ui.chat.AgentSheet(store, s, "ag0", {}) {} } }
+        record.appendText(line("assistant", JSONArray().put(JSONObject().put("type", "text").put("text", "Нашёл два места:\n\n- **Картинка** сжимается дважды, `ChatNotice.kt:88`\n- Текст рядом с ней режется на трёх строках")), 6))
+        val work = dev.omalauncher.chat.agentWork(record, "")
+        assertTrue(work.report!!.startsWith("Нашёл два места"))
+        assertEquals(listOf("s2", "Уведомления собираются в одном месте, смотрю его.", "s1"), work.did.map { (it as? dev.omalauncher.chat.ChatStep)?.id ?: it })
+        sys("task_notification", 0, "status" to "completed", "summary" to "Нашёл", "usage" to JSONObject().put("tool_uses", 2).put("duration_ms", 31_000))
+        sys("task_notification", 1, "status" to "failed", "summary" to "Нет сети")
+        shot("100-agent-done", long = true) { Over { dev.omalauncher.ui.chat.AgentSheet(store, s, "ag0", {}) {} } }
+        shot("101-agents-done") { App() }
+
+        // One in the background: told of when it ends, by its own name and not by its report.
+        s.read(JSONObject("""{"type":"assistant","message":{"content":[{"type":"tool_use","id":"bg","name":"Agent","input":{"description":"Проверить сборку","prompt":"Проверь"}}]}}"""))
+        s.read(JSONObject("""{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"y1","description":"Проверить сборку"}]}"""))
+        s.read(JSONObject("""{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"bg","content":"Async agent launched successfully.\nagentId: y1 (internal ID)"}]}}"""))
+        s.read(JSONObject("""{"type":"assistant","parent_tool_use_id":"bg","message":{"content":[{"type":"tool_use","id":"z","name":"Read","input":{"file_path":"/root/log.txt"}}]}}"""))
+        assertTrue(s.atWork(s.agentStep("y1")!!))
+        shot("102-agent-behind") { App() }
+        s.read(JSONObject("""{"type":"result","result":"Жду."}"""))
+        assertTrue(s.atWork(s.agentStep("y1")!!))
+        s.read(JSONObject("""{"type":"system","subtype":"task_notification","task_id":"y1","tool_use_id":"bg","status":"completed","summary":"Сборка \"зелёная\"","summary_is_report":true}"""))
+        s.read(JSONObject("""{"type":"system","subtype":"background_tasks_changed","tasks":[]}"""))
+        assertFalse(s.atWork(s.agentStep("y1")!!))
+        stream(s, """{"type":"message_start"}""")
+        assertEquals("Проверить сборку", (s.items.last() as ChatItem.Woke).ended.single().about)
+
+        // From a transcript.
+        val items = ArrayList<ChatItem>()
+        val thread = dev.omalauncher.chat.ChatThread(items)
+        for (l in listOf(
+            """{"type":"assistant","uuid":"1","timestamp":"2026-12-03T10:00:00.000Z","message":{"content":[{"type":"tool_use","id":"f","name":"Agent","input":{"description":"Первый","prompt":"п"}},{"type":"tool_use","id":"g","name":"Agent","input":{"description":"Второй","prompt":"п"}}]}}""",
+            """{"type":"user","uuid":"2","timestamp":"2026-12-03T10:00:09.000Z","message":{"content":[{"type":"tool_result","tool_use_id":"f","content":"Готово"}]},"toolUseResult":{"status":"completed","agentId":"a1","totalDurationMs":7000,"totalToolUseCount":3}}""",
+            """{"type":"user","uuid":"3","timestamp":"2026-12-03T10:00:09.000Z","message":{"content":[{"type":"tool_result","tool_use_id":"g","content":"Async agent launched successfully.\nagentId: a2 (internal)"}]},"toolUseResult":{"status":"async_launched","agentId":"a2"}}""",
+        )) {
+            thread.saved(JSONObject(l), "")
+        }
+
+        fun agent(n: Int) = (items.first() as ChatItem.Tools).steps[n].agent!!
+        assertEquals(listOf("a1", 3, 7000L, dev.omalauncher.chat.ChatEnded.How.Done), agent(0).let { listOf(it.id, it.tools, it.ended - it.began, it.how) })
+        assertEquals(listOf("a2", true, null), agent(1).let { listOf(it.id, it.behind, it.how) })
+        thread.saved(JSONObject().put("type", "user").put("uuid", "4").put("timestamp", "2026-12-03T10:05:00.000Z").put("message", JSONObject().put("content", "<task-notification>\n<task-id>a2</task-id>\n<status>completed</status>\n<summary>Agent \"Второй\" finished</summary>\n<usage><tool_uses>8</tool_uses><duration_ms>60000</duration_ms></usage>\n</task-notification>")), "")
+        assertEquals(listOf(8, 60_000L, dev.omalauncher.chat.ChatEnded.How.Done), agent(1).let { listOf(it.tools, it.ended - it.began, it.how) })
+    }
+
     private fun woke() {
         fun notice(
             id: String,

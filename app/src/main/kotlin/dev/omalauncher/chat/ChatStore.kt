@@ -805,6 +805,21 @@ class ChatStore(
             .filter { it.isDirectory && !it.name.startsWith("-tmp") }
             .flatMap { it.listFiles { f -> f.name.endsWith(".jsonl") }.orEmpty().toList() }
 
+    /** An agent's own record. A chat that went on from another has its agents there. */
+    @WorkerThread
+    internal fun agentFile(
+        chat: String?,
+        agent: String,
+        call: String,
+    ): File? {
+        val all = projects.listFiles().orEmpty().filter { it.isDirectory }
+        val own = all.map { File(it, "$chat/subagents") }.firstOrNull { it.isDirectory }
+        if (agent.isEmpty()) return own?.listFiles { f -> f.name.endsWith(".meta.json") }.orEmpty().firstOrNull { f -> runCatching { JSONObject(f.readText()).optString("toolUseId") }.getOrNull() == call }?.let { File(it.parentFile, it.name.removeSuffix(".meta.json") + ".jsonl") }?.takeIf { it.isFile }
+        val name = "agent-$agent.jsonl"
+        own?.let { File(it, name) }?.takeIf { it.isFile }?.let { return it }
+        return all.asSequence().flatMap { it.listFiles { f -> f.isDirectory }.orEmpty().asSequence() }.map { File(it, "subagents/$name") }.firstOrNull { it.isFile }
+    }
+
     private val described = HashMap<String, Pair<Long, SavedChat?>>()
 
     @WorkerThread

@@ -100,6 +100,11 @@ internal fun Conversation(
     var allChanged by remember { mutableStateOf(false) }
     var planned by remember { mutableStateOf<ChatPlan?>(null) }
     var task by remember { mutableStateOf<ChatTask?>(null) }
+    var agent by remember { mutableStateOf<String?>(null) }
+    val onTask: (ChatTask) -> Unit = {
+        agent = session.agentStep(it.id)?.id
+        if (agent == null) task = it
+    }
     LaunchedEffect(session) {
         while (true) {
             if (store.shown) session.follow()
@@ -125,11 +130,12 @@ internal fun Conversation(
                 LimitsButton(store) { limits = true }
                 if (!session.unused) RoundButton(Mark.More, stringResource(R.string.chat_details), Palette.foreground) { details = true }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalFinding provides finding) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = { task = it }) } }
+            Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalFinding provides finding) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }) } }
             val ask = session.asks.firstOrNull()
-            if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, onOptions = { options = true }, onAttach = { attaching = true }, onReady = { ready = it }, onTask = { task = it })
+            if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, onOptions = { options = true }, onAttach = { attaching = true }, onReady = { ready = it }, onTask = onTask)
         }
         task?.let { TaskSheet(store, session, it) { task = null } }
+        agent?.let { AgentSheet(store, session, it, { one -> agent = one }) { agent = null } }
         if (limits) Limits(store, session) { limits = false }
         if (options) Options(store, session) { options = false }
         if (attaching) Attach(session) { attaching = false }
@@ -294,6 +300,7 @@ private fun Transcript(
     onMore: (ChatItem.Reply) -> Unit,
     onChanges: (String) -> Unit,
     onTask: (ChatTask) -> Unit,
+    onAgent: (String) -> Unit,
 ) {
     val opened = remember { mutableStateMapOf<String, Boolean>() }
     val turnRows = remember { TurnRows() }
@@ -377,7 +384,7 @@ private fun Transcript(
                         Reply(item, row.answer, made, row.given + createdFor(made).filter { it !in row.seen }, { onChanges(row.asked) }) { onMore(item) }
                     }
                     is ChatItem.Woke -> WokeLine(item, onTask)
-                    is ChatItem.Tools -> WorkRun(item, live = i == 0 && session.busy, showThoughts = store.thoughts)
+                    is ChatItem.Tools -> if (item.ofAgents) AgentRun(session, item, onAgent) else WorkRun(item, live = i == 0 && session.busy, showThoughts = store.thoughts)
                     is ChatItem.Note -> {
                         val goesOn = item.canContinue && i == 0 && !session.busy
                         val later = if (goesOn && session.id != null && limited(item.until)) ChatLater(store.schedule.goOnOf(session.id) != null, { store.schedule.goOnAt(session, item.until) }, { session.id?.let(store.schedule::dropGoOn) }) else null
@@ -454,11 +461,13 @@ private fun Welcome(
 
 @Composable
 internal fun doing(session: ChatSession): String {
-    val act = (session.items.lastOrNull() as? ChatItem.Tools)?.steps?.lastOrNull()?.act
+    val last = session.items.lastOrNull() as? ChatItem.Tools
+    val act = last?.steps?.lastOrNull()?.act
     return when {
         session.stopping -> stringResource(R.string.chat_stopping)
         session.asks.isNotEmpty() -> stringResource(R.string.chat_waits)
         session.retrying -> stringResource(R.string.chat_retrying)
+        session.doing == ChatDoing.Tool && last != null && last.ofAgents && last.steps.size > 1 -> agentsDone(session, last)
         session.doing == ChatDoing.Tool && act != null -> stepLabel(act)
         session.doing == ChatDoing.Thinking -> stringResource(R.string.chat_thinking)
         session.doing == ChatDoing.Compacting -> stringResource(R.string.chat_compacting)
@@ -480,7 +489,7 @@ private fun Working(session: ChatSession) {
 
 /** Whether a step's card is the last thing shown and says all there is to say. */
 private fun namedAbove(session: ChatSession) =
-    session.items.lastOrNull() is ChatItem.Tools && !session.stopping && !session.retrying && session.doing != ChatDoing.Compacting
+    (session.items.lastOrNull() as? ChatItem.Tools)?.let { last -> !last.ofAgents || last.steps.any { it.result == null && session.atWork(it) } } == true && !session.stopping && !session.retrying && session.doing != ChatDoing.Compacting
 
 @Composable
 internal fun Details(

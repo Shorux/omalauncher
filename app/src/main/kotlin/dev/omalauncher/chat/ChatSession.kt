@@ -57,6 +57,8 @@ class ChatAsk(
     val questions: List<ChatQuestion>,
     internal val input: JSONObject,
     internal val suggestions: JSONArray,
+    /** What the one that asks was given to do, when it isn't Claude itself. */
+    val agent: String? = null,
 ) {
     /** Claude says what it would remember; without that, "always" would ask again. */
     val offersAlways = telegramAct(tool) == null && suggestions.objects().any { it.optString("type") != "setMode" }
@@ -1049,6 +1051,10 @@ class ChatSession(
                                 }
                         }
                     }
+                } else {
+                    val call = ev.optString("parent_tool_use_id")
+                    val last = ev.optJSONObject("message")?.optJSONArray("content")?.objects().orEmpty().lastOrNull { it.optString("type") == "tool_use" }
+                    if (last != null) talk.agent({ it.id == call }) { it.copy(act = chatAct(last.optString("name"), last.optJSONObject("input") ?: JSONObject())) }
                 }
             "user" ->
                 if (ev.optBoolean("isReplay")) {
@@ -1099,7 +1105,22 @@ class ChatSession(
             "api_retry" -> retrying = true
             "status" -> if (ev.optString("status") == "compacting") doing = ChatDoing.Compacting else if (doing == ChatDoing.Compacting) doing = ChatDoing.Waiting
             "compact_boundary" -> talk.note(context.getString(R.string.chat_compacted))
-            "task_notification" -> ended += ChatEnded.of(ev.optString("task_id"), ev.optString("status"), ev.optString("summary"))
+            "task_started" ->
+                if (ev.optString("task_type") == "local_agent") {
+                    val call = ev.optString("tool_use_id")
+                    talk.agent({ it.id == call }) { it.copy(id = ev.optString("task_id"), how = null, ended = 0, behind = ev.optBoolean("is_backgrounded")) }
+                }
+            "task_progress" -> {
+                val call = ev.optString("tool_use_id")
+                talk.agent({ it.id == call }) { it.copy(tools = maxOf(it.tools, ev.optJSONObject("usage")?.optInt("tool_uses") ?: 0)) }
+            }
+            "task_notification" -> {
+                val usage = ev.optJSONObject("usage")
+                val one = ChatEnded.of(ev.optString("task_id"), ev.optString("status"), ev.optString("summary")).copy(tools = usage?.optInt("tool_uses") ?: 0, took = usage?.optLong("duration_ms") ?: 0)
+                val agent = talk.agent({ it.agent?.id == one.id }) { it.ended(one, System.currentTimeMillis()) }
+                // An agent's has all it said, and one Claude waited for is no news.
+                if (agent == null || agent.behind) ended += one.copy(about = agent?.about ?: if (ev.optBoolean("summary_is_report")) tasks.firstOrNull { it.id == one.id }?.about ?: one.about else one.about)
+            }
             "background_tasks_changed" -> {
                 tasks.clear()
                 tasks += ev.optJSONArray("tasks")?.objects().orEmpty().map { ChatTask(it.optString("task_id"), it.optString("description")) }
@@ -1288,10 +1309,25 @@ class ChatSession(
                     )
                 }
             }
-        val ask = ChatAsk(requestId, chatAct(tool, input), tool, toolDetail(tool, input), questions, input, req.optJSONArray("permission_suggestions") ?: JSONArray())
+        val ask = ChatAsk(requestId, chatAct(tool, input), tool, toolDetail(tool, input), questions, input, req.optJSONArray("permission_suggestions") ?: JSONArray(), req.optString("agent_id").takeIf { it.isNotEmpty() }?.let { agentStep(it)?.agent?.about })
         asks += ask
         store.tell(this, if (questions.isNotEmpty()) ChatNotice.What.Question else if (tool == "ExitPlanMode") ChatNotice.What.Plan else ChatNotice.What.Permission, ask = ask)
     }
+
+    /** By its own id, or its call's. */
+    internal fun agentStep(id: String): ChatStep? {
+        if (id.isEmpty()) return null
+        for (i in items.indices.reversed()) (items[i] as? ChatItem.Tools)?.takeIf { it.ofAgents }?.steps?.firstOrNull { it.id == id || it.agent?.id == id }?.let { return it }
+        return null
+    }
+
+    internal fun atWork(step: ChatStep): Boolean {
+        val agent = step.agent ?: return false
+        if (agent.id.isNotEmpty() && tasks.any { it.id == agent.id }) return true
+        return agent.how == null && (busyElsewhere || busy && step.result == null && agent.began >= startedAt)
+    }
+
+    fun stopAgent(agent: ChatAgent) = stopTask(ChatTask(agent.id, agent.about))
 
     private val idle = Runnable { if (!busy && asks.isEmpty() && tasks.isEmpty()) end() }
 

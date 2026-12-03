@@ -1,0 +1,70 @@
+package dev.omalauncher.chat
+
+import androidx.compose.runtime.Immutable
+import dev.omalauncher.voice.Act
+import java.io.File
+
+/** Fork: another Claude that was given a part of the work. */
+@Immutable
+data class ChatAgent(
+    val about: String,
+    /** Claude Code's, once it's known; its own record is under that name. */
+    val id: String = "",
+    val began: Long = 0,
+    val ended: Long = 0,
+    /** Null while it's at work, or when it was cut off. */
+    val how: ChatEnded.How? = null,
+    /** What it does now. */
+    val act: Act? = null,
+    val tools: Int = 0,
+    /** Claude goes on meanwhile. */
+    val behind: Boolean = false,
+) {
+    internal fun answered(
+        text: String,
+        failed: Boolean,
+        at: Long,
+    ): ChatAgent =
+        when {
+            text.startsWith(LAUNCHED) -> copy(behind = true, id = AGENT_ID.find(text)?.groupValues?.get(1) ?: id)
+            how != null -> this
+            else -> copy(ended = at, how = if (!failed) ChatEnded.How.Done else if (INTERRUPTED.any { text.startsWith(it) }) ChatEnded.How.Stopped else ChatEnded.How.Failed)
+        }
+
+    internal fun ended(
+        with: ChatEnded,
+        at: Long,
+    ) = copy(ended = if (with.took > 0 && began > 0) began + with.took else at, how = with.how, tools = if (with.tools > 0) with.tools else tools)
+
+    private companion object {
+        const val LAUNCHED = "Async agent launched"
+        val AGENT_ID = Regex("agentId: (\\w+)")
+        val INTERRUPTED = listOf("[Request interrupted", "The user doesn't want")
+    }
+}
+
+/** What an agent was told, did and said, from its own record. */
+internal class ChatAgentWork(
+    /** The latest first: a thought or a tool call, or words between them. */
+    val did: List<Any>,
+    /** Its last words, when nothing came after them. */
+    val report: String?,
+)
+
+internal fun agentWork(
+    file: File,
+    stopped: String,
+): ChatAgentWork {
+    val items = ChatThread.ofAgent(file, stopped)
+    val report = (items.lastOrNull() as? ChatItem.Reply)?.text?.trim()?.takeIf { it.isNotEmpty() }
+    val did =
+        (if (report != null) items.dropLast(1) else items).flatMap { item ->
+            when (item) {
+                is ChatItem.Tools -> item.steps.filter { it.act != null || it.detail.isNotBlank() }
+                is ChatItem.Reply -> listOf(item.text.trim()).filter { it.isNotEmpty() }
+                is ChatItem.Note -> listOf(item.text)
+                else -> emptyList()
+            }
+        }
+    return ChatAgentWork(did.asReversed(), report)
+}

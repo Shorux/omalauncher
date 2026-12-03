@@ -218,8 +218,9 @@ private fun Tasks(
     for (task in tasks) {
         Row(Modifier.clip(RoundedCornerShape(14.dp)).clickable { onTask(task) }.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Spot(Tone.working, 6)
+            val agent = session.agentStep(task.id)?.agent
             BasicText(
-                if (tasks.size == 1) stringResource(R.string.chat_background_one, task.about) else task.about,
+                (if (tasks.size > 1) task.about else stringResource(if (agent != null) R.string.chat_agent_one else R.string.chat_background_one, task.about)) + agent?.act?.let { " · " + stepLabel(it) }.orEmpty(),
                 Modifier.weight(1f),
                 style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint),
                 maxLines = 1,

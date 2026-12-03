@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
@@ -62,6 +63,7 @@ internal fun Permission(
             BasicText(stringResource(if (plan) R.string.chat_ask_plan else R.string.chat_ask), style = if (plan) Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Tone.thought) else Sans.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold))
         }
         val telegram = telegramAct(ask.tool) != null
+        if (ask.agent != null) BasicText(stringResource(R.string.chat_agent_one, ask.agent), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (!plan) BasicText(telegramTitle(ask) ?: stepLabel(ask.act), style = Sans.copy(fontSize = 15.sp, color = Faint))
         if (ask.detail.isNotEmpty()) {
             Box(Modifier.heightIn(max = if (plan || telegram) 380.dp else 220.dp).verticalScroll(rememberScrollState())) {

@@ -419,4 +419,18 @@
     <string name="chat_run_late_note">(Задача стояла на %1$s, а начинается в %2$s: телефон не дал раньше. Учти это, если время важно.)</string>
     <string name="chat_plan_remove_ask">Удалить задачу?</string>
     <string name="chat_plan_remove_about">Чаты, которые она начала, останутся.</string>
+    <string name="chat_agents">Агенты: %1$d</string>
+    <string name="chat_agents_done">Агенты: готово %1$d из %2$d</string>
+    <string name="chat_agents_more">Показать ещё %1$d</string>
+    <string name="chat_agent_one">Агент: %1$s</string>
+    <string name="chat_agent_begins">Начинает</string>
+    <string name="chat_agent_done">Закончил</string>
+    <string name="chat_agent_failed">Не справился</string>
+    <string name="chat_agent_stopped">Остановлен</string>
+    <string name="chat_agent_cut">Прервался</string>
+    <string name="chat_agent_report">Итог</string>
+    <string name="chat_agent_did">Что делал</string>
+    <string name="chat_agent_did_latest">Что делал, последнее сверху</string>
+    <string name="chat_agent_told">Задание</string>
+    <string name="chat_agent_gone">Запись его работы не сохранилась.</string>
 </resources>
