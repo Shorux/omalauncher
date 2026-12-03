@@ -2220,6 +2220,9 @@ class ChatShots {
                 screen.picture("154-model-light")
                 nameless += screen.nameless()
             }
+            // Only over an empty field is it said how full the context is.
+            s.draft.edit { replace(0, length, "") }
+            s.files.clear()
             store.show(null)
             s = filledTo(880_000)
             LiveScreen(context, out).use { screen ->

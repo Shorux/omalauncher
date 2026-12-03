@@ -330,7 +330,7 @@ private fun Tasks(
             Spot(Tone.working, 6)
             val agent = session.agentStep(task.id)?.agent
             BasicText(
-                (if (tasks.size > 1) task.about else stringResource(if (agent != null) R.string.chat_agent_one else R.string.chat_background_one, task.about)) + agent?.act?.let { " · " + stepLabel(it) }.orEmpty(),
+                (if (tasks.size > 1) task.about else if (agent != null) stringResource(R.string.chat_agent_one, task.about) else behindFor(task)) + agent?.act?.let { " · " + stepLabel(it) }.orEmpty(),
                 Modifier.weight(1f),
                 style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint),
                 maxLines = 1,
