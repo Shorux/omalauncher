@@ -367,7 +367,7 @@ private fun Transcript(
         }
     }
     // Far in an answer that's longer than the screen is away from its end, too.
-    val away by remember { derivedStateOf { list.firstVisibleItemIndex > 1 || list.firstVisibleItemScrollOffset > list.layoutInfo.viewportSize.height / 2 } }
+    val away by remember { derivedStateOf { list.layoutInfo.let { info -> info.visibleItemsInfo.firstOrNull()?.let { it.index > 1 || -it.offset > info.viewportSize.height / 2 } == true } } }
     // An answer longer than the screen is read from its beginning, and it's the end that's shown when it comes.
     val tall by remember {
         derivedStateOf {
@@ -377,7 +377,10 @@ private fun Transcript(
             if (!working && answer && first?.index == 0 && list.firstVisibleItemScrollOffset < END_PX) (first.size - (info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding)).coerceAtLeast(0) else 0
         }
     }
-    Box(Modifier.fillMaxSize().onGloballyPositioned { window[0] = it }) {
+    Box(Modifier.fillMaxSize().onGloballyPositioned {
+        window[0] = it
+        reading.window = it
+    }) {
         // From the bottom, so it stays at the newest words while they come, and where the user scrolled to otherwise.
         LazyColumn(
             Modifier.fillMaxSize(),

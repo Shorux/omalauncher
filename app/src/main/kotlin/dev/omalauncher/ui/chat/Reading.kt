@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -13,7 +14,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -28,6 +32,9 @@ internal class Reading(
 ) {
     /** The user is at the newest words and goes on with them. */
     var follows = true
+
+    /** Where the list is. */
+    var window: LayoutCoordinates? = null
 
     private var newest: Any? = null
     private var tapped: Any? = null
@@ -49,7 +56,9 @@ internal class Reading(
         by: Int,
     ) {
         val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return
-        list.requestScrollToItem((row.index + by).coerceAtLeast(0), -row.offset)
+        // At the very bottom there'd be nothing of them to see.
+        val from = if (by > 0) maxOf(row.offset, list.layoutInfo.viewportSize.height / 5) else row.offset
+        list.requestScrollToItem((row.index + by).coerceAtLeast(0), -from)
     }
 
     /** Once it's open, with the pictures in it. */
@@ -59,6 +68,15 @@ internal class Reading(
         follows = atEnd()
         repeat(OPENS_FRAMES) { withFrameNanos {} }
         if (tap == taps) tapped = null
+    }
+
+    /** What opened below the screen comes up, as far as it takes to see what it is. */
+    suspend fun show(opened: LayoutCoordinates) {
+        val box = window?.takeIf { it.isAttached } ?: return
+        if (!opened.isAttached) return
+        val seen = box.positionInWindow().y + box.size.height - opened.positionInWindow().y
+        val wanted = minOf(opened.size.height.toFloat(), box.size.height * 0.4f)
+        if (seen < wanted) list.animateScrollBy(seen - wanted)
     }
 
     /** After the rows are known and before they're laid. */
@@ -86,6 +104,21 @@ internal val LocalReading = staticCompositionLocalOf<Reading?> { null }
 
 /** The row's, for what opens in it. */
 internal val LocalRow = staticCompositionLocalOf<Any> { "" }
+
+/** What a tap opened in a row. */
+@Composable
+internal fun Opened(content: @Composable () -> Unit) {
+    val reading = LocalReading.current
+    val row = LocalRow.current
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    LaunchedEffect(Unit) {
+        // Or it was open already, and is only come to again.
+        if (reading?.opens(row) != true) return@LaunchedEffect
+        repeat(4) { withFrameNanos {} }
+        place[0]?.let { reading.show(it) }
+    }
+    Box(Modifier.onGloballyPositioned { place[0] = it }) { content() }
+}
 
 /** To be called by what's about to make its row higher or lower by a tap. */
 @Composable

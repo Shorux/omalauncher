@@ -1794,12 +1794,38 @@ class ChatShots {
             screen.press("6 действий")
             assertEquals("the line stays under the finger", line, screen.y("6 действий"), 2f)
             screen.picture("121-unfolded-in-place")
-            val step = screen.y("Проверить виджет 2")
+            // At the bottom it comes up, as there'd be nothing to see.
             screen.press("Проверить виджет 2")
-            assertEquals("and so does a step", step, screen.y("Проверить виджет 2"), 2f)
             screen.shows("owl-check 2.owl")
+            screen.picture("129-opened-at-bottom")
+            screen.press("Проверить виджет 2")
+            screen.scroll(-700f)
+            val step = screen.y("Проверить виджет 3")
+            screen.press("Проверить виджет 3")
+            assertEquals("a step stays, too", step, screen.y("Проверить виджет 3"), 2f)
+            screen.shows("owl-check 3.owl")
+            screen.press("Проверить виджет 3")
+            assertEquals("and when it's closed", step, screen.y("Проверить виджет 3"), 2f)
             screen.press("6 действий")
             screen.shows("Все шесть в порядке")
+        }
+        store.current = null
+        chats()
+        openedShort()
+    }
+
+    private fun openedShort() {
+        openedAs("Короткий") {
+            user("Проверь виджет", 18)
+            tool("d1", "Bash", JSONObject().put("command", "owl-check").put("description", "Проверить виджет"), 17)
+            result("d1", "ok", 16)
+            say("Виджет в порядке.", 2)
+        }
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("1 действие")
+            screen.shows("Проверить виджет")
+            assertFalse("all of it is in sight", screen.sees("К последнему"))
         }
     }
 

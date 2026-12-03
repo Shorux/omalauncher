@@ -273,7 +273,7 @@ internal fun WorkRun(
             Glyph(if (open) Mark.Up else Mark.Down, Faint, 14)
         }
         when {
-            open -> {
+            open -> Opened { Column {
                 // Hundreds at once would take a while to draw, and it's the latest that are looked for.
                 val some = if (all || item.steps.size <= MANY + 5) item.steps else item.steps.takeLast(MANY)
                 if (some.size < item.steps.size) {
@@ -296,7 +296,7 @@ internal fun WorkRun(
                         opened[step.id] = opened[step.id] != true
                     }
                 }
-            }
+            } }
             // What it has in mind stays in sight while it acts on it.
             live -> thoughts.lastOrNull()?.let { Thought(it.detail) }
             showThoughts == ChatThoughts.Always -> thoughts.forEach { Thought(it.detail) }
@@ -329,7 +329,7 @@ internal fun StepRow(
         }
         Glyph(if (open) Mark.Up else Mark.Down, Faint, 12)
     }
-    if (open) StepDetail(step)
+    if (open) Opened { StepDetail(step) }
 }
 
 private fun changes(act: Act?) = act?.verb == Act.Verb.Edit || act?.verb == Act.Verb.Write
