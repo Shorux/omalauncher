@@ -949,7 +949,7 @@ class ChatStore(
             val held = runCatching { pinsFile.readLines().filter { it.isNotBlank() }.toSet() }.getOrNull()
             val all = transcripts().sortedByDescending { it.lastModified() }.distinctBy { it.name }
             val upTo = most
-            val list = ChatTimes.of("list", about = { "${it.size} chats" }) { all.filterIndexed { i, f -> i < upTo || f.name.removeSuffix(".jsonl") in held.orEmpty() }.mapNotNull(::describe).sortedByDescending { it.at } }
+            val list = ChatTimes.of("list", about = { "${it.size} chats" }) { all.filterIndexed { i, f -> i < upTo || f.name.removeSuffix(".jsonl") in held.orEmpty() }.sideBySide(::describe).filterNotNull().sortedByDescending { it.at } }
             val busyThere = allWindows().filter { it.optString("status") == "busy" }.map { it.optString("sessionId") }.toSet()
             main.post {
                 if (moving == 0) saved = list
@@ -989,7 +989,7 @@ class ChatStore(
         return all.asSequence().flatMap { it.listFiles { f -> f.isDirectory }.orEmpty().asSequence() }.map { File(it, "subagents/$name") }.firstOrNull { it.isFile }
     }
 
-    private val described = HashMap<String, Pair<Long, SavedChat?>>()
+    private val described = ConcurrentHashMap<String, Pair<Long, SavedChat?>>()
 
     @WorkerThread
     private fun describe(file: File): SavedChat? {

@@ -857,11 +857,16 @@ class ChatShots {
             text: String,
         ) = JSONObject().put("type", type).put("uuid", id).put("parentUuid", parent ?: JSONObject.NULL).put("message", JSONObject().put("content", if (type == "user") text else JSONArray().put(JSONObject().put("type", "text").put("text", text)))).toString()
         val lines = listOf(line("user", "u1", null, "раз"), line("assistant", "a1", "u1", "ответ один"), line("user", "u2", "a1", "старое"), line("assistant", "a2", "u2", "старый ответ"), line("user", "u3", "a1", "новое"), line("assistant", "a3", "u3", "новый ответ"))
-        assertEquals(setOf(2, 3), ChatThread.rewritten(lines).first)
-        assertEquals(emptySet<Int>(), ChatThread.rewritten(lines.take(4)).first)
+        assertEquals(setOf(2, 3), ChatThread.rewritten(lines.map { JSONObject(it) }).first)
+        assertEquals(emptySet<Int>(), ChatThread.rewritten(lines.take(4).map { JSONObject(it) }).first)
         val file = File(context.filesDir, "t.jsonl").apply { writeText(lines.joinToString("\n", postfix = "\n")) }
         val shown = ChatThread.page(file, "").items.map { (it as? ChatItem.User)?.text ?: (it as ChatItem.Reply).text }
         assertEquals(listOf("раз", "ответ один", "новое", "новый ответ"), shown)
+        // What Claude Code sent is passed over, wherever it is.
+        val sent = JSONObject().put("type", "api-request-blob").put("message", JSONObject().put("role", "user").put("content", "x".repeat(600_000))).toString()
+        assertTrue(sent.startsWith("{\"type\":\"api-request"))
+        file.writeText((listOf(sent) + lines.flatMap { listOf(it, sent) }).joinToString("\n", postfix = "\n"))
+        assertEquals(shown, ChatThread.page(file, "").items.map { (it as? ChatItem.User)?.text ?: (it as ChatItem.Reply).text })
     }
 
     /** A long chat full of pictures comes in parts, all of it and nothing twice. */

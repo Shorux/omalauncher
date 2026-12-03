@@ -11,6 +11,7 @@ import org.json.JSONTokener
 import java.io.File
 import java.io.RandomAccessFile
 import java.time.Instant
+import java.util.stream.IntStream
 
 /** Fork: what a chat with Claude shows, built the same way from its live stream and from its saved transcript. */
 @Immutable
@@ -479,13 +480,15 @@ class ChatThread(
                     if ("\"type\":\"assistant\"" in line) before = runCatching { JSONObject(line).takeIf { !it.optBoolean("isSidechain") && it.optString("type") == "assistant" }?.optString("uuid") }.getOrNull()
                 }
             }
-            val (gone, from) = rewritten(lines, follows)
+            // Most of the time goes to this, and each line can be read by itself.
+            val parsed = lines.sideBySide { line -> if ("\"uuid\"" in line || WANTED.any { it in line }) runCatching { JSONObject(line) }.getOrNull() else null }
+            val (gone, from) = rewritten(parsed, follows)
             val items = ArrayList<ChatItem>()
             val thread = ChatThread(items)
             thread.lastAssistant = before
             lines.forEachIndexed { i, line ->
                 if (i in gone || WANTED.none { it in line }) return@forEachIndexed
-                runCatching { thread.saved(JSONObject(line), stopped) }
+                parsed[i]?.let { runCatching { thread.saved(it, stopped) } }
             }
             thread.dropEmpty()
             thread.dropWoke()
@@ -542,7 +545,7 @@ class ChatThread(
          * where it goes on before the first.
          */
         internal fun rewritten(
-            lines: List<String>,
+            lines: List<JSONObject?>,
             follows: String? = null,
         ): Pair<Set<Int>, String?> {
             class Link(
@@ -552,10 +555,8 @@ class ChatThread(
                 val asks: Boolean,
             )
             val links =
-                lines.mapIndexedNotNull { i, line ->
-                    if ("\"uuid\"" !in line) return@mapIndexedNotNull null
-                    val o = runCatching { JSONObject(line) }.getOrNull() ?: return@mapIndexedNotNull null
-                    if (o.optBoolean("isSidechain") || o.optString("uuid").isEmpty()) return@mapIndexedNotNull null
+                lines.mapIndexedNotNull { i, o ->
+                    if (o == null || o.optBoolean("isSidechain") || o.optString("uuid").isEmpty()) return@mapIndexedNotNull null
                     val content = o.optJSONObject("message")?.opt("content")
                     val asks = o.optString("type") == "user" && !o.optBoolean("isMeta") && !o.optBoolean("isCompactSummary") && !(content is JSONArray && content.objects().any { it.optString("type") == "tool_result" })
                     Link(i, o.optString("uuid"), if (o.isNull("parentUuid")) "" else o.optString("parentUuid"), asks)
@@ -663,6 +664,14 @@ internal fun said(
     return "\"type\":\"user\"" in plain && "\"tool_use_id\"" !in plain || "\"type\":\"assistant\"" in plain && "\"type\":\"text\"" in plain || "\"type\":\"queued_command\"" in plain
 }
 
+/** By as many threads as there are cores, in the same order. */
+internal fun <T, R> List<T>.sideBySide(work: (T) -> R): List<R> {
+    val out = arrayOfNulls<Any?>(size)
+    IntStream.range(0, size).parallel().forEach { out[it] = work(this[it]) }
+    @Suppress("UNCHECKED_CAST")
+    return out.asList() as List<R>
+}
+
 /** A transcript's lines from [end] back, without the pictures in them. */
 internal class LinesBack(
     private val f: RandomAccessFile,
@@ -685,8 +694,10 @@ internal class LinesBack(
                 if (read[(start - 1 - at).toInt()] == NEWLINE) break
                 start--
             }
-            val line = String(read, (start - at).toInt(), (last - start).toInt(), Charsets.UTF_8)
             end = start
+            // What Claude Code sent, word for word: a fifth of a transcript, and nothing of it is shown.
+            if (last - start > REQUEST.size && REQUEST.indices.all { read[(start - at).toInt() + it] == REQUEST[it] }) continue
+            val line = String(read, (start - at).toInt(), (last - start).toInt(), Charsets.UTF_8)
             if (line.isNotEmpty()) return if (line.length > LONG) slim(line) else line
         }
         return null
@@ -707,6 +718,7 @@ internal class LinesBack(
         private const val NEWLINE = '\n'.code.toByte()
         private const val BLOCK = 256 * 1024
         private const val LONG = 20_000
+        private val REQUEST = "{\"type\":\"api-request".toByteArray()
 
         /** Pictures are written as text a megabyte long. */
         fun slim(line: String): String {
