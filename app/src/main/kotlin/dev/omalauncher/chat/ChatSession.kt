@@ -67,8 +67,11 @@ class ChatAsk(
     /** Claude says what it would remember; without that, "always" would ask again. */
     val offersAlways = telegramAct(tool) == null && suggestions.objects().any { it.optString("type") != "setMode" }
 
-    /** A notification shows only so much: what's longer is agreed to in the chat. */
-    internal val fitsNotification = telegramAct(tool) == null || detail.length <= NOTIFIED
+    /** Whether a notification has room for all of it, with [words] over it: what hasn't been read isn't agreed to there. */
+    internal fun fits(
+        words: String = "",
+        scale: Float = 1f,
+    ) = more == 0 && ChatNotice.lines(words, scale) + ChatNotice.lines(detail.trim(), scale) <= ChatNotice.room(scale)
 
     /** Answers to the first of [questions], given in a notification. */
     internal val told = ArrayList<String>()
@@ -135,6 +138,8 @@ internal fun filesOf(message: String) = message.split(ChatThread.FILES_MARK, lim
 data class ChatTask(
     val id: String,
     val about: String,
+    /** When it began, or was first heard of; 0 for one that's over. */
+    val at: Long = 0,
 )
 
 @Immutable
@@ -259,7 +264,7 @@ class ChatSession(
     private var goingOn = false
 
     /** Opened again, it's this one and not a new one read from its transcript. */
-    internal val stays get() = process != null || busy || goingOn || copying.isNotEmpty() || (items.lastOrNull() as? ChatItem.Note)?.canContinue == true
+    internal val stays get() = process != null || busy || goingOn || copying.isNotEmpty() || held.isNotEmpty() || (items.lastOrNull() as? ChatItem.Note)?.canContinue == true
 
     /** Fork: said, and not yet in Claude's transcript: if Claude goes before it is, it goes back to the field. */
     private var unheard by mutableStateOf<ChatQueued?>(null)
@@ -279,6 +284,69 @@ class ChatSession(
         if (unheard == null) return
         unheard = null
         if (first) store.keepDrafts() else store.keepUnread(this)
+    }
+
+    /** Fork: said without a connection. They're in the chat, and go once there is one, see [ChatNet]. */
+    internal val held = mutableStateListOf<ChatQueued>()
+
+    /** What [ChatNet] calls it. */
+    internal val netKey get() = id ?: ownKey
+    private var ownKey = "new-" + UUID.randomUUID()
+
+    /** The note that says so, after them. */
+    private var heldNote: Long? = null
+
+    /** How many times more it may wait for a connection by itself, if it's gone on by that and lost it again. */
+    private var netTries = 0
+
+    private fun hold(message: ChatQueued) {
+        items.removeAll { it.key == heldNote }
+        talk.user(message.message, message.uuid)
+        talk.note(context.getString(R.string.chat_net_held), error = true, canContinue = true)
+        heldNote = items.last().key
+        held += message
+    }
+
+    /** As it was before the launcher was closed. */
+    internal fun holdAgain(wait: ChatNet.Wait) {
+        if (held.isNotEmpty() || wait.words.isEmpty()) return
+        if (wait.fresh) ownKey = wait.key
+        for (words in wait.words) hold(ChatQueued(UUID.randomUUID().toString(), words))
+        nameBy(wait.words.first().substringBefore(ChatThread.FILES_MARK))
+    }
+
+    private fun takeHeld(): List<String> {
+        val all = held.toList()
+        items.removeAll { it.key == heldNote || it is ChatItem.User && all.any { one -> one.uuid == it.uuid } }
+        held.clear()
+        heldNote = null
+        store.net.drop(netKey)
+        return all.map { it.message }
+    }
+
+    /** It isn't to go on by itself, and what it was to say is in the field again. */
+    fun stopWaiting() {
+        val words = takeHeld()
+        if (words.isEmpty()) return
+        if (id == null && plan == null) title = ""
+        giveBack(words)
+        store.keepDrafts()
+    }
+
+    /** Once there's a connection: the user said so. */
+    fun goOnLater() = waitForNet(ChatNet.TRIES)
+
+    private fun waitForNet(tries: Int) {
+        if (held.isEmpty()) takeReturned()?.let { hold(ChatQueued(UUID.randomUUID().toString(), it)) }
+        store.net.wait(this, tries)
+        store.keepDrafts()
+    }
+
+    /** There is one. */
+    internal fun goOnByNet(wait: ChatNet.Wait) {
+        if (busy && held.isEmpty()) return store.net.drop(netKey)
+        goOn()
+        if (busy) netTries = wait.tries - 1
     }
 
     /** Takes it out of the chat. */
@@ -318,7 +386,7 @@ class ChatSession(
     val unsent get() = from != null && !busy
 
     /** Only read here: it's read anew when it's opened, and a long one takes much memory. */
-    val atRest get() = id != null && !stays && !loading && editing == null && asks.isEmpty() && tasks.isEmpty() && queued.isEmpty()
+    val atRest get() = id != null && !stays && !loading && editing == null && asks.isEmpty() && tasks.isEmpty() && queued.isEmpty() && held.isEmpty()
 
     /** Goes on from [at] in [old], which stays as it is: from the end of an answer of Claude's, or from before a message of the user's. */
     internal fun goOnFrom(
@@ -391,7 +459,7 @@ class ChatSession(
         thread(name = "chat-load", isDaemon = true) {
             val page = runCatching { ChatTimes.of("open", about = { p: ChatPage -> "${(from.length() - p.start) shr 10} KB, ${p.items.size} items" }) { ChatThread.page(from, stopped, upTo = upTo) } }.onFailure { Log.w(TAG, "can't read the chat", it) }.getOrNull()
             val saved = page?.items.orEmpty().map { inWords(it) }
-            val held = id != null && store.heldElsewhere(id) != null
+            val windowed = id != null && store.heldElsewhere(id) != null
             main.post {
                 loading = false
                 val first = readAt == 0L
@@ -421,9 +489,9 @@ class ChatSession(
                 explainLimit()
                 // It ends with a question or a step and nobody's at it: the launcher was updated, or Android took Claude.
                 val last = saved.lastOrNull()
-                if (!held && !busy && (last is ChatItem.User || last is ChatItem.Tools)) talk.note(context.getString(R.string.chat_cut), error = true, canContinue = true)
+                if (!windowed && !busy && held.isEmpty() && (last is ChatItem.User || last is ChatItem.Tools)) talk.note(context.getString(R.string.chat_cut), error = true, canContinue = true)
                 val lost = id?.let(store::lostIn)
-                if (!held && !busy && last is ChatItem.Reply && lost != null) talk.note(context.getString(R.string.chat_behind_lost, lost), error = true, canContinue = true)
+                if (!windowed && !busy && held.isEmpty() && last is ChatItem.Reply && lost != null) talk.note(context.getString(R.string.chat_behind_lost, lost), error = true, canContinue = true)
                 goOnToAll()
             }
         }
@@ -480,7 +548,7 @@ class ChatSession(
         val id = id ?: return
         // Another chat's transcript.
         if (branched) return
-        if (loading || busy || process != null || burying > 0) {
+        if (loading || busy || process != null || burying > 0 || held.isNotEmpty()) {
             busyElsewhere = false
             return
         }
@@ -539,6 +607,8 @@ class ChatSession(
 
     fun edit(item: ChatItem.User) {
         if (busy || item.uuid.isEmpty()) return
+        // Not said yet.
+        if (held.any { it.uuid == item.uuid }) return stopWaiting()
         if (editing == null) aside = draft.text.toString() to files.toList()
         editing = item
         editingBack = null
@@ -724,22 +794,44 @@ class ChatSession(
     }
 
     fun goOn() {
-        val back = returned
+        if (canHold && (id != null || held.isNotEmpty() || returned != null) && store.net.none()) return goOnLater()
+        if (held.isNotEmpty()) return sayHeld()
+        val back = takeReturned()
         if (back == null) {
-            say(context.getString(R.string.chat_continue_message), own = false)
-            return
+            // In a new one there's nothing to go on with.
+            if (id != null || from != null) say(context.getString(R.string.chat_continue_message), own = false)
+        } else {
+            if (say(back)) nameBy(back.substringBefore(ChatThread.FILES_MARK)) else putBack(emptyList(), back)
+            store.keepDrafts()
         }
+    }
+
+    /** What Claude hadn't read and is in the field again; what was written besides stays there. */
+    private fun takeReturned(): String? {
+        val back = returned ?: return null
         val text = back.substringBefore(ChatThread.FILES_MARK)
         val now = draft.text.toString()
+        returned = null
         // The user has changed it since.
-        if (!now.startsWith(text)) return send()
-        if (!say(back)) return
-        nameBy(text)
-        // What was being written besides stays.
+        if (!now.startsWith(text)) {
+            if (now.isBlank() && files.isEmpty()) return null
+            return withFiles(now.trim(), files).also {
+                draft.clearText()
+                files.clear()
+            }
+        }
         draft.edit { replace(0, length, now.removePrefix(text).trimStart()) }
         files.removeAll(filesOf(back).toSet())
+        return back
+    }
+
+    private fun sayHeld() {
+        for (words in takeHeld()) if (say(words)) nameBy(words.substringBefore(ChatThread.FILES_MARK)) else putBack(emptyList(), words)
         store.keepDrafts()
     }
+
+    /** A place to go on from that's only known here would be lost with the launcher. */
+    private val canHold get() = !busy && waiting == null && from == null && resumeAt == null && (plan == null || id != null)
 
     /** [own]: the user's words, rather than the app's. */
     private fun say(
@@ -747,6 +839,16 @@ class ChatSession(
         run: ChatSchedule.RunOf? = null,
         own: Boolean = true,
     ): Boolean {
+        if (own && run == null && canHold && store.net.none()) {
+            hold(ChatQueued(UUID.randomUUID().toString(), text))
+            returned = null
+            suggest(null)
+            said++
+            store.net.wait(this)
+            return true
+        }
+        // What was said before it goes before it.
+        if (held.isNotEmpty() && !store.net.absent) sayHeld()
         val id = id
         val closing = waiting
         if (process == null && closing == null && id == null && from == null && !start()) return false
@@ -754,6 +856,9 @@ class ChatSession(
         store.reader.stop()
         // It goes on now.
         id?.let(store.schedule::dropGoOn)
+        if (held.isEmpty()) store.net.drop(netKey)
+        if (asks.isEmpty()) id?.let(store::past)
+        netTries = 0
         val message = ChatQueued(UUID.randomUUID().toString(), text)
         if (busy) {
             queued += message
@@ -764,6 +869,7 @@ class ChatSession(
             startedAt = System.currentTimeMillis()
             doing = ChatDoing.Waiting
             answered = false
+            woken = false
             talk.user(text, message.uuid)
             unheard = message.takeIf { own }
             store.keepUnread(this)
@@ -784,20 +890,35 @@ class ChatSession(
         return true
     }
 
+    /** Said while the one before them is still held up; null when none is. */
+    private var behindFirst: ArrayList<ChatQueued>? = null
+
     private fun tell(message: ChatQueued) {
         val p = process
 
-        fun send() {
-            if (process === p) write(json("type" to "user", "uuid" to message.uuid, "message" to json("role" to "user", "content" to message.message)))
+        fun send(one: ChatQueued) {
+            if (process === p) write(json("type" to "user", "uuid" to one.uuid, "message" to json("role" to "user", "content" to one.message)))
         }
         // What's read later is looked at when it's read.
-        if (queued.any { it.uuid == message.uuid }) send() else store.undo.begin(this, message.uuid, store.elsewhere.isNotEmpty(), ::send)
+        if (queued.any { it.uuid == message.uuid }) {
+            // Fork: or Claude would read the second one first.
+            behindFirst?.add(message) ?: send(message)
+            return
+        }
+        val later = ArrayList<ChatQueued>()
+        behindFirst = later
+        store.undo.begin(this, message.uuid, store.elsewhere.isNotEmpty()) {
+            send(message)
+            if (behindFirst === later) behindFirst = null
+            later.forEach(::send)
+        }
     }
 
     /** Claude has read it. */
     private fun heard(uuid: String) {
         if (unheard?.uuid == uuid) gotIt()
         val message = queued.firstOrNull { it.uuid == uuid } ?: return
+        woken = false
         flush()
         queued -= message
         store.keepUnread(this)
@@ -885,6 +1006,7 @@ class ChatSession(
         if (!busy || stopping) return
         stopping = true
         asks.clear()
+        id?.let(store::past)
         // It hasn't begun: asked to stop, it would first read the message, and then work on it.
         if (unheard != null) return end()
         // The last first: each goes before what's in the field.
@@ -973,11 +1095,33 @@ class ChatSession(
     ) {
         if (!asks.remove(ask)) return
         write(json("type" to "control_response", "response" to json("subtype" to "success", "request_id" to ask.id, "response" to response)))
-        // Several agents may ask, and a chat has one notification.
-        asks.firstOrNull()?.let(::tellOf)
+        tellNext()
     }
 
-    private fun tellOf(ask: ChatAsk) = store.tell(this, if (ask.questions.isNotEmpty()) ChatNotice.What.Question else if (ask.tool == "ExitPlanMode") ChatNotice.What.Plan else ChatNotice.What.Permission, ask = ask)
+    /** What its notification is of. Several agents may ask, and a chat has one. */
+    private var toldAsk: ChatAsk? = null
+
+    /** Some of what was asked is settled: if that was told of, the next one is, or none. */
+    private fun tellNext() {
+        if (toldAsk in asks) return
+        toldAsk = null
+        val next = asks.firstOrNull()
+        if (next != null) tellOf(next) else id?.let(store::past)
+    }
+
+    /** The user looked at the question and left: it's still there to answer, without a sound. */
+    internal fun remind() {
+        val ask = asks.firstOrNull() ?: return
+        if (id?.let(store::tells) == false) tellOf(ask, silent = true)
+    }
+
+    private fun tellOf(
+        ask: ChatAsk,
+        silent: Boolean = false,
+    ) {
+        toldAsk = ask
+        store.tell(this, if (ask.questions.isNotEmpty()) ChatNotice.What.Question else if (ask.tool == "ExitPlanMode") ChatNotice.What.Plan else ChatNotice.What.Permission, ask = ask, silent = silent)
+    }
 
     fun chooseMode(mode: ChatMode) {
         val before = this.mode
@@ -1044,7 +1188,7 @@ class ChatSession(
     /** Back to the field, if Claude hasn't read it yet. */
     fun takeBack(message: ChatQueued) {
         // Claude isn't there yet.
-        if (waiting?.removeAll { it.uuid == message.uuid } == true) return tookBack(message)
+        if (waiting?.removeAll { it.uuid == message.uuid } == true || behindFirst?.removeAll { it.uuid == message.uuid } == true) return tookBack(message)
         request(json("subtype" to "cancel_async_message", "message_uuid" to message.uuid)) { answer ->
             if (answer?.optBoolean("cancelled") == true) tookBack(message)
         }
@@ -1122,7 +1266,7 @@ class ChatSession(
     private var warming = false
     private var warmedAt = 0L
 
-    private val canWarm get() = process == null && waiting == null && from == null && resumeAt == null && editing == null && !busy && !busyElsewhere
+    private val canWarm get() = process == null && waiting == null && from == null && resumeAt == null && editing == null && !busy && !busyElsewhere && !store.net.absent
 
     /** The user begins to write: Claude is there by the time they send it, or ends as after any pause. */
     fun warm() {
@@ -1152,6 +1296,8 @@ class ChatSession(
         pending.clear()
         answers.clear()
         tasks.clear()
+        begun.clear()
+        behindFirst = null
         ended.clear()
         thread(name = "chat-read", isDaemon = true) {
             runCatching {
@@ -1255,7 +1401,7 @@ class ChatSession(
                 ev.optJSONObject("response")?.let { r ->
                     answers.remove(r.optString("request_id"))?.invoke(if (r.optString("subtype") == "success") r.optJSONObject("response") ?: JSONObject() else null)
                 }
-            "control_cancel_request" -> asks.removeAll { it.id == ev.optString("request_id") }
+            "control_cancel_request" -> if (asks.removeAll { it.id == ev.optString("request_id") }) tellNext()
         }
     }
 
@@ -1288,27 +1434,31 @@ class ChatSession(
                 if (asked == null || (0 until asked.length()).any { asked.optString(it) == unheard?.uuid }) gotIt()
             } else if (ev.optString("status") == "compacting") doing = ChatDoing.Compacting else if (doing == ChatDoing.Compacting) doing = ChatDoing.Waiting
             "compact_boundary" -> talk.note(context.getString(R.string.chat_compacted))
-            "task_started" ->
+            "task_started" -> {
+                begun[ev.optString("task_id")] = System.currentTimeMillis()
                 if (ev.optString("task_type") == "local_agent") {
                     val call = ev.optString("tool_use_id")
                     talk.agent({ it.id == call }) { it.copy(id = ev.optString("task_id"), how = null, ended = 0, behind = ev.optBoolean("is_backgrounded")) }
                 }
+            }
             "task_progress" -> {
                 val call = ev.optString("tool_use_id")
                 talk.agent({ it.id == call }) { it.copy(tools = maxOf(it.tools, ev.optJSONObject("usage")?.optInt("tool_uses") ?: 0)) }
             }
             "task_notification" -> {
                 val usage = ev.optJSONObject("usage")
-                val one = ChatEnded.of(ev.optString("task_id"), ev.optString("status"), ev.optString("summary")).copy(tools = usage?.optInt("tool_uses") ?: 0, took = usage?.optLong("duration_ms") ?: 0)
-                val report = ev.optBoolean("summary_is_report") || one.how != ChatEnded.How.Stopped && agentStep(one.id) != null
+                val told = ChatEnded.of(ev.optString("task_id"), ev.optString("status"), ev.optString("summary"))
+                val one = told.copy(about = told.about.ifEmpty { ev.optString("description").ifEmpty { nameOf(items, told.id) } }, tools = usage?.optInt("tool_uses") ?: 0, took = usage?.optLong("duration_ms") ?: 0)
+                val report = ev.optBoolean("summary_is_report") || one.how != ChatEnded.How.Stopped && one.how != ChatEnded.How.Lost && agentStep(one.id) != null
                 val over = if (report) one.copy(said = reportStart(ev.optString("summary").takeUnless { it.startsWith(ChatEnded.HANDED) }.orEmpty()), about = tasks.firstOrNull { it.id == one.id }?.about ?: one.about) else one
                 val agent = talk.agent({ it.agent?.id == one.id }) { it.ended(over, System.currentTimeMillis()) }
                 // One Claude waited for is no news.
                 if (agent == null || agent.behind) ended += over.copy(about = agent?.about ?: over.about, said = over.said.ifEmpty { agent?.said.orEmpty() })
             }
             "background_tasks_changed" -> {
+                val now = System.currentTimeMillis()
                 tasks.clear()
-                tasks += ev.optJSONArray("tasks")?.objects().orEmpty().map { ChatTask(it.optString("task_id"), it.optString("description")) }
+                tasks += ev.optJSONArray("tasks")?.objects().orEmpty().map { ChatTask(it.optString("task_id"), it.optString("description"), begun.getOrPut(it.optString("task_id")) { now }) }
                 store.behind(this)
                 if (!busy && tasks.isEmpty()) store.undo.end(this, store.elsewhere.isNotEmpty())
                 scheduleIdle()
@@ -1322,6 +1472,7 @@ class ChatSession(
                 // A turn Claude starts by itself, when a background task ended, too.
                 if (!busy) {
                     busy = true
+                    woken = true
                     (items.lastOrNull { it is ChatItem.User } as? ChatItem.User)?.let { store.undo.begin(this, it.uuid, store.elsewhere.isNotEmpty()) }
                     store.working(this, true)
                     startedAt = System.currentTimeMillis()
@@ -1380,6 +1531,12 @@ class ChatSession(
     /** By the message they were made for. */
     private val toldFiles = HashSet<Pair<String, String>>()
 
+    /** When what's in the background began. */
+    private val begun = HashMap<String, Long>()
+
+    /** Claude is at work by itself, because of that, and not of the user's words. */
+    private var woken = false
+
     /** In the background, and Claude goes on because of it next. */
     private val ended = ArrayList<ChatEnded>()
 
@@ -1419,7 +1576,7 @@ class ChatSession(
         stopping = false
         retry = null
         // An agent in the background goes on, and waits for its answer. Claude Code takes back what nobody waits for.
-        asks.removeAll { ask -> ask.agentId.isEmpty() }
+        if (asks.removeAll { ask -> ask.agentId.isEmpty() }) tellNext()
         when {
             wasStopped -> talk.note(context.getString(R.string.chat_stopped))
             limit != null -> {
@@ -1445,13 +1602,22 @@ class ChatSession(
             else -> ran(if (said.trimStart().startsWith(ChatPlan.QUIET)) ChatSchedule.Run.How.Quiet else ChatSchedule.Run.How.Done, said)
         }
         if (unread) takeAllBack()
+        val left = netTries
+        netTries = 0
+        // The user said it's to go on with the connection, and that's gone again.
+        val waitsOn = left > 0 && !wasStopped && trouble != null && ChatTrouble.of(trouble) == ChatTrouble.Net && canHold
+        if (waitsOn) waitForNet(left)
         talk.dropEmpty()
         talk.dropWoke()
         if (tasks.isEmpty()) store.undo.end(this, store.elsewhere.isNotEmpty())
         measure()
         val hushed = hush && !ev.optBoolean("is_error")
         hush = false
-        if (!wasStopped && !hushed && !said.trimStart().startsWith(ChatPlan.QUIET)) {
+        // Claude had nothing to say of what ended in the background.
+        val nothing = woken && !ev.optBoolean("is_error") && (said.isBlank() || said.trim() == ChatThread.NOTHING)
+        // More of that is still at work, and the last of it is what's waited for.
+        val partly = woken && tasks.isNotEmpty()
+        if (!wasStopped && !hushed && !waitsOn && !nothing && !said.trimStart().startsWith(ChatPlan.QUIET)) {
             val note = items.lastOrNull() as? ChatItem.Note
             when {
                 limit != null -> store.tell(this, ChatNotice.What.Limit, note?.text ?: limit, until = note?.until ?: 0)
@@ -1459,7 +1625,7 @@ class ChatSession(
                 // What it waits for matters more, and there's one notification.
                 asks.isNotEmpty() -> Unit
                 else -> {
-                    store.tell(this, ChatNotice.What.Done, said)
+                    store.tell(this, ChatNotice.What.Done, said, silent = partly)
                     tellFiles(said)
                 }
             }
@@ -1571,6 +1737,7 @@ class ChatSession(
         tasks.clear()
         store.behind(this)
         asks.clear()
+        id?.let(store::past)
         answers.clear()
         talk.dropEmpty()
         if (goesOn) return queued.clear()
@@ -1624,7 +1791,7 @@ class ChatSession(
         val crowded = killed && crowded(context)
         val text = if (goesOn) context.getString(R.string.chat_killed_goes_on) else (if (killed) context.getString(R.string.chat_killed) else why.takeLast(500)) + if (lost) "\n\n" + context.getString(R.string.chat_unheard) else ""
         talk.note(if (crowded) text + "\n\n" + context.getString(R.string.chat_killed_crowded) else text, error = true, canContinue = !goesOn, crowded = crowded)
-        if (!goesOn) return store.tell(this, ChatNotice.What.Cut, if (crowded) context.getString(R.string.chat_killed_crowded) else if (killed) null else why.takeLast(300))
+        if (!goesOn) return store.tell(this, ChatNotice.What.Cut, if (crowded) context.getString(R.string.chat_killed_crowded) else if (killed) context.getString(R.string.chat_killed) else why.takeLast(300))
         wentOnAt = System.currentTimeMillis()
         val before = said
         goingOn = true
@@ -1680,7 +1847,8 @@ class ChatSession(
                 "narrow: keep tables to two or three short columns and code lines short where you can. It also shows the description of each " +
                 "command and task you run: write those in the user's language. A picture on a line of its own, ![what it is](/full/path.png), is shown " +
                 "in the reply, and a full path in backticks opens when it's tapped. What you make for the user to keep goes to /sdcard/Download, " +
-                "/sdcard/Documents or /sdcard/Pictures. " + ChatPlan.HOW
+                "/sdcard/Documents or /sdcard/Pictures. When something you left in the background ends and the user needs to know or do nothing because of it, begin that " +
+                "message with ${ChatPlan.QUIET}: they then get no notification. " + ChatPlan.HOW
     }
 }
 

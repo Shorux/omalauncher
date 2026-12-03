@@ -81,7 +81,8 @@ data class ChatEnded(
     /** Its report came before this, by itself. */
     val handed: Boolean = false,
 ) {
-    enum class How { Done, Failed, Stopped, Told }
+    /** [Lost]: it went with the Claude that had begun it. */
+    enum class How { Done, Failed, Stopped, Told, Lost }
 
     companion object {
         fun of(
@@ -91,8 +92,8 @@ data class ChatEnded(
         ) = ChatEnded(
             id,
             // Background command "Wait for the build" completed (exit code 0)
-            (Regex("\"(.+)\"", RegexOption.DOT_MATCHES_ALL).find(summary)?.groupValues?.get(1) ?: summary).replace('\n', ' ').trim(),
-            when (status) {
+            (Regex("\"(.+)\"", RegexOption.DOT_MATCHES_ALL).find(summary)?.groupValues?.get(1) ?: if (UNFINISHED in summary) "" else summary).replace('\n', ' ').trim(),
+            if (UNFINISHED in summary) How.Lost else when (status) {
                 "completed" -> How.Done
                 "failed" -> How.Failed
                 "stopped", "killed" -> How.Stopped
@@ -101,6 +102,9 @@ data class ChatEnded(
         )
 
         internal const val SAID = 300
+
+        /** Claude Code's words on what went with the launcher, mostly without its name. */
+        private const val UNFINISHED = "didn't finish before the previous session ended"
 
         /** Claude Code's words in place of the report. */
         internal const val HANDED = "This agent's report was delivered to you"
@@ -114,7 +118,7 @@ data class ChatEnded(
                 .map { m ->
                     fun tag(name: String) = m.groupValues[1].substringAfter("<$name>", "").substringBefore("</$name>").trim()
                     of(tag("task-id"), tag("status"), tag("summary")).copy(tools = tag("tool_uses").toIntOrNull() ?: 0, took = tag("duration_ms").toLongOrNull() ?: 0, handed = tag("result").startsWith(HANDED)).let { if (it.handed) it else it.copy(said = reportStart(tag("result"))) }
-                }.filter { it.about.isNotEmpty() }
+                }.filter { it.about.isNotEmpty() || it.how == How.Lost }
                 .toList()
     }
 }
@@ -329,7 +333,7 @@ class ChatThread(
                 for (block in line.optJSONObject("message")?.optJSONArray("content")?.objects().orEmpty()) {
                     when (block.optString("type")) {
                         // Said to nobody, when a chat goes on after it was cut off.
-                        "text" -> if (block.optString("text") != "No response requested.") {
+                        "text" -> if (block.optString("text") != NOTHING) {
                             newText()
                             text(block.optString("text"))
                         }
@@ -392,7 +396,7 @@ class ChatThread(
             text.startsWith("[Request interrupted") -> note(stopped)
             // One that came while Claude worked is read then, and is an attachment.
             text.startsWith("<task-notification>") || text.startsWith("[SYSTEM NOTIFICATION") && "<task-notification>" in text -> {
-                val ended = ChatEnded.all(text)
+                val ended = ChatEnded.all(text).map { if (it.about.isEmpty()) it.copy(about = nameOf(items, it.id)) else it }
                 for (one in ended) agent({ it.agent?.id == one.id }) { it.ended(one, now()) }
                 // One that handed its report in was told of with that.
                 if (!meanwhile) woke(ended.filter { !it.handed })
@@ -408,6 +412,8 @@ class ChatThread(
         const val FILES_MARK = "\n\nВложения (открой и посмотри их):\n"
 
         const val MAX_DETAIL = 6_000
+
+        internal const val NOTHING = "No response requested."
 
         /** The last line of what's longer than that. */
         const val CUT = "\n" + LineDiff.GAP
