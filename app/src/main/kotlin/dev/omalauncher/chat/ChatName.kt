@@ -98,6 +98,8 @@ internal class ChatName(
         instead: () -> Unit,
     ) {
         if (!installed()) return instead()
+        // A new answer is heard, in place of one not read yet too.
+        if (!again) cancel(code)
         prefs.edit { putStringSet(SHOWN, shown() + code.toString()) }
         calls.execute {
             val extras =

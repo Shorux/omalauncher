@@ -312,7 +312,7 @@
     <string name="chat_suggest">Подсказывать, что ответить</string>
     <string name="chat_suggest_about">После ответа Claude предлагает следующее сообщение по смыслу разговора. Нажатие отправляет его, удержание ставит в поле, чтобы поправить.</string>
     <string name="chat_suggested_change">Поправить перед отправкой</string>
-    <string name="chat_notify_suggested">Подсказка: «%1$s»</string>
+    <string name="chat_notify_suggested">Подсказка: %1$s</string>
     <string name="chat_notify_send">Отправить подсказку</string>
     <string name="chat_you">Ты</string>
     <string name="chat_from">Уведомления от Claude</string>

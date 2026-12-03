@@ -865,7 +865,10 @@ class ChatStore(
                 .setStyle(Notification.MessagingStyle(face.user).setConversationTitle(name).setGroupConversation(false).addMessage(words, System.currentTimeMillis(), face.claude))
                 .setContentIntent(open)
                 .setAutoCancel(true)
-                .setOnlyAlertOnce(suggested != null)
+                // Or Android counts the suggestion that comes after an answer as another message.
+                .setOnlyAlertOnce(true)
+                // It takes a version's number for a link to open.
+                .setAllowSystemGeneratedContextualActions(false)
         if (id != null) n.setShortcutId(id)
         if (ask != null && id != null) {
             answerer
@@ -915,6 +918,8 @@ class ChatStore(
         if (!nm.areNotificationsEnabled() || again && nm.activeNotifications.none { it.tag == CHANNEL && it.id == code }) return
         nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.chat_name), NotificationManager.IMPORTANCE_HIGH))
         if (id != null) face.publish(id, title)
+        // A new answer is heard, in place of one not read yet too.
+        if (!again) nm.cancel(CHANNEL, code)
         nm.notify(CHANNEL, code, n)
     }
 

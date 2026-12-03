@@ -763,6 +763,8 @@ class ChatShots {
         // The launcher's own have a tag.
         assertEquals(null, nm.activeNotifications.single().tag)
         assertEquals(WORK, nm.activeNotifications.single().notification.shortcutId)
+        assertTrue(!nm.activeNotifications.single().notification.allowSystemGeneratedContextualActions)
+        assertTrue(nm.activeNotifications.single().notification.flags and android.app.Notification.FLAG_ONLY_ALERT_ONCE != 0)
         val shortcut = context.getSystemService(android.content.pm.ShortcutManager::class.java).dynamicShortcuts.single { it.id == WORK }
         assertEquals("dev.omalauncher.claude.Door", shortcut.intent!!.component!!.className)
         s.read(JSONObject().put("type", "prompt_suggestion").put("suggestion", "Ещё"))
