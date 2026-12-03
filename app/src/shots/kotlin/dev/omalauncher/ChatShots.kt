@@ -1874,11 +1874,11 @@ open class ChatShots {
             screen.press("Об ответах")
             assertFalse(store.tellsAnswers)
             screen.press("Год")
-            settle { store.held.days() == 365 }
+            settle { store.claudeHas.days() == 365 }
             assertEquals("{\n  \"theme\": \"dark\",\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"command\": \"~/a/b \\\"c\\\"\"\n      }\n    ]\n  },\n  \"cleanupPeriodDays\": 365\n}\n", file.readText())
             // One that isn't to be understood stays as it is.
             file.writeText("{ broken")
-            assertFalse(store.held.days(30))
+            assertFalse(store.claudeHas.days(30))
             assertEquals("{ broken", file.readText())
             screen.press("Лимиты")
             screen.picture("177-settings-limits")

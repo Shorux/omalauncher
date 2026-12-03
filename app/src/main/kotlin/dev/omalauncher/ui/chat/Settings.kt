@@ -81,13 +81,13 @@ internal fun SettingsScreen(
         // Logged in meanwhile, or the file changed.
         val look =
             scope.launch {
-                val (who, kept) = withContext(Dispatchers.IO) { store.held.account() to store.held.days() }
+                val (who, kept) = withContext(Dispatchers.IO) { store.claudeHas.account() to store.claudeHas.days() }
                 account = who
                 days = kept
             }
         onPauseOrDispose { look.cancel() }
     }
-    LaunchedEffect(Unit) { room = withContext(Dispatchers.IO) { store.held.room() } }
+    LaunchedEffect(Unit) { room = withContext(Dispatchers.IO) { store.claudeHas.room() } }
     // Touches stay in it.
     Box(Modifier.fillMaxSize().background(Palette.background).pointerInput(Unit) { detectTapGestures {} }.semantics { paneTitle = title }) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
@@ -126,7 +126,7 @@ internal fun SettingsScreen(
                 Group("Claude") {
                     val most = limitsNow(store).maxByOrNull { it.percent }
                     Action(stringResource(R.string.chat_set_limits), about = most?.let { stringResource(it.label) + ": ${it.percent} %" } ?: stringResource(R.string.chat_set_unknown)) { asked = Asked.Limits }
-                    Action(stringResource(R.string.chat_set_rules), about = stringResource(R.string.chat_set_rules_about)) { scope.launch { openFile(withContext(Dispatchers.IO) { store.held.rules() }) } }
+                    Action(stringResource(R.string.chat_set_rules), about = stringResource(R.string.chat_set_rules_about)) { scope.launch { openFile(withContext(Dispatchers.IO) { store.claudeHas.rules() }) } }
                     Action(stringResource(R.string.chat_set_account), about = account?.let { stringResource(R.string.chat_set_account_again, it) } ?: stringResource(R.string.chat_login), onClick = login)
                 }
                 Group(stringResource(R.string.chat_set_kept)) {
@@ -137,7 +137,7 @@ internal fun SettingsScreen(
                         val before = days
                         days = picked
                         scope.launch {
-                            if (withContext(Dispatchers.IO) { store.held.days(picked) }) return@launch
+                            if (withContext(Dispatchers.IO) { store.claudeHas.days(picked) }) return@launch
                             days = before
                             toast(context, R.string.chat_set_failed)
                         }

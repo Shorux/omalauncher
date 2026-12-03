@@ -175,7 +175,7 @@ class ChatStore(
     /** One that's opened and not begun is still new. */
     private fun renew() = open.filter { it.unused }.forEach { it.beginAs(optionsOf(null), home()) }
 
-    internal val held = ChatHeld(proot, File(context.noBackupFilesDir, "chat-undo"))
+    internal val claudeHas = ChatHeld(proot, File(context.noBackupFilesDir, "chat-undo"))
 
     internal fun optionsOf(id: String?): Options {
         val last = lastOptions(id)
