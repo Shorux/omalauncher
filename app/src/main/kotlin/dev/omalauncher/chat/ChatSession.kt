@@ -203,14 +203,14 @@ class ChatSession(
     /** A new chat nothing was sent in yet. */
     val unused get() = id == null && process == null && items.isEmpty()
 
-    /** The chat it begins from, until it has a transcript of its own. */
+    /** The chat it begins from, until it has a transcript of its own: a copy of that one's as far as it goes. */
     private var from: String? = null
 
     /** What's earlier in it is in that chat's transcript. */
     private var branched = false
 
     /** Begun from another chat, and nothing said in it yet. */
-    val unsent get() = from != null && id == null && process == null
+    val unsent get() = from != null && !busy
 
     /** Goes on from [at] in [old], which stays as it is: from the end of an answer of Claude's, or from before a message of the user's. */
     internal fun goOnFrom(
@@ -381,6 +381,10 @@ class ChatSession(
     var editingBack by mutableStateOf<ChatBack?>(null)
         private set
 
+    /** It can't be done in this chat: it was the first one, or the chat was compacted since. */
+    var editingElsewhere by mutableStateOf(false)
+        private set
+
     /** Whether the files go back with it. */
     var editingFiles by mutableStateOf(true)
 
@@ -391,6 +395,8 @@ class ChatSession(
         if (busy || item.uuid.isEmpty()) return
         editing = item
         editingBack = null
+        editingElsewhere = item.after == null
+        if (item.after != null) compactedSince(item.after) { if (editing === item) editingElsewhere = it }
         editingFiles = true
         filesSince(item, ask = changes(items.dropWhile { it.key != item.key }).isNotEmpty()) { if (editing === item) editingBack = it }
         draft.edit {
@@ -408,7 +414,18 @@ class ChatSession(
         files.clear()
     }
 
-    /** As if what's after [old] hadn't been: Claude goes on from before it, in the same chat. */
+    private fun compactedSince(
+        uuid: String,
+        then: (Boolean) -> Unit,
+    ) {
+        val id = id ?: return then(false)
+        thread(name = "chat-compacted", isDaemon = true) {
+            val compacted = runCatching { store.transcript(id)?.let { ChatThread.compactedSince(it, uuid) } }.getOrNull() == true
+            main.post { then(compacted) }
+        }
+    }
+
+    /** As if what's after [old] hadn't been: Claude goes on from before it, in the same chat. Where that can't be, in a new one. */
     private fun writeAnew(
         old: ChatItem.User,
         message: String,
@@ -418,17 +435,21 @@ class ChatSession(
         val back = editingBack
         stopEditing()
 
-        fun go(note: () -> Unit = {}) {
-            if (after == null) return store.beginAnew(this, message)
-            end()
-            val from = items.indexOfFirst { it.key == old.key }
-            if (from >= 0) items.removeRange(from, items.size)
-            note()
-            talk.lastAssistant = after
-            resumeAt = after
-            say(message)
+        fun go(note: (ChatSession) -> Unit = {}) {
+            if (after == null) return store.beginAnew(this, message, note)
+            compactedSince(after) { compacted ->
+                // Or something else was said meanwhile.
+                if (compacted || busy) return@compactedSince store.branchAnew(this, old, message, note)
+                end()
+                val from = items.indexOfFirst { it.key == old.key }
+                if (from >= 0) items.removeRange(from, items.size)
+                note(this)
+                talk.lastAssistant = after
+                resumeAt = after
+                say(message)
+            }
         }
-        if (editingFiles && back != null && back.count > 0) bringBack(old, back, back.usual) { count, token -> go { noteFilesBack(count, token) } } else go()
+        if (editingFiles && back != null && back.count > 0) bringBack(old, back, back.usual) { count, token -> go { it.noteFilesBack(count, token) } } else go()
     }
 
     /** With Claude running, started if it isn't. */
@@ -559,7 +580,7 @@ class ChatSession(
     private fun say(text: String): Boolean {
         val id = id
         val closing = waiting
-        if (process == null && closing == null && id == null && !start()) return false
+        if (process == null && closing == null && id == null && from == null && !start()) return false
         flush()
         val message = ChatQueued(UUID.randomUUID().toString(), text)
         if (busy) {
@@ -578,6 +599,7 @@ class ChatSession(
         when {
             process != null -> tell(message)
             closing != null -> closing += message
+            from != null -> branchOff(message)
             id != null -> takeOver(id, message)
         }
         return true
@@ -601,6 +623,34 @@ class ChatSession(
         talk.dropEmpty()
         talk.user(message.message, message.uuid)
         store.undo.begin(this, uuid, store.elsewhere.isNotEmpty())
+    }
+
+    /** Claude Code's own way to do it knows only places since the chat was compacted, and leaves what was before that behind. */
+    private fun branchOff(message: ChatQueued) {
+        val old = from ?: return
+        val last = resumeAt
+        val closing = arrayListOf(message)
+        waiting = closing
+        thread(name = "chat-branch", isDaemon = true) {
+            val made = runCatching { store.copyUpTo(old, last!!, title) }.onFailure { Log.w(TAG, "can't branch the chat", it) }
+            main.post {
+                made.onSuccess {
+                    id = it
+                    from = null
+                    resumeAt = null
+                    store.keepOptions(this)
+                }
+                if (waiting !== closing) return@post
+                waiting = null
+                if (made.isSuccess && start()) {
+                    store.working(this, true)
+                    closing.forEach(::tell)
+                } else {
+                    busy = false
+                    made.onFailure { talk.note(context.getString(R.string.chat_cant_start, it.message.orEmpty()), error = true) }
+                }
+            }
+        }
     }
 
     /** Two Claudes in one chat would write over each other's turns, so the other window's ends and this one goes on. */
@@ -807,7 +857,7 @@ class ChatSession(
     }
 
     internal fun command(): String {
-        val resume = (id ?: from)?.let { " --resume ${shellQuote(it)}" + if (id == null) " --fork-session" else "" }.orEmpty() + resumeAt?.let { " --resume-session-at ${shellQuote(it)}" }.orEmpty()
+        val resume = id?.let { " --resume ${shellQuote(it)}" }.orEmpty() + resumeAt?.let { " --resume-session-at ${shellQuote(it)}" }.orEmpty()
         return "export CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1; cd ${shellQuote(cwd)} 2>/dev/null || cd; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
             "--include-partial-messages --replay-user-messages --thinking-display summarized " +
             "--permission-prompt-tool stdio --permission-mode ${mode.flag} " +
@@ -928,9 +978,10 @@ class ChatSession(
                 ev.optString("session_id").takeIf { it.isNotEmpty() && it != id }?.let {
                     id = it
                     store.keepOptions(this)
-                    if (plan != null) store.schedule.began(plan, it)
-                    if (plan != null || from != null) rename(title)
-                    from = null
+                    if (plan != null) {
+                        store.schedule.began(plan, it)
+                        rename(title)
+                    }
                     if (busy) store.working(this, true)
                     store.refresh()
                 }

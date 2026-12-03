@@ -297,4 +297,5 @@
     <string name="chat_ready_go_on">Go on</string>
     <string name="chat_ready_next">What\'s next?</string>
     <string name="chat_ready_check">Check that everything works</string>
+    <string name="chat_editing_elsewhere">A new chat begins, and this one stays as it is</string>
 </resources>

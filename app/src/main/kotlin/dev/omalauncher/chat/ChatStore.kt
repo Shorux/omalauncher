@@ -37,6 +37,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.time.OffsetDateTime
+import java.util.UUID
 import java.util.concurrent.Executors
 
 @Immutable
@@ -296,11 +297,73 @@ class ChatStore(
     internal fun beginAnew(
         old: ChatSession,
         message: String,
+        note: (ChatSession) -> Unit,
     ) {
         val session = ChatSession(context, proot, null, "", old.cwd, this)
         open += session
         show(session)
+        note(session)
         session.sendWords(message)
+    }
+
+    /** [message] in place of [at], in a chat of its own. */
+    internal fun branchAnew(
+        old: ChatSession,
+        at: ChatItem.User,
+        message: String,
+        note: (ChatSession) -> Unit,
+    ) {
+        val session = branchOf(old, at)
+        note(session)
+        session.sendWords(message)
+    }
+
+    private fun branchOf(
+        old: ChatSession,
+        at: ChatItem,
+    ): ChatSession {
+        val name = old.title.removePrefix(context.getString(R.string.chat_branch_of, ""))
+        return ChatSession(context, proot, null, context.getString(R.string.chat_branch_of, name), old.cwd, this).also {
+            it.goOnFrom(old, at)
+            open += it
+            show(it)
+        }
+    }
+
+    @WorkerThread
+    internal fun transcript(id: String) = transcripts().filter { it.name == "$id.jsonl" }.maxByOrNull { it.lastModified() }
+
+    /** What was said in the chat [id] up to [last], as a chat of its own, whose id this is. */
+    @WorkerThread
+    internal fun copyUpTo(
+        id: String,
+        last: String,
+        title: String,
+    ): String {
+        val from = transcript(id) ?: error("no transcript")
+        val new = UUID.randomUUID().toString()
+        val tmp = File(from.parentFile, "$new.tmp")
+        var whole = false
+        try {
+            tmp.bufferedWriter().use { to ->
+                from.bufferedReader().use { lines ->
+                    while (!whole) {
+                        val line = lines.readLine() ?: break
+                        // What was said; the rest is Claude Code's notes of that session. Quotes within words are escaped, so these are names.
+                        if ("\"parentUuid\":" !in line || "\"isSidechain\":true" in line) continue
+                        to.write(line.replace("\"sessionId\":\"$id\"", "\"sessionId\":\"$new\""))
+                        to.write("\n")
+                        whole = "\"uuid\":\"$last\"" in line
+                    }
+                }
+                to.write(json("type" to "custom-title", "customTitle" to title, "sessionId" to new).toString() + "\n")
+            }
+            if (!whole) error("the place isn't there")
+            if (!tmp.renameTo(File(from.parentFile, "$new.jsonl"))) error("can't write it")
+        } finally {
+            tmp.delete()
+        }
+        return new
     }
 
     /** A new chat from that place in [old], which stays as it is; a message of the user's is in the field, to be changed. */
@@ -313,12 +376,7 @@ class ChatStore(
             if (words != null && words.after == null) {
                 openNew().also { it.cwd = old.cwd }
             } else {
-                val name = old.title.removePrefix(context.getString(R.string.chat_branch_of, ""))
-                ChatSession(context, proot, null, context.getString(R.string.chat_branch_of, name), old.cwd, this).also {
-                    it.goOnFrom(old, at)
-                    open += it
-                    show(it)
-                }
+                branchOf(old, at)
             }
         if (words == null) return
         session.draft.edit {

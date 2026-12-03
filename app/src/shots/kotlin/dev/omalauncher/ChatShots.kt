@@ -122,6 +122,7 @@ class ChatShots {
             "found" to ::found,
             "speed" to ::speed,
             "branch" to ::branch,
+            "compacted" to ::compacted,
             "ready" to ::ready,
             "telegram" to ::telegram,
             "telegramLong" to ::telegramLong,
@@ -569,7 +570,6 @@ class ChatShots {
         assertEquals(listOf(first.text), b.items.filterIsInstance<ChatItem.User>().map { it.text })
         assertEquals(b.items.size, b.items.mapTo(HashSet()) { it.key }.size)
         assertEquals("Ветка: " + s.title, b.title)
-        assertTrue(b.command(), WORK in b.command() && "--fork-session" in b.command() && second.after!! in b.command())
         shot("62-branch") { App() }
         // Left with nothing said in it, it's gone.
         store.show(null)
@@ -585,16 +585,56 @@ class ChatShots {
         store.branch(s, s.items.last { it is ChatItem.Reply })
         val d = store.current!!
         assertEquals(2, d.items.count { it is ChatItem.User })
-        assertTrue(d.command(), "--resume-session-at" in d.command() && second.after!! !in d.command())
         store.branch(d, d.items.first { it is ChatItem.Reply })
         assertEquals("Ветка: " + s.title, store.current!!.title)
-        assertTrue(WORK in store.current!!.command())
-        d.read(JSONObject().put("type", "system").put("subtype", "init").put("session_id", id(9)))
-        assertTrue(d.command(), "--resume" in d.command() && id(9) in d.command() && "--fork-session" !in d.command() && "--resume-session-at" !in d.command())
+        val e = store.current!!
+        assertEquals(listOf(first.text), e.items.filterIsInstance<ChatItem.User>().map { it.text })
+        // With the first words it has a transcript of its own: what was said up to there, and no more.
+        e.draft.edit { append("А если иначе?") }
+        e.send()
+        settle { !e.busy }
+        val own = store.transcript(e.id!!)!!
+        assertTrue(e.command(), e.id!! in e.command() && "--resume-session-at" !in e.command())
+        assertTrue(own.readText().let { WORK !in it && first.uuid in it && second.after!! in it && second.uuid !in it })
+        val saved = ArrayList<ChatItem>()
+        saved += ChatThread.page(own, "").items
+        assertEquals(s.items.takeWhile { it.key != second.key }.map { it.key }, saved.map { it.key })
+        store.refresh()
+        settle { store.saved.any { it.id == e.id && it.title == "Ветка: " + s.title } }
+        assertEquals(own.parentFile, store.transcript(WORK)!!.parentFile)
+        assertTrue(own.parentFile!!.listFiles()!!.none { it.name.endsWith(".tmp") })
         // What comes before the first message is a new chat.
         store.branch(s, first)
         assertTrue(store.current!!.unused)
         assertEquals(first.text, store.current!!.draft.text.toString())
+    }
+
+    /** A message from before that can only be written anew in a new chat. */
+    private fun compacted() {
+        val file = store.saved.first { it.id == WORK }.file
+        val s = opened()
+        val (first, second) = s.items.filterIsInstance<ChatItem.User>()
+        assertTrue(!ChatThread.compactedSince(file, second.after!!))
+        s.edit(second)
+        settle { true }
+        assertTrue(!s.editingElsewhere)
+        s.stopEditing()
+        s.edit(first)
+        assertTrue(s.editingElsewhere)
+        s.stopEditing()
+        file.appendText(JSONObject().put("type", "system").put("subtype", "compact_boundary").put("uuid", id(7)).put("parentUuid", JSONObject.NULL).put("sessionId", WORK).toString() + "\n")
+        assertTrue(ChatThread.compactedSince(file, second.after))
+        s.edit(second)
+        settle { s.editingElsewhere }
+        shot("68-editing-elsewhere") { App() }
+        s.draft.edit { replace(0, length, "А температуру сделай мельче") }
+        val was = s.items.size
+        s.send()
+        settle { store.current !== s && !store.current!!.busy }
+        val b = store.current!!
+        assertEquals(listOf(first.text, "А температуру сделай мельче"), b.items.filterIsInstance<ChatItem.User>().map { it.text })
+        assertEquals(was, s.items.size)
+        assertTrue(second.after in store.transcript(b.id!!)!!.readText())
     }
 
     private fun ready() {
@@ -978,15 +1018,21 @@ class ChatShots {
             content: Any,
             minutesAgo: Int,
         ) {
+            val uuid = "line${lines.size}-${System.nanoTime()}"
             lines +=
                 JSONObject()
+                    .put("parentUuid", last ?: JSONObject.NULL)
                     .put("type", type)
-                    .put("uuid", "line${lines.size}-${System.nanoTime()}")
+                    .put("uuid", uuid)
+                    .put("sessionId", "SESSION")
                     .put("cwd", "/root/claude")
                     .put("timestamp", Instant.ofEpochMilli(now - minutesAgo * 60_000L).toString())
                     .put("message", JSONObject().put("role", type).put("content", content))
                     .toString()
+            last = uuid
         }
+
+        private var last: String? = null
 
         private fun block(vararg fields: Pair<String, Any>) = JSONArray().put(JSONObject().apply { for ((k, v) in fields) put(k, v) })
 
@@ -1038,7 +1084,7 @@ class ChatShots {
         val all = Lines().apply(write).lines + JSONObject().put("type", "custom-title").put("customTitle", title).toString()
         val cwd = if (id == id(3)) "/root" else "/root/claude"
         File(dir, "$id.jsonl").apply {
-            writeText(all.joinToString("\n", postfix = "\n").replace("\"/root/claude\"", "\"$cwd\"").replace("\"\\/root\\/claude\"", "\"$cwd\""))
+            writeText(all.joinToString("\n", postfix = "\n").replace("\"SESSION\"", "\"$id\"").replace("\"/root/claude\"", "\"$cwd\"").replace("\"\\/root\\/claude\"", "\"$cwd\""))
             setLastModified(now - minutesAgo * 60_000L)
         }
     }

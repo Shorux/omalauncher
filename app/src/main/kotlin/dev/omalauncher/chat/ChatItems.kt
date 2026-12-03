@@ -370,6 +370,21 @@ class ChatThread(
             return out to from
         }
 
+        /** Claude Code goes on only from what came after that. */
+        fun compactedSince(
+            file: File,
+            uuid: String,
+        ): Boolean =
+            RandomAccessFile(file, "r").use { f ->
+                val back = LinesBack(f, f.length())
+                while (true) {
+                    val line = back.next() ?: break
+                    if ("\"uuid\":\"$uuid\"" in line) return false
+                    if ("\"subtype\":\"compact_boundary\"" in line) return true
+                }
+                false
+            }
+
         private val WANTED = listOf("\"type\":\"user\"", "\"type\":\"assistant\"", "\"type\":\"queued_command\"")
 
         fun tail(

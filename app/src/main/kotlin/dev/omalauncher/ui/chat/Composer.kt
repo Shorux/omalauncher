@@ -255,7 +255,7 @@ private fun Editing(session: ChatSession) {
         Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
                 BasicText(stringResource(R.string.chat_editing), style = Sans.copy(fontSize = 12.sp, lineHeight = 17.sp, color = Palette.accent))
-                BasicText(stringResource(R.string.chat_editing_about), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp))
+                BasicText(stringResource(if (session.editingElsewhere) R.string.chat_editing_elsewhere else R.string.chat_editing_about), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp))
             }
             RoundButton(Mark.Close, stringResource(R.string.chat_cancel), Faint) { session.stopEditing() }
         }
