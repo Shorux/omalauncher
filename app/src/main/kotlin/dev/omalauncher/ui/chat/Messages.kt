@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.text.style.TextAlign
 import android.text.format.DateUtils
 import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -121,7 +122,7 @@ internal fun WorkFold(
     val steps = fold.items.sumOf { item -> (item as? ChatItem.Tools)?.steps?.count { it.act != null } ?: 0 }
     val count = if (steps > 0) pluralStringResource(R.plurals.chat_steps, steps, steps) else stringResource(R.string.chat_thoughts)
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).heightIn(min = 44.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).heightIn(min = 28.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -239,9 +240,12 @@ internal fun WorkRun(
     val tools = item.steps.filter { it.act != null }
     val thoughts = item.steps.filter { it.act == null && it.detail.isNotBlank() }
     val latest = item.steps.last()
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container)) {
+    // Done and folded, it's as small as a chip: the answers are what's read.
+    val small = !live && !open && (showThoughts != ChatThoughts.Always || thoughts.isEmpty())
+    val wide = if (small) Modifier else Modifier.fillMaxWidth()
+    Column(wide.clip(RoundedCornerShape(if (small) 16.dp else 20.dp)).background(Container)) {
         Row(
-            Modifier.fillMaxWidth().clickable { open = !open }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            wide.clickable { open = !open }.heightIn(min = if (small) 32.dp else 40.dp).padding(horizontal = 16.dp, vertical = if (small) 6.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -256,10 +260,10 @@ internal fun WorkRun(
                     tools.size == 1 -> stepLabel(tools[0].act!!)
                     else -> pluralStringResource(R.plurals.chat_steps, tools.size, tools.size)
                 }
-            BasicText(label, Modifier.weight(1f), style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = if (live) Palette.foreground else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(label, Modifier.weight(1f, fill = !small), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = if (live) Palette.foreground else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (live && latest.at > 0 && latest.result == null) BasicText(since(latest.at), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
             if (tools.any { it.failed }) Box(Modifier.size(8.dp).clip(CircleShape).background(Palette.red))
-            Glyph(if (open) Mark.Up else Mark.Down, Faint, 16)
+            Glyph(if (open) Mark.Up else Mark.Down, Faint, 14)
         }
         when {
             open ->
@@ -272,7 +276,7 @@ internal fun WorkRun(
                     val shown = opened[step.id] ?: (item.steps.size == 1)
                     BasicText(
                         stepLabel(act),
-                        Modifier.fillMaxWidth().clickable { opened[step.id] = !shown }.padding(horizontal = 16.dp, vertical = 11.dp),
+                        Modifier.fillMaxWidth().clickable { opened[step.id] = !shown }.padding(horizontal = 16.dp, vertical = 9.dp),
                         style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (step.failed) Palette.red else Palette.foreground),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -342,5 +346,9 @@ internal fun Note(
         SelectionContainer { BasicText(item.text, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp)) }
         val login = LocalLogin.current
         if ("/login" in item.text) Pill(stringResource(R.string.chat_login), filled = true, onClick = login) else if (onContinue != null) Pill(stringResource(R.string.chat_continue), filled = true, onClick = onContinue)
+        if (item.crowded) {
+            val context = LocalContext.current
+            Pill(stringResource(R.string.chat_developer)) { runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }.onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) } } }
+        }
     }
 }

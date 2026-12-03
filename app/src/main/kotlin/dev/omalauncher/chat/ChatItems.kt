@@ -46,6 +46,8 @@ sealed interface ChatItem {
         val canContinue: Boolean = false,
         /** Takes back what it says. */
         val undo: String? = null,
+        /** Android ended it for there being too many programs, which can be turned off. */
+        val crowded: Boolean = false,
     ) : ChatItem
 }
 
@@ -172,9 +174,10 @@ class ChatThread(
         error: Boolean = false,
         canContinue: Boolean = false,
         undo: String? = null,
+        crowded: Boolean = false,
     ) {
         dropEmpty()
-        items += ChatItem.Note(key(), text, error, canContinue, undo)
+        items += ChatItem.Note(key(), text, error, canContinue, undo, crowded)
     }
 
     /** Replies that came to nothing, and thoughts Claude keeps to itself. */

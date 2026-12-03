@@ -2,6 +2,8 @@ package dev.omalauncher
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import dev.omalauncher.ui.chat.AnswerMenu
@@ -347,6 +349,9 @@ class ChatShots {
         store.openSaved(store.saved.first { it.id == id(6) })
         settle { store.current!!.items.size > 2 }
         shot("15-cut-off") { App() }
+        val s = store.current!!
+        s.items += ChatItem.Note(-5, context.getString(R.string.chat_killed_crowded), error = true, canContinue = true, crowded = true)
+        shot("75-crowded") { App() }
     }
 
     @Composable
@@ -679,7 +684,18 @@ class ChatShots {
         assertTrue(store.face.mark.getPixel(0, 0) ushr 24 == 0 && store.face.mark.getPixel(48, 48) ushr 24 == 255)
         shot("69-face") {
             androidx.compose.foundation.layout.Column {
-                for (bitmap in listOf(store.face.avatar, store.face.mark)) androidx.compose.foundation.Image(bitmap.asImageBitmap(), null, androidx.compose.ui.Modifier.size(200.dp))
+                // As Android shows them: the middle two thirds, cut to a circle.
+                for (row in listOf("Claude UI", "«Отступы»", "🚀 Йод", "7 виджетов", "jQuery", "Щётка", "Фото", "Ёлка", "🙂").withIndex().chunked(3)) {
+                    androidx.compose.foundation.layout.Row {
+                        for ((i, title) in row) {
+                            val whole = store.face.avatar("chat$i", title)
+                            val edge = whole.width / 6
+                            val shown = android.graphics.Bitmap.createBitmap(whole, edge, edge, whole.width - 2 * edge, whole.height - 2 * edge)
+                            androidx.compose.foundation.Image(shown.asImageBitmap(), null, androidx.compose.ui.Modifier.padding(8.dp).size(100.dp).clip(androidx.compose.foundation.shape.CircleShape))
+                        }
+                    }
+                }
+                androidx.compose.foundation.Image(store.face.mark.asImageBitmap(), null, androidx.compose.ui.Modifier.size(100.dp))
             }
         }
         suggest(s, "Подними влажность")
@@ -763,6 +779,8 @@ class ChatShots {
         // The launcher's own have a tag.
         assertEquals(null, nm.activeNotifications.single().tag)
         assertEquals(WORK, nm.activeNotifications.single().notification.shortcutId)
+        assertTrue(!nm.activeNotifications.single().notification.allowSystemGeneratedContextualActions)
+        assertTrue(nm.activeNotifications.single().notification.flags and android.app.Notification.FLAG_ONLY_ALERT_ONCE != 0)
         val shortcut = context.getSystemService(android.content.pm.ShortcutManager::class.java).dynamicShortcuts.single { it.id == WORK }
         assertEquals("dev.omalauncher.claude.Door", shortcut.intent!!.component!!.className)
         s.read(JSONObject().put("type", "prompt_suggestion").put("suggestion", "Ещё"))
@@ -796,6 +814,13 @@ class ChatShots {
         assertTrue("--prompt-suggestions" in s.command())
         suggest("Теперь подними влажность")
         shot("64-suggested") { App() }
+
+        fun behind(vararg tasks: String) = s.read(JSONObject().put("type", "system").put("subtype", "background_tasks_changed").put("tasks", JSONArray(tasks.mapIndexed { i, about -> JSONObject().put("task_id", "t$i").put("description", about) })))
+        behind("Жду проверку и картинки с буквами")
+        shot("73-background-suggested") { App() }
+        behind("Жду проверку и картинки с буквами", "Собираю виджет")
+        shot("74-background-two") { App() }
+        behind()
         // There again when the chat is opened anew, and not once something else was said in it.
         store.show(null)
         val again = opened()

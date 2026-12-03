@@ -61,7 +61,7 @@ private fun pidOf(process: Process): Int? = Regex("""pid=(\d+)""").find(process.
 internal fun statFields(proc: File): List<String>? =
     runCatching { File(proc, "stat").readText() }.getOrNull()?.substringAfterLast(')')?.trim()?.split(' ')
 
-private fun descendants(root: Int): List<Int> {
+internal fun descendants(root: Int): List<Int> {
     val children = HashMap<Int, MutableList<Int>>()
     for (dir in File("/proc").listFiles().orEmpty()) {
         val pid = dir.name.toIntOrNull() ?: continue

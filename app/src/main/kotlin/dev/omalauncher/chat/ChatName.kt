@@ -98,7 +98,10 @@ internal class ChatName(
         instead: () -> Unit,
     ) {
         if (!installed()) return instead()
+        // A new answer is heard, in place of one not read yet too.
+        if (!again) cancel(code)
         prefs.edit { putStringSet(SHOWN, shown() + code.toString()) }
+        val avatar = face.avatar(chat, title)
         calls.execute {
             val extras =
                 Bundle().apply {
@@ -107,8 +110,8 @@ internal class ChatName(
                     putBoolean("again", again)
                     putString("chat", chat)
                     putString("title", title)
-                    putParcelable("person", face.claude)
-                    putParcelable("icon", Icon.createWithAdaptiveBitmap(face.avatar))
+                    putParcelable("person", face.claude(avatar))
+                    putParcelable("icon", Icon.createWithAdaptiveBitmap(avatar))
                 }
             if (!call("post", extras = extras)) main.post(instead)
         }
