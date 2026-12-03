@@ -164,6 +164,8 @@ class Runtime(
     val launcherUpdates = LauncherUpdates(context) { keepAlive.claudeWorks() || updates.job is JobState.Working || widgets.updating }
 
     val announcements = dev.omalauncher.net.Announcements(context)
+    val gitHubStars = dev.omalauncher.net.GitHubStars(context)
+    val hallOfFame = dev.omalauncher.ui.settings.HallOfFamePosts(context)
     val gpu = Gpu(context, proot, pacman)
 
     private val dns = LinuxDns(context, proot.rootfs)
