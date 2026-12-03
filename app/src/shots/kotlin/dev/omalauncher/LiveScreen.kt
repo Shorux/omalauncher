@@ -173,6 +173,12 @@ internal class LiveScreen(
         pass(40)
     }
 
+    /** As by the phone's own gesture. */
+    fun back() {
+        screen.get().onBackPressedDispatcher.onBackPressed()
+        pass()
+    }
+
     fun picture(name: String) {
         val picture = draw()
         File(out, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }

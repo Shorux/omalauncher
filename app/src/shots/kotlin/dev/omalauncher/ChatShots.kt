@@ -203,6 +203,7 @@ open class ChatShots {
             "offline" to ::offline,
             "toldRight" to ::toldRight,
             "behindLong" to ::behindLong,
+            "settings" to ::settings,
             // The last: it changes the screen.
             "biggest" to ::biggest,
             "listedBig" to ::listedBig,
@@ -1521,7 +1522,7 @@ open class ChatShots {
         name.refuse()
         assertTrue(!name.offered && name.unfinished)
         val refusing = opened()
-        shot("72-name-details") { Over { Details(store, refusing, {}, {}, {}) {} } }
+        shot("72-name-settings") { Over { dev.omalauncher.ui.chat.SettingsScreen(store) {} } }
         store.show(null)
         shadowOf(nm).setNotificationsEnabled(true)
         name.look()
@@ -1832,6 +1833,109 @@ open class ChatShots {
         return store.current!!.also { s -> settle { !s.loading && s.items.isNotEmpty() } }
     }
 
+    /** For all chats: each choice does what it says, and what's under them is as it was. */
+    private fun settings() {
+        val claude = File(context.filesDir, "arch/root/.claude")
+        val file = File(claude, "settings.json")
+        file.writeText("{\n  \"theme\": \"dark\",\n  \"hooks\": {\"Stop\": [{\"command\": \"~/a/b \\\"c\\\"\"}]}\n}\n")
+        File(context.filesDir, "arch/root/.claude.json").writeText("""{"oauthAccount":{"emailAddress":"name@example.com"}}""")
+        File(context.filesDir, "arch/root/shop").mkdirs()
+        store.refresh()
+        settle { store.saved.isNotEmpty() }
+        val before = store.openNew()
+        assertEquals(dev.omalauncher.chat.ChatMode.Ask, before.mode)
+        // Without words in it it isn't kept.
+        before.draft.edit { append("Начатое") }
+        store.show(null)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.picture("172-list-gear")
+            screen.press("Настройки")
+            screen.picture("173-settings")
+            screen.press("Новые чаты")
+            screen.shows("Спрашивает, как выбрано последним")
+            screen.press("Разрешения")
+            screen.shows("Что выбрано в одном чате")
+            screen.picture("174-settings-mode")
+            screen.press("Решает сам")
+            screen.back()
+            assertEquals(dev.omalauncher.chat.ChatMode.Auto, store.newMode)
+            assertEquals("the one that's opened and not begun, too", dev.omalauncher.chat.ChatMode.Auto, before.mode)
+            screen.press("Модель")
+            screen.press("Sonnet 5.5")
+            assertEquals("sonnet", before.model)
+            screen.press("По умолчанию")
+            screen.press("Высокая")
+            screen.picture("175-settings-model")
+            screen.back()
+            screen.shows("Opus 5.5, глубина: высокая")
+            assertEquals(listOf(null, "high"), listOf(before.model, before.effort))
+            assertEquals("a chat that's there keeps its own", dev.omalauncher.chat.ChatMode.Ask, store.optionsOf(WORK).mode)
+            screen.picture("176-settings-new")
+            screen.back()
+            screen.press("Размер текста, мысли, команды")
+            screen.picture("177-settings-look")
+            screen.press("Переносить строки команд")
+            screen.picture("177-settings-look-wrapped")
+            screen.back()
+            screen.press("Подсказки, диктовка")
+            screen.press("10 с")
+            assertEquals(listOf(true, 10), listOf(store.wraps, store.pause))
+            screen.picture("178-settings-writing")
+            screen.back()
+            screen.press("О чём сообщать")
+            screen.press("Об ответах")
+            assertFalse(store.tellsAnswers)
+            screen.picture("178-settings-notices")
+            screen.back()
+            screen.press("Лимиты, общие правила")
+            settle { screen.pass(2); screen.has("name@example.com") }
+            screen.picture("178-settings-claude")
+            screen.back()
+            screen.press("Сколько хранить чаты")
+            settle { screen.pass(2); screen.has("30 дней") && !screen.has("…") }
+            screen.press("Год")
+            settle { store.claudeHas.days() == 365 }
+            assertEquals("{\n  \"theme\": \"dark\",\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"command\": \"~/a/b \\\"c\\\"\"\n      }\n    ]\n  },\n  \"cleanupPeriodDays\": 365\n}\n", file.readText())
+            // One that isn't to be understood stays as it is.
+            file.writeText("{ broken")
+            assertFalse(store.claudeHas.days(30))
+            assertEquals("{ broken", file.readText())
+            screen.picture("178-settings-kept")
+            assertEquals(emptyList<String>(), screen.nameless())
+            screen.back()
+            Palette.apply(LIGHT)
+            screen.pass()
+            screen.picture("179-settings-light")
+            Palette.apply(DARK)
+            screen.back()
+            assertFalse("back at the list", screen.has("Подсказки, диктовка"))
+            // From a chat, which is there after it.
+            store.openSaved(store.saved.first { it.id == WORK })
+            screen.pass()
+            screen.press("О чате")
+            screen.picture("179-chat-details")
+            screen.press("Размер текста, мысли, уведомления")
+            screen.shows("Новые чаты")
+            screen.back()
+            assertEquals(WORK, store.current?.id)
+        }
+        // Of an answer there's no word, and of a question there is.
+        val nm = context.getSystemService(android.app.NotificationManager::class.java)
+        nm.cancelAll()
+        val s = store.current!!
+        settle { !s.loading }
+        store.shown = false
+        stream(s, """{"type":"message_start"}""")
+        s.read(JSONObject().put("type", "result").put("result", ANSWER))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0, nm.activeNotifications.size)
+        assertTrue("it's marked in the list", WORK in store.unread)
+        asks(s, "Bash", JSONObject().put("command", "ls"))
+        settle { nm.activeNotifications.isNotEmpty() }
+        store.shown = true
+    }
+
     /** What's read stays where it is while more is written and cards open, and at the end the newest is in sight. */
     private fun reading() {
         val s = opened()
@@ -2056,6 +2160,8 @@ open class ChatShots {
             screen.press("4 действия")
             screen.press("Проверить виджет")
             screen.picture("127-steps-open")
+            screen.shows("Переносить строки")
+            assertFalse("a command's lines are whole at first", screen.sees("Не переносить"))
             screen.press("Проверить виджет")
             screen.press("Правит: weather.owl")
             screen.press("Notion: ищет")
@@ -2938,6 +3044,24 @@ open class ChatShots {
             shot("132-no-net") { App() }
             s.end()
 
+            // It broke off in the middle: what had come stays to be read, and isn't there twice once it's said again.
+            fun go(n: Int) = File(log.path + ".go$n").writeText("")
+            say(s, "break off")
+            until("thought lost") { s.retrying }
+            assertTrue("nothing is thought over meanwhile", s.items.last() is ChatItem.User)
+            shot("170-broke-off-thinking") { App() }
+            go(1)
+            until("half of it") { s.retrying && (s.items.last() as? ChatItem.Reply)?.text == "Half of the" }
+            shot("171-broke-off-words") { App() }
+            go(2)
+            until("whole") { !s.busy }
+            assertEquals("Half of the answer, and the rest", (s.items.last() as ChatItem.Reply).text)
+            assertEquals(1, s.items.takeLastWhile { it !is ChatItem.User }.size)
+            say(s, "break off whole")
+            until("said at once") { !s.busy && (s.items.last() as? ChatItem.Reply)?.text == "All at once" }
+            assertEquals(1, s.items.takeLastWhile { it !is ChatItem.User }.size)
+            s.end()
+
             // A new chat's first words, with nothing of it written down yet.
             store.openNew()
             val n = store.current!!
@@ -3633,6 +3757,29 @@ open class ChatShots {
                 if "work on" in text:
                     at_work = True
                     return
+                def words(some):
+                    event(type="content_block_start", content_block=dict(type="text"))
+                    event(type="content_block_delta", delta=dict(type="text_delta", text=some))
+                def said(some): out(type="assistant", parent_tool_use_id=None, message=dict(content=[dict(type="text", text=some)]))
+                def again(): out(type="system", subtype="api_retry", attempt=1, max_retries=10, error_status=None, error="unknown")
+                if "break off" in text:
+                    whole = "All at once"
+                    if "whole" in text:
+                        words("All at")
+                        again()
+                    else:
+                        whole = "Half of the answer, and the rest"
+                        event(type="content_block_start", content_block=dict(type="thinking"))
+                        again()
+                        while not os.path.exists("LOG.go1"): time.sleep(0.02)
+                        event(type="message_start")
+                        words("Half of the")
+                        again()
+                        while not os.path.exists("LOG.go2"): time.sleep(0.02)
+                        event(type="message_start")
+                        words(whole)
+                    said(whole)
+                    return out(type="result", is_error=False, result=whole)
                 event(type="content_block_start", content_block=dict(type="text"))
                 event(type="content_block_delta", delta=dict(type="text_delta", text="Answer to " + text))
                 out(type="result", is_error=False, result="Answer to " + text)

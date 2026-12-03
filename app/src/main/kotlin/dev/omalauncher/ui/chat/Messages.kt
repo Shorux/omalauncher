@@ -318,7 +318,7 @@ internal fun StepDetail(step: ChatStep) {
     Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val change = changes(step.act)
         val picture = step.act?.verb == Act.Verb.Read && isImage(step.detail)
-        if (picture) Thumbnail(step.detail) else if (step.detail.isNotEmpty()) if (change) Change(step.detail) else CodeCard(if (step.act?.verb == Act.Verb.Run) stringResource(R.string.chat_behind_command) else null, step.detail, wraps = true, language = if (step.act?.verb == Act.Verb.Run) "sh" else null)
+        if (picture) Thumbnail(step.detail) else if (step.detail.isNotEmpty()) if (change) Change(step.detail) else CodeCard(if (step.act?.verb == Act.Verb.Run) stringResource(R.string.chat_behind_command) else null, step.detail, wraps = step.act?.verb != Act.Verb.Run || LocalStore.current.wraps, language = if (step.act?.verb == Act.Verb.Run) "sh" else null)
         // Why it was refused the user knows: it was them.
         val result = step.result?.takeIf { it.isNotEmpty() && !step.refused && (!change && !picture || step.failed) }
         if (result != null) {

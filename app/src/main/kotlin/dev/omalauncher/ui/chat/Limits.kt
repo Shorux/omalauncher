@@ -37,7 +37,7 @@ import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.ui.Palette
 
 /** Those that haven't begun anew since they were asked for. */
-private fun current(store: ChatStore) = store.limits.filter { it.resetsAt == 0L || it.resetsAt > System.currentTimeMillis() }
+internal fun limitsNow(store: ChatStore) = store.limits.filter { it.resetsAt == 0L || it.resetsAt > System.currentTimeMillis() }
 
 /** Fork: how much of the plan's nearest limit is used, and a way to all of them. */
 @Composable
@@ -45,7 +45,7 @@ internal fun LimitsButton(
     store: ChatStore,
     onClick: () -> Unit,
 ) {
-    val used = current(store).maxOfOrNull { it.percent.coerceIn(0, 100) }
+    val used = limitsNow(store).maxOfOrNull { it.percent.coerceIn(0, 100) }
     val about = stringResource(R.string.chat_limits) + if (used != null) ", $used%" else ""
     val track = Palette.foreground.copy(alpha = 0.22f)
     val color = fullness(used ?: 0)
@@ -74,12 +74,7 @@ internal fun Limits(
     onDismiss: () -> Unit,
 ) = Sheet(stringResource(R.string.chat_limits), onDismiss) {
     LaunchedEffect(session) { session.measure() }
-    val limits = current(store)
-    for (limit in limits) {
-        val reset = if (limit.resetsAt > 0) DateUtils.getRelativeTimeSpanString(limit.resetsAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString().replaceFirstChar { it.lowercase() } else ""
-        Meter(stringResource(limit.label), stringResource(R.string.chat_limit_value, limit.percent, reset), limit.percent)
-    }
-    if (limits.isEmpty()) Meaning(stringResource(R.string.chat_limits_later))
+    PlanLimits(store)
     val full = session.context100
     SheetHeading(stringResource(R.string.chat_limits_here))
     if (full < 0) {
@@ -99,6 +94,16 @@ internal fun Limits(
         full >= FILLING -> Pill(stringResource(R.string.chat_compact), Modifier.fillMaxWidth().padding(top = 6.dp), filled = true, onClick = compact)
         else -> Action(stringResource(R.string.chat_compact), icon = ChatIcons.Compress, onClick = compact)
     }
+}
+
+@Composable
+internal fun PlanLimits(store: ChatStore) {
+    val limits = limitsNow(store)
+    for (limit in limits) {
+        val reset = if (limit.resetsAt > 0) DateUtils.getRelativeTimeSpanString(limit.resetsAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString().replaceFirstChar { it.lowercase() } else ""
+        Meter(stringResource(limit.label), stringResource(R.string.chat_limit_value, limit.percent, reset), limit.percent)
+    }
+    if (limits.isEmpty()) Meaning(stringResource(R.string.chat_limits_later))
 }
 
 private const val FILLING = 60
