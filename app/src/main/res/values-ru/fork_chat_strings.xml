@@ -557,7 +557,6 @@
     <string name="chat_set_sound">Звук и показ</string>
     <string name="chat_set_sound_about">В настройках Android</string>
     <string name="chat_set_limits">Лимиты</string>
-    <string name="chat_set_unknown">Станут известны после первого ответа</string>
     <string name="chat_set_rules">Правила для всех чатов</string>
     <string name="chat_set_rules_about">Что Claude помнит и соблюдает всегда</string>
     <string name="chat_set_account">Аккаунт</string>
@@ -567,9 +566,19 @@
     <string name="chat_set_days">%1$d дней</string>
     <string name="chat_set_year">Год</string>
     <string name="chat_set_failed">Не записалось: файл настроек Claude Code не читается</string>
-    <string name="chat_set_room">Занято на телефоне</string>
-    <string name="chat_set_room_of">Чаты %1$s, вложения %2$s, копии для отката %3$s</string>
-    <string name="chat_set_counting">Считаю…</string>
     <string name="chat_set_account_again">%1$s · войти заново</string>
     <string name="chat_set_now_last">%1$s, как выбрано последним</string>
+    <string name="chat_set_new_about">Разрешения, модель, папка</string>
+    <string name="chat_set_new_kept">Начатые чаты остаются со своими</string>
+    <string name="chat_set_look_about">Размер текста, мысли, команды</string>
+    <string name="chat_set_sample">Так это выглядит</string>
+    <string name="chat_set_sample_words">**Готово.** Отступ теперь 16, и текст не прилипает к краю.</string>
+    <string name="chat_set_writing_about">Подсказки, диктовка</string>
+    <string name="chat_set_notices_about">О чём сообщать, звук</string>
+    <string name="chat_set_claude">Claude</string>
+    <string name="chat_set_claude_about">Лимиты, общие правила, аккаунт</string>
+    <string name="chat_set_kept_about">Сколько хранить чаты, сколько занято</string>
+    <string name="chat_set_room_chats">Занимают чаты</string>
+    <string name="chat_set_room_files">Вложения</string>
+    <string name="chat_set_room_undo">Копии для отката</string>
 </resources>

@@ -47,6 +47,9 @@ internal object ChatIcons {
                 "M12.5,7H11v6l5.25,3.15 0.75,-1.23 -4.5,-2.67z",
         )
     }
+    val Letters by lazy { icon("letters", "M9,4v3h5v12h3V7h5V4H9zM3,12h3v7h3v-7h3V9H3V12z") }
+    val Person by lazy { icon("person", "M12,12c2.21,0 4,-1.79 4,-4s-1.79,-4 -4,-4 -4,1.79 -4,4 1.79,4 4,4zM12,14c-2.67,0 -8,1.34 -8,4v2h16v-2c0,-2.66 -5.33,-4 -8,-4z") }
+    val Storage by lazy { icon("storage", "M2,20h20v-4H2v4zM4,17h2v2H4v-2zM2,4v4h20V4H2zM6,7H4V5h2v2zM2,14h20v-4H2v4zM4,11h2v2H4v-2z") }
     val Gear by lazy {
         icon(
             "gear",

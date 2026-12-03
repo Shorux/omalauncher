@@ -541,7 +541,6 @@
     <string name="chat_set_sound">Sound and display</string>
     <string name="chat_set_sound_about">In Android’s settings</string>
     <string name="chat_set_limits">Limits</string>
-    <string name="chat_set_unknown">Known after the first answer</string>
     <string name="chat_set_rules">Rules for all chats</string>
     <string name="chat_set_rules_about">What Claude always remembers and keeps to</string>
     <string name="chat_set_account">Account</string>
@@ -551,9 +550,19 @@
     <string name="chat_set_days">%1$d days</string>
     <string name="chat_set_year">A year</string>
     <string name="chat_set_failed">Not saved: Claude Code’s settings file can’t be read</string>
-    <string name="chat_set_room">Used on the phone</string>
-    <string name="chat_set_room_of">Chats %1$s, attachments %2$s, copies to go back to %3$s</string>
-    <string name="chat_set_counting">Counting…</string>
     <string name="chat_set_account_again">%1$s · log in again</string>
     <string name="chat_set_now_last">%1$s, as chosen last</string>
+    <string name="chat_set_new_about">Permissions, model, folder</string>
+    <string name="chat_set_new_kept">Chats already begun keep theirs</string>
+    <string name="chat_set_look_about">Text size, thoughts, commands</string>
+    <string name="chat_set_sample">What it looks like</string>
+    <string name="chat_set_sample_words">**Done.** The padding is 16 now, and the text no longer sticks to the edge.</string>
+    <string name="chat_set_writing_about">Suggestions, dictation</string>
+    <string name="chat_set_notices_about">What to tell of, sound</string>
+    <string name="chat_set_claude">Claude</string>
+    <string name="chat_set_claude_about">Limits, rules for all chats, account</string>
+    <string name="chat_set_kept_about">How long chats are kept, space used</string>
+    <string name="chat_set_room_chats">Chats take</string>
+    <string name="chat_set_room_files">Attachments</string>
+    <string name="chat_set_room_undo">Copies to go back to</string>
 </resources>
