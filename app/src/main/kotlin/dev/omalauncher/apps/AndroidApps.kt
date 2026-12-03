@@ -610,15 +610,21 @@ class AndroidAppCatalog(
         d.setBounds(0, 0, iconPx, iconPx)
         d.draw(Canvas(bmp))
         var mask = iconMask(d, iconPx)
-        // Fork: a square legacy icon (opaque corners) sits shrunk on a white disc, as Pixel Launcher does, so every
-        // icon on home, in the dock, folders and the drawer is round.
-        if (squareCorners(bmp)) {
+        // Fork: a square or rounded-square icon sits shrunk on a white disc, as Pixel Launcher does, so every icon on
+        // home, in the dock, folders and the drawer is round.
+        val pixels = IntArray(iconPx * iconPx).also { bmp.getPixels(it, 0, iconPx, 0, 0, iconPx, iconPx) }
+        val box = IconShape.square(iconPx) { x, y -> Color.alpha(pixels[y * iconPx + x]) }
+        if (box != null) {
             val round = Bitmap.createBitmap(iconPx, iconPx, Bitmap.Config.ARGB_8888)
             val half = iconPx / 2f
             Canvas(round).run {
                 drawCircle(half, half, half, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
-                val inset = (iconPx * 0.17f).toInt()
-                d.setBounds(inset, inset, iconPx - inset, iconPx - inset)
+                // The shape itself, without its margins, takes two thirds of the disc, its middle on the disc's.
+                val scale = iconPx * 0.66f / box.side
+                val left = (half - box.centerX * scale).toInt()
+                val top = (half - box.centerY * scale).toInt()
+                val side = (iconPx * scale).toInt()
+                d.setBounds(left, top, left + side, top + side)
                 d.draw(this)
             }
             d.setBounds(0, 0, iconPx, iconPx)
@@ -629,13 +635,6 @@ class AndroidAppCatalog(
         }
         if (profile != null) mask = addBadge(bmp, mask, if (clone) cloneMark else briefcase)
         return bmp.asImageBitmap() to mask.asImageBitmap()
-    }
-
-    /** Fork: the icon fills its corners (a square or rounded-square legacy icon) rather than being round already. */
-    private fun squareCorners(bmp: Bitmap): Boolean {
-        val e = (bmp.width * 0.08f).toInt()
-        val far = bmp.width - 1 - e
-        return listOf(e to e, far to e, e to far, far to far).count { (x, y) -> Color.alpha(bmp.getPixel(x, y)) > 128 } >= 3
     }
 
     /** Only Android 15 on tells a launcher a profile's kind. */
