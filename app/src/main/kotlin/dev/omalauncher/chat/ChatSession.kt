@@ -638,7 +638,7 @@ class ChatSession(
             store.keepUnread(this)
             if (run != null) toRun[message.uuid] = run
         } else {
-            if (run != null) running += run
+            if (run != null) atRuns += run
             startedAt = System.currentTimeMillis()
             doing = ChatDoing.Waiting
             answered = false
@@ -675,7 +675,7 @@ class ChatSession(
         flush()
         queued -= message
         store.keepUnread(this)
-        toRun.remove(uuid)?.let(running::add)
+        toRun.remove(uuid)?.let { atRuns += it }
         talk.dropEmpty()
         talk.user(message.message, message.uuid)
         store.undo.begin(this, uuid, store.elsewhere.isNotEmpty())
@@ -794,7 +794,7 @@ class ChatSession(
     }
 
     /** Claude is at them. */
-    private val running = ArrayList<ChatSchedule.RunOf>()
+    private val atRuns = ArrayList<ChatSchedule.RunOf>()
 
     /** They wait for it to read their message. */
     private val toRun = HashMap<String, ChatSchedule.RunOf>()
@@ -806,8 +806,8 @@ class ChatSession(
         said: String = "",
         waiting: Boolean = false,
     ) {
-        val over = if (waiting) running + toRun.values else running.toList()
-        running.clear()
+        val over = if (waiting) atRuns + toRun.values else atRuns.toList()
+        atRuns.clear()
         if (waiting) toRun.clear()
         for (run in over) store.schedule.ended(run, how, said, id)
     }
