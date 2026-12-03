@@ -127,11 +127,14 @@ internal fun AnnotatedString.marked(
 
 /** Text that isn't markdown, with what's looked for marked. */
 @Composable
-internal fun withFound(text: String): AnnotatedString {
+internal fun withFound(text: String): AnnotatedString = withFound(remember(text) { AnnotatedString(text) })
+
+@Composable
+internal fun withFound(text: AnnotatedString): AnnotatedString {
     val found = LocalFoundWords.current
     val accent = Palette.accent
     val onAccent = Palette.background
-    return remember(text, found, accent, onAccent) { AnnotatedString(text).let { if (found == null) it else it.marked(found, accent, onAccent) } }
+    return remember(text, found, accent, onAccent) { if (found == null) text else text.marked(found, accent, onAccent) }
 }
 
 /** The newest place, however far back it is. */

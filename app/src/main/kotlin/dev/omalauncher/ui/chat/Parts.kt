@@ -308,8 +308,11 @@ private class Pull : NestedScrollConnection {
 internal fun Sheet(
     title: String,
     onDismiss: () -> Unit,
+    /** As high as it can be, and what's in it scrolls by itself: for a long list. */
+    tall: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val scrolls = Modifier.verticalScroll(rememberScrollState())
     val focus = LocalFocusManager.current
     LaunchedEffect(Unit) { focus.clearFocus() }
     BackHandler(onBack = onDismiss)
@@ -334,12 +337,15 @@ internal fun Sheet(
                 .background(Container.compositeOver(Palette.background))
                 .clickable(interactionSource = null, indication = null) {}
                 .nestedScroll(pull)
-                .verticalScroll(rememberScrollState())
+                .then(if (tall) Modifier.fillMaxHeight() else scrolls)
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
         ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).size(32.dp, 4.dp).clip(CircleShape).background(Palette.foreground.copy(alpha = 0.3f)))
-            BasicText(title, Modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 10.dp), style = Sans.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold), maxLines = 4, overflow = TextOverflow.Ellipsis)
+            // By this it's pulled down.
+            Column((if (tall) scrolls else Modifier).fillMaxWidth()) {
+                Box(Modifier.align(Alignment.CenterHorizontally).size(32.dp, 4.dp).clip(CircleShape).background(Palette.foreground.copy(alpha = 0.3f)))
+                BasicText(title, Modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 10.dp), style = Sans.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold), maxLines = 4, overflow = TextOverflow.Ellipsis)
+            }
             content()
         }
     }

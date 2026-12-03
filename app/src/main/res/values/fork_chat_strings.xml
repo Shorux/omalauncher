@@ -459,4 +459,26 @@
     <string name="chat_steps_before">Show %1$d before</string>
     <string name="chat_step_picture">picture</string>
     <string name="chat_step_schedule">Changes the schedule</string>
+    <string name="chat_files_more">%1$d more files</string>
+    <string name="chat_one_of">%1$d of %2$d</string>
+    <string name="chat_file_before">Previous</string>
+    <string name="chat_file_next">Next</string>
+    <string name="chat_files_list">To the list</string>
+    <string name="chat_file_open">Open the file</string>
+    <string name="chat_file_actions">What to do with the file</string>
+    <string name="chat_copy_path">Copy its path</string>
+    <string name="chat_made_back">put back</string>
+    <string name="chat_changes_other">Other folders</string>
+    <string name="chat_lines_same">%1$d lines unchanged</string>
+    <string name="chat_line_added">added</string>
+    <string name="chat_line_removed">removed</string>
+    <string name="chat_edit_one">Edit %1$d of %2$d</string>
+    <string name="chat_picture_save">Save to gallery</string>
+    <string name="chat_picture_saved">Saved to gallery</string>
+    <string name="chat_picture_not_saved">Couldn\'t be saved</string>
+    <string name="chat_picture_unseen">The picture couldn\'t be opened</string>
+    <plurals name="chat_files">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
 </resources>

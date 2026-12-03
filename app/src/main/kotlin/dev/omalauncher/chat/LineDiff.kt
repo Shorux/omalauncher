@@ -2,17 +2,20 @@ package dev.omalauncher.chat
 
 /** Fork: what makes one text of another, the way a diff shows it: "+ ", "- " and a few lines around. */
 internal class LineDiff(
-    val text: String,
+    /** Each run of its lines is under one of [GAP] and the numbers of the next line, as it was and as it is. */
+    val numbered: String,
     val added: Int,
     val removed: Int,
 ) {
+    val text: String get() = numbered.lineSequence().drop(1).joinToString("\n") { if (it.startsWith(GAP)) GAP else it }
+
     companion object {
         const val GAP = "⋯"
         private const val AROUND = 2
         private const val MAX_STEPS = 800
-        private const val MAX_LINE = 400
+        const val MAX_LINE = 400
 
-        private fun lines(text: String) = if (text.isEmpty()) emptyList() else text.removeSuffix("\n").split('\n')
+        fun lines(text: String) = if (text.isEmpty()) emptyList() else text.removeSuffix("\n").split('\n')
 
         fun of(
             before: String,
@@ -31,16 +34,22 @@ internal class LineDiff(
             val shown = BooleanArray(marks.size)
             marks.forEachIndexed { i, (mark, _) -> if (mark != ' ') for (n in (i - AROUND).coerceAtLeast(0)..(i + AROUND).coerceAtMost(marks.size - 1)) shown[n] = true }
             val out = ArrayList<String>()
+            var before = 1
+            var now = 1
             for (i in marks.indices) {
-                if (!shown[i]) continue
-                if (out.isNotEmpty() && !shown[i - 1]) out += GAP
-                out += marks[i].first + " " + marks[i].second.take(MAX_LINE)
+                val mark = marks[i].first
+                if (shown[i]) {
+                    if (i == 0 || !shown[i - 1]) out += "$GAP $before $now"
+                    out += mark + " " + marks[i].second.take(MAX_LINE)
+                }
+                if (mark != '+') before++
+                if (mark != '-') now++
             }
             return LineDiff(out.joinToString("\n"), marks.count { it.first == '+' }, marks.count { it.first == '-' })
         }
 
         /** Myers' shortest way from [a] to [b]; when they have too little in common, all of one for all of the other. */
-        private fun middle(
+        fun middle(
             a: List<String>,
             b: List<String>,
         ): List<Pair<Char, String>> {

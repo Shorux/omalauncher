@@ -222,7 +222,7 @@ class ChatUndo(
                     val after = run.last().after
                     if (before == null && after == null) return@mapNotNull null
                     val what = if (before == null) ChatUndone.What.Created else if (after == null) ChatUndone.What.Deleted else ChatUndone.What.Changed
-                    FileChange(path, parts.filter { it.text.isNotEmpty() }.map { path + "\n" + it.text }, what, parts.sumOf { it.added }, parts.sumOf { it.removed })
+                    FileChange(path, parts.filter { it.numbered.isNotEmpty() }.map { path + "\n" + it.numbered }, what, parts.sumOf { it.added }, parts.sumOf { it.removed })
                 }
             main.post { then(list, known) }
         }

@@ -4,16 +4,12 @@ import androidx.compose.foundation.layout.FlowRow
 import dev.omalauncher.chat.ChatThoughts
 import dev.omalauncher.chat.FileChange
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.BoxWithConstraints
-import android.util.LruCache
-import androidx.compose.ui.text.style.TextAlign
 import android.text.format.DateUtils
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,14 +19,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -44,7 +37,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -62,7 +54,6 @@ import dev.omalauncher.chat.ChatThread
 import dev.omalauncher.chat.soon
 import dev.omalauncher.chat.stepWords
 import dev.omalauncher.ui.Palette
-import dev.omalauncher.ui.decodeSampled
 import dev.omalauncher.voice.Act
 import dev.omalauncher.voice.isImage
 import kotlinx.coroutines.Dispatchers
@@ -91,7 +82,8 @@ internal fun UserBubble(
                     }
                 }
             }
-            for (file in item.files.filter(::isImage)) Thumbnail(file)
+            val pictures = item.files.filter(::isImage)
+            if (pictures.isNotEmpty()) CompositionLocalProvider(LocalPictures provides pictures) { PictureRow(pictures) }
             for (file in item.files.filterNot(::isImage)) FileCard(file)
         }
         if (item.at > 0) BasicText(clock(item.at), Modifier.padding(end = 6.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
@@ -138,34 +130,12 @@ internal fun WorkFold(
 @Composable
 internal fun SmallPicture(path: String) {
     val store = LocalStore.current
-    val image by produceState<ImageBitmap?>(null, path) { value = withContext(Dispatchers.IO) { store.file(path)?.let { f -> runCatching { decodeSampled(f, 160, maxBytes = 8L * 1024 * 1024) }.getOrNull()?.asImageBitmap() } } }
+    val image by produceState<ImageBitmap?>(null, path) { value = withContext(Dispatchers.IO) { store.file(path)?.let { pictureOf(it, 160, 8L * 1024 * 1024) } } }
     Box(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(Container)) { image?.let { Image(it, shownName(path), Modifier.size(64.dp), contentScale = ContentScale.Crop) } }
 }
 
 /** Without the time [ChatSession] puts in front, which keeps two photos of the same name apart. */
 internal fun shownName(path: String) = path.substringAfterLast('/').replace(Regex("^\\d{13}-"), "")
-
-/** Those just seen: come to again, one is there at once, and what's above it doesn't move. */
-private val seenPictures = LruCache<String, ImageBitmap>(32)
-
-@Composable
-internal fun Thumbnail(path: String) {
-    val store = LocalStore.current
-    val openFile = LocalOpenFile.current
-    var read by remember(path) { mutableStateOf(false) }
-    val image by produceState<ImageBitmap?>(seenPictures[path], path) {
-        value =
-            withContext(Dispatchers.IO) {
-                val f = store.file(path) ?: return@withContext null
-                // It may have been drawn anew since.
-                val drawn = "$path ${f.lastModified()} ${f.length()}"
-                seenPictures[drawn] ?: runCatching { decodeSampled(f, 400, maxBytes = 16L * 1024 * 1024) }.getOrNull()?.asImageBitmap()?.also { seenPictures.put(drawn, it) }
-            }?.also { seenPictures.put(path, it) }
-        read = true
-    }
-    image?.let { Image(it, shownName(path), Modifier.widthIn(max = 220.dp).heightIn(max = 260.dp).clip(RoundedCornerShape(16.dp)).clickable { openFile(path) }, contentScale = ContentScale.Fit) }
-        ?: if (read) FileCard(path) else Box(Modifier.size(52.dp))
-}
 
 @Composable
 internal fun Reply(
@@ -184,8 +154,11 @@ internal fun Reply(
     if (words.isEmpty()) return
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth()) {
-        SelectionContainer { Markdown(if (live) remember(words) { settled(words) } else words, Sans, item.key) }
-        Given(given, words)
+        val pictures = remember(words, given) { ((if ("![" in words) blocks(words).mapNotNull { (it as? Block.Picture)?.path } else emptyList()) + given.filter(::isImage)).distinct() }
+        CompositionLocalProvider(LocalPictures provides pictures) {
+            SelectionContainer { Markdown(if (live) remember(words) { settled(words) } else words, Sans, item.key) }
+            Given(given, words)
+        }
         if (changes.isNotEmpty()) Changed(changes, onChanges)
         if (answer) {
             FlowRow(Modifier.padding(top = 2.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -345,7 +318,7 @@ internal fun StepDetail(step: ChatStep) {
     Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val change = changes(step.act)
         val picture = step.act?.verb == Act.Verb.Read && isImage(step.detail)
-        if (picture) Thumbnail(step.detail) else if (step.detail.isNotEmpty()) if (change) Change(step.detail) else CodeCard(if (step.act?.verb == Act.Verb.Run) stringResource(R.string.chat_behind_command) else null, step.detail, wraps = true)
+        if (picture) Thumbnail(step.detail) else if (step.detail.isNotEmpty()) if (change) Change(step.detail) else CodeCard(if (step.act?.verb == Act.Verb.Run) stringResource(R.string.chat_behind_command) else null, step.detail, wraps = true, language = if (step.act?.verb == Act.Verb.Run) "sh" else null)
         // Why it was refused the user knows: it was them.
         val result = step.result?.takeIf { it.isNotEmpty() && !step.refused && (!change && !picture || step.failed) }
         if (result != null) {
@@ -355,28 +328,6 @@ internal fun StepDetail(step: ChatStep) {
         }
     }
 }
-
-/** A file's path, then its lines taken out and put in. */
-@Composable
-internal fun Change(detail: String) {
-    val lines = remember(detail) { detail.lines() }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Palette.foreground.copy(alpha = 0.07f))) {
-        val openFile = LocalOpenFile.current
-        BasicText(folderName(lines.first()), Modifier.fillMaxWidth().clickable { openFile(lines.first()) }.heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 17.sp, color = Faint))
-        BoxWithConstraints {
-            val whole = maxWidth
-            Column(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = whole).width(androidx.compose.foundation.layout.IntrinsicSize.Max).padding(bottom = 10.dp)) {
-                for (line in lines.drop(1).take(MAX_LINES)) {
-                    val tint = if (line.startsWith("+")) Palette.green else if (line.startsWith("-")) Palette.red else Color.Transparent
-                    BasicText(line, Modifier.fillMaxWidth().background(tint.copy(alpha = if (tint == Color.Transparent) 0f else 0.16f)).padding(horizontal = 14.dp, vertical = 1.dp), style = CodeStyle, softWrap = false)
-                }
-            }
-        }
-        if (lines.size - 1 > MAX_LINES) BasicText(stringResource(R.string.chat_lines_more, lines.size - 1 - MAX_LINES), Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 17.sp, color = Faint))
-    }
-}
-
-private const val MAX_LINES = 200
 
 @Composable
 internal fun Note(

@@ -395,7 +395,15 @@ internal fun Markdown(
 ) {
     val blocks = remember(source) { blocks(source) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        for ((i, block) in blocks.withIndex()) FoundBlock(key, i) { Drawn(block, style) }
+        var i = 0
+        while (i < blocks.size) {
+            val at = i++
+            val block = blocks[at]
+            // Pictures one after another are beside each other.
+            val row = if (block is Block.Picture) arrayListOf(block.path) else null
+            while (row != null && (blocks.getOrNull(i) as? Block.Picture)?.takeIf { it.of == block.of } != null) row += (blocks[i++] as Block.Picture).path
+            if (row != null && row.size > 1) Box(Modifier.padding(start = block.of?.let { (it.depth * 16).dp + markWidth(it, style) } ?: 0.dp)) { PictureRow(row) } else FoundBlock(key, at) { Drawn(block, style) }
+        }
     }
 }
 
@@ -440,7 +448,7 @@ private fun Plain(
             Column(Modifier.fillMaxWidth().bar(accent).padding(start = 15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { for (one in inside) Drawn(one, faint) }
         }
         is Block.Picture -> Thumbnail(block.path)
-        is Block.Code -> CodeCard(block.language.ifEmpty { stringResource(R.string.chat_code) }, block.text)
+        is Block.Code -> CodeCard(block.language.ifEmpty { stringResource(R.string.chat_code) }, block.text, language = block.language)
         is Block.Table -> TableCard(block, style, accent, code)
         Block.Rule -> Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(Palette.foreground.copy(alpha = 0.15f)))
     }
@@ -480,7 +488,7 @@ private fun Inline(
 }
 
 /** Where there's more to the side, it goes out softly: cut off at a space it'd look whole. */
-private fun Modifier.sideways(scroll: ScrollState) =
+internal fun Modifier.sideways(scroll: ScrollState) =
     graphicsLayer { compositingStrategy = if (scroll.canScrollForward) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
         .drawWithContent {
             drawContent()
@@ -497,6 +505,8 @@ internal fun CodeCard(
     text: String,
     /** Whether long lines go on in the next one at first. */
     wraps: Boolean = title == null,
+    /** Colored as that, if it's known. */
+    language: String? = null,
 ) {
     val context = LocalContext.current
     val scroll = rememberScrollState()
@@ -520,7 +530,8 @@ internal fun CodeCard(
             }
         }
         Box((if (wrapped) Modifier else Modifier.sideways(scroll)).padding(start = 14.dp, end = 14.dp, top = if (title == null) 14.dp else 0.dp, bottom = 14.dp)) {
-            if (title == null) SelectionContainer { BasicText(text, style = CodeStyle, softWrap = wrapped) } else BasicText(withFound(text), style = CodeStyle, softWrap = wrapped, onTextLayout = { folds = it.lineCount > text.count { c -> c == '\n' } + 1 })
+            val shown = colored(text, language)
+            if (title == null) SelectionContainer { BasicText(shown, style = CodeStyle, softWrap = wrapped) } else BasicText(withFound(shown), style = CodeStyle, softWrap = wrapped, onTextLayout = { folds = it.lineCount > text.count { c -> c == '\n' } + 1 })
         }
     }
 }

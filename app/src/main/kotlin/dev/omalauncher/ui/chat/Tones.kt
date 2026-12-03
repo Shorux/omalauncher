@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import dev.omalauncher.chat.Shade
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.ui.ThemePalette
 
@@ -28,8 +29,35 @@ internal object Tone {
     val thought get() = tones.thought
     val orange get() = tones.orange
 
+    /** Of the kinds of words in code, and of what was put in and taken out of it. */
+    val code get() = tones.code
+
     private var made: Tones? = null
     private val tones get() = made?.takeIf { it.of === Palette.current } ?: Tones(Palette.current).also { made = it }
+
+    class Code(
+        val comment: Color,
+        val text: Color,
+        val word: Color,
+        val value: Color,
+        val plus: Color,
+        val minus: Color,
+        /** Under a line put in or taken out, and under what's different in it. */
+        val plusGround: Color,
+        val minusGround: Color,
+        val plusMark: Color,
+        val minusMark: Color,
+    ) {
+        fun of(shade: Shade) =
+            when (shade) {
+                Shade.Comment -> comment
+                Shade.Text -> text
+                Shade.Word -> word
+                Shade.Value -> value
+                Shade.Plus -> plus
+                Shade.Minus -> minus
+            }
+    }
 
     private class Tones(
         val of: ThemePalette,
@@ -54,6 +82,40 @@ internal object Tone {
         val bad = tone(listOf("red", "bright_red"), 335f..375f, 0xFFFF7A8E, 0xFFBA1F3C)
         val thought = tone(listOf("magenta", "bright_magenta"), 236f..320f, 0xFFB9A7F5, 0xFF6A46B8)
         val orange = tone(listOf("orange"), 12f..36f, 0xFFFFA873, 0xFF9C4710)
+
+        val code =
+            run {
+                // All that code is on: a card in a card, and the lines of a diff.
+                val ground = of.foreground.copy(alpha = 0.16f).compositeOver(of.background)
+                val plus = good.copy(alpha = 0.13f)
+                val minus = bad.copy(alpha = 0.13f)
+                val grounds = listOf(of.background, ground, plus.compositeOver(ground), minus.compositeOver(ground))
+
+                fun read(
+                    color: Color,
+                    to: Color,
+                ): Color {
+                    var c = color
+                    repeat(30) { if (grounds.any { contrast(c, it) < READABLE }) c = lerp(c, to, 0.08f) }
+                    return c
+                }
+                val strong = if (of.isLight) Color.Black else Color.White
+
+                // Nearer to the other words than a state's color is: it only helps to find one's way.
+                fun quiet(color: Color) = read(lerp(color, of.foreground, 0.2f), strong)
+                Code(
+                    comment = read(lerp(of.foreground, of.background, 0.4f), of.foreground),
+                    text = quiet(good),
+                    word = quiet(thought),
+                    value = quiet(orange),
+                    plus = read(good, strong),
+                    minus = read(bad, strong),
+                    plusGround = plus,
+                    minusGround = minus,
+                    plusMark = good.copy(alpha = 0.24f),
+                    minusMark = bad.copy(alpha = 0.24f),
+                )
+            }
     }
 
     const val READABLE = 4.5f

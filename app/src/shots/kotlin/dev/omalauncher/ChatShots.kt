@@ -163,6 +163,9 @@ class ChatShots {
             "reading" to ::reading,
             "markdown" to ::markdown,
             "steps" to ::steps,
+            "code" to ::code,
+            "manyChanges" to ::manyChanges,
+            "pictures" to ::pictures,
             // The last: it changes the screen.
             "biggest" to ::biggest,
             "listedBig" to ::listedBig,
@@ -1674,7 +1677,14 @@ class ChatShots {
         assertEquals(5, all!!.size)
         assertTrue(all!!.any { it.path.endsWith("weather.owl") && it.added == 1 })
         shot("35-made-list") { Over { Changes(store, s, item.uuid) {} } }
-        shot("36-made-one", NOTES) { Over { Changes(store, s, item.uuid) {} } }
+        LiveScreen(context, out).use { screen ->
+            screen.show { Over { Changes(store, s, item.uuid) {} } }
+            screen.press("notes.md")
+            screen.shows("Проверено на узкой")
+            screen.picture("36-made-one")
+            screen.press("Действия с файлом")
+            screen.shows("Вернуть как было")
+        }
         var token: String? = null
         s.fileBack(setOf(item.uuid), "/root/claude/notes.md") { token = it }
         settle { token != null }
@@ -2024,6 +2034,246 @@ class ChatShots {
             assertTrue(screen.has("Проверка номер 21"))
             screen.press("Показать ещё 20")
             assertTrue(screen.has("Проверка номер 20"))
+        }
+    }
+
+    private fun shades(
+        language: String,
+        text: String,
+    ) = dev.omalauncher.chat.CodeShades.of(language, text).map { it.shade.name.first() + ":" + text.substring(it.from, it.to) }
+
+    /** Code is told apart by its words, quietly, and as it's written. */
+    private fun code() {
+        assertEquals(listOf("W:val", "T:\"a // b\"", "C:// c"), shades("kotlin", "val x = \"a // b\" // c"))
+        assertEquals(listOf("V:@Test", "W:fun", "V:12", "W:in", "V:null", "T:'\\n'"), shades("kt", "@Test fun a(b: B = 12) = b in null + '\\n'"))
+        assertEquals(listOf("T:\"\"\"a\n\"b\" \"\"\"", "C:/* в две\nстроки */"), shades("kotlin", "\"\"\"a\n\"b\" \"\"\" + /* в две\nстроки */ x"))
+        assertEquals(listOf("C:# don't", "W:def", "T:'''a\nb'''"), shades("python", "# don't\ndef f(x): '''a\nb'''"))
+        assertEquals(listOf("W:for", "W:in", "W:do", "V:\$f", "T:\"\$f\"", "W:done"), shades("sh", "for f in *.py; do wc -l \$f; echo \"\$f\" --for a#b; done"))
+        assertEquals(listOf("T:\ndon't\n  x", "W:if"), shades("bash", "cat <<'EOF' > a\ndon't\n  x\nEOF\nif x"))
+        assertEquals(listOf("W:\"a\"", "T:\"b\"", "W:\"c\"", "V:12", "V:true"), shades("json", "{\"a\": \"b\", \"c\": [12, true]}"))
+        assertEquals(listOf("C:# ц", "W:[a.b]", "W:key", "T:\"x # y\"", "C:# z", "W:n", "V:3"), shades("toml", "# ц\n[a.b]\nkey = \"x # y\" # z\nn = 3"))
+        assertEquals(listOf("W:on", "W:push", "W:run", "V:true"), shades("yaml", "on:\n  push:\n- run: npm i http://a.b\n  true"))
+        assertEquals(listOf("C:<!-- a -->", "W:<a", "V:href", "T:\"b\"", "W:></a>", "W:<style>", "W:color", "V:#fff", "W:</style>"), shades("html", "<!-- a --><a href=\"b\"></a> it's <style>a:hover{color:#fff}</style>"))
+        assertEquals(listOf("W:const", "T:`a\n\${b}`"), shades("ts", "const x = `a\n\${b}`"))
+        assertEquals(listOf("M:-a", "P:+b"), shades("diff", "-a\n+b\n c"))
+        assertTrue(shades("что-то", "val x").isEmpty())
+        assertEquals("sh", dev.omalauncher.chat.CodeShades.languageOf("/usr/local/bin/x", "#!/usr/bin/env bash"))
+        assertEquals("py", dev.omalauncher.chat.CodeShades.languageOf("/x", "#!/usr/bin/python3 -u"))
+        assertNull(dev.omalauncher.chat.CodeShades.languageOf("/x/notes", "Всё"))
+        // Whatever it's given, also cut in the middle: in order, within the text, and soon.
+        val random = java.util.Random(3)
+        val signs = "ab1 \n\"'`/*#<>={}:;-$\\@.ж"
+        for (language in listOf("kt", "js", "go", "py", "sh", "json", "sql", "toml", "html", "css", "diff")) {
+            repeat(400) {
+                val text = String(CharArray(random.nextInt(60)) { signs[random.nextInt(signs.length)] })
+                var at = 0
+                for (one in dev.omalauncher.chat.CodeShades.of(language, text)) {
+                    assertTrue("$language: $text", one.from >= at && one.to > one.from && one.to <= text.length)
+                    at = one.to
+                }
+            }
+            val long = (KOTLIN + PYTHON + PAGE).repeat(60).take(40_000)
+            val began = System.nanoTime()
+            dev.omalauncher.chat.CodeShades.of(language, long)
+            val took = (System.nanoTime() - began) / 1_000_000
+            println("shades $language ${long.length}: $took ms")
+            assertTrue("$language took $took ms", took < 1500)
+        }
+        // In any theme it can be read, on all it may be on.
+        val latte = mapOf("mode" to "light", "background" to "#eff1f5", "foreground" to "#4c4f69", "green" to "#40a02b", "red" to "#d20f39", "magenta" to "#ea76cb")
+        for (theme in listOf(DARK, LIGHT, latte, mapOf("mode" to "dark", "background" to "#000000", "foreground" to "#ffffff"), emptyMap())) {
+            Palette.apply(theme)
+            val tones = dev.omalauncher.ui.chat.Tone.code
+            val card = Palette.foreground.copy(alpha = 0.15f).compositeOver(Palette.background)
+            val grounds = listOf(Palette.background, card, tones.plusGround.compositeOver(card), tones.minusGround.compositeOver(card), tones.plusGround.compositeOver(Palette.background))
+            for (shade in dev.omalauncher.chat.Shade.entries) for (ground in grounds) {
+                val c = dev.omalauncher.ui.chat.Tone.contrast(tones.of(shade), ground)
+                assertTrue("$shade in $theme: $c", c >= 4.5f)
+            }
+            val marked = tones.plusMark.compositeOver(tones.plusGround.compositeOver(Palette.background))
+            assertTrue("what's other in $theme", dev.omalauncher.ui.chat.Tone.contrast(Palette.foreground, marked) >= 4.5f)
+        }
+        Palette.apply(DARK)
+        openedAs("Код") {
+            user("Покажи на примерах", 4)
+            say("Список на Kotlin:\n\n```kotlin\n$KOTLIN```\n\nТо же на Python:\n\n```python\n$PYTHON```", 3)
+        }
+        shot("140-code") { App() }
+        store.current = null
+        chats()
+        Palette.apply(LIGHT)
+        openedAs("Код") {
+            user("Ещё", 4)
+            say("```html\n$PAGE```\n\n```toml\n$SETTINGS```\n\n```sh\n$COMMAND```", 3)
+        }
+        shot("141-code-light") { App() }
+        Palette.apply(DARK)
+        // While it's written, what's there has its colors.
+        val s = working()
+        stream(s, """{"type":"content_block_start","content_block":{"type":"text"}}""")
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            for (part in ("Вот:\n\n```kotlin\n" + KOTLIN.repeat(8)).chunked(400)) {
+                stream(s, JSONObject().put("type", "content_block_delta").put("delta", JSONObject().put("type", "text_delta").put("text", part)).toString())
+                screen.pass(2)
+            }
+            screen.pass()
+            assertTrue(screen.has("Catalog"))
+        }
+    }
+
+    /** A list of nearly a hundred, a file to read, and the one after it. */
+    private fun manyChanges() {
+        // Numbers, and what's hidden between.
+        val was = List(60) { "строка $it" }
+        val now = was.toMutableList().apply {
+            this[20] = "строка двадцать"
+            add(40, "новая")
+        }
+        val d = LineDiff.of(was.joinToString("\n"), now.joinToString("\n"))
+        val lines = dev.omalauncher.chat.diffLines(d.numbered.lines(), "/a.txt")
+        assertEquals(listOf(21 to 0, 0 to 21, 0 to 41), lines.filter { it.mark in "+-" }.map { it.before to it.now })
+        assertTrue(dev.omalauncher.chat.fits(lines, now))
+        assertFalse(dev.omalauncher.chat.fits(lines, was))
+
+        fun rows(
+            file: List<String>?,
+            more: Map<Int, Int> = emptyMap(),
+        ) = dev.omalauncher.chat.openedRows(0, lines, file, more)
+
+        fun hidden(rows: List<dev.omalauncher.chat.DiffRow>) = rows.filterIsInstance<dev.omalauncher.chat.DiffRow.Hidden>().map { it.count }
+        assertEquals(listOf(18, 15), hidden(rows(null)))
+        assertEquals(listOf(18, 15, 18), hidden(rows(now)))
+        assertEquals(listOf(6, 18), hidden(rows(now, mapOf(0 to 1, 1 to 1))))
+        // With all of it open it's the file, each line with its numbers.
+        val open = rows(now, mapOf(0 to 9, 1 to 9, 2 to 9))
+        val whole = open.map { (it as dev.omalauncher.chat.DiffRow.Line).line }
+        assertEquals(now, whole.filter { it.mark != '-' }.map { it.text })
+        assertEquals((1..61).toList(), whole.filter { it.mark != '-' }.map { it.now })
+        assertEquals((1..60).toList(), whole.filter { it.mark != '+' }.map { it.before })
+        assertEquals(open.size, open.map { it.key }.toSet().size)
+
+        // What's other in a line, and nothing where all of it is.
+        fun other(
+            a: String,
+            b: String,
+        ) = dev.omalauncher.chat.wordsChanged(a, b)?.let { (x, y) -> x.map { a.substring(it) } to y.map { b.substring(it) } }
+        assertEquals(listOf("28") to listOf("36"), other("  size: 28.sp", "  size: 36.sp"))
+        assertEquals(emptyList<String>() to listOf(", bold"), other("text(size)", "text(size, bold)"))
+        assertNull(other("val a = 1", "return list.first()"))
+
+        fun one(path: String) = FileChange(path, emptyList(), added = 1, removed = 0)
+        val groups = dev.omalauncher.ui.chat.groups(List(20) { one("/root/a/src/ui/F$it.kt") } + List(5) { one("/root/a/src/data/D$it.kt") } + one("/root/a/README.md") + one("/etc/hosts") + one("/root/b/x.sh"))
+        assertEquals(listOf("/root/a" to 1, "/root/a/src/data" to 5, "/root/a/src/ui" to 20, "" to 2), groups.map { it.folder to it.files.size })
+        assertEquals(listOf("/root/a/src/ui"), dev.omalauncher.ui.chat.groups(List(3) { one("/root/a/src/ui/F$it.kt") }).map { it.folder })
+
+        val s = opened()
+        val item = s.items.filterIsInstance<ChatItem.User>().last()
+        val home = File(context.filesDir, "arch/root/claude/shop")
+        val places = listOf("app/src/main/kotlin/shop/ui" to 31, "app/src/main/kotlin/shop/data" to 22, "app/src/main/kotlin/shop/pay" to 14, "server/api" to 17, "server" to 2, "docs" to 6, "app" to 1)
+        val all = places.flatMap { (dir, n) -> (1..n).map { File(home, "$dir/${NAMES[it % NAMES.size]}$it.${if (dir.startsWith("server")) "py" else "kt"}") } }
+        for (f in all) {
+            f.parentFile!!.mkdirs()
+            f.writeText(if (f.extension == "py") PYTHON.repeat(3) else KOTLIN.repeat(3))
+        }
+        var sent = false
+        store.undo.begin(this, item.uuid, false) { sent = true }
+        settle { sent }
+        for (f in all) {
+            f.writeText(
+                f
+                    .readText()
+                    .replaceFirst("limit: Int = 20", "limit: Int = 50")
+                    .replaceFirst("    return out\n", "    out.sort(key=lambda one: one[\"price\"])\n    return out\n")
+                    .replaceFirst("items.filter { it.price > 0 }", "items.filter { it.price > 0 && it.inStock }.sortedBy { it.price }"),
+            )
+        }
+        File(home, "app/old.kt").writeText("x\n")
+        val picture = Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF336699.toInt()) }
+        File(home, "docs/cover.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        store.undo.end(this, false)
+        s.lookAtMade(item.uuid)
+        settle { s.made[item.uuid] != null }
+        assertEquals(95, s.made[item.uuid]!!.size)
+        LiveScreen(context, out).use { screen ->
+            screen.show { Over { Changes(store, s, item.uuid) {} } }
+            screen.shows("95 файлов")
+            screen.picture("142-changes-many")
+            screen.press("data")
+            screen.shows("Order1.kt")
+            screen.picture("143-changes-folder")
+            screen.press("Order1.kt")
+            screen.shows("из 95")
+            screen.shows("inStock")
+            screen.picture("144-changes-file")
+            screen.press("Ещё строк")
+            screen.press("Следующий")
+            screen.shows("Order15.kt")
+            screen.picture("145-changes-next")
+            screen.press("Действия с файлом")
+            screen.picture("146-changes-menu")
+            screen.press("Переносить строки")
+            screen.press("Копировать путь")
+            screen.picture("147-changes-unwrapped")
+            dev.omalauncher.ui.chat.DiffLook.wraps = true
+        }
+    }
+
+    private fun drawnPicture(
+        file: File,
+        width: Int,
+        height: Int,
+        color: Long,
+    ) {
+        val b = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        b.eraseColor(color.toInt())
+        // Its top can be told.
+        Canvas(b).drawRect(0f, 0f, width / 2f, height / 4f, android.graphics.Paint().apply { this.color = 0xFFFFFFFF.toInt() })
+        file.parentFile!!.mkdirs()
+        file.outputStream().use { b.compress(if (file.extension == "jpg") Bitmap.CompressFormat.JPEG else Bitmap.CompressFormat.PNG, 90, it) }
+    }
+
+    private fun pictures() {
+        val home = File(context.filesDir, "arch/root/claude")
+        drawnPicture(File(home, "Экран (1).png"), 540, 1200, 0xFF356859)
+        drawnPicture(File(home, "b.png"), 900, 600, 0xFFB5651D)
+        drawnPicture(File(home, "c.png"), 600, 600, 0xFF4C6FA5)
+        drawnPicture(File(home, "long.png"), 300, 6000, 0xFF8E5572)
+        drawnPicture(File(home, "icon.png"), 48, 48, 0xFF8E5572)
+        // A camera's: which side is up is written beside it.
+        val photo = File(home, "photo.jpg")
+        drawnPicture(photo, 800, 600, 0xFF356859)
+        android.media.ExifInterface(photo.path).apply {
+            setAttribute(android.media.ExifInterface.TAG_ORIENTATION, "6")
+            saveAttributes()
+        }
+        assertEquals(androidx.compose.ui.unit.IntSize(600, 800), dev.omalauncher.ui.chat.pictureSize(photo))
+        val turned = dev.omalauncher.ui.chat.pictureOf(photo, 400, 16L * 1024 * 1024)!!
+        assertTrue("the right way up", turned.height > turned.width)
+        assertNull(dev.omalauncher.ui.chat.pictureSize(File(home, "нет.png")))
+        // One too big for all of it to be shown is shown smaller.
+        assertTrue(dev.omalauncher.ui.chat.pictureOf(File(home, "long.png"), 400, 1024L * 1024) != null)
+        val (w, h) = dev.omalauncher.ui.chat.roomFor(androidx.compose.ui.unit.IntSize(300, 6000), 2.5f)
+        assertTrue("$w × $h", w >= 96f && h <= 260f)
+        File(home, "big.log").writeText("a".repeat(1_100_000))
+        assertEquals(dev.omalauncher.ui.chat.FileKind.Other, dev.omalauncher.ui.chat.fileKind(File(home, "big.log"), "big.log"))
+        val asked =
+            openedAs("Картинки") {
+                user("Нарисуй варианты", 4)
+                say(
+                    "Три варианта:\n\n![первый](/root/claude/Экран (1).png)\n![второй](/root/claude/b.png)\n\n![третий](/root/claude/c.png)\n\nДлинная страница:\n\n![](/root/claude/long.png)\n\n" +
+                        "Снимок и то, чего нет:\n\n![](/root/claude/photo.jpg)\n![](/root/claude/gone.png)",
+                    3,
+                )
+            }
+        asked.items.add(ChatItem.User(-40, "Вот мои", listOf("/root/claude/photo.jpg", "/root/claude/b.png", "/root/claude/c.png", "/root/claude/icon.png")))
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.picture("148-pictures")
+            screen.press("Экран (1).png")
+            screen.shows("1 из 6")
+            screen.shows("Сохранить в галерею")
+            screen.picture("149-picture-whole")
         }
     }
 
@@ -2751,7 +3001,6 @@ class ChatShots {
         val MORE = Touch(879f, 220f)
         val MODEL = Touch(519f, 1982f)
         val PLUS = Touch(105f, 1982f)
-        val NOTES = Touch(300f, 1726f)
         val LIMITS = Touch(759f, 220f)
         val FOLD = Touch(300f, 1512f)
         val QUEUED = Touch(250f, 1700f)
@@ -2761,6 +3010,21 @@ class ChatShots {
         fun id(n: Int) = "00000000-0000-0000-0000-00000000000$n"
 
         val WORK = id(1)
+
+        val NAMES = listOf("Catalog", "Order", "Basket", "Delivery", "Payment", "Receipt", "Settings")
+
+        const val KOTLIN =
+            "/** Товары, которые можно купить. */\n@Composable\ninternal fun Catalog(items: List<Item>, limit: Int = 20) {\n    // Без цены не показываем.\n    val shown = items.filter { it.price > 0 }.take(limit)\n" +
+                "    if (shown.isEmpty()) return Empty(\"Пока пусто\")\n    for (item in shown) Row(item.name, item.price)\n}\n\n"
+
+        const val PYTHON =
+            "import json\n\n# Самые дешёвые\ndef cheap(path, limit=20):\n    \"\"\"Читает товары из файла.\"\"\"\n    with open(path) as f:\n        out = [one for one in json.load(f) if one[\"price\"]]\n    return out\n\n"
+
+        const val PAGE = "<!-- Карточка -->\n<div class=\"card\" id=item>\n  <b>Чай</b>\n</div>\n<style>\n  .card { color: #2c2525; padding: 16px; }\n</style>\n"
+
+        const val SETTINGS = "# Оформление\n[terminal]\nfont = \"JetBrains Mono\"\nsize = 14\nbold = true\n"
+
+        const val COMMAND = "# Собрать и проверить\nfor f in *.owl; do\n  owl-check \"\$f\" --width 320 || echo \$f\ndone\n"
 
         const val ANSWER =
             "**Готово:** вокруг текста теперь 16, и он не прилипает к краю.\n\n### Что изменил\n\n- Отступ виджета: `padding: 16`\n- Углы остались прежними\n- [x] Проверил на узкой плитке\n\n" +

@@ -116,7 +116,7 @@ internal fun TaskSheet(
             words.isEmpty() -> BasicText(stringResource(if (running) R.string.chat_behind_silent else R.string.chat_behind_said_nothing), Modifier.padding(horizontal = 14.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
             else -> CodeCard(stringResource(R.string.chat_behind_said), words)
         }
-        if (known != null && known.command.isNotEmpty()) CodeCard(stringResource(R.string.chat_behind_command), known.command)
+        if (known != null && known.command.isNotEmpty()) CodeCard(stringResource(R.string.chat_behind_command), known.command, language = "sh")
         if (running) {
             Pill(stringResource(R.string.chat_stop), Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 session.stopTask(task)

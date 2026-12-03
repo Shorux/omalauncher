@@ -22,7 +22,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import dev.omalauncher.R
+import dev.omalauncher.ui.files.EDITOR_MAX_BYTES
 import dev.omalauncher.ui.files.isText
 import dev.omalauncher.ui.files.mimeOf
 import dev.omalauncher.voice.isImage
@@ -56,7 +60,8 @@ internal fun fileKind(
     when {
         file == null || !file.exists() -> FileKind.Gone
         file.isDirectory -> FileKind.Folder
-        isText(name, file) -> FileKind.Text
+        // What the editor is too small for another app may open.
+        file.length() <= EDITOR_MAX_BYTES && isText(name, file) -> FileKind.Text
         else -> FileKind.Other
     }
 
@@ -93,10 +98,20 @@ internal fun Given(
     /** With pictures of its own, that aren't shown again. */
     words: String,
 ) {
-    val shown = paths.distinct().filterNot { isImage(it) && ("]($it)" in words || "](<$it>)" in words) }.take(MAX_CARDS)
-    if (shown.isEmpty()) return
+    val (pictures, files) = paths.distinct().filterNot { isImage(it) && ("]($it)" in words || "](<$it>)" in words) }.partition { isImage(it) }
+    if (pictures.isEmpty() && files.isEmpty()) return
+    var all by remember { mutableStateOf(false) }
+    val tap = rememberTap()
     Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (path in shown) if (isImage(path)) Thumbnail(path) else FileCard(path, shares = true)
+        if (pictures.isNotEmpty()) PictureRow(pictures)
+        val some = if (all || files.size <= MAX_CARDS + 1) files else files.take(MAX_CARDS)
+        for (path in some) FileCard(path, shares = true)
+        if (some.size < files.size) {
+            Pill(stringResource(R.string.chat_files_more, files.size - some.size)) {
+                tap()
+                all = true
+            }
+        }
     }
 }
 

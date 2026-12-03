@@ -41,13 +41,7 @@ import androidx.compose.animation.AnimatedContent
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import dev.omalauncher.voice.isImage
-import dev.omalauncher.ui.decodeSampled
-import dev.omalauncher.ui.ZoomableImage
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.runtime.produceState
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -125,7 +119,8 @@ fun ChatScreen(
     onLogin: () -> Unit,
     onExit: () -> Unit,
 ) {
-    var picture by remember { mutableStateOf<String?>(null) }
+    var pictures by remember { mutableStateOf<ShownPictures?>(null) }
+    val showPictures: (ShownPictures) -> Unit = remember { { pictures = it } }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val openFile: (String) -> Unit =
@@ -137,7 +132,7 @@ fun ChatScreen(
                         FileKind.Gone -> toast(context, R.string.chat_file_gone)
                         FileKind.Folder -> onFolder(path)
                         FileKind.Text -> onEdit(path)
-                        FileKind.Other -> if (isImage(path)) picture = path else handOver(context, file, share = false)
+                        FileKind.Other -> if (isImage(path)) pictures = ShownPictures(listOf(path), 0) else handOver(context, file, share = false)
                     }
                 }
             }
@@ -167,7 +162,7 @@ fun ChatScreen(
             else -> onExit()
         }
     }
-    CompositionLocalProvider(LocalStore provides store, LocalOpenFile provides openFile, LocalLogin provides onLogin, LocalOpenFolder provides onFolder, LocalDensity provides Density(density.density, density.fontScale * store.textScale)) {
+    CompositionLocalProvider(LocalStore provides store, LocalOpenFile provides openFile, LocalShowPictures provides showPictures, LocalLogin provides onLogin, LocalOpenFolder provides onFolder, LocalDensity provides Density(density.density, density.fontScale * store.textScale)) {
         Box(Modifier.fillMaxSize().background(Palette.background)) {
             AnimatedContent(
                 session ?: if (plans) Plans else null,
@@ -182,7 +177,7 @@ fun ChatScreen(
                     else -> ChatList(store, search, list, folder) { plans = true }
                 }
             }
-            picture?.let { Picture(it) { picture = null } }
+            pictures?.let { PictureScreen(it) { pictures = null } }
             store.shared?.let { key(it) { ShareTo(store, it) } }
         }
     }
@@ -190,24 +185,6 @@ fun ChatScreen(
 
 /** The screen of what Claude does by itself. */
 private object Plans
-
-@Composable
-private fun Picture(
-    path: String,
-    onDismiss: () -> Unit,
-) {
-    BackHandler(onBack = onDismiss)
-    val store = LocalStore.current
-    val image by produceState<ImageBitmap?>(null, path) { value = withContext(Dispatchers.IO) { store.file(path)?.let { f -> runCatching { decodeSampled(f, 1400, maxBytes = 64L * 1024 * 1024) }.getOrNull()?.asImageBitmap() } } }
-    Box(Modifier.fillMaxSize().background(Color.Black).clickable(interactionSource = null, indication = null) {}, contentAlignment = Alignment.Center) {
-        image?.let { ZoomableImage(it, shownName(path), Modifier.fillMaxSize()) }
-        val context = LocalContext.current
-        Row(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ShareButton(Color.White, Color.White.copy(alpha = 0.2f)) { handOver(context, store.file(path), share = true) }
-            RoundButton(Mark.Close, stringResource(R.string.chat_back), Color.White, background = Color.White.copy(alpha = 0.2f), onClick = onDismiss)
-        }
-    }
-}
 
 @Composable
 internal fun ChatList(

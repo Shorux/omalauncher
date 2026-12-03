@@ -1,5 +1,29 @@
 package dev.omalauncher.ui.chat
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
@@ -21,6 +45,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,6 +111,18 @@ internal fun made(
     return session.made[row.asked] ?: row.changes
 }
 
+/** What's known of a list of changes besides them: what of it could go back, and what did. */
+private class Backs(
+    val messages: Set<String>,
+) {
+    /** Null until it's known. */
+    var could by mutableStateOf<Map<String, ChatUndone>?>(null)
+
+    /** Whether all that was done to files is known. */
+    var whole by mutableStateOf(true)
+    val taken = mutableStateMapOf<String, String>()
+}
+
 /** Files changed for the message [asked], or in all of the chat, with what git says of its folder. */
 @Composable
 internal fun Changes(
@@ -93,99 +130,276 @@ internal fun Changes(
     session: ChatSession,
     asked: String?,
     onDismiss: () -> Unit,
-) = Sheet(stringResource(R.string.chat_changes), onDismiss) {
+) {
     var state by remember { mutableStateOf<ChatGit?>(null) }
     var all by remember { mutableStateOf<List<FileChange>?>(null) }
-    var messages by remember { mutableStateOf(setOfNotNull(asked?.ifEmpty { null })) }
-    // What could go back; null until it's known.
-    var back by remember { mutableStateOf<Map<String, ChatUndone>?>(null) }
-    var whole by remember { mutableStateOf(true) }
-    val taken = remember { mutableStateMapOf<String, String>() }
-    val open = remember { mutableStateMapOf<String, Boolean>() }
+    var backs by remember { mutableStateOf(Backs(setOfNotNull(asked?.ifEmpty { null }))) }
     LaunchedEffect(Unit) {
         if (asked != null) return@LaunchedEffect
         store.git(session.cwd) { state = it }
         session.allMade { list, of ->
             all = list
-            messages = of
+            backs = Backs(of)
         }
     }
-    LaunchedEffect(messages, session.busy) {
-        if (messages.isNotEmpty() && !session.busy) store.undo.since(messages, store.elsewhere.isNotEmpty()) { found, known ->
-            back = found.associateBy { it.path }
-            whole = known
+    LaunchedEffect(backs, session.busy) {
+        if (backs.messages.isNotEmpty() && !session.busy) {
+            store.undo.since(backs.messages, store.elsewhere.isNotEmpty()) { found, known ->
+                backs.could = found.associateBy { it.path }
+                backs.whole = known
+            }
         }
     }
     val changes = if (asked == null) all else session.made[asked] ?: remember { changes(turns(session.items.toList()).firstOrNull { (it.first() as? ChatItem.User)?.uuid.orEmpty() == asked }.orEmpty()) }
-    state?.let { g ->
-        SheetHeading("Git · ${g.branch}")
-        BasicText(
-            if (g.changed == 0 && g.ahead == 0) {
-                stringResource(R.string.chat_git_clean)
-            } else {
-                listOfNotNull(
-                    if (g.changed > 0) pluralStringResource(R.plurals.chat_git_changed, g.changed, g.changed) else null,
-                    if (g.ahead > 0) pluralStringResource(R.plurals.chat_git_ahead, g.ahead, g.ahead) else null,
-                ).joinToString("\n")
-            },
-            Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
-            style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint),
-        )
-        if (g.changed > 0 && !session.busy) {
-            val ask = stringResource(R.string.chat_git_commit_message)
-            Pill(stringResource(R.string.chat_git_commit), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), filled = true) {
-                onDismiss()
-                session.sendWords(ask)
-            }
+    // The only one is what's come for.
+    val only = remember { if (asked != null) changes?.singleOrNull() else null }
+    if (only != null) return Reader(store, session, listOf(only), 0, backs, onDismiss)
+    val groups = remember(changes) { groups(changes.orEmpty()) }
+    val inOrder = remember(groups) { groups.flatMap { it.files } }
+    val many = inOrder.size > FEW
+    val opened = remember { mutableStateMapOf<String, Boolean>() }
+    var reading by remember { mutableStateOf<String?>(null) }
+    val row: @Composable (FileChange, String?) -> Unit = { change, under -> ChangeRow(change, under, backs.taken.containsKey(change.path)) { reading = change.path } }
+    Sheet(stringResource(R.string.chat_changes), onDismiss, tall = many) {
+        if (!many) {
+            state?.let { Git(session, it, onDismiss) }
+            if (changes.isNullOrEmpty()) BasicText(stringResource(if (changes == null) R.string.chat_files_back_looking else R.string.chat_changes_none), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(color = Faint))
+            for (change in inOrder) row(change, null)
+            return@Sheet
         }
-        SheetHeading(stringResource(R.string.chat_changes_here))
-    }
-    if (changes.isNullOrEmpty()) {
-        BasicText(stringResource(if (changes == null) R.string.chat_files_back_looking else R.string.chat_changes_none), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(color = Faint))
-        return@Sheet
-    }
-    for (change in changes.take(MAX_ROWS)) {
-        val shown = open[change.path] ?: (changes.size == 1)
-        ChangeRow(change, shown) { open[change.path] = !shown }
-        if (!shown) continue
-        Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (edit in change.edits) Change(edit)
-            if (change.edits.isEmpty()) BasicText(stringResource(R.string.chat_made_unseen), Modifier.padding(horizontal = 14.dp, vertical = 4.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
-            if (messages.isNotEmpty() && store.undo.holds(change.path)) {
-                OneBack(session, change, back, whole, taken[change.path], onUndo = {
-                    taken.remove(change.path)?.let(session::undoBack)
-                }) { session.fileBack(messages, change.path) { token -> if (token != null) taken[change.path] = token else back = back.orEmpty() - change.path } }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))) {
+            item(key = "head") {
+                Column {
+                    state?.let { Git(session, it, onDismiss) }
+                    FlowRow(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint)
+                        BasicText(pluralStringResource(R.plurals.chat_files, inOrder.size, inOrder.size), style = style)
+                        BasicText(counts(inOrder.sumOf { it.added }, inOrder.sumOf { it.removed }), style = style)
+                    }
+                }
+            }
+            for (group in groups) {
+                val alone = groups.size == 1
+                // All of very many at once is a wall: first where they are.
+                val open = alone || opened[group.folder] ?: (inOrder.size <= MANY_FILES)
+                if (!alone) item(key = "in " + group.folder) { GroupRow(group, open) { opened[group.folder] = !open } }
+                if (open) items(group.files, key = { it.path }) { change -> Box(Modifier.animateItem()) { row(change, if (alone) null else group.folder) } }
             }
         }
     }
-    if (changes.size > MAX_ROWS) BasicText(stringResource(R.string.chat_files_back_more, changes.size - MAX_ROWS), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, color = Faint))
+    val at = inOrder.indexOfFirst { it.path == reading }
+    // Where it was while it goes away.
+    val last = remember { intArrayOf(0) }
+    if (at >= 0) last[0] = at
+    AnimatedVisibility(at >= 0, enter = slideInHorizontally(tween(260)) { it / 6 } + fadeIn(tween(200)), exit = slideOutHorizontally(tween(220)) { it / 6 } + fadeOut(tween(160))) {
+        key(last[0]) { Reader(store, session, inOrder, last[0], backs) { reading = null } }
+    }
 }
+
+/** So many are seen at a glance. */
+private const val FEW = 8
+private const val MANY_FILES = 24
+
+@Composable
+private fun Git(
+    session: ChatSession,
+    git: ChatGit,
+    onDismiss: () -> Unit,
+) {
+    SheetHeading("Git · ${git.branch}")
+    BasicText(
+        if (git.changed == 0 && git.ahead == 0) {
+            stringResource(R.string.chat_git_clean)
+        } else {
+            listOfNotNull(
+                if (git.changed > 0) pluralStringResource(R.plurals.chat_git_changed, git.changed, git.changed) else null,
+                if (git.ahead > 0) pluralStringResource(R.plurals.chat_git_ahead, git.ahead, git.ahead) else null,
+            ).joinToString("\n")
+        },
+        Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+        style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint),
+    )
+    if (git.changed > 0 && !session.busy) {
+        val ask = stringResource(R.string.chat_git_commit_message)
+        Pill(stringResource(R.string.chat_git_commit), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), filled = true) {
+            onDismiss()
+            session.sendWords(ask)
+        }
+    }
+    SheetHeading(stringResource(R.string.chat_changes_here))
+}
+
+internal class ChangeGroup(
+    /** "" for what's here and there. */
+    val folder: String,
+    val files: List<FileChange>,
+)
+
+private const val ROOM = 12
+private const val SMALL = 3
+
+/** Too much is in these for them to say anything. */
+private val WIDE = setOf("", "/root", "/root/.config", "/usr", "/var", "/sdcard")
+
+/** By the folders they're in, none too long and few of one or two files. */
+internal fun groups(changes: List<FileChange>): List<ChangeGroup> {
+    val all = split(changes.sortedBy { it.path })
+    val (wide, named) = all.partition { it.folder in WIDE }
+    return named.sortedBy { it.folder } + if (wide.isEmpty()) emptyList() else listOf(ChangeGroup("", wide.flatMap { it.files }))
+}
+
+private fun split(files: List<FileChange>): List<ChangeGroup> {
+    if (files.isEmpty()) return emptyList()
+    val folders = files.map { it.path.substringBeforeLast('/') }
+    var own = folders.first()
+    while (folders.any { it != own && !it.startsWith("$own/") }) own = own.substringBeforeLast('/', "")
+    if (files.size <= ROOM && own !in WIDE) return listOf(ChangeGroup(own, files))
+    val below = files.groupBy { it.path.removePrefix("$own/").substringBefore('/', "") }
+    val (big, small) = below.entries.partition { it.key.isNotEmpty() && it.value.size >= SMALL }
+    val rest = small.flatMap { it.value }
+    return (if (rest.isEmpty()) emptyList() else listOf(ChangeGroup(own, rest.sortedBy { it.path }))) + big.flatMap { split(it.value) }
+}
+
+@Composable
+private fun GroupRow(
+    group: ChangeGroup,
+    open: Boolean,
+    onClick: () -> Unit,
+) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    Image(ChatIcons.Folder, null, Modifier.size(24.dp), colorFilter = ColorFilter.tint(Palette.accent))
+    Column(Modifier.weight(1f)) {
+        val small = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint)
+        BasicText(if (group.folder.isEmpty()) stringResource(R.string.chat_changes_other) else group.folder.substringAfterLast('/'), style = Sans.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+        if (group.folder.isNotEmpty()) BasicText(folderName(group.folder.substringBeforeLast('/')).ifEmpty { "/" }, style = small, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+    }
+    Column(horizontalAlignment = Alignment.End) {
+        val added = group.files.sumOf { it.added }
+        val removed = group.files.sumOf { it.removed }
+        if (added + removed > 0) BasicText(counts(added, removed), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp))
+        BasicText(pluralStringResource(R.plurals.chat_files, group.files.size, group.files.size), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+    }
+    Glyph(if (open) Mark.Up else Mark.Down, Faint, 14)
+}
+
+/** Those read already, as they were then; till the launcher starts anew. */
+private val read = mutableStateMapOf<String, Int>()
+
+private fun isRead(change: FileChange) = read[change.path] == change.edits.hashCode()
 
 @Composable
 private fun ChangeRow(
     change: FileChange,
-    open: Boolean,
+    /** The folder named over it. */
+    under: String?,
+    taken: Boolean,
     onClick: () -> Unit,
 ) = Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).heightIn(min = 52.dp).padding(start = if (under == null) 14.dp else 50.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {
+    val small = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint)
     Column(Modifier.weight(1f)) {
-        BasicText(change.path.substringAfterLast('/'), style = Sans.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        BasicText(folderName(change.path.substringBeforeLast('/')), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint), maxLines = 1, overflow = TextOverflow.StartEllipsis)
+        val seen = isRead(change)
+        BasicText(change.path.substringAfterLast('/'), style = Sans.copy(fontWeight = if (seen) FontWeight.Normal else FontWeight.Medium, color = if (seen) Faint else Palette.foreground), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+        val folder = change.path.substringBeforeLast('/')
+        val said = if (under.isNullOrEmpty()) folderName(folder) else folder.removePrefix(under).removePrefix("/")
+        if (said.isNotEmpty()) BasicText(said, style = small, maxLines = 1, overflow = TextOverflow.StartEllipsis)
     }
     Column(horizontalAlignment = Alignment.End) {
         if (change.added > 0 || change.removed > 0) BasicText(counts(change.added, change.removed), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp))
-        val what =
-            when (change.what) {
-                ChatUndone.What.Created -> R.string.chat_made_created
-                ChatUndone.What.Deleted -> R.string.chat_made_deleted
-                else -> null
-            }
-        if (what != null) BasicText(stringResource(what), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+        val what = if (taken) R.string.chat_made_back else whatOf(change)
+        if (what != null) BasicText(stringResource(what), style = small)
     }
-    Glyph(if (open) Mark.Up else Mark.Down, Faint, 14)
+}
+
+private fun whatOf(change: FileChange) =
+    when (change.what) {
+        ChatUndone.What.Created -> R.string.chat_made_created
+        ChatUndone.What.Deleted -> R.string.chat_made_deleted
+        else -> null
+    }
+
+/** One file after another, each on a page of its own. */
+@Composable
+private fun Reader(
+    store: ChatStore,
+    session: ChatSession,
+    files: List<FileChange>,
+    at: Int,
+    backs: Backs,
+    onBack: () -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    val pager = rememberPagerState(at) { files.size }
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(false) }
+    val now = files.getOrNull(pager.currentPage) ?: return
+    LaunchedEffect(pager.settledPage) { files.getOrNull(pager.settledPage)?.let { read[it.path] = it.edits.hashCode() } }
+    Column(Modifier.fillMaxSize().background(Palette.background).clickable(interactionSource = null, indication = null) {}.windowInsetsPadding(WindowInsets.statusBars)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground, onClick = onBack)
+            Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+                BasicText(now.path.substringAfterLast('/'), Modifier.semantics { heading() }, style = Sans.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                BasicText(folderName(now.path.substringBeforeLast('/')), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint), maxLines = 1, overflow = TextOverflow.StartEllipsis)
+            }
+            RoundButton(Mark.More, stringResource(R.string.chat_file_actions), Palette.foreground) { menu = true }
+        }
+        FlowRow(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            val style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint)
+            Row(Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (now.added > 0 || now.removed > 0) BasicText(counts(now.added, now.removed), style = style)
+                val what = if (backs.taken.containsKey(now.path)) R.string.chat_made_back else whatOf(now)
+                if (what != null) BasicText(stringResource(what), style = style)
+            }
+            if (files.size > 1) BasicText(stringResource(R.string.chat_one_of, pager.currentPage + 1, files.size), style = style)
+        }
+        HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f).then(if (files.size > 1) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars)), key = { files[it].path }) { n -> DiffPage(files[n]) }
+        if (files.size > 1) {
+            val last = pager.targetPage >= files.lastIndex
+            Pills(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Pill(stringResource(R.string.chat_file_before), enabled = pager.targetPage > 0) { scope.launch { pager.animateScrollToPage(pager.targetPage - 1) } }
+                Pill(stringResource(if (last) R.string.chat_files_list else R.string.chat_file_next), filled = true) { if (last) onBack() else scope.launch { pager.animateScrollToPage(pager.targetPage + 1) } }
+            }
+        }
+    }
+    if (menu) FileMenu(store, session, now, backs) { menu = false }
+}
+
+@Composable
+private fun FileMenu(
+    store: ChatStore,
+    session: ChatSession,
+    change: FileChange,
+    backs: Backs,
+    onDismiss: () -> Unit,
+) = Sheet(change.path.substringAfterLast('/'), onDismiss) {
+    val context = LocalContext.current
+    val openFile = LocalOpenFile.current
+    if (change.what != ChatUndone.What.Deleted) {
+        Action(stringResource(R.string.chat_file_open), icon = ChatIcons.File) {
+            onDismiss()
+            openFile(change.path)
+        }
+        Action(stringResource(R.string.chat_share), icon = ChatIcons.Share) {
+            onDismiss()
+            handOver(context, store.file(change.path), share = true)
+        }
+    }
+    Action(stringResource(R.string.chat_copy_path), icon = ChatIcons.Copy) {
+        copyText(context, change.path)
+        onDismiss()
+    }
+    if (change.edits.isNotEmpty()) Switch(stringResource(R.string.chat_code_wrap), DiffLook.wraps) { DiffLook.wraps = it }
+    if (backs.messages.isNotEmpty() && store.undo.holds(change.path)) {
+        OneBack(session, change, backs.could, backs.whole, backs.taken[change.path], onUndo = {
+            backs.taken.remove(change.path)?.let(session::undoBack)
+        }) { session.fileBack(backs.messages, change.path) { token -> if (token != null) backs.taken[change.path] = token else backs.could = backs.could.orEmpty() - change.path } }
+    }
 }
 
 /** Takes back what was done to one file. */
@@ -199,7 +413,7 @@ private fun OneBack(
     taken: String?,
     onUndo: () -> Unit,
     onBack: () -> Unit,
-) = Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+) = Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     val one = back?.get(change.path)
     val says =
         when {

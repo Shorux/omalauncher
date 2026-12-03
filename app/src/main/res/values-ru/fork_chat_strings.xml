@@ -473,4 +473,28 @@
     <string name="chat_steps_before">Показать ещё %1$d, что раньше</string>
     <string name="chat_step_picture">картинка</string>
     <string name="chat_step_schedule">Меняет расписание</string>
+    <string name="chat_files_more">Ещё файлов: %1$d</string>
+    <string name="chat_one_of">%1$d из %2$d</string>
+    <string name="chat_file_before">Прошлый</string>
+    <string name="chat_file_next">Следующий</string>
+    <string name="chat_files_list">К списку</string>
+    <string name="chat_file_open">Открыть файл</string>
+    <string name="chat_file_actions">Действия с файлом</string>
+    <string name="chat_copy_path">Копировать путь</string>
+    <string name="chat_made_back">возвращён</string>
+    <string name="chat_changes_other">Другие папки</string>
+    <string name="chat_lines_same">Строк без изменений: %1$d</string>
+    <string name="chat_line_added">добавлено</string>
+    <string name="chat_line_removed">убрано</string>
+    <string name="chat_edit_one">Правка %1$d из %2$d</string>
+    <string name="chat_picture_save">Сохранить в галерею</string>
+    <string name="chat_picture_saved">Сохранено в галерею</string>
+    <string name="chat_picture_not_saved">Не получилось сохранить</string>
+    <string name="chat_picture_unseen">Картинку не получилось открыть</string>
+    <plurals name="chat_files">
+        <item quantity="one">%1$d файл</item>
+        <item quantity="few">%1$d файла</item>
+        <item quantity="many">%1$d файлов</item>
+        <item quantity="other">%1$d файла</item>
+    </plurals>
 </resources>
