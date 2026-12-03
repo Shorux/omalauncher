@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -98,6 +100,34 @@ internal class LiveScreen(
         while (node != null && node.config.getOrNull(SemanticsActions.OnClick) == null) node = node.parent
         assertTrue("\"$words\" isn't pressed", node?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
         pass()
+    }
+
+    /** By a finger, in parts of the screen; nowhere is a touch. */
+    fun drag(
+        x: Float,
+        y: Float,
+        byX: Float = 0f,
+        byY: Float = 0f,
+    ) {
+        val down = SystemClock.uptimeMillis()
+
+        fun send(
+            action: Int,
+            part: Float,
+        ) = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, view.width * (x + byX * part), view.height * (y + byY * part), 0).let {
+            view.dispatchTouchEvent(it)
+            it.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, 0f)
+        if (byX != 0f || byY != 0f) {
+            for (i in 1..12) {
+                pass(1)
+                send(MotionEvent.ACTION_MOVE, i / 12f)
+            }
+        }
+        pass(1)
+        send(MotionEvent.ACTION_UP, 1f)
+        pass(2)
     }
 
     /** Back to what was before, by so many pixels. */
