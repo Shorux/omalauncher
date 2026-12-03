@@ -277,6 +277,16 @@ class ChatShots {
         store.elsewhere = setOf(others[1])
         store.unread = setOf(others[2])
         shot("84-colors") { App() }
+        // One that has just begun isn't above the pinned ones.
+        store.openNew()
+        val begun = store.current!!
+        begun.title = "Нарисуй простую картинку"
+        stream(begun, """{"type":"message_start"}""")
+        assertTrue(begun.busy)
+        begun.items.add(ChatItem.User(-30, "Нарисуй простую картинку", emptyList()))
+        store.show(null)
+        shot("89-just-begun") { App() }
+        store.open -= begun
         Palette.apply(LIGHT)
         shot("85-colors-light") { App() }
         asks(s, "Bash", JSONObject().put("command", "rm -r ~/.cache/old-widgets").put("description", "Удалить старый кеш"))

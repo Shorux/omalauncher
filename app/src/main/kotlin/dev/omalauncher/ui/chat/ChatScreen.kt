@@ -212,7 +212,9 @@ private fun ChatList(
         store.search(word)
     }
     val (pinned, others) = found.partition { it.id in store.pins }
-    val fresh = if (word.isEmpty() && folder == null) store.open.filter { s -> (s.running || s.unsent) && store.saved.none { it.id == s.id } } else emptyList()
+    // Not in the list of saved ones yet, so they're put where they'll be in it.
+    val fresh = if (word.isEmpty()) store.open.filter { s -> (s.running || s.busy || s.unsent) && (folder == null || s.cwd == folder) && store.saved.none { it.id == s.id } } else emptyList()
+    val (begun, quiet) = fresh.partition { it.busy || it.asks.isNotEmpty() }
     val busy = store.open.filter { it.busy || it.asks.isNotEmpty() }.mapNotNull { it.id } + store.elsewhere
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.ime)), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 128.dp)) {
@@ -242,14 +244,16 @@ private fun ChatList(
             }
             if (store.searching) item(key = "searching") { BasicText(stringResource(R.string.chat_searching), Modifier.padding(12.dp), style = Sans.copy(fontSize = 14.sp, color = Faint)) }
             if (store.listed && !store.searching && found.isEmpty() && fresh.isEmpty()) item(key = "none") { BasicText(stringResource(if (store.saved.isEmpty()) R.string.chat_none else R.string.chat_not_found), Modifier.padding(12.dp), style = Sans.copy(color = Faint)) }
-            items(fresh) { s -> ChatRow(store, null, s.title, "", null, s, null) { store.show(s) } }
             if (pinned.isNotEmpty()) item(key = "pinned") { Heading(stringResource(R.string.chat_pinned)) }
             items(pinned, key = { it.id }) { chat -> ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, { menu = chat }) { store.openSaved(chat, word.takeIf { chat.id in store.hits }) } }
             val (working, rest) = others.partition { it.id in busy }
-            if (working.isNotEmpty()) item(key = "working") { Heading(stringResource(R.string.chat_now)) }
+            if (begun.isNotEmpty() || working.isNotEmpty()) item(key = "working") { Heading(stringResource(R.string.chat_now)) }
+            items(begun) { s -> ChatRow(store, null, s.title, "", null, s, null) { store.show(s) } }
             items(working, key = { it.id }) { chat -> ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, { menu = chat }) { store.openSaved(chat, word.takeIf { chat.id in store.hits }) } }
-            for ((day, chats) in rest.groupBy { dayOf(it.at) }) {
+            val days = rest.groupBy { dayOf(it.at) }
+            for ((day, chats) in if (quiet.isEmpty()) days else mapOf(R.string.chat_today to emptyList<SavedChat>()) + days) {
                 item(key = "day$day") { Heading(stringResource(day)) }
+                if (day == R.string.chat_today) items(quiet) { s -> ChatRow(store, null, s.title, "", null, s, null) { store.show(s) } }
                 items(chats, key = { it.id }) { chat -> ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, { menu = chat }) { store.openSaved(chat, word.takeIf { chat.id in store.hits }) } }
             }
             if (store.deleted.isNotEmpty() && word.isEmpty()) {
