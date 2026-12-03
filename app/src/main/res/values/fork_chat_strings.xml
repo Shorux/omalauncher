@@ -387,4 +387,5 @@
     <string name="chat_recent_attach">Attach · %1$d</string>
     <string name="chat_updated_message">The launcher was updated, which cut off the work. Continue from where you stopped.</string>
     <string name="chat_behind_lost">The launcher closed, and what Claude was waiting for in the background ended: %1$s</string>
+    <string name="chat_recent_none">No pictures found. Perhaps not all photos may be seen.</string>
 </resources>

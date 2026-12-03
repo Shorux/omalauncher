@@ -111,7 +111,10 @@ internal fun RecentRow(
     onAttach: (List<Uri>) -> Unit,
     others: @Composable () -> Unit,
 ) {
-    if (photos?.isEmpty() == true) return others()
+    if (photos?.isEmpty() == true) {
+        BasicText(stringResource(R.string.chat_recent_none), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
+        return others()
+    }
     val chosen = remember { mutableStateListOf<Uri>() }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (photos == null) repeat(4) { Box(Modifier.size(88.dp).clip(RoundedCornerShape(20.dp)).background(Container)) }
