@@ -268,6 +268,7 @@ internal fun WorkRun(
             if (live && latest.at > 0 && latest.result == null) BasicText(since(latest.at), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
             // One that isn't the last was gone on from: it's told, not shouted.
             val failed = tools.count { it.failed && !it.refused }
+            if (tools.size == 1 && tools[0].refused) BasicText(stringResource(R.string.chat_step_refused), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint), maxLines = 1)
             if (failed > 0) BasicText(if (tools.size == 1) stringResource(R.string.chat_step_failed) else stringResource(R.string.chat_steps_failed, failed), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Tone.bad), maxLines = 1)
             Glyph(if (open) Mark.Up else Mark.Down, Faint, 14)
         }
@@ -285,10 +286,14 @@ internal fun WorkRun(
                         if (step.detail.isNotBlank()) Thought(step.detail)
                         continue
                     }
-                    val shown = opened[step.id] ?: (item.steps.size == 1)
-                    StepRow(step, step.act, shown) {
+                    // The only one is named above.
+                    if (item.steps.size == 1) {
+                        StepDetail(step)
+                        continue
+                    }
+                    StepRow(step, step.act, opened[step.id] == true) {
                         tap()
-                        opened[step.id] = !shown
+                        opened[step.id] = opened[step.id] != true
                     }
                 }
             }
