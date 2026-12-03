@@ -133,6 +133,7 @@ class ChatShots {
             "search" to ::search,
             "earlier" to ::earlier,
             "undo" to ::undo,
+            "letGo" to ::letGo,
             "filesBack" to ::filesBack,
             "times" to ::times,
             "plans" to ::plans,
@@ -899,6 +900,25 @@ class ChatShots {
     }
 
     /** All that was done for a message goes, by whatever it was done, and comes back. */
+    /** What was only read isn't kept in memory; what's at work, or has words not sent, is. */
+    private fun letGo() {
+        store.show(null)
+        store.openSaved(store.saved.first { it.id == id(7) })
+        val read = store.current!!
+        settle { !read.loading }
+        val rests = read.atRest
+        store.show(null)
+        assertEquals(!rests, read in store.open)
+        store.openSaved(store.saved.first { it.id == id(9) })
+        val written = store.current!!
+        settle { !written.loading }
+        written.draft.edit { append("не отправлено") }
+        store.show(null)
+        assertTrue("words not sent went", written in store.open)
+        written.draft.edit { replace(0, length, "") }
+        store.show(null)
+    }
+
     private fun undo() {
         val home = File(context.filesDir, "undo-home").apply { deleteRecursively() }
         val kept = File(context.filesDir, "undo-kept").apply { deleteRecursively() }
@@ -1036,6 +1056,18 @@ class ChatShots {
         File(pictures, ".thumbnails").mkdirs()
         File(pictures, ".thumbnails/1.jpg").writeText("small")
         assertEquals(listOf("/sdcard/Pictures/new.png"), made("m7"))
+        // Folders are looked at side by side: each change is still there once, and nothing else is.
+        for (i in 0 until 1200) put("many/${i % 40}/${i % 7}/$i.txt", "$i").setLastModified(old)
+        File(home, "many/3/repo/.git").mkdirs()
+        var ready = false
+        wider.begin(this, "m8", false) { ready = true }
+        settle { ready }
+        for (i in 0 until 1200 step 100) put("many/${i % 40}/${i % 7}/$i.txt", "changed $i")
+        File(home, "many/5").deleteRecursively()
+        put("many/new/one/two/three.txt", "3")
+        val many = made("m8")
+        assertEquals(many.size, many.toSet().size)
+        assertEquals((0 until 1200).filter { it % 100 == 0 || it % 40 == 5 }.mapTo(HashSet()) { "/root/many/${it % 40}/${it % 7}/$it.txt" } + "/root/many/new/one/two/three.txt", many.toSet())
     }
 
     private fun branch() {

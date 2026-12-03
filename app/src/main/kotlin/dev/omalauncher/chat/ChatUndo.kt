@@ -14,16 +14,16 @@ import dev.omalauncher.upgrade.writeAtomically
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
-import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.PosixFilePermission
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.ForkJoinPool
+import java.util.concurrent.RecursiveTask
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.DeflaterOutputStream
 import java.util.zip.InflaterInputStream
@@ -409,7 +409,7 @@ class ChatUndo(
                 index.keys.filterTo(seen) { it.startsWith("$guest/") }
                 continue
             }
-            walk(guest, host, ::found)
+            for (it in walkers.invoke(Walk(host.toPath(), guest, places.toSet(), top = true, inRepo = false))) found(it.path, it.stamp, it.mtime, it.hold)
         }
         for (path in index.keys.filter { it !in seen }) {
             if (!outside(path)) changes += Change(path, index.getValue(path).held, null)
@@ -439,71 +439,68 @@ class ChatUndo(
         return changes.size
     }
 
-    private fun walk(
-        guest: String,
-        host: File,
-        found: (String, String, Long, () -> Held?) -> Unit,
-    ) {
-        val top = host.toPath()
-        val inRepo = HashMap<Path, Boolean>()
-        val mounts = roots().mapTo(HashSet()) { it.first }
+    /** Something the walk came by; [hold] reads it, when it's not as it was. */
+    private class Found(
+        val path: String,
+        val stamp: String,
+        val mtime: Long,
+        val hold: () -> Held?,
+    )
 
-        fun name(path: Path) = guest + "/" + top.relativize(path).toString()
-        Files.walkFileTree(
-            top,
-            object : SimpleFileVisitor<Path>() {
-                override fun preVisitDirectory(
-                    folder: Path,
-                    attrs: BasicFileAttributes,
-                ): FileVisitResult {
-                    if (folder == top) return FileVisitResult.CONTINUE
-                    val path = name(folder)
-                    // Where another of them is mounted in Linux.
-                    if (ignored(path) || path in mounts) return FileVisitResult.SKIP_SUBTREE
-                    if (madeAgain(folder, path)) {
-                        found(path, "d", 0) { Held('d', 0, 0, "") }
-                        return FileVisitResult.SKIP_SUBTREE
-                    }
-                    found(path, "p", 0) { Held('p', 0, 0, "") }
-                    inRepo[folder] = inRepo[folder.parent] == true || File(folder.toFile(), ".git").exists()
-                    return FileVisitResult.CONTINUE
-                }
+    /**
+     * What's in [folder], each folder before what it holds. A message waits for this, and nearly all of it is waiting for
+     * the disk, so folders are looked at side by side.
+     */
+    private inner class Walk(
+        private val folder: Path,
+        private val guest: String,
+        private val mounts: Set<String>,
+        private val top: Boolean,
+        private val inRepo: Boolean,
+    ) : RecursiveTask<List<Found>>() {
+        override fun compute(): List<Found> {
+            val out = ArrayList<Found>()
+            // Where another of them is mounted in Linux.
+            if (!top && (ignored(guest) || guest in mounts)) return out
+            if (!top && madeAgain(folder, guest)) return out.apply { add(Found(guest, "d", 0) { Held('d', 0, 0, "") }) }
+            val names = runCatching { Files.newDirectoryStream(folder).use { it.toList() } }.getOrNull() ?: return out
+            if (!top) out += Found(guest, "p", 0) { Held('p', 0, 0, "") }
+            val repo = inRepo || !top && names.any { it.fileName.toString() == ".git" }
+            val inside = ArrayList<Walk>()
+            for (one in names) {
+                val path = guest + "/" + one.fileName
+                val attrs = runCatching { Files.readAttributes(one, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS) }.getOrNull() ?: continue
+                if (attrs.isDirectory) inside += Walk(one, path, mounts, false, repo) else file(one, path, attrs, repo)?.let(out::add)
+            }
+            invokeAll(inside)
+            for (walk in inside) out += walk.rawResult
+            return out
+        }
 
-                override fun visitFile(
-                    file: Path,
-                    attrs: BasicFileAttributes,
-                ): FileVisitResult {
-                    val path = name(file)
-                    if (ignored(path) || path.any { it < ' ' }) return FileVisitResult.CONTINUE
-                    var about = attrs
-                    if (attrs.isSymbolicLink) {
-                        val target = runCatching { Files.readSymbolicLink(file).toString() }.getOrNull() ?: return FileVisitResult.CONTINUE
-                        // proot makes hard links of these.
-                        if ("/l2s/" !in target && !target.substringAfterLast('/').startsWith(".l2s.")) {
-                            found(path, "l" + attrs.lastModifiedTime().toMillis() + "/" + attrs.fileKey().hashCode(), attrs.lastModifiedTime().toMillis()) { Held('l', 0, 0, target) }
-                            return FileVisitResult.CONTINUE
-                        }
-                        about = runCatching { Files.readAttributes(file, BasicFileAttributes::class.java) }.getOrNull() ?: return FileVisitResult.CONTINUE
-                    }
-                    if (!about.isRegularFile) return FileVisitResult.CONTINUE
-                    val mtime = about.lastModifiedTime().toMillis()
-                    val limit = if (inRepo[file.parent] == true && "/.git/" !in path) REPO_BYTES else MAX_BYTES
-                    found(path, "${about.size()}/$mtime/${about.fileKey().hashCode()}", mtime) { hold(file, about.size(), mtime, limit) }
-                    return FileVisitResult.CONTINUE
-                }
-
-                override fun visitFileFailed(
-                    file: Path,
-                    e: java.io.IOException,
-                ) = FileVisitResult.CONTINUE
-
-                override fun postVisitDirectory(
-                    folder: Path,
-                    e: java.io.IOException?,
-                ) = FileVisitResult.CONTINUE
-            },
-        )
+        private fun file(
+            file: Path,
+            path: String,
+            attrs: BasicFileAttributes,
+            repo: Boolean,
+        ): Found? {
+            if (ignored(path) || path.any { it < ' ' }) return null
+            var about = attrs
+            if (attrs.isSymbolicLink) {
+                val target = runCatching { Files.readSymbolicLink(file).toString() }.getOrNull() ?: return null
+                val mtime = attrs.lastModifiedTime().toMillis()
+                // proot makes hard links of these.
+                if ("/l2s/" !in target && !target.substringAfterLast('/').startsWith(".l2s.")) return Found(path, "l" + mtime + "/" + attrs.fileKey().hashCode(), mtime) { Held('l', 0, 0, target) }
+                about = runCatching { Files.readAttributes(file, BasicFileAttributes::class.java) }.getOrNull() ?: return null
+            }
+            if (!about.isRegularFile) return null
+            val mtime = about.lastModifiedTime().toMillis()
+            val limit = if (repo && "/.git/" !in path) REPO_BYTES else MAX_BYTES
+            return Found(path, "${about.size()}/$mtime/${about.fileKey().hashCode()}", mtime) { hold(file, about.size(), mtime, limit) }
+        }
     }
+
+    /** Its threads go when there's nothing to do for a while. */
+    private val walkers by lazy { ForkJoinPool(WALKERS) }
 
     private fun hold(
         file: Path,
@@ -643,6 +640,7 @@ class ChatUndo(
         private const val OTHERS = "others"
 
         private const val WAIT_MS = 4_000L
+        private const val WALKERS = 6
         private const val AHEAD_MS = 15_000L
         private const val SAME_MOMENT_MS = 2_000L
         private const val DAY_MS = 24 * 3_600_000L

@@ -614,7 +614,7 @@ class ChatStore(
         keepDrafts()
         current = session
         // A new chat nothing was written in isn't kept.
-        open.removeAll { it !== session && (it.unused || it.unsent) && it.draft.text.isBlank() && it.files.isEmpty() }
+        open.removeAll { it !== session && (it.unused || it.unsent || it.atRest) && it.draft.text.isBlank() && it.files.isEmpty() }
         session?.let(::seen)
     }
 

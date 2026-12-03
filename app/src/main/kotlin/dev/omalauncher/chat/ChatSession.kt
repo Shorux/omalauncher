@@ -237,6 +237,9 @@ class ChatSession(
     /** Begun from another chat, and nothing said in it yet. */
     val unsent get() = from != null && !busy
 
+    /** Only read here: it's read anew when it's opened, and a long one takes much memory. */
+    val atRest get() = id != null && process == null && !busy && !loading && asks.isEmpty() && tasks.isEmpty() && queued.isEmpty() && (items.lastOrNull() as? ChatItem.Note)?.canContinue != true
+
     /** Goes on from [at] in [old], which stays as it is: from the end of an answer of Claude's, or from before a message of the user's. */
     internal fun goOnFrom(
         old: ChatSession,
