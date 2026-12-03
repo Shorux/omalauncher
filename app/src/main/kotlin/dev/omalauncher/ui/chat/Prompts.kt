@@ -10,6 +10,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.Dp
 import dev.omalauncher.chat.ChatMode
 import androidx.compose.foundation.background
@@ -83,7 +86,8 @@ private fun Head(
     title: @Composable () -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // TalkBack says that it has come: the field it took the place of may have been written in.
+        Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             title()
             if (session.asks.size > 1) BasicText(stringResource(R.string.chat_asks_more, session.asks.size - 1), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
         }
@@ -211,7 +215,7 @@ internal fun Questions(
                 ) {
                     Column(Modifier.weight(1f)) {
                         BasicText(label, style = Sans.copy(fontWeight = FontWeight.Medium))
-                        if (about.isNotEmpty() && about != label) BasicText(about, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
+                        if (about.isNotEmpty() && about != label) BasicText(about, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (on) Palette.foreground.copy(alpha = 0.9f) else Faint))
                     }
                     // Its place is kept, so the words don't move.
                     Box(Modifier.size(18.dp)) { if (on) Glyph(Mark.Check, Palette.foreground, 18) }
