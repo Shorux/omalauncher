@@ -1,5 +1,9 @@
 package dev.omalauncher.chat
 
+import java.time.ZoneId
+import java.time.LocalDate
+import java.time.Instant
+import android.text.format.DateUtils
 import androidx.compose.foundation.text.input.placeCursorAtEnd
 import android.content.Context
 import android.net.Uri
@@ -108,6 +112,15 @@ data class ChatLimit(
     val percent: Int,
     val resetsAt: Long,
 )
+
+/** The time, with the day unless it's today. */
+fun soon(
+    context: Context,
+    at: Long,
+): String {
+    val today = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate() == LocalDate.now()
+    return DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_TIME or if (today) 0 else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR)
+}
 
 enum class ChatDoing { Waiting, Thinking, Writing, Tool, Compacting }
 
@@ -303,6 +316,12 @@ class ChatSession(
                     hasEarlier = start > 0
                     if (!first || talk.lastAssistant == null) talk.lastAssistant = page.last
                     if (!busy && process == null && id != null) suggested = store.suggestedIn(id, page.last)
+                    val filled = page.filled
+                    val room = store.roomOf(filled?.second ?: model)
+                    if (process == null && filled != null && room > 0) {
+                        contextTokens = filled.first
+                        context100 = (filled.first * 100L / room).toInt().coerceIn(1, 100)
+                    }
                 }
                 if (first) {
                     items.addAll(0, saved)
@@ -310,6 +329,7 @@ class ChatSession(
                     items.clear()
                     items.addAll(saved)
                 }
+                explainLimit()
                 // It ends with a question or a step and nobody's at it: the launcher was updated, or Android took Claude.
                 val last = saved.lastOrNull()
                 if (!held && !busy && (last is ChatItem.User || last is ChatItem.Tools)) talk.note(context.getString(R.string.chat_cut), error = true, canContinue = true)
@@ -600,6 +620,9 @@ class ChatSession(
         val closing = waiting
         if (process == null && closing == null && id == null && from == null && !start()) return false
         flush()
+        store.reader.stop()
+        // It goes on now.
+        id?.let(store.schedule::dropGoOn)
         val message = ChatQueued(UUID.randomUUID().toString(), text)
         if (busy) {
             queued += message
@@ -842,6 +865,7 @@ class ChatSession(
             it ?: return@request
             context100 = it.optInt("percentage", -1)
             contextTokens = it.optInt("totalTokens")
+            store.learnRoom(it.optString("model"), it.optInt("maxTokens"))
         }
         request(json("subtype" to "get_usage")) { it?.optJSONObject("rate_limits")?.let(store::limited) }
     }
@@ -982,7 +1006,9 @@ class ChatSession(
                             }
                             // Claude Code's own words, such as an error's, aren't streamed.
                             "text" ->
-                                if (!streamed) {
+                                if (ev.optString("error") == "rate_limit") {
+                                    refused = block.optString("text")
+                                } else if (!streamed) {
                                     talk.newText()
                                     talk.text(block.optString("text"))
                                     answered = true
@@ -999,6 +1025,11 @@ class ChatSession(
                     for (block in ev.optJSONObject("message")?.optJSONArray("content")?.objects().orEmpty()) {
                         if (block.optString("type") == "tool_result") talk.result(block.optString("tool_use_id"), ChatThread.resultText(block.opt("content")), block.optBoolean("is_error"))
                     }
+                }
+            "rate_limit_event" ->
+                ev.optJSONObject("rate_limit_info")?.let {
+                    refusedUntil = if (it.optString("status") == "rejected" && !it.optBoolean("isUsingOverage")) it.optLong("resetsAt") * 1000 else 0
+                    refusedFor = it.optString("rateLimitType")
                 }
             "result" -> done(ev)
             "prompt_suggestion" -> ev.optString("suggestion").trim().takeIf { it.isNotEmpty() && !busy }?.let(::suggest)
@@ -1101,8 +1132,27 @@ class ChatSession(
         pending.clear()
     }
 
+    /** Claude Code's words on a limit that's used up, and what it knows of it. */
+    private var refused: String? = null
+    private var refusedUntil = 0L
+    private var refusedFor = ""
+
+    /** A note with Claude Code's words on it says when it goes on instead, if that's known. */
+    private fun explainLimit() {
+        val note = items.lastOrNull() as? ChatItem.Note ?: return
+        if (!note.error || !note.text.startsWith("You've hit your ")) return
+        val now = System.currentTimeMillis()
+        // Said again only when it changes, and not in a chat that's just opened.
+        val full = store.limits.filter { it.percent >= 100 && it.resetsAt > now }.maxByOrNull { it.resetsAt }
+        val until = if (refusedUntil > now) refusedUntil else full?.resetsAt ?: return
+        val name = if (refusedUntil <= now) full!!.label else if (refusedFor == "five_hour") R.string.chat_limit_5h else if (refusedFor.startsWith("seven_day")) R.string.chat_limit_7d else R.string.chat_limit_any
+        items[items.lastIndex] = note.copy(text = context.getString(R.string.chat_limit_out, context.getString(name), soon(context, until)), until = until)
+    }
+
     private fun done(ev: JSONObject) {
         flush()
+        val limit = refused
+        refused = null
         val said = if (ev.isNull("result")) "" else ev.optString("result")
         val wasStopped = stopping
         busy = false
@@ -1112,6 +1162,10 @@ class ChatSession(
         asks.clear()
         when {
             wasStopped -> talk.note(context.getString(R.string.chat_stopped))
+            limit != null -> {
+                talk.note(limit, error = true, canContinue = true)
+                explainLimit()
+            }
             ev.optBoolean("is_error") ->
                 if (!answered) {
                     val why = said.ifEmpty { ev.optJSONArray("errors")?.optString(0).orEmpty() }.ifEmpty { ev.optString("subtype") }
@@ -1129,7 +1183,7 @@ class ChatSession(
         measure()
         val hushed = hush && !ev.optBoolean("is_error")
         hush = false
-        if (!wasStopped && !hushed && !said.trimStart().startsWith(ChatPlan.QUIET)) store.tell(this, context.getString(R.string.chat_notify_done), said, answer = true)
+        if (!wasStopped && !hushed && !said.trimStart().startsWith(ChatPlan.QUIET)) if (limit != null) store.tell(this, context.getString(R.string.chat_notify_limit), (items.lastOrNull() as? ChatItem.Note)?.text ?: limit) else store.tell(this, context.getString(R.string.chat_notify_done), said, answer = true)
         store.refresh()
         scheduleIdle()
         sayAfterStop()

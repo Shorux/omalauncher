@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import dev.omalauncher.App
+import dev.omalauncher.R
 import dev.omalauncher.linux.Proot
 import dev.omalauncher.system.registerNotExported
 import dev.omalauncher.upgrade.writeAtomically
@@ -206,6 +207,25 @@ class ChatSchedule(
         check()
     }
 
+    /** The one that goes on in the chat [id] once the plan's limit begins anew. */
+    fun goOnOf(id: String?) = plans.firstOrNull { it.on && id != null && it.chat == id && it.name == GO_ON + id.take(8) }
+
+    /** A minute later, so the limit has surely begun anew. */
+    fun goOnAt(
+        session: ChatSession,
+        until: Long,
+    ) {
+        val id = session.id ?: return
+        val time = at(until + 60_000L)
+        val title = context.getString(R.string.chat_go_on_title, session.title.ifEmpty { context.getString(R.string.chat_new) })
+        put(ChatPlan(GO_ON + id.take(8), title, context.getString(R.string.chat_continue_message), session.cwd, ChatPlan.Repeat.Once, time.toLocalTime().withSecond(0).withNano(0), date = time.toLocalDate(), chat = id))
+    }
+
+    /** It went on, or isn't to. */
+    fun dropGoOn(id: String) {
+        plans.firstOrNull { it.chat == id && it.name == GO_ON + id.take(8) }?.let(::remove)
+    }
+
     private fun save() {
         val o = JSONObject()
         for ((name, k) in kept) o.put(name, JSONObject().put("since", k.since).put("chats", JSONArray(k.chats)).put("ranAt", k.ranAt))
@@ -231,6 +251,7 @@ class ChatSchedule(
 
     companion object {
         private const val KEPT = "kept"
+        private const val GO_ON = "limit-"
         private const val MAX_CHATS = 30
         private const val LATE_MS = 10 * 3_600_000L
 

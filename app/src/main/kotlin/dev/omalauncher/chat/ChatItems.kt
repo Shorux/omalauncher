@@ -48,6 +48,8 @@ sealed interface ChatItem {
         val undo: String? = null,
         /** Android ended it for there being too many programs, which can be turned off. */
         val crowded: Boolean = false,
+        /** The plan's limit is used up until then. */
+        val until: Long = 0,
     ) : ChatItem
 }
 
@@ -175,9 +177,10 @@ class ChatThread(
         canContinue: Boolean = false,
         undo: String? = null,
         crowded: Boolean = false,
+        until: Long = 0,
     ) {
         dropEmpty()
-        items += ChatItem.Note(key(), text, error, canContinue, undo, crowded)
+        items += ChatItem.Note(key(), text, error, canContinue, undo, crowded, until)
     }
 
     /** Replies that came to nothing, and thoughts Claude keeps to itself. */
@@ -199,7 +202,11 @@ class ChatThread(
         if (line.optBoolean("isMeta") || line.optBoolean("isSidechain") || line.optBoolean("isCompactSummary")) return
         when (line.optString("type")) {
             "user" -> userContent(line.optJSONObject("message")?.opt("content"), stopped, line.optString("uuid"))
-            "assistant" -> {
+            // Claude Code's words, not Claude's.
+            "assistant" -> if (line.optBoolean("isApiErrorMessage")) {
+                val why = line.optJSONObject("message")?.optJSONArray("content")?.objects().orEmpty().joinToString("\n") { it.optString("text") }
+                if (why.isNotBlank()) note(why, error = true, canContinue = true)
+            } else {
                 for (block in line.optJSONObject("message")?.optJSONArray("content")?.objects().orEmpty()) {
                     when (block.optString("type")) {
                         // Said to nobody, when a chat goes on after it was cut off.
@@ -319,7 +326,23 @@ class ChatThread(
                 runCatching { thread.saved(JSONObject(line), stopped) }
             }
             thread.dropEmpty()
-            return ChatPage(items, start, from, thread.lastAssistant)
+            return ChatPage(items, start, from, thread.lastAssistant, if (end == file.length()) filled(lines.filterIndexed { i, _ -> i !in gone }) else null)
+        }
+
+        /** How many tokens the chat takes, and the model it's in, as of its last answer. */
+        internal fun filled(lines: List<String>): Pair<Int, String?>? {
+            for (line in lines.asReversed()) {
+                val squeezed = "\"subtype\":\"compact_boundary\"" in line
+                if (!squeezed && ("\"type\":\"assistant\"" !in line || "\"usage\"" !in line)) continue
+                val o = runCatching { JSONObject(line) }.getOrNull() ?: continue
+                if (squeezed && o.optString("subtype") == "compact_boundary") return o.optJSONObject("compactMetadata")?.optInt("postTokens")?.takeIf { it > 0 }?.let { it to null }
+                if (o.optString("type") != "assistant" || o.optBoolean("isSidechain") || o.optBoolean("isApiErrorMessage")) continue
+                val message = o.optJSONObject("message") ?: continue
+                val usage = message.optJSONObject("usage") ?: continue
+                val all = listOf("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens").sumOf { usage.optInt(it) }
+                if (all > 0) return all to message.optString("model")
+            }
+            return null
         }
 
         private fun asks(line: String): Boolean {
@@ -411,6 +434,8 @@ class ChatPage(
     val start: Long,
     val follows: String?,
     val last: String?,
+    /** See [ChatThread.filled]; only of the chat's end. */
+    val filled: Pair<Int, String?>? = null,
 )
 
 /** The lines with what the user and Claude said: most of a transcript is pictures and what tools gave, which needn't even be made text. */

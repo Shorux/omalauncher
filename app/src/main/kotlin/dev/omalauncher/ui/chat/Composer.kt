@@ -80,6 +80,7 @@ internal fun Composer(
     val speech = remember { Speech(context) }
     DisposableEffect(speech) { onDispose { speech.cancel() } }
     val hear = {
+        store.reader.stop()
         speech.start(hold = false, quietStop = 2500, waitStop = 8000) { said ->
             if (said.isNotBlank()) session.draft.edit { append((if (length == 0 || asCharSequence().last().isWhitespace()) "" else " ") + said.trim()) }
         }
@@ -224,6 +225,35 @@ private fun Tasks(session: ChatSession) {
     }
 }
 
+/** Claude Code's own, which it has only in English. */
+private val ABOUT =
+    mapOf(
+        "compact" to R.string.chat_cmd_compact,
+        "context" to R.string.chat_cmd_context,
+        "usage" to R.string.chat_cmd_usage,
+        "init" to R.string.chat_cmd_init,
+        "code-review" to R.string.chat_cmd_review,
+        "security-review" to R.string.chat_cmd_security,
+        "simplify" to R.string.chat_cmd_simplify,
+        "verify" to R.string.chat_cmd_verify,
+        "run" to R.string.chat_cmd_run,
+        "debug" to R.string.chat_cmd_debug,
+        "doctor" to R.string.chat_cmd_doctor,
+        "deep-research" to R.string.chat_cmd_research,
+        "batch" to R.string.chat_cmd_batch,
+        "loop" to R.string.chat_cmd_loop,
+        "goal" to R.string.chat_cmd_goal,
+        "recap" to R.string.chat_cmd_recap,
+        "insights" to R.string.chat_cmd_insights,
+        "mcp" to R.string.chat_cmd_mcp,
+        "fast" to R.string.chat_cmd_fast,
+        "autocompact" to R.string.chat_cmd_autocompact,
+        "docx" to R.string.chat_cmd_docx,
+        "xlsx" to R.string.chat_cmd_xlsx,
+        "pptx" to R.string.chat_cmd_pptx,
+        "pdf" to R.string.chat_cmd_pdf,
+    )
+
 /** After a "/", what Claude Code has under that name. */
 @Composable
 private fun Commands(
@@ -249,7 +279,8 @@ private fun Commands(
                     }.padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 BasicText("/" + command.name, style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium))
-                if (command.about.isNotEmpty()) BasicText(command.about, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val about = ABOUT[command.name]?.let { stringResource(it) } ?: command.about
+                if (about.isNotEmpty()) BasicText(about, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

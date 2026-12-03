@@ -48,7 +48,7 @@ data class SavedChat(
     val cwd: String,
     val at: Long,
     val file: File,
-    /** What the user said last. */
+    /** What Claude said last, or the user before it did. */
     val last: String,
 )
 
@@ -251,7 +251,22 @@ class ChatStore(
             }
         }.getOrElse { emptyList() }
 
-    private fun parseCommands(json: String) = runCatching { JSONArray(json).objects().map { ChatCommand(it.optString("name"), it.optString("description")) } }.getOrElse { emptyList() }
+    private fun parseCommands(json: String) =
+        runCatching {
+            JSONArray(json).objects().map { ChatCommand(it.optString("name"), it.optString("description")) }.filterNot { it.name.startsWith("_") || it.name in OTHERS || it.about.startsWith("(removed)") || it.about.startsWith("Renamed to") }
+        }.getOrElse { emptyList() }
+
+    val reader = ChatReader(context)
+
+    /** How many tokens a model has room for, as Claude Code last said; that of another is the best guess for one not asked yet. */
+    fun roomOf(model: String?): Int = prefs.getInt(ROOM + model?.substringBefore('['), 0).takeIf { it > 0 } ?: prefs.getInt(ROOM, 0)
+
+    internal fun learnRoom(
+        model: String,
+        room: Int,
+    ) {
+        if (room > 0) prefs.edit { putInt(ROOM + model.substringBefore('['), room).putInt(ROOM, room) }
+    }
 
     internal fun limited(o: JSONObject) {
         limits = parseLimits(o.toString())
@@ -757,11 +772,18 @@ class ChatStore(
         var named = false
         // Claude writes to it as it starts and ends, too, with nothing said.
         var said = 0L
+        // Claude's answer: where things stand.
+        var reply = ""
         // A picture there can be longer than the little that's usually enough.
         for (bytes in listOf(TITLE_BYTES, TITLE_BYTES * 32)) {
             if (title.isNotEmpty() && last.isNotEmpty()) break
             for (line in ChatThread.tail(file, bytes).asReversed()) {
                 if (said == 0L && ("\"type\":\"user\"" in line || "\"type\":\"assistant\"" in line)) said = runCatching { Instant.parse(JSONObject(line).getString("timestamp")).toEpochMilli() }.getOrDefault(0L)
+                if (reply.isEmpty() && "\"type\":\"assistant\"" in line && "\"type\":\"text\"" in line) {
+                    val one = ArrayList<ChatItem>()
+                    runCatching { ChatThread(one).saved(JSONObject(line), "") }
+                    reply = plainStart((one.lastOrNull() as? ChatItem.Reply)?.text.orEmpty().trim().removePrefix(ChatPlan.QUIET), 200)
+                }
                 if (last.isEmpty() && "\"type\":\"last-prompt\"" in line) last = runCatching { JSONObject(line).optString("lastPrompt") }.getOrDefault("").let { ChatThread.ownWords(it) }
                 // The user's name for it goes before Claude's.
                 if (!named && "\"type\":\"custom-title\"" in line) {
@@ -769,10 +791,10 @@ class ChatStore(
                     named = true
                 }
                 if (title.isEmpty() && "\"type\":\"ai-title\"" in line) title = JSONObject(line).optString("aiTitle")
-                if (named && last.isNotEmpty() && said > 0) break
+                if (named && last.isNotEmpty() && said > 0 && reply.isNotEmpty()) break
             }
         }
-        return SavedChat(file.name.removeSuffix(".jsonl"), title.ifEmpty { first.lineSequence().first().take(80) }, cwd.ifEmpty { Proot.GUEST_HOME }, if (said > 0) said else at, file, last.ifEmpty { first }.replace('\n', ' ').take(200))
+        return SavedChat(file.name.removeSuffix(".jsonl"), title.ifEmpty { first.lineSequence().first().take(80) }, cwd.ifEmpty { Proot.GUEST_HOME }, if (said > 0) said else at, file, reply.ifEmpty { last }.ifEmpty { first }.replace('\n', ' ').take(200))
     }
 
     /** Claude Code keeps ~/.claude/sessions/<pid>.json for each window; one that was killed leaves its file behind. */
@@ -972,6 +994,10 @@ class ChatStore(
         const val SHOW_THOUGHTS = "showThoughts"
         const val MODELS = "models"
         const val COMMANDS = "commands"
+        const val ROOM = "room"
+
+        /** For the terminal, or with a place of their own here. */
+        val OTHERS = setOf("clear", "color", "config", "effort", "focus", "heapdump", "model", "output-style", "rename", "workflow-launch-exec", "design-consent", "design-revoke")
         const val CHANNEL = "chat"
         const val WORK_DIR = "${Proot.GUEST_HOME}/claude"
         const val MAX_CHATS = 80
