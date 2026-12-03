@@ -26,6 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -65,6 +71,13 @@ internal fun AgentRun(
             }
         }
     }
+}
+
+/** Its end goes out softly, so a line cut in half doesn't look like a fault. */
+private fun Modifier.fadeOut() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val from = size.height - 56.dp.toPx()
+    drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), from, size.height), blendMode = BlendMode.DstIn)
 }
 
 private const val SHOWN = 5
@@ -192,7 +205,7 @@ internal fun AgentSheet(
             val long = report.length > LONG || report.count { it == '\n' } > LONG_LINES
             var whole by remember(step.id) { mutableStateOf(false) }
             val cut = long && !whole
-            Box(Modifier.padding(horizontal = 14.dp).then(if (cut) Modifier.heightIn(max = 320.dp).clipToBounds().clickable { whole = true } else Modifier)) { SelectionContainer { Markdown(report, Sans) } }
+            Box(Modifier.padding(horizontal = 14.dp).then(if (cut) Modifier.heightIn(max = 320.dp).clipToBounds().fadeOut().clickable { whole = true } else Modifier)) { SelectionContainer { Markdown(report, Sans) } }
             if (cut) Action(stringResource(R.string.chat_agent_whole), Palette.accent) { whole = true }
         }
         Did(store, step.id, work, working)

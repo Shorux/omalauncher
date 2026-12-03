@@ -525,7 +525,7 @@ class ChatShots {
         assertEquals("Ещё раз", agent(0).said)
         record.writeText(line("user", "Проверь", 1) + line("assistant", use("s1", "Read", JSONObject().put("file_path", "/root/log.txt")), 2) + line("assistant", use("s2", "SubagentHandback", JSONObject().put("message", "Отчёт **целиком**")), 3))
         assertEquals("Отчёт **целиком**", dev.omalauncher.chat.agentWork(record, "").report)
-        assertEquals("**Готово** всё", "**Готово** всё".also { assertEquals("Готово всё", dev.omalauncher.chat.reportStart(it)) })
+        assertEquals("Готово всё", dev.omalauncher.chat.reportStart("**Готово** всё"))
         assertEquals("Только заголовок", dev.omalauncher.chat.reportStart("# Только заголовок"))
         File(own, "agent-y1.jsonl").writeText(line("user", "Проверь", 1) + line("assistant", use("s1", "Read", JSONObject().put("file_path", "/root/log.txt")), 2) + line("assistant", use("s2", "SubagentHandback", JSONObject().put("message", (1..24).joinToString("\n") { "- Проверка $it прошла, замечаний нет" })), 3))
         shot("104-agent-long", long = true) { Over { dev.omalauncher.ui.chat.AgentSheet(store, s, "y1", {}) {} } }
