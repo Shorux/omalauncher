@@ -1997,7 +1997,7 @@ class ChatShots {
             assertEquals("unfinished", o.draft.text.toString())
             o.files += "/root/Downloads/chat/1796318590829-Отчёт.pdf"
             until("not copied") { o.copying.isEmpty() }
-            o.copying += "a big one"
+            o.copying.add("a big one")
             shot("133-attaching") { App() }
             o.copying.clear()
             assertEquals(1, o.files.size)

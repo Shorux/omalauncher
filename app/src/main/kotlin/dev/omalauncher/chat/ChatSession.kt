@@ -1087,7 +1087,7 @@ class ChatSession(
         keep: Any? = null,
     ) {
         val all = uris.map { it to Any() }
-        copying += all.map { it.second }
+        copying.addAll(all.map { it.second })
         thread(name = "chat-attach", isDaemon = true) {
             for ((uri, one) in all) {
                 val path = runCatching { store.copyIn(uri) }.onFailure { Log.w(TAG, "can't copy a file", it) }.getOrNull()

@@ -1100,7 +1100,7 @@ class ChatStore(
         if (chat == null) openNew() else if (current?.id != chat.id) openSaved(chat)
         val session = current ?: return
         one.to = session
-        if (one.loading) session.copying += one
+        if (one.loading) session.copying.add(one)
         for (path in one.files) if (path !in session.files) session.files += path
         if (one.text.isNotEmpty()) session.draft.edit { append(if (length == 0) one.text else "\n" + one.text) }
     }
