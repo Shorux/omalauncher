@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.omalauncher.net.httpGet
+import dev.omalauncher.net.openHttp
 import dev.omalauncher.system.installerOf
 import dev.omalauncher.system.openUrl
 import dev.omalauncher.system.registerNotExported
@@ -24,6 +25,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
 
 /** Fork: how far an update the launcher installs itself has come. */
 sealed interface UpdateStep {
@@ -144,6 +147,23 @@ class LauncherUpdates(
         }
     }
 
+    /** GitHub's API answers an address 60 times an hour, all who share it together; its site tells the newest release without that. */
+    private fun releases(): String =
+        try {
+            String(httpGet(RELEASES))
+        } catch (e: IOException) {
+            Log.w(TAG, "GitHub's API doesn't answer, asking its site", e)
+            val http = openHttp(LATEST)
+            try {
+                http.instanceFollowRedirects = false
+                http.useCaches = false
+                http.responseCode
+                latestRelease(http.getHeaderField("Location").orEmpty()) ?: throw e
+            } finally {
+                http.disconnect()
+            }
+        }
+
     private fun look(
         force: Boolean,
         done: () -> Unit,
@@ -153,7 +173,7 @@ class LauncherUpdates(
         checking = true
         scope.launch {
             try {
-                val json = withContext(Dispatchers.IO) { String(httpGet(RELEASES)) }
+                val json = withContext(Dispatchers.IO) { releases() }
                 val newer = newerRelease(json, BuildConfig.VERSION_NAME)
                 page = newer?.second
                 version = newer?.first
@@ -265,6 +285,7 @@ class LauncherUpdates(
     internal companion object {
         const val TAG = "LauncherUpdates"
         const val RELEASES = "https://api.github.com/repos/Shorux/omalauncher/releases?per_page=20"
+        const val LATEST = "https://github.com/Shorux/omalauncher/releases/latest"
         const val CHECK_EVERY = 5 * 60_000L
         const val WATCH_EVERY = 15 * 60_000L
         const val FIRST_WATCH_MS = 60_000L
@@ -274,6 +295,15 @@ class LauncherUpdates(
         val FDROID_CLIENTS = setOf("org.fdroid.fdroid", "org.fdroid.basic", "com.looker.droidify", "com.machiav3lli.fdroid")
 
         private val TAG_VERSION = Regex("""v(\d+(?:\.\d+)*)""")
+
+        /** The release GitHub's site sends [LATEST] on to, as its API would list it; null when it's none of the app's. */
+        fun latestRelease(page: String): String? {
+            val version = TAG_VERSION.matchEntire(page.substringAfter("/releases/tag/", ""))?.groupValues?.get(1) ?: return null
+            // Named so by .github/workflows/fork.yml.
+            val name = "omalauncher-plus-$version.apk"
+            val asset = JSONObject().put("name", name).put("browser_download_url", "${page.replace("/releases/tag/", "/releases/download/")}/$name")
+            return JSONArray().put(JSONObject().put("tag_name", "v$version").put("html_url", page).put("assets", JSONArray().put(asset))).toString()
+        }
 
         /** GitHub releases also hold drafts, pre-releases and tags that aren't the app's, like mesa-zink-…; the app's are like v1.5.0. */
         fun newerRelease(
