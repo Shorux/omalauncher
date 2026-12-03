@@ -333,10 +333,15 @@ internal fun Sheet(
     val dismiss by rememberUpdatedState(onDismiss)
     LaunchedEffect(pull.gone) { if (pull.gone) dismiss() }
     val close = stringResource(R.string.chat_close)
-    Box(
-        Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.4f * (1 - away.value) * (1 - pull.by / pull.height)) }.clickable(interactionSource = null, indication = null, onClickLabel = close) { scope.launch { pull.leave() } }.semantics { contentDescription = close },
-        contentAlignment = Alignment.BottomCenter,
-    ) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        // Beside the sheet, not around it: what's pressed takes all that's in it as its own words.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawBehind { drawRect(Color.Black, alpha = 0.4f * (1 - away.value) * (1 - pull.by / pull.height)) }
+                .clickable(interactionSource = null, indication = null, role = Role.Button) { scope.launch { pull.leave() } }
+                .semantics { contentDescription = close },
+        )
         Column(
             Modifier
                 .fillMaxWidth()
@@ -346,7 +351,7 @@ internal fun Sheet(
                 .graphicsLayer { translationY = away.value * size.height + pull.by }
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                 .background(Container.compositeOver(Palette.background))
-                // Not clickable: all of its words would be one thing to TalkBack.
+                // Touches stay in it, without it being something to press.
                 .pointerInput(Unit) { detectTapGestures {} }
                 .semantics { paneTitle = title }
                 .nestedScroll(pull)
