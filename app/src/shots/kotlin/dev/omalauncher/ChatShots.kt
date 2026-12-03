@@ -1067,6 +1067,17 @@ class ChatShots {
         File(pictures, ".thumbnails").mkdirs()
         File(pictures, ".thumbnails/1.jpg").writeText("small")
         assertEquals(listOf("/sdcard/Pictures/new.png"), made("m7"))
+        // A screenshot taken meanwhile isn't Linux's, and one known from before is let go of rather than gone.
+        File(pictures, "Screenshot.png").apply { writeText("shot") }.setReadOnly()
+        File(pictures, "old.png").setReadOnly()
+        assertEquals(listOf("/sdcard/Pictures/new.png"), made("m7"))
+        File(pictures, "old.png").delete()
+        File(pictures, "Screenshot.png").delete()
+        assertEquals(listOf("/sdcard/Pictures/new.png"), made("m7"))
+        // Known as made by Claude before it was told apart.
+        File(pictures, "new.png").setReadOnly()
+        assertEquals(emptyList<String>(), made("m7"))
+        File(pictures, "new.png").setWritable(true)
         // Folders are looked at side by side: each change is still there once, and nothing else is.
         for (i in 0 until 1200) put("many/${i % 40}/${i % 7}/$i.txt", "$i").setLastModified(old)
         File(home, "many/3/repo/.git").mkdirs()
