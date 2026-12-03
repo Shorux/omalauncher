@@ -249,7 +249,7 @@ internal fun WorkRun(
     val wide = if (small) Modifier else Modifier.fillMaxWidth()
     Column(wide.clip(RoundedCornerShape(if (small) 16.dp else 20.dp)).background(Container)) {
         Row(
-            wide.clickable { tap(); open = !open }.heightIn(min = if (small) 32.dp else 40.dp).padding(horizontal = 16.dp, vertical = if (small) 6.dp else 8.dp),
+            wide.clickable { tap(); open = !open }.heightIn(min = if (live) 40.dp else 32.dp).padding(horizontal = 16.dp, vertical = if (live) 8.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {

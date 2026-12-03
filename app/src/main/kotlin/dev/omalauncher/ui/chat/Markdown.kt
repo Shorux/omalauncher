@@ -126,6 +126,9 @@ private val RULE = Regex("^\\s*([-*_])(\\s*\\1){2,}\\s*$")
 private val FENCE = Regex("^(\\s*)(`{3,}|~{3,})\\s*([^`\\s]*)[^`]*$")
 private val TABLE_LINE = Regex("^\\s*\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?\\s*$")
 
+/** All of an answer is read anew with each word that comes, and most lines have nothing to look closer at. */
+private fun fenceIn(line: String) = if ("```" in line || "~~~" in line) FENCE.find(line) else null
+
 private fun indent(line: String) = line.takeWhile { it == ' ' || it == '\t' }.fold(0) { n, c -> n + if (c == '\t') 4 else 1 }
 
 /** The way to a file of Linux's a link names, or null. */
@@ -156,7 +159,7 @@ internal fun blocks(source: String): List<Block> {
     var i = 0
     while (i < lines.size) {
         val line = lines[i++]
-        val fence = FENCE.find(line)
+        val fence = fenceIn(line)
         if (fence != null) {
             flush()
             belong(indent(line))
@@ -172,7 +175,7 @@ internal fun blocks(source: String): List<Block> {
             flush()
             continue
         }
-        val heading = HEADING.find(line)
+        val heading = if ('#' in line) HEADING.find(line) else null
         if (heading != null) {
             flush()
             within.clear()
@@ -202,7 +205,7 @@ internal fun blocks(source: String): List<Block> {
             out += Block.Quote(quote.joinToString("\n") { it.trimStart().removePrefix(">").removePrefix(" ").trimEnd() }, of)
             continue
         }
-        val pictures = PICTURE.findAll(line).mapNotNull { m -> fileOf(m.groupValues[2])?.let { m to it } }.toList()
+        val pictures = if ("![" !in line) emptyList() else PICTURE.findAll(line).mapNotNull { m -> fileOf(m.groupValues[2])?.let { m to it } }.toList()
         // They're seen under the words they're among.
         val words = if (pictures.isEmpty()) line else pictures.asReversed().fold(line) { l, (m, _) -> l.removeRange(m.range) }.trimEnd()
         val item = ITEM.find(words.ifBlank { line })
@@ -268,7 +271,7 @@ internal fun settled(source: String): String {
     val lines = source.split('\n')
     val fence =
         lines.fold(null as String?) { open, line ->
-            if (open == null) FENCE.find(line)?.groupValues?.get(2) else open.takeUnless { line.trim().startsWith(it) && line.trim().all { c -> c == it[0] } }
+            if (open == null) fenceIn(line)?.groupValues?.get(2) else open.takeUnless { line.trim().startsWith(it) && line.trim().all { c -> c == it[0] } }
         }
     // Code is as it is; only its end may be half there.
     if (fence != null) return if (lines.size > 1 && lines.last().trim().let { it.isNotEmpty() && it.length < fence.length && it.all { c -> c == fence[0] } }) lines.dropLast(1).joinToString("\n") else source
