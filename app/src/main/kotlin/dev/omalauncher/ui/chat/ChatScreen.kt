@@ -242,7 +242,7 @@ internal fun ChatList(
     }
     val (pinned, others) = found.partition { it.id in store.pins }
     // Not in the list of saved ones yet, so they're put where they'll be in it.
-    val fresh = if (word.isEmpty()) store.open.filter { s -> (s.running || s.busy || s.unsent) && (folder == null || s.cwd == folder) && store.saved.none { it.id == s.id } } else emptyList()
+    val fresh = if (word.isEmpty()) store.open.filter { s -> (s.running || s.busy || s.unsent || s.held.isNotEmpty()) && (folder == null || s.cwd == folder) && store.saved.none { it.id == s.id } } else emptyList()
     val (begun, quiet) = fresh.partition { it.busy || it.asks.isNotEmpty() || it.tasks.isNotEmpty() }
     val waits = store.open.filter { it.asks.isNotEmpty() }.mapNotNull { it.id }
     val busy = store.open.filter { it.busy || it.asks.isNotEmpty() || it.tasks.isNotEmpty() }.mapNotNull { it.id } + store.elsewhere
@@ -526,6 +526,8 @@ private fun ChatRow(
             if (unread) Box(Modifier.size(10.dp).clip(CircleShape).background(tone))
         }
         val goesOn = if (id != null && session?.busy != true) store.schedule.goOnOf(id)?.let(store.schedule::nextOf) else null
+        // Fork: what waits for a connection.
+        val netWait = if (session?.busy == true) null else store.net.waits[session?.netKey ?: id]
         val draft = if (session != null) draftWords(session.draft.text.toString(), session.files) else draftWords(kept)
         val state =
             when {
@@ -533,7 +535,8 @@ private fun ChatRow(
                 session != null && session.asks.isNotEmpty() -> stringResource(R.string.chat_waits) to Tone.waiting
                 session != null && session.busy -> doing(session) to Tone.working
                 id in store.elsewhere -> stringResource(R.string.chat_elsewhere) to Tone.working
-                session != null && session.tasks.isNotEmpty() -> (if (session.tasks.size == 1) stringResource(R.string.chat_background_one, session.tasks[0].about) else stringResource(R.string.chat_background, session.tasks.size)) to Faint
+                netWait != null -> stringResource(if (netWait.words.isEmpty()) R.string.chat_net_planned else R.string.chat_net_sends) to Palette.foreground
+                session != null && session.tasks.isNotEmpty() -> (if (session.tasks.size == 1) behindFor(session.tasks[0]) else stringResource(R.string.chat_background, session.tasks.size)) to Faint
                 draft.isNotEmpty() -> stringResource(R.string.chat_draft, draft) to Palette.accent
                 goesOn != null -> stringResource(R.string.chat_go_on_planned, soon(context, goesOn.toInstant().toEpochMilli())) to Palette.foreground
                 else -> null

@@ -147,6 +147,34 @@ class ChatStore(
             File(context.noBackupFilesDir, "chat-undo"),
         )
 
+    /** Fork: chats that go on with the connection. */
+    internal val net by lazy { ChatNet(context, this) }
+
+    /** [wait] is over: there's a connection. */
+    internal fun goOnWith(wait: ChatNet.Wait) {
+        open.firstOrNull { it.netKey == wait.key }?.let { return it.goOnByNet(wait) }
+        files.execute {
+            val saved = transcript(wait.key)?.let(::describe)
+            val elsewhere = heldElsewhere(wait.key) == "busy"
+            main.post {
+                // It went on in another window, or is gone.
+                if (saved == null || wait.words.isEmpty() && (saved.at > wait.began || elsewhere)) return@post net.drop(wait.key)
+                val session =
+                    open.firstOrNull { it.id == saved.id } ?: ChatSession(context, proot, saved.id, saved.title, saved.cwd, this).also {
+                        it.load(saved.file)
+                        restoreDraft(it)
+                        open += it
+                    }
+                session.goOnByNet(wait)
+            }
+        }
+    }
+
+    /** A new chat whose first words wait for a connection since before the launcher began. */
+    internal fun openHeld(wait: ChatNet.Wait) {
+        if (open.none { it.netKey == wait.key }) open += ChatSession(context, proot, null, "", wait.cwd, this).also { it.holdAgain(wait) }
+    }
+
     val schedule by lazy { ChatSchedule(context, proot, this) }
 
     /** Begins a chat by itself, for [plan]; the last one of it goes on if it's all one chat. */
@@ -350,6 +378,7 @@ class ChatStore(
         drafts = drafts - id
         prefs.edit { for (key in listOf(OPTIONS, SUGGESTED, DRAFT, QUEUED, UNHEARD)) remove(key + id) }
         schedule.dropGoOn(id)
+        net.drop(id)
         face.forget(id)
         name.forget(id)
         files.execute {
@@ -677,7 +706,10 @@ class ChatStore(
     var shown = false
         set(value) {
             field = value
-            if (!value) return keepDrafts()
+            if (!value) {
+                for (session in open) session.remind()
+                return keepDrafts()
+            }
             undo.prepare()
             refresh()
             current?.let(::seen)
@@ -740,6 +772,7 @@ class ChatStore(
         val id = session.id.orEmpty()
         session.putBack(listOfNotNull(prefs.getString(DRAFT + id, null)), null)
         if (unread) session.putBack(unreadIn(id), unheardIn(id))
+        net.waits[id]?.let(session::holdAgain)
     }
 
     /** Said, and not read by Claude when the launcher went away. */
@@ -871,6 +904,7 @@ class ChatStore(
     fun tellCut() {
         // Notifications from before are still there.
         answerer
+        net.begin()
         prefs.edit {
             putStringSet(WORKING, workingNow.toSet())
             putString(BEHIND, JSONObject(behindNow.toMap()).toString())
@@ -1084,14 +1118,16 @@ class ChatStore(
         text: String? = null,
         ask: ChatAsk? = null,
         until: Long = 0,
+        silent: Boolean = false,
     ) {
         val id = session.id
         told -= id
         held.remove(id)?.let(main::removeCallbacks)
         if (shown && current === session) return
-        val notice = ChatNotice(id, session.title, what, text, ask, until, cwd = session.cwd)
+        val notice = ChatNotice(id, session.title, what, text, ask, until, cwd = session.cwd, silent = silent)
         if (id != null) {
-            read(id, false)
+            // Looked at, it's no news.
+            if (ask == null || !silent) read(id, false)
             told[id] = notice
             val wait = if (what != ChatNotice.What.Done) 0L else if (suggests && session.plan == null) patience else patience / 4
             if (wait > 0) return hold(id, wait)
@@ -1272,11 +1308,29 @@ class ChatStore(
     /** The app they're from, when it's there. */
     internal val name = ChatName(context, face)
 
+    /** Chats whose notification is of what it waits for or how it broke off, rather than an answer; from before the launcher began, too. */
+    private var waiting = prefs.getStringSet(TOLD_WAITS, null)?.toSet().orEmpty()
+
+    private fun waits(
+        id: String,
+        on: Boolean,
+    ) {
+        if ((id in waiting) == on) return
+        waiting = if (on) waiting + id else waiting - id
+        prefs.edit { putStringSet(TOLD_WAITS, waiting) }
+    }
+
+    /** The chat [id] went on, or what it asked is settled: that's no news any more. An answer not seen yet still is. */
+    internal fun past(id: String) {
+        if (id in waiting) hush(id)
+    }
+
     /** There's nothing left to tell of the chat [id]. */
     private fun hush(id: String) {
+        waits(id, false)
         told -= id
         held.remove(id)?.let(main::removeCallbacks)
-        context.getSystemService(NotificationManager::class.java).cancel(ChatNotice.CHANNEL, id.hashCode())
+        cancelHere(id.hashCode())
         name.cancel(id.hashCode())
     }
 
@@ -1285,10 +1339,24 @@ class ChatStore(
         again: Boolean = false,
     ) {
         answerer
+        notice.id?.let { waits(it, notice.what != ChatNotice.What.Done) }
         val code = notice.id.hashCode()
         val name = notice.title.ifEmpty { context.getString(R.string.chat_new) }
         val n = notice.build(context, face)
+        // Those from before the little app was there, or allowed, would be there twice.
+        if (!again) cancelHere(code)
         this.name.post(code, n, notice.id, name, again) { postHere(code, n, notice.id, name, again) }
+    }
+
+    private fun toldHere(nm: NotificationManager) = nm.activeNotifications.filter { it.tag == ChatNotice.CHANNEL && it.id != ChatNotice.ALL }.mapTo(HashSet()) { it.id }
+
+    private fun cancelHere(code: Int) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val there = toldHere(nm)
+        if (code !in there) return
+        nm.cancel(ChatNotice.CHANNEL, code)
+        // Not as long as there's one under it: Android takes away those with it.
+        if (there.size == 1) nm.cancel(ChatNotice.CHANNEL, ChatNotice.ALL)
     }
 
     /** From the launcher itself. [again]: in place of the one before, if that's still there. */
@@ -1306,6 +1374,7 @@ class ChatStore(
         // A new answer is heard, in place of one not read yet too.
         if (!again) nm.cancel(ChatNotice.CHANNEL, code)
         nm.notify(ChatNotice.CHANNEL, code, n)
+        if ((toldHere(nm) + code).size > 1) nm.notify(ChatNotice.CHANNEL, ChatNotice.ALL, ChatNotice.summary(context, face))
     }
 
     private val answerer by lazy {
@@ -1329,10 +1398,17 @@ class ChatStore(
             val cwd = intent.getStringExtra(ChatNotice.CWD).orEmpty()
             val until = intent.getLongExtra(ChatNotice.UNTIL, 0)
             val later = does == ChatNotice.Does.Later
-            if (later) schedule.goOnAt(id, title, cwd, until) else schedule.dropGoOn(id)
-            val notice = (told[id]?.takeIf { it.what == ChatNotice.What.Limit } ?: ChatNotice(id, title, ChatNotice.What.Limit, until = until, cwd = cwd)).copy(planned = later)
+            // Without a time it's for a connection that it waits.
+            val what = if (until > 0) ChatNotice.What.Limit else ChatNotice.What.Cut
+            val notice = (told[id]?.takeIf { it.what == what } ?: ChatNotice(id, title, what, if (until > 0) null else context.getString(R.string.chat_trouble_net), until = until, cwd = cwd)).copy(planned = later)
             told[id] = notice
-            return post(notice, again = true)
+            post(notice, again = true)
+            when {
+                until > 0 -> if (later) schedule.goOnAt(id, title, cwd, until) else schedule.dropGoOn(id)
+                !later -> open.firstOrNull { it.id == id }?.stopWaiting() ?: net.drop(id)
+                else -> open.firstOrNull { it.id == id }?.let { if (!it.busy) it.goOnLater() } ?: net.wait(id, cwd)
+            }
+            return
         }
         val session = open.firstOrNull { it.id == id }
         val ask = session?.asks?.firstOrNull { it.id == intent.getStringExtra(ChatNotice.ASK) }
@@ -1350,6 +1426,8 @@ class ChatStore(
             ChatNotice.Does.Suggestion -> if (words == prefs.getString(SUGGESTED + id, null)?.substringAfter('\n')) sayIn(id, words, hush = false)
             ChatNotice.Does.GoOn -> sayIn(id, "", hush = false, goOn = true)
             else -> {
+                // The one who asked is gone; the chat is still there to hear it.
+                if (ask == null && does == ChatNotice.Does.Say && words.isNotBlank()) return sayIn(id, words, hush = false)
                 if (session == null || ask == null) return
                 when {
                     does == ChatNotice.Does.Allow -> session.allow(ask, always = false)
@@ -1371,6 +1449,7 @@ class ChatStore(
         const val QUEUED = "queued:"
         const val UNHEARD = "unheard:"
         const val BEHIND = "behind"
+        const val TOLD_WAITS = "toldWaits"
 
         /** An update from longer ago isn't why a chat was cut off. */
         const val JUST_UPDATED_MS = 30 * 60_000L

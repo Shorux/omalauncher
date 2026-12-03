@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -82,6 +83,9 @@ internal fun Modifier.fadeOut() = graphicsLayer { compositingStrategy = Composit
 }
 
 private const val SHOWN = 5
+
+/** One thinks for a minute or two, and it runs long commands. */
+private const val SILENT_MS = 3 * 60_000L
 private const val LONG = 900
 private const val LONG_LINES = 14
 
@@ -115,7 +119,7 @@ private fun AgentRow(
             BasicText(words, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (bad(step, working)) Tone.bad else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val took = agent.ended - agent.began
-        if (agent.began > 0 && (working || took > 0)) BasicText(if (working) since(agent.began) else duration(took), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+        if (agent.began > 0 && (working || took > 0)) BasicText(if (working) runsFor(agent.began) else duration(took), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
     }
 }
 
@@ -166,6 +170,7 @@ internal fun AgentSheet(
     val working = session.atWork(step)
     val stopped = LocalContext.current.getString(R.string.chat_stopped)
     // Null is not read yet, and no file is the same as nothing done.
+    var wrote by remember(step.id) { mutableLongStateOf(0L) }
     val work by produceState<ChatAgentWork?>(null, step.id, agent.id, working) {
         var read = -1L
         while (true) {
@@ -173,6 +178,7 @@ internal fun AgentSheet(
             val found =
                 withContext(Dispatchers.IO) {
                     val file = store.agentFile(session.id, agent.id, step.id)
+                    wrote = file?.lastModified() ?: 0L
                     val size = file?.length() ?: 0
                     if (size == read) null else runCatching { if (file == null) ChatAgentWork(emptyList(), null) else agentWork(file, stopped) }.getOrNull()?.also { read = size }
                 }
@@ -186,7 +192,7 @@ internal fun AgentSheet(
         Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AgentMark(step, working)
             val took = agent.ended - agent.began
-            val time = if (agent.began == 0L) null else if (working) since(agent.began) else if (took > 0) duration(took) else null
+            val time = if (agent.began == 0L) null else if (working) runsFor(agent.began) else if (took > 0) duration(took) else null
             BasicText(
                 listOfNotNull(stateOf(step, working), time).joinToString(" · ") + steps(agent.tools),
                 Modifier.weight(1f),
@@ -194,6 +200,7 @@ internal fun AgentSheet(
             )
             if (working && agent.id.isNotEmpty() && !session.busyElsewhere) Chip(stringResource(R.string.chat_stop)) { session.stopAgent(agent) }
         }
+        if (working) Silence(R.string.chat_agent_quiet, wrote, SILENT_MS)
         if (beside.size > 1) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (one in beside) Chip(one.agent?.about.orEmpty(), one.id == step.id) { onAgent(one.id) }

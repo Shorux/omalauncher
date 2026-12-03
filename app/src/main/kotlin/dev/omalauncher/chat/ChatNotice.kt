@@ -28,6 +28,8 @@ internal data class ChatNotice(
     val files: List<String> = emptyList(),
     /** Of the only file, if it's a picture. */
     val picture: Uri? = null,
+    /** It's there, and isn't heard: nothing new, or only a part of what's waited for. */
+    val silent: Boolean = false,
 ) {
     /** Only what needs the user has a color of its own; Android draws Claude's star on it. */
     enum class What(
@@ -46,6 +48,9 @@ internal data class ChatNotice(
     enum class Does { Allow, Deny, Say, Reply, Suggestion, GoOn, Later, NotLater }
 
     private val question get() = ask?.questions?.getOrNull(ask.told.size)
+    /** Why it was cut off, if that's something the chat has words for. */
+    private fun trouble(context: Context) = if (what == What.Cut && text != null) ChatTrouble.told(context, text) else null
+
     private val onButton get() = suggested != null && suggested.length <= BUTTON
 
     /** Nothing is agreed to that wasn't there to read. */
@@ -78,15 +83,19 @@ internal data class ChatNotice(
             ask != null && what == What.Plan -> first + "\n" + plainStart(ask.detail, NOTIFIED)
             ask != null -> {
                 val step = telegramWords(context, ask) ?: stepWords(context, ask.act)
-                val detail = ask.detail.trim().let { if (it.length > NOTIFIED) it.take(NOTIFIED) + "…" else it }
+                val detail = ask.detail.trim().let { if (readable(context)) it else fit(it, room(scale(context)) - lines(first) - lines(step)) }
                 listOfNotNull(first, step, detail.takeUnless { it.isEmpty() || it.equals(step, ignoreCase = true) }).joinToString("\n")
             }
             what == What.Limit -> listOfNotNull(text ?: first, if (planned) context.getString(R.string.chat_go_on_planned, soon(context, until + LATER_MS)) else null).joinToString("\n")
+            planned -> listOf(first, (if (trouble(context) == ChatTrouble.Net) context.getString(R.string.chat_net_gone) else plainStart(text.orEmpty(), NOTIFIED)), context.getString(R.string.chat_net_planned)).filter { it.isNotEmpty() }.joinToString("\n")
             else -> listOfNotNull(first, text?.let { plainStart(it, NOTIFIED) }?.ifEmpty { null }).joinToString("\n")
         }
     }
 
-    private fun lines(text: String) = text.lines().sumOf { it.length / LINE + 1 }
+    private fun scale(context: Context) = context.resources.configuration.fontScale
+
+    /** Nothing long is agreed to from its beginning: that's done in the chat, where all of it is. */
+    private fun readable(context: Context) = ask != null && ask.fits(context.getString(what.label) + "\n" + (telegramWords(context, ask) ?: stepWords(context, ask.act)), scale(context))
 
     private fun fit(
         text: String,
@@ -97,9 +106,9 @@ internal data class ChatNotice(
         for (line in text.lines()) {
             if (left <= 0) break
             out += if (lines(line) <= left) line else line.take(left * LINE).substringBeforeLast(' ') + "…"
-            left -= lines(line)
+            left -= lines(line).coerceAtLeast(1)
         }
-        return out.joinToString("\n")
+        return out.joinToString("\n") + if (out.size < text.lines().size && out.lastOrNull()?.endsWith("…") == false) "…" else ""
     }
 
     /** Three at most: Android shows no more. */
@@ -116,7 +125,7 @@ internal data class ChatNotice(
             ask != null ->
                 listOfNotNull(
                     button(context, Does.Deny, context.getString(R.string.chat_deny)),
-                    if (ask.fitsNotification) button(context, Does.Allow, context.getString(R.string.chat_allow)) else null,
+                    if (readable(context)) button(context, Does.Allow, context.getString(R.string.chat_allow)) else open(context, context.getString(R.string.chat_notify_whole)),
                     field(context, Does.Say, context.getString(R.string.chat_notify_else), context.getString(R.string.chat_instead)),
                 )
             what == What.Limit ->
@@ -125,7 +134,17 @@ internal data class ChatNotice(
                     planned -> listOf(button(context, Does.NotLater, context.getString(R.string.chat_go_on_drop)))
                     else -> listOf(button(context, Does.Later, context.getString(R.string.chat_go_on_at, soon(context, until + LATER_MS))))
                 }
-            what == What.Cut -> listOf(button(context, Does.GoOn, context.getString(R.string.chat_continue)), reply(context))
+            what == What.Cut -> {
+                val why = trouble(context)
+                when {
+                    planned -> listOf(button(context, Does.NotLater, context.getString(R.string.chat_go_on_drop)))
+                    // It's put right in the chat.
+                    why?.stays == true -> emptyList()
+                    // There already, it goes on at once.
+                    why?.ofNet == true -> listOf(button(context, Does.Later, context.getString(R.string.chat_net_button)), reply(context))
+                    else -> listOf(button(context, Does.GoOn, context.getString(R.string.chat_continue)), reply(context))
+                }
+            }
             files.size == 1 -> listOf(file(context, share = false), file(context, share = true), reply(context))
             suggested != null -> listOf(button(context, Does.Suggestion, if (onButton) suggested else context.getString(R.string.chat_notify_send), words = suggested), reply(context))
             else -> listOf(reply(context))
@@ -188,6 +207,11 @@ internal data class ChatNotice(
         return Notification.Action.Builder(null, context.getString(if (share) R.string.chat_share else R.string.chat_notify_open), open).build()
     }
 
+    private fun open(
+        context: Context,
+        label: String,
+    ) = Notification.Action.Builder(null, label, PendingIntent.getActivity(context, code(OPEN), ChatActivity.intent(context, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build()
+
     fun build(
         context: Context,
         face: ChatFace,
@@ -211,6 +235,9 @@ internal data class ChatNotice(
                 .setOnlyAlertOnce(true)
                 // It takes a version's number for a link to open.
                 .setAllowSystemGeneratedContextualActions(false)
+                .setGroup(CHANNEL)
+                // Of a group, only its summary would be heard.
+                .setGroupAlertBehavior(if (silent) Notification.GROUP_ALERT_SUMMARY else Notification.GROUP_ALERT_ALL)
         if (id != null) n.setShortcutId(id)
         actions(context).forEach(n::addAction)
         return n.build()
@@ -218,6 +245,36 @@ internal data class ChatNotice(
 
     companion object {
         const val CHANNEL = "chat"
+
+        /** The id of what several chats are under. */
+        const val ALL = 1
+
+        /** The launcher's and the little app's alike: with two chats told of, or more, Android puts them under it. */
+        fun summary(
+            context: Context,
+            face: ChatFace,
+        ): Notification =
+            Notification
+                .Builder(context, CHANNEL)
+                .setSmallIcon(Icon.createWithBitmap(face.mark))
+                .setColor(CLAUDE)
+                .setContentTitle(context.getString(R.string.chat_title))
+                .setContentIntent(PendingIntent.getActivity(context, ALL, ChatActivity.intent(context).setAction("all"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                .setAutoCancel(true)
+                .setGroup(CHANNEL)
+                .setGroupSummary(true)
+                .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+                .setOnlyAlertOnce(true)
+                .build()
+
+        internal fun lines(
+            text: String,
+            scale: Float = 1f,
+        ) = if (text.isEmpty()) 0 else text.lines().sumOf { it.length / (LINE / scale).toInt().coerceAtLeast(1) + 1 }
+
+        /** How many of them there are. */
+        internal fun room(scale: Float) = (LINES / scale).toInt()
+
         const val ACTION = "dev.omalauncher.CHAT_ANSWER"
         const val ID = "id"
         const val DOES = "does"
@@ -237,6 +294,9 @@ internal data class ChatNotice(
         private const val LINE = 30
         private const val BESIDE_PICTURE = 3
         private const val LATER_MS = 60_000L
+
+        /** Beside [Does], with the codes of which it isn't confused: theirs are broadcasts. */
+        private const val OPEN = 1
 
         /** Where the codes of those with a field begin. */
         private const val FIELD = 100
