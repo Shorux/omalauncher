@@ -111,7 +111,7 @@ data class ChatEnded(
                 .findAll(text)
                 .map { m ->
                     fun tag(name: String) = m.groupValues[1].substringAfter("<$name>", "").substringBefore("</$name>").trim()
-                    of(tag("task-id"), tag("status"), tag("summary")).copy(tools = tag("tool_uses").toIntOrNull() ?: 0, took = tag("duration_ms").toLongOrNull() ?: 0, handed = tag("result").startsWith(HANDED)).let { if (it.handed) it else it.copy(said = plainStart(tag("result"), SAID)) }
+                    of(tag("task-id"), tag("status"), tag("summary")).copy(tools = tag("tool_uses").toIntOrNull() ?: 0, took = tag("duration_ms").toLongOrNull() ?: 0, handed = tag("result").startsWith(HANDED)).let { if (it.handed) it else it.copy(said = reportStart(tag("result"))) }
                 }.filter { it.about.isNotEmpty() }
                 .toList()
     }
@@ -356,7 +356,7 @@ class ChatThread(
     ) {
         if (origin == null || !origin.optBoolean("handback")) return
         val id = origin.optString("from")
-        val said = plainStart(origin.optString("handbackReportText"), ChatEnded.SAID)
+        val said = reportStart(origin.optString("handbackReportText"))
         val agent = agent({ it.agent?.id == id }) { it.copy(said = said, how = ChatEnded.How.Done, ended = now()) }
         if (!meanwhile) woke(listOf(ChatEnded(id, agent?.about ?: origin.optString("name"), ChatEnded.How.Done, said = said)))
     }

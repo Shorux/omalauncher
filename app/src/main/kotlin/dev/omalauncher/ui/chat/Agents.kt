@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -67,6 +68,8 @@ internal fun AgentRun(
 }
 
 private const val SHOWN = 5
+private const val LONG = 900
+private const val LONG_LINES = 14
 
 @Composable
 internal fun agentsDone(
@@ -185,7 +188,12 @@ internal fun AgentSheet(
         val report = if (working) null else work?.report
         if (report != null) {
             SheetHeading(stringResource(R.string.chat_agent_report))
-            Box(Modifier.padding(horizontal = 14.dp)) { SelectionContainer { Markdown(report, Sans) } }
+            // What it did is under it: a long one is opened to be read.
+            val long = report.length > LONG || report.count { it == '\n' } > LONG_LINES
+            var whole by remember(step.id) { mutableStateOf(false) }
+            val cut = long && !whole
+            Box(Modifier.padding(horizontal = 14.dp).then(if (cut) Modifier.heightIn(max = 320.dp).clipToBounds().clickable { whole = true } else Modifier)) { SelectionContainer { Markdown(report, Sans) } }
+            if (cut) Action(stringResource(R.string.chat_agent_whole), Palette.accent) { whole = true }
         }
         Did(store, step.id, work, working)
         if (step.detail.isNotBlank()) {

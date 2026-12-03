@@ -1055,7 +1055,7 @@ class ChatSession(
                     val call = ev.optString("parent_tool_use_id")
                     val last = ev.optJSONObject("message")?.optJSONArray("content")?.objects().orEmpty().lastOrNull { it.optString("type") == "tool_use" }
                     if (last?.optString("name") == ChatThread.HANDBACK) {
-                        talk.agent({ it.id == call }) { it.copy(said = plainStart(last.optJSONObject("input")?.optString("message").orEmpty(), ChatEnded.SAID)) }
+                        talk.agent({ it.id == call }) { it.copy(said = reportStart(last.optJSONObject("input")?.optString("message").orEmpty())) }
                     } else if (last != null) talk.agent({ it.id == call }) { it.copy(act = chatAct(last.optString("name"), last.optJSONObject("input") ?: JSONObject())) }
                 }
             "user" ->
@@ -1120,7 +1120,7 @@ class ChatSession(
                 val usage = ev.optJSONObject("usage")
                 val one = ChatEnded.of(ev.optString("task_id"), ev.optString("status"), ev.optString("summary")).copy(tools = usage?.optInt("tool_uses") ?: 0, took = usage?.optLong("duration_ms") ?: 0)
                 val report = ev.optBoolean("summary_is_report") || one.how != ChatEnded.How.Stopped && agentStep(one.id) != null
-                val over = if (report) one.copy(said = plainStart(ev.optString("summary").takeUnless { it.startsWith(ChatEnded.HANDED) }.orEmpty(), ChatEnded.SAID), about = tasks.firstOrNull { it.id == one.id }?.about ?: one.about) else one
+                val over = if (report) one.copy(said = reportStart(ev.optString("summary").takeUnless { it.startsWith(ChatEnded.HANDED) }.orEmpty()), about = tasks.firstOrNull { it.id == one.id }?.about ?: one.about) else one
                 val agent = talk.agent({ it.agent?.id == one.id }) { it.ended(over, System.currentTimeMillis()) }
                 // One Claude waited for is no news.
                 if (agent == null || agent.behind) ended += over.copy(about = agent?.about ?: over.about, said = over.said.ifEmpty { agent?.said.orEmpty() })

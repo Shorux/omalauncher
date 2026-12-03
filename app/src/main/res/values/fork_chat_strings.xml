@@ -421,4 +421,5 @@
     <string name="chat_agent_gone">The record of its work is gone.</string>
     <string name="chat_agent_report_of">Agent’s result: %1$s</string>
     <string name="chat_agent_report_bad">Agent failed: %1$s</string>
+    <string name="chat_agent_whole">Show the whole result</string>
 </resources>

@@ -472,7 +472,7 @@ class ChatShots {
         s.read(JSONObject("""{"type":"result","result":"Жду."}"""))
         assertTrue(s.atWork(s.agentStep("y1")!!))
         // Where Claude decides what's allowed, the report comes by a call of its own.
-        val report = "Сборка \"зелёная\": прошла за 7 минут, все 34 проверки на месте.\n\n- APK весит 41 МБ, на 200 КБ больше прошлого\n- предупреждений нет"
+        val report = "**Сборка: сводка**\n\nСборка \"зелёная\": прошла за 7 минут, все 34 проверки на месте.\n\n- APK весит 41 МБ, на 200 КБ больше прошлого\n- предупреждений нет"
         s.read(JSONObject().put("type", "assistant").put("parent_tool_use_id", "bg").put("message", JSONObject().put("content", use("h", "SubagentHandback", JSONObject().put("message", report)))))
         s.read(JSONObject("""{"type":"system","subtype":"task_notification","task_id":"y1","tool_use_id":"bg","status":"completed","summary":"This agent's report was delivered to you as a message from \"y1\" (its SubagentHandback call).","summary_is_report":true}"""))
         s.read(JSONObject("""{"type":"system","subtype":"background_tasks_changed","tasks":[]}"""))
@@ -525,6 +525,10 @@ class ChatShots {
         assertEquals("Ещё раз", agent(0).said)
         record.writeText(line("user", "Проверь", 1) + line("assistant", use("s1", "Read", JSONObject().put("file_path", "/root/log.txt")), 2) + line("assistant", use("s2", "SubagentHandback", JSONObject().put("message", "Отчёт **целиком**")), 3))
         assertEquals("Отчёт **целиком**", dev.omalauncher.chat.agentWork(record, "").report)
+        assertEquals("**Готово** всё", "**Готово** всё".also { assertEquals("Готово всё", dev.omalauncher.chat.reportStart(it)) })
+        assertEquals("Только заголовок", dev.omalauncher.chat.reportStart("# Только заголовок"))
+        File(own, "agent-y1.jsonl").writeText(line("user", "Проверь", 1) + line("assistant", use("s1", "Read", JSONObject().put("file_path", "/root/log.txt")), 2) + line("assistant", use("s2", "SubagentHandback", JSONObject().put("message", (1..24).joinToString("\n") { "- Проверка $it прошла, замечаний нет" })), 3))
+        shot("104-agent-long", long = true) { Over { dev.omalauncher.ui.chat.AgentSheet(store, s, "y1", {}) {} } }
     }
 
     private fun woke() {
