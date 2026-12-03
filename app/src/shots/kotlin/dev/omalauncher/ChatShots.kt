@@ -3274,6 +3274,9 @@ open class ChatShots {
 
             // Otherwise it goes on by itself, as after the launcher's update, and says nothing of it meanwhile.
             store.goesOnByNet = true
+            // The answer before was told of.
+            settle { nm.activeNotifications.isNotEmpty() }
+            nm.cancelAll()
             File(log.path + ".go").delete()
             say(s, "no net, by itself")
             until("trying") { s.retrying }
@@ -3281,11 +3284,13 @@ open class ChatShots {
             up = false
             File(log.path + ".go").writeText("")
             until("waits by itself") { !s.busy && WORK in net.waits }
-            assertEquals(0, nm.activeNotifications.size)
+            assertEquals(emptyList<String>(), nm.activeNotifications.map { it.notification.extras.toString() })
             up = true
             net.found()
             until("went on by itself") { !s.busy && heard(go) == 2 && net.waits.isEmpty() }
             // With a network there and no way to Claude, the user is told: it may take them to make one.
+            settle { nm.activeNotifications.isNotEmpty() }
+            nm.cancelAll()
             up = false
             say(s, "no net, and no way")
             until("waits for a way") { !s.busy && WORK in net.waits }
