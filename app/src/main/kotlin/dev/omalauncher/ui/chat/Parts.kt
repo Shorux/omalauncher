@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -82,8 +83,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -91,6 +98,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.omalauncher.R
 import dev.omalauncher.ui.Palette
 
 internal val Sans: TextStyle
@@ -126,7 +134,7 @@ internal fun Pill(
             .alpha(if (enabled) 1f else 0.4f)
             .clip(RoundedCornerShape(24.dp))
             .background(if (filled) color else Container)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = 48.dp)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
@@ -166,12 +174,13 @@ internal fun RoundButton(
     background: Color = Color.Transparent,
     enabled: Boolean = true,
     size: Int = 48,
+    glyph: Int = if (size < 48) 14 else 20,
     onClick: () -> Unit,
 ) {
     Box(
-        Modifier.size(size.dp).clip(CircleShape).background(background).clickable(enabled = enabled, onClick = onClick).semantics { contentDescription = about },
+        Modifier.size(size.dp).clip(CircleShape).background(background).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = about },
         contentAlignment = Alignment.Center,
-    ) { Glyph(mark, color, if (size < 48) 14 else 20) }
+    ) { Glyph(mark, color, glyph) }
 }
 
 /** Drawn rather than from a font, so each sits in the middle of its button. */
@@ -244,24 +253,28 @@ internal fun Field(
     state: TextFieldState,
     hint: String,
     modifier: Modifier,
-    lines: Int = 7,
+    lines: Int = LINES,
+    input: InputTransformation? = null,
+    /** How many there are, when they're drawn. */
+    onLines: ((Int) -> Unit)? = null,
 ) {
     BasicTextField(
         state = state,
         modifier = modifier,
+        inputTransformation = input,
+        onTextLayout = onLines?.let { tell -> { drawn -> drawn()?.let { tell(it.lineCount) } } },
         lineLimits = if (lines == 1) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = lines),
         textStyle = Sans,
         cursorBrush = SolidColor(Palette.accent),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         decorator = { inner ->
             Box {
-                if (state.text.isEmpty()) BasicText(hint, style = Sans.copy(color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (state.text.isEmpty()) BasicText(hint, style = Sans.copy(color = Faint), maxLines = if (lines == 1) 1 else 2, overflow = TextOverflow.Ellipsis)
                 inner()
             }
         },
     )
 }
-
 
 /** A sheet at its top goes down with the finger, and away when let go of far enough or fast. */
 private class Pull : NestedScrollConnection {
@@ -319,10 +332,16 @@ internal fun Sheet(
     val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
     LaunchedEffect(pull.gone) { if (pull.gone) dismiss() }
-    Box(
-        Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.4f * (1 - away.value) * (1 - pull.by / pull.height)) }.clickable(interactionSource = null, indication = null) { scope.launch { pull.leave() } },
-        contentAlignment = Alignment.BottomCenter,
-    ) {
+    val close = stringResource(R.string.chat_close)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        // Beside the sheet, not around it: what's pressed takes all that's in it as its own words.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawBehind { drawRect(Color.Black, alpha = 0.4f * (1 - away.value) * (1 - pull.by / pull.height)) }
+                .clickable(interactionSource = null, indication = null, role = Role.Button) { scope.launch { pull.leave() } }
+                .semantics { contentDescription = close },
+        )
         Column(
             Modifier
                 .fillMaxWidth()
@@ -332,21 +351,23 @@ internal fun Sheet(
                 .graphicsLayer { translationY = away.value * size.height + pull.by }
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                 .background(Container.compositeOver(Palette.background))
-                .clickable(interactionSource = null, indication = null) {}
+                // Touches stay in it, without it being something to press.
+                .pointerInput(Unit) { detectTapGestures {} }
+                .semantics { paneTitle = title }
                 .nestedScroll(pull)
                 .verticalScroll(rememberScrollState())
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).size(32.dp, 4.dp).clip(CircleShape).background(Palette.foreground.copy(alpha = 0.3f)))
-            BasicText(title, Modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 10.dp), style = Sans.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold), maxLines = 4, overflow = TextOverflow.Ellipsis)
+            BasicText(title, Modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 10.dp).semantics { heading() }, style = Sans.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold), maxLines = 4, overflow = TextOverflow.Ellipsis)
             content()
         }
     }
 }
 
 @Composable
-internal fun SheetHeading(text: String) = BasicText(text, Modifier.padding(start = 14.dp, top = 14.dp, bottom = 6.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
+internal fun SheetHeading(text: String) = BasicText(text, Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp).semantics { heading() }, style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
 
 @Composable
 internal fun Choice(
@@ -354,16 +375,28 @@ internal fun Choice(
     about: String?,
     on: Boolean,
     onClick: () -> Unit,
+) = Choice(title, about, on, one = false, onClick = onClick)
+
+/** [one]: of several to pick from, rather than a way somewhere. */
+@Composable
+internal fun Choice(
+    title: String,
+    about: String?,
+    on: Boolean,
+    one: Boolean,
+    onClick: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Palette.accent.copy(alpha = 0.22f) else Color.Transparent).semantics { if (on) selected = true }.clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 9.dp),
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Palette.accent.copy(alpha = 0.22f) else Color.Transparent).then(if (one) Modifier.selectable(on, role = Role.RadioButton, onClick = onClick) else Modifier.semantics { if (on) selected = true }.clickable(role = Role.Button, onClick = onClick)).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             BasicText(title, style = Sans.copy(fontWeight = FontWeight.Medium))
-            if (!about.isNullOrEmpty()) BasicText(about, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+            // Plain on the chosen one's color, too.
+            if (!about.isNullOrEmpty()) BasicText(about, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (on) Palette.foreground.copy(alpha = 0.9f) else Faint))
         }
-        if (on) Glyph(Mark.Check, Palette.accent, 18)
+        // Its place is kept, so the words don't move.
+        if (one) Box(Modifier.padding(start = 10.dp).size(18.dp)) { if (on) Glyph(Mark.Check, Palette.foreground, 18) } else if (on) Glyph(Mark.Check, Palette.accent, 18)
     }
 }
 
@@ -428,10 +461,14 @@ internal fun Chip(
     on: Boolean = false,
     onClick: () -> Unit,
 ) {
-    Box(Modifier.clip(RoundedCornerShape(20.dp)).background(if (on) Palette.accent else Container).semantics { if (on) selected = true }.clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Box(Modifier.clip(RoundedCornerShape(20.dp)).background(if (on) Palette.accent else Container).semantics { if (on) selected = true }.clickable(role = Role.Button, onClick = onClick).heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
         BasicText(text, Modifier.widthIn(max = 220.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (on) Palette.background else Palette.foreground), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** A few plain words of what something means. */
+@Composable
+internal fun Meaning(text: String) = BasicText(text, Modifier.padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
 
 @Composable
 internal fun Meter(
@@ -439,7 +476,7 @@ internal fun Meter(
     value: String,
     percent: Int,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             BasicText(title, Modifier.padding(end = 12.dp), style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp))
             BasicText(value, style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))

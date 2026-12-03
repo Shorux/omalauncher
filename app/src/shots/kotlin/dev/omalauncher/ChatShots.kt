@@ -11,6 +11,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import dev.omalauncher.ui.chat.AnswerMenu
+import dev.omalauncher.ui.chat.Picked
+import dev.omalauncher.ui.chat.best
+import dev.omalauncher.ui.chat.fit
+import dev.omalauncher.ui.chat.fitPath
+import dev.omalauncher.ui.chat.put
+import dev.omalauncher.ui.chat.spoken
 import dev.omalauncher.ui.chat.ReadyScreen
 import dev.omalauncher.ui.chat.ReadySheet
 import dev.omalauncher.chat.ChatName
@@ -190,6 +196,7 @@ open class ChatShots {
             "reading" to ::reading,
             "markdown" to ::markdown,
             "steps" to ::steps,
+            "writing" to ::writing,
             "offline" to ::offline,
             "toldRight" to ::toldRight,
             "behindLong" to ::behindLong,
@@ -216,6 +223,11 @@ open class ChatShots {
         context.getSharedPreferences("chat", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("chat-name", Context.MODE_PRIVATE).edit().clear().commit()
         Palette.apply(DARK)
+        // The phone hears, so the microphone is there.
+        val speaks = ComponentName(context, "dev.omalauncher.SpeakNow")
+        shadowOf(context.packageManager).addActivityIfNotPresent(speaks)
+        shadowOf(context.packageManager).addIntentFilterForActivity(speaks, android.content.IntentFilter(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { addCategory(android.content.Intent.CATEGORY_DEFAULT) })
+        shadowOf(context.applicationContext as Application).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
         context.applicationInfo.nativeLibraryDir = File(context.filesDir, "native").path
         store = ChatStore(context, Proot(context))
         // Only [toldWhole] is about that.
@@ -2105,6 +2117,161 @@ open class ChatShots {
         shot("59-big-details-whole") { Over { Details(store, w, {}, {}, {}) {} } }
     }
 
+    /** What's written, how it's seen while it is, and what goes with it. */
+    private fun writing() {
+        fun said(
+            text: String,
+            cursor: Int?,
+            words: String,
+        ): String {
+            val field = androidx.compose.foundation.text.input.TextFieldState(text, androidx.compose.ui.text.TextRange(cursor ?: 0))
+            field.put(spoken(field, cursor != null, words))
+            return field.text.substring(0, field.selection.start) + "|" + field.text.substring(field.selection.start)
+        }
+        assertEquals("Сделай|", said("", null, " Сделай "))
+        assertEquals("Сделай значок|", said("Сделай", null, "значок"))
+        assertEquals("Сделай большой| значок", said("Сделай значок", 6, "большой"))
+        assertEquals("Сделай большой| значок", said("Сделай значок", 7, "большой"))
+        assertEquals("Сделай значок|, потом проверь", said("Сделай, потом проверь", 6, "значок"))
+        assertEquals("Сделай|", said("Сделай", 6, ""))
+
+        val names = listOf("compact", "context", "code-review", "security-review", "recap")
+        val about = mapOf("compact" to "Сжать разговор", "recap" to "Итог чата")
+
+        fun offered(
+            typed: String,
+            vararg used: String,
+        ) = best(names, used.toList(), { it }) { fit(typed, it, about[it].orEmpty()) }
+        assertEquals(names, offered(""))
+        assertEquals(listOf("recap", "compact"), offered("", "recap").take(2))
+        assertEquals(listOf("context", "compact", "code-review"), offered("co", "context").take(3))
+        assertEquals(listOf("code-review", "security-review"), offered("rev"))
+        assertEquals(listOf("compact"), offered("сжа"))
+        assertEquals(listOf("code-review"), offered("crev"))
+        assertEquals(emptyList<String>(), offered("xyz"))
+        val paths = listOf("README.md", "widgets/weather.owl", "web/index.html")
+        assertEquals(listOf("widgets/weather.owl", "web/index.html"), best(paths, emptyList(), { it }) { fitPath("we", it) })
+        assertEquals(listOf("widgets/weather.owl"), best(paths, emptyList(), { it }) { fitPath("wthr", it) })
+        for (n in 1..20) Picked.add(context, "test", "$n")
+        Picked.add(context, "test", "15")
+        assertEquals(listOf("15", "20", "19"), Picked.of(context, "test").take(3))
+        assertEquals(12, Picked.of(context, "test").size)
+
+        // More than the field shows, and what's being said is in sight.
+        shot("157-heard") {
+            Box(Modifier.fillMaxSize().background(Palette.background).padding(top = 80.dp)) {
+                dev.omalauncher.ui.chat.Heard(dev.omalauncher.ui.chat.Spoken(LONG_MESSAGE + "\n" + LONG_MESSAGE, 315, 315, "и сразу скажи словами, что изменилось в каждой плитке"), "Слушаю…", false, Modifier.padding(16.dp)) {}
+            }
+        }
+        val nameless = ArrayList<String>()
+        org.robolectric.RuntimeEnvironment.setQualifiers("+w360dp-h800dp")
+        try {
+            var s = opened()
+            LiveScreen(context, out).use { screen ->
+                screen.show(keyboard = 290) { App() }
+                nameless += screen.nameless()
+                assertFalse(screen.has("На весь экран"))
+                val line = screen.y("Сообщение")
+                screen.type(LONG_MESSAGE)
+                assertTrue(screen.y("Отправить") >= line)
+                screen.shows("На весь экран")
+                screen.picture("150-long-message")
+                val there = screen.y("Сделал: было 28")
+                screen.press("На весь экран")
+                screen.shows("Первое: погода")
+                screen.picture("151-long-whole")
+                screen.press("Свернуть")
+                assertEquals("the talk is where it was", there, screen.y("Сделал: было 28"), 1f)
+
+                // As much as that at once is a file, and what was written stays.
+                val before = s.draft.text.toString()
+                screen.type("строка журнала\n".repeat(400))
+                settle { s.files.size == 1 }
+                assertEquals(before, s.draft.text.toString())
+                assertTrue(s.files.single(), s.files.single().endsWith("-Вставка.txt"))
+                assertEquals("строка журнала\n".repeat(400), store.file(s.files.single())!!.readText())
+
+                // Dictated: thrown away, then sent with what's written.
+                s.draft.edit { replace(0, length, "Поправь отступы") }
+                s.files.clear()
+                screen.pass()
+                screen.press("Надиктовать")
+                screen.shows("Отмена")
+                nameless += screen.nameless()
+                screen.picture("153-dictating")
+                screen.press("Отмена")
+                assertEquals("Поправь отступы", s.draft.text.toString())
+                screen.press("Надиктовать")
+                screen.press("Закончить диктовку")
+                screen.shows("Дописываю")
+                dev.omalauncher.voice.Speech.spoken("и проверь")
+                screen.pass()
+                assertEquals("Поправь отступы и проверь", s.draft.text.toString())
+                val sent = s.said
+                screen.press("Надиктовать")
+                screen.press("Отправить")
+                assertEquals("it waits for the last words", "Поправь отступы и проверь", s.draft.text.toString())
+                dev.omalauncher.voice.Speech.spoken("на плитке")
+                screen.pass()
+                assertEquals("sent once, with them", sent + 1, s.said)
+                // There's no Claude here to take it, so it's in the field again.
+                settle { !s.busy }
+                assertEquals("Поправь отступы и проверь на плитке", s.draft.text.toString())
+            }
+
+            Palette.apply(LIGHT)
+            store.show(null)
+            chats()
+            Palette.apply(LIGHT)
+            s = opened()
+            val dir = File(context.filesDir, "arch/root/Downloads/chat").apply { mkdirs() }
+            val picture = Bitmap.createBitmap(300, 600, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF305070.toInt()) }
+            File(dir, "1796318590829-Экран.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File(dir, "1796318590830-Отчёт за ноябрь.pdf").writeText("x".repeat(120_000))
+            s.files += listOf("/root/Downloads/chat/1796318590829-Экран.png", "/root/Downloads/chat/1796318590830-Отчёт за ноябрь.pdf")
+            LiveScreen(context, out).use { screen ->
+                screen.show(keyboard = 290) { App() }
+                screen.type("Сравни")
+                screen.pass(60)
+                nameless += screen.nameless()
+                screen.picture("152-attached-light")
+                screen.press("Убрать: Экран.png")
+                assertEquals(1, s.files.size)
+                screen.press("Opus 5.5")
+                screen.shows("Глубина размышлений")
+                screen.picture("154-model-light")
+                nameless += screen.nameless()
+            }
+            // Only over an empty field is it said how full the context is.
+            s.draft.edit { replace(0, length, "") }
+            s.files.clear()
+            store.show(null)
+            s = filledTo(880_000)
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                screen.shows("Контекст заполнен на 88%")
+                screen.picture("155-context-nearly-light")
+                screen.press("Что делать")
+                screen.shows("Сжать контекст")
+                screen.picture("156-context-full-light")
+                nameless += screen.nameless()
+            }
+        } finally {
+            org.robolectric.RuntimeEnvironment.setQualifiers("+w384dp-h857dp")
+        }
+        assertEquals(emptyList<String>(), nameless)
+    }
+
+    /** The chat as it is with so much in its context, of a million. */
+    private fun filledTo(tokens: Int): ChatSession {
+        val file = store.saved.first { it.id == WORK }.file
+        val line = JSONObject(file.readLines().last { "\"type\":\"assistant\"" in it })
+        file.appendText(line.put("parentUuid", line.getString("uuid")).put("uuid", "context-$tokens").apply { getJSONObject("message").put("model", "claude-opus-5-5").put("usage", JSONObject("""{"input_tokens":$tokens,"output_tokens":0}""")) }.toString() + "\n")
+        store.learnRoom("claude-opus-5-5[1m]", 1_000_000)
+        store.refresh()
+        return opened().also { s -> settle { s.context100 == tokens / 10_000 } }
+    }
+
     /** Another launcher over the same files, as after its update. */
     private fun anew(count: Int) {
         store = ChatStore(context, Proot(context))
@@ -3177,6 +3344,8 @@ open class ChatShots {
                         out(type="result", is_error=False, result="")
                         if queue: begin(queue.pop(0))
             """.trimIndent()
+        val LONG_MESSAGE = "Первое: погода на узкой плитке. Текст прилипает к краю, а влажность уезжает на вторую строку.\n\nВторое: музыка. Обложку сделай крупнее, название пусть занимает две строки, если не влезает в одну.\n\nТретье: проверь обе плитки в светлой и тёмной теме и покажи картинками, что получилось."
+
         const val LISTS =
             "## Что осталось\n\n1. **Виджет погоды.** Отступы готовы, осталось проверить:\n   - узкую плитку;\n   - светлую тему, её файл `~/.config/omalauncher/style/style.toml:12`.\n\n   Проверяется одной командой:\n\n   ```sh\n   owl-check weather.owl --width 320 --theme light --out /tmp/weather-light.png\n   ```\n\n2. **Резервная копия.** Лежит в [архиве за ноябрь](/sdcard/Download/Копия (2).zip).\n10. Последнее\n\n" +
                 "Письмо можно отправить так:\n\n> **Привет!**\n>\n> - виджет готов\n> - копия сделана\n>\n> Подробности на https://example.com/wiki/Погода_(виджет).\n\n- [x] Отступы\n- [ ] Светлая тема"

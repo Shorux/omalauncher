@@ -2,10 +2,15 @@ package dev.omalauncher.ui.chat
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +24,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -43,7 +49,7 @@ internal fun LimitsButton(
     val about = stringResource(R.string.chat_limits) + if (used != null) ", $used%" else ""
     val track = Palette.foreground.copy(alpha = 0.22f)
     val color = fullness(used ?: 0)
-    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick).semantics { contentDescription = about }, contentAlignment = Alignment.Center) {
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = about }, contentAlignment = Alignment.Center) {
         Box(
             Modifier.size(30.dp).drawBehind {
                 val w = 2.5.dp.toPx()
@@ -73,15 +79,45 @@ internal fun Limits(
         val reset = if (limit.resetsAt > 0) DateUtils.getRelativeTimeSpanString(limit.resetsAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString().replaceFirstChar { it.lowercase() } else ""
         Meter(stringResource(limit.label), stringResource(R.string.chat_limit_value, limit.percent, reset), limit.percent)
     }
-    if (session.context100 >= 0) {
-        SheetHeading(stringResource(R.string.chat_limits_here))
-        Meter(stringResource(R.string.chat_context), stringResource(R.string.chat_context_value, session.contextTokens / 1000, session.context100), session.context100)
+    if (limits.isEmpty()) Meaning(stringResource(R.string.chat_limits_later))
+    val full = session.context100
+    SheetHeading(stringResource(R.string.chat_limits_here))
+    if (full < 0) {
+        Meaning(stringResource(R.string.chat_context_later))
+    } else {
+        Meter(stringResource(R.string.chat_context), stringResource(R.string.chat_context_value, session.contextTokens / 1000, full), full)
+        Meaning(stringResource(R.string.chat_context_is) + " " + stringResource(if (full >= FULL) R.string.chat_context_full else if (full >= FILLING) R.string.chat_context_filling else R.string.chat_context_free))
     }
-    if (limits.isEmpty() || session.context100 < 0) BasicText(stringResource(if (limits.isEmpty()) R.string.chat_context_later else R.string.chat_context_only_later), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
-    if (session.id != null && !session.busy) {
-        Action(stringResource(R.string.chat_compact), icon = ChatIcons.Compress) {
-            onDismiss()
-            session.compact()
-        }
+    if (session.id == null) return@Sheet
+    val compact = {
+        onDismiss()
+        session.compact()
+    }
+    when {
+        session.busy || session.busyElsewhere -> Meaning(stringResource(R.string.chat_compact_busy))
+        // When it's time for it, it's the thing to do here.
+        full >= FILLING -> Pill(stringResource(R.string.chat_compact), Modifier.fillMaxWidth().padding(top = 6.dp), filled = true, onClick = compact)
+        else -> Action(stringResource(R.string.chat_compact), icon = ChatIcons.Compress, onClick = compact)
+    }
+}
+
+private const val FILLING = 60
+private const val FULL = 85
+
+/** Said over the field only when it's time to do something about it. */
+@Composable
+internal fun NearlyFull(
+    session: ChatSession,
+    onLimits: () -> Unit,
+) {
+    if (session.context100 < FULL || session.id == null || session.busy || session.busyElsewhere || session.loading || session.editing != null) return
+    Row(
+        Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onLimits).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Spot(Tone.waiting)
+        BasicText(stringResource(R.string.chat_context_nearly, session.context100), Modifier.weight(1f, fill = false), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp))
+        BasicText(stringResource(R.string.chat_context_what), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
     }
 }

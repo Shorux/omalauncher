@@ -112,7 +112,7 @@ internal fun RecentRow(
     others: @Composable () -> Unit,
 ) {
     if (photos?.isEmpty() == true) {
-        BasicText(stringResource(R.string.chat_recent_none), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
+        Meaning(stringResource(R.string.chat_recent_none))
         return others()
     }
     val chosen = remember { mutableStateListOf<Uri>() }

@@ -16,7 +16,7 @@
     <string name="chat_loading">Открываю чат…</string>
     <string name="chat_hello">Что будем делать?</string>
     <string name="chat_copy">Копировать</string>
-    <string name="chat_message">Сообщение для Claude</string>
+    <string name="chat_message">Сообщение</string>
     <string name="chat_attach">Прикрепить</string>
     <string name="chat_send">Отправить</string>
     <string name="chat_stop">Остановить</string>
@@ -88,8 +88,8 @@
     <string name="chat_idea_files">Разбери мои последние загрузки</string>
     <string name="chat_context_short">контекст %1$d%%</string>
     <string name="chat_context">Контекст</string>
-    <string name="chat_context_value">%1$d тыс. токенов, %2$d%%</string>
-    <string name="chat_context_later">Контекст и лимиты появятся, когда Claude запустится.</string>
+    <string name="chat_context_value">%2$d%%, %1$d тыс. токенов</string>
+    <string name="chat_context_later">Заполнение этого чата появится, когда Claude запустится.</string>
     <string name="chat_limit_5h">Лимит на 5 часов</string>
     <string name="chat_limit_7d">Лимит на неделю</string>
     <string name="chat_limit_value">%1$d%%, сброс %2$s</string>
@@ -228,9 +228,8 @@
     <string name="chat_file_back_same">Сейчас файл такой же, каким был до этого.</string>
     <string name="chat_file_back_unknown">Вернуть нельзя: копии из того времени нет.</string>
     <string name="chat_file_back_done">Файл снова такой, каким был до этого.</string>
-    <string name="chat_limits">Лимиты</string>
+    <string name="chat_limits">Лимиты и контекст</string>
     <string name="chat_limits_here">Этот чат</string>
-    <string name="chat_context_only_later">Контекст этого чата появится, когда Claude запустится.</string>
     <plurals name="chat_steps">
         <item quantity="one">%1$d действие</item>
         <item quantity="few">%1$d действия</item>
@@ -302,10 +301,10 @@
     <string name="chat_ready_front">Поставить первой</string>
     <string name="chat_editing_elsewhere">Начнётся новый чат, этот останется как есть</string>
     <string name="chat_ready">Подсказки и просьбы</string>
-    <string name="chat_ready_about">Видны над пустым полем всегда. Нажатие отправляет просьбу, удержание открывает её настройки.</string>
+    <string name="chat_ready_about">Всегда над пустым полем. Удержание открывает настройки просьбы.</string>
     <string name="chat_ready_own">Свои просьбы</string>
     <string name="chat_suggest">Подсказывать, что ответить</string>
-    <string name="chat_suggest_about">После ответа Claude предлагает следующее сообщение по смыслу разговора. Нажатие отправляет его, удержание ставит в поле, чтобы поправить.</string>
+    <string name="chat_suggest_about">Следующее сообщение по смыслу разговора. Нажатие отправит его, удержание поставит в поле.</string>
     <string name="chat_suggested_change">Поправить перед отправкой</string>
     <string name="chat_notify_suggested">Подсказка: %1$s</string>
     <string name="chat_notify_send">Отправить подсказку</string>
@@ -458,7 +457,6 @@
     <string name="chat_unheard">Последнее сообщение он не прочёл: слова снова в поле.</string>
     <string name="chat_mode_refused">С этой моделью режим «%1$s» недоступен</string>
     <string name="chat_copying">Прикрепляется: %1$d</string>
-    <string name="chat_detach">Убрать</string>
     <string name="chat_asks_more">После этого ждут ещё: %1$d</string>
     <string name="chat_ask_unseen">Слишком длинно, здесь показано не всё. Осталось знаков: %1$d</string>
     <string name="chat_question">Вопрос Claude</string>
@@ -472,6 +470,25 @@
     <string name="chat_steps_before">Показать ещё %1$d, что раньше</string>
     <string name="chat_step_picture">картинка</string>
     <string name="chat_step_schedule">Меняет расписание</string>
+    <string name="chat_close">Закрыть</string>
+    <string name="chat_look">Посмотреть</string>
+    <string name="chat_detach_one">Убрать: %1$s</string>
+    <string name="chat_field_whole">На весь экран</string>
+    <string name="chat_pasted">Вставка</string>
+    <string name="chat_pasted_about">Длинный текст прикреплён файлом</string>
+    <string name="chat_dictate_done">Закончить диктовку</string>
+    <string name="chat_dictate_finishing">Дописываю…</string>
+    <string name="chat_dictate_preparing">Готовлюсь…</string>
+    <string name="chat_attach_clipboard">Картинка из буфера обмена</string>
+    <string name="chat_effort_about">Чем глубже, тем точнее ответ, но он дольше и быстрее тратит лимит.</string>
+    <string name="chat_limits_later">Лимиты появятся, когда Claude запустится.</string>
+    <string name="chat_context_is">Это всё, что Claude помнит из чата. Чем больше, тем быстрее уходит лимит.</string>
+    <string name="chat_context_free">Места хватает, делать ничего не нужно.</string>
+    <string name="chat_context_filling">Новое дело лучше начать в новом чате. А здесь контекст пора сжать: Claude запомнит главное, подробности забудет.</string>
+    <string name="chat_context_full">Скоро Claude сожмёт контекст сам, даже посреди работы. Лучше сейчас: главное он запомнит, подробности забудет.</string>
+    <string name="chat_context_nearly">Контекст заполнен на %1$d%%</string>
+    <string name="chat_compact_busy">Сжать контекст можно, когда Claude закончит.</string>
+    <string name="chat_context_what">Что делать</string>
     <!-- Fork: без связи -->
     <string name="chat_net_none">Нет сети</string>
     <string name="chat_net_gone">Нет связи с Claude.</string>
