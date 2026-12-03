@@ -57,7 +57,7 @@ internal class Reading(
     ) {
         val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return
         // At the very bottom there'd be nothing of them to see.
-        val from = if (by > 0) maxOf(row.offset, list.layoutInfo.viewportSize.height / 5) else row.offset
+        val from = if (by > 0) maxOf(row.offset, list.layoutInfo.viewportSize.height / 8) else row.offset
         list.requestScrollToItem((row.index + by).coerceAtLeast(0), -from)
     }
 
