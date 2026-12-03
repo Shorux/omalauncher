@@ -690,8 +690,8 @@ open class ChatShots {
         println("updated: " + after.open.map { said(it) + it.queued.map { q -> q.message } + it.draft.text })
         assertTrue(go in said(two))
         // Claude isn't told by itself of what was in the background.
-        val three = after.open.first { it.id == id(3) }
-        assertTrue("${said(three)}", said(three).any { it.startsWith(go) && "Жду сборку" in it })
+        val third = after.open.first { it.id == id(3) }
+        assertTrue("${said(third)}", said(third).any { it.startsWith(go) && "Жду сборку" in it })
         val all = said(two) + two.queued.map { it.message } + two.draft.text.toString()
         assertEquals("$all", 1, all.count { "И проверь размер" in it })
         assertTrue("$all", "Черновик" in two.draft.text)
