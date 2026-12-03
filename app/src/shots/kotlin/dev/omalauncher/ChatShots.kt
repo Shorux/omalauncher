@@ -203,6 +203,7 @@ open class ChatShots {
             "offline" to ::offline,
             "toldRight" to ::toldRight,
             "behindLong" to ::behindLong,
+            "settings" to ::settings,
             // The last: it changes the screen.
             "biggest" to ::biggest,
             "listedBig" to ::listedBig,
@@ -1521,7 +1522,7 @@ open class ChatShots {
         name.refuse()
         assertTrue(!name.offered && name.unfinished)
         val refusing = opened()
-        shot("72-name-details") { Over { Details(store, refusing, {}, {}, {}) {} } }
+        shot("72-name-settings") { Over { dev.omalauncher.ui.chat.SettingsScreen(store) {} } }
         store.show(null)
         shadowOf(nm).setNotificationsEnabled(true)
         name.look()
@@ -1830,6 +1831,89 @@ open class ChatShots {
         settle { store.saved.size == 6 }
         store.openSaved(store.saved.first { it.id == id(9) })
         return store.current!!.also { s -> settle { !s.loading && s.items.isNotEmpty() } }
+    }
+
+    /** For all chats: each choice does what it says, and what's under them is as it was. */
+    private fun settings() {
+        val claude = File(context.filesDir, "arch/root/.claude")
+        val file = File(claude, "settings.json")
+        file.writeText("{\n  \"theme\": \"dark\",\n  \"hooks\": {\"Stop\": [{\"command\": \"~/a/b \\\"c\\\"\"}]}\n}\n")
+        File(context.filesDir, "arch/root/.claude.json").writeText("""{"oauthAccount":{"emailAddress":"name@example.com"}}""")
+        File(context.filesDir, "arch/root/shop").mkdirs()
+        store.refresh()
+        settle { store.saved.isNotEmpty() }
+        val before = store.openNew()
+        assertEquals(dev.omalauncher.chat.ChatMode.Ask, before.mode)
+        store.show(null)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.picture("172-list-gear")
+            screen.press("Настройки")
+            settle { screen.pass(2); screen.has("name@example.com") && screen.has("30 дней") && !screen.has("Считаю") }
+            screen.picture("173-settings")
+            screen.press("Разрешения")
+            screen.shows("Как выбрано последним")
+            screen.picture("174-settings-mode")
+            screen.press("Решает сам")
+            screen.back()
+            assertEquals(dev.omalauncher.chat.ChatMode.Auto, store.newMode)
+            assertEquals("the one that's opened and not begun, too", dev.omalauncher.chat.ChatMode.Auto, before.mode)
+            screen.press("Модель")
+            screen.picture("175-settings-model")
+            screen.press("Sonnet 5.5")
+            screen.press("Высокая")
+            screen.back()
+            screen.shows("Sonnet 5.5 · ")
+            assertEquals(listOf("sonnet", "high"), listOf(before.model, before.effort))
+            assertEquals("a chat that's there keeps its own", dev.omalauncher.chat.ChatMode.Ask, store.optionsOf(WORK).mode)
+            screen.press("Переносить строки команд")
+            screen.press("10 с")
+            assertEquals(listOf(true, 10), listOf(store.wraps, store.pause))
+            screen.scroll(-2000f)
+            screen.picture("176-settings-end")
+            screen.press("Об ответах")
+            assertFalse(store.tellsAnswers)
+            screen.press("Год")
+            settle { store.held.days() == 365 }
+            assertEquals("{\n  \"theme\": \"dark\",\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"command\": \"~/a/b \\\"c\\\"\"\n      }\n    ]\n  },\n  \"cleanupPeriodDays\": 365\n}\n", file.readText())
+            // One that isn't to be understood stays as it is.
+            file.writeText("{ broken")
+            assertFalse(store.held.days(30))
+            assertEquals("{ broken", file.readText())
+            screen.press("Лимиты")
+            screen.picture("177-settings-limits")
+            screen.back()
+            Palette.apply(LIGHT)
+            screen.pass()
+            screen.picture("178-settings-light")
+            Palette.apply(DARK)
+            assertEquals(emptyList<String>(), screen.nameless())
+            screen.back()
+            assertFalse("back at the list", screen.has("Переносить строки команд"))
+            // From a chat, which is there after it.
+            store.openSaved(store.saved.first { it.id == WORK })
+            screen.pass()
+            screen.press("О чате")
+            screen.picture("179-details")
+            screen.press("Размер текста, мысли")
+            screen.shows("Новые чаты")
+            screen.back()
+            assertEquals(WORK, store.current?.id)
+        }
+        // Of an answer there's no word, and of a question there is.
+        val nm = context.getSystemService(android.app.NotificationManager::class.java)
+        nm.cancelAll()
+        val s = store.current!!
+        settle { !s.loading }
+        store.shown = false
+        stream(s, """{"type":"message_start"}""")
+        s.read(JSONObject().put("type", "result").put("result", ANSWER))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0, nm.activeNotifications.size)
+        assertTrue("it's marked in the list", WORK in store.unread)
+        asks(s, "Bash", JSONObject().put("command", "ls"))
+        settle { nm.activeNotifications.isNotEmpty() }
+        store.shown = true
     }
 
     /** What's read stays where it is while more is written and cards open, and at the end the newest is in sight. */

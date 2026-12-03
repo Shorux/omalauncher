@@ -122,7 +122,7 @@ internal fun Composer(
         finishing = false
         sends = false
         // Pauses to think are part of it.
-        speech.start(hold = true, quietStop = QUIET_MS, waitStop = 8000) {
+        speech.start(hold = true, quietStop = store.pause * 1000L, waitStop = 8000) {
             write(it)
             if (sends) send()
             finishing = false
@@ -261,9 +261,6 @@ internal fun Composer(
 }
 
 private const val KEEP_MS = 800L
-
-/** One thinks for a while between two sentences. */
-private const val QUIET_MS = 5000L
 
 @Composable
 private fun Option(
@@ -457,37 +454,55 @@ internal fun Options(
     }
     if (of == OptionsOf.Mode) return@Sheet
     if (of == OptionsOf.All) SheetHeading(stringResource(R.string.chat_options_model))
+    Models(store, session.model, true, session.effort, session::chooseModel, session::chooseEffort)
+}
+
+internal fun effortsOf(
+    store: ChatStore,
+    model: String?,
+) = store.models.firstOrNull { it.id == (model ?: "default") }?.efforts.orEmpty()
+
+/** [model] null is Claude Code's own choice; [chosen]: whether it's any of them. */
+@Composable
+internal fun Models(
+    store: ChatStore,
+    model: String?,
+    chosen: Boolean,
+    effort: String?,
+    onModel: (String?) -> Unit,
+    onEffort: (String?) -> Unit,
+) {
     if (store.models.isEmpty()) Meaning(stringResource(R.string.chat_models_later))
     // The newest go by short names; older ones by their whole.
     val (older, newest) = store.models.partition { it.id.startsWith("claude-") }
-    var all by remember { mutableStateOf(older.any { it.id == session.model }) }
-    for (model in if (all) newest + older else newest) {
-        val id = model.id.takeIf { it != "default" }
+    var all by remember { mutableStateOf(older.any { it.id == model }) }
+    for (one in if (all) newest + older else newest) {
+        val id = one.id.takeIf { it != "default" }
         val about =
-            when (model.id) {
+            when (one.id) {
                 "default" -> store.modelName(null) + " · " + stringResource(R.string.chat_model_default_about)
                 "opus" -> stringResource(R.string.chat_model_opus)
                 "fable" -> stringResource(R.string.chat_model_fable)
                 "sonnet" -> stringResource(R.string.chat_model_sonnet)
                 "haiku" -> stringResource(R.string.chat_model_haiku)
-                else -> model.about
+                else -> one.about
             }
-        Choice(if (id == null) stringResource(R.string.chat_model_default) else model.name, about, session.model == id, one = true) { session.chooseModel(id) }
+        Choice(if (id == null) stringResource(R.string.chat_model_default) else one.name, about, chosen && model == id, one = true) { onModel(id) }
     }
     if (!all && older.isNotEmpty()) Action(stringResource(R.string.chat_models_older), Faint) { all = true }
     // Under the models: not each has them, and what's over them would move from under the finger.
-    val efforts = store.models.firstOrNull { it.id == (session.model ?: "default") }?.efforts.orEmpty()
-    if (efforts.isEmpty()) return@Sheet
+    val efforts = if (chosen) effortsOf(store, model) else emptyList()
+    if (efforts.isEmpty()) return
     SheetHeading(stringResource(R.string.chat_options_effort))
     Meaning(stringResource(R.string.chat_effort_about))
     FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chip(stringResource(R.string.chat_effort_default), session.effort == null) { session.chooseEffort(null) }
-        for (effort in efforts) Chip(effortName(effort), session.effort == effort) { session.chooseEffort(effort) }
+        Chip(stringResource(R.string.chat_effort_default), effort == null) { onEffort(null) }
+        for (one in efforts) Chip(effortName(one), effort == one) { onEffort(one) }
     }
 }
 
 @Composable
-private fun effortName(effort: String) =
+internal fun effortName(effort: String) =
     when (effort) {
         "low" -> stringResource(R.string.chat_effort_low)
         "medium" -> stringResource(R.string.chat_effort_medium)

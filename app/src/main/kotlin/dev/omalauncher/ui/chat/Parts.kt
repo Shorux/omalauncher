@@ -410,10 +410,14 @@ internal fun Choice(
 internal fun Switch(
     title: String,
     on: Boolean,
+    about: String? = null,
     onChange: (Boolean) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).toggleable(on, role = Role.Switch, onValueChange = onChange).heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        BasicText(title, Modifier.weight(1f).padding(end = 12.dp), style = Sans)
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            BasicText(title, style = Sans)
+            if (about != null) BasicText(about, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+        }
         Toggle(on, null)
     }
 }

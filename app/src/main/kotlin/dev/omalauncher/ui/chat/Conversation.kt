@@ -529,7 +529,7 @@ internal fun doing(session: ChatSession): String {
 private fun Working(session: ChatSession) {
     val words = session.stopping || session.retrying || session.doing == ChatDoing.Compacting || session.doing == ChatDoing.Waiting
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Pulse()
+        Pulse(if (session.retrying) Tone.waiting else Tone.working)
         if (words) BasicText(doing(session), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
         BasicText(since(session.startedAt), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
     }
@@ -559,25 +559,16 @@ internal fun Details(
         val openFolder = LocalOpenFolder.current
         Action(stringResource(R.string.chat_changes), icon = ChatIcons.Changes, onClick = onChanges)
         Action(stringResource(R.string.chat_ready), icon = ChatIcons.Ready, onClick = onReady)
-        // Refused in the list, it's still here.
-        if (store.name.unfinished && !store.name.offered) Action(stringResource(R.string.chat_from), icon = ChatIcons.Bell) { store.name.goOn() }
         Action(stringResource(R.string.chat_open_folder), icon = ChatIcons.Folder) { openFolder(session.cwd) }
         if (chat != null) {
             val pinned = chat.id in store.pins
             Action(stringResource(if (pinned) R.string.chat_unpin else R.string.chat_pin), icon = ChatIcons.Pin) { store.pin(chat.id, !pinned) }
             Action(stringResource(R.string.chat_rename), icon = ChatIcons.Edit) { renaming = true }
         }
-        SheetHeading(stringResource(R.string.chat_text_size))
-        FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((scale, name) in listOf(0.88f to R.string.chat_text_small, 1f to R.string.chat_text_normal, 1.15f to R.string.chat_text_large)) {
-                Chip(stringResource(name), store.textScale == scale) { store.textScale = scale }
-            }
-        }
-        SheetHeading(stringResource(R.string.chat_show_thoughts))
-        FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((show, name) in listOf(ChatThoughts.Never to R.string.chat_thoughts_never, ChatThoughts.Live to R.string.chat_thoughts_live, ChatThoughts.Always to R.string.chat_thoughts_always)) {
-                Chip(stringResource(name), store.thoughts == show) { store.thoughts = show }
-            }
+        val settings = LocalOpenSettings.current
+        Action(stringResource(R.string.chat_set), icon = ChatIcons.Gear, about = stringResource(R.string.chat_set_about)) {
+            onDismiss()
+            settings()
         }
         if (chat != null) Action(stringResource(R.string.chat_delete), Palette.red, ChatIcons.Delete) { deleting = true }
     }

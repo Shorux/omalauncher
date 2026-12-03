@@ -40,6 +40,7 @@ import dev.omalauncher.voice.json
 import dev.omalauncher.voice.objects
 import java.lang.ref.Reference
 import kotlin.concurrent.thread
+import kotlin.reflect.KProperty
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -132,7 +133,58 @@ class ChatStore(
         val effort: String?,
     )
 
+    /** A choice of the user's for all chats. */
+    private inner class Kept<T>(
+        first: T,
+        private val changed: () -> Unit = {},
+        private val save: SharedPreferences.Editor.(T) -> Unit,
+    ) {
+        private var now by mutableStateOf(first)
+
+        operator fun getValue(
+            store: ChatStore,
+            property: KProperty<*>,
+        ) = now
+
+        operator fun setValue(
+            store: ChatStore,
+            property: KProperty<*>,
+            value: T,
+        ) {
+            now = value
+            prefs.edit { save(value) }
+            changed()
+        }
+    }
+
+    /** A command's long lines go on in the next one, rather than sideways. */
+    var wraps by Kept(prefs.getBoolean(WRAPS, false)) { putBoolean(WRAPS, it) }
+
+    /** Seconds of silence that end what's dictated. */
+    var pause by Kept(prefs.getInt(PAUSE, 5)) { putInt(PAUSE, it) }
+
+    /** Otherwise a notification comes only when Claude waits for the user, or broke off. */
+    var tellsAnswers by Kept(prefs.getBoolean(ANSWERS, true)) { putBoolean(ANSWERS, it) }
+
+    /** What a new chat begins with; null is what was chosen last, and an empty model Claude Code's own choice. */
+    var newMode by Kept<ChatMode?>(ChatMode.entries.firstOrNull { it.flag == prefs.getString(NEW_MODE, null) }, ::renew) { putString(NEW_MODE, it?.flag) }
+    var newModel by Kept<String?>(prefs.getString(NEW_MODEL, null), ::renew) { putString(NEW_MODEL, it) }
+    var newEffort by Kept<String?>(prefs.getString(NEW_EFFORT, null), ::renew) { putString(NEW_EFFORT, it) }
+    var newFolder by Kept<String?>(prefs.getString(NEW_FOLDER, null), ::renew) { putString(NEW_FOLDER, it) }
+
+    /** One that's opened and not begun is still new. */
+    private fun renew() = open.filter { it.unused }.forEach { it.beginAs(optionsOf(null), home()) }
+
+    internal val held = ChatHeld(proot, File(context.noBackupFilesDir, "chat-undo"))
+
     internal fun optionsOf(id: String?): Options {
+        val last = lastOptions(id)
+        if (id != null) return last
+        val model = newModel
+        return Options(newMode ?: last.mode, if (model == null) last.model else model.ifEmpty { null }, if (model == null) last.effort else newEffort)
+    }
+
+    private fun lastOptions(id: String?): Options {
         val (mode, model, effort) = (id?.let { prefs.getString(OPTIONS + it, null) } ?: prefs.getString(OPTIONS, null) ?: listOf("mode", "model", "effort").joinToString("|") { prefs.getString(it, null).orEmpty() }).split('|') + listOf("", "")
         return Options(ChatMode.entries.firstOrNull { it.flag == mode } ?: ChatMode.Ask, model.ifEmpty { null }, effort.ifEmpty { null })
     }
@@ -347,7 +399,7 @@ class ChatStore(
         }.getOrElse { emptyList() }
 
     /** Where chats were held, the latest first, for a new one to begin in. */
-    val folders get() = (listOf(home()) + saved.map { it.cwd }).distinct()
+    val folders get() = (listOf(home(), usualHome(), Proot.GUEST_HOME) + saved.map { it.cwd }).distinct()
 
     fun rename(
         chat: SavedChat,
@@ -798,7 +850,9 @@ class ChatStore(
     /** Nothing of it is in a transcript: its words are in the new chat's field once the launcher begins anew. */
     private fun unwritten(s: ChatSession) = s.beginning || s.id == null && !s.unsent && s.plan == null
 
-    private fun home() = if (proot.guestFile(WORK_DIR)?.isDirectory == true) WORK_DIR else Proot.GUEST_HOME
+    internal fun home() = newFolder?.takeIf { proot.guestFile(it)?.isDirectory == true } ?: usualHome()
+
+    private fun usualHome() = if (proot.guestFile(WORK_DIR)?.isDirectory == true) WORK_DIR else Proot.GUEST_HOME
 
     fun openSaved(
         chat: SavedChat,
@@ -1129,6 +1183,7 @@ class ChatStore(
         if (id != null) {
             // Looked at, it's no news.
             if (ask == null || !silent) read(id, false)
+            if (what == ChatNotice.What.Done && session.plan == null && !tellsAnswers) return
             told[id] = notice
             val wait = if (what != ChatNotice.What.Done) 0L else if (suggests && session.plan == null) patience else patience / 4
             if (wait > 0) return hold(id, wait)
@@ -1460,6 +1515,13 @@ class ChatStore(
         const val LIMITS = "limits"
         const val UNREAD = "unread"
         const val SCALE = "textScale"
+        const val WRAPS = "wraps"
+        const val PAUSE = "pause"
+        const val ANSWERS = "tellsAnswers"
+        const val NEW_MODE = "newMode"
+        const val NEW_MODEL = "newModel"
+        const val NEW_EFFORT = "newEffort"
+        const val NEW_FOLDER = "newFolder"
         val SKIPPED = setOf("node_modules", "build", "target", "dist", "__pycache__", "venv")
         const val THOUGHTS = "thoughts"
         const val SHOW_THOUGHTS = "showThoughts"

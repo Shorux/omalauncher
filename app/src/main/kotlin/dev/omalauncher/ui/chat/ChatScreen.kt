@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.Image
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
@@ -150,7 +151,15 @@ fun ChatScreen(
     val density = LocalDensity.current
     val session = store.current
     var plans by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
+    val openSettings: () -> Unit =
+        remember(focus) {
+            {
+                focus.clearFocus()
+                settings = true
+            }
+        }
     BackHandler {
         when {
             session != null -> store.show(null)
@@ -162,7 +171,7 @@ fun ChatScreen(
             else -> onExit()
         }
     }
-    CompositionLocalProvider(LocalStore provides store, LocalOpenFile provides openFile, LocalShowPictures provides showPictures, LocalLogin provides onLogin, LocalOpenFolder provides onFolder, LocalDensity provides Density(density.density, density.fontScale * store.textScale)) {
+    CompositionLocalProvider(LocalStore provides store, LocalOpenFile provides openFile, LocalShowPictures provides showPictures, LocalLogin provides onLogin, LocalOpenSettings provides openSettings, LocalOpenFolder provides onFolder, LocalDensity provides Density(density.density, density.fontScale * store.textScale)) {
         Box(Modifier.fillMaxSize().background(Palette.background)) {
             AnimatedContent(
                 session ?: if (plans) Plans else null,
@@ -177,6 +186,9 @@ fun ChatScreen(
                     else -> ChatList(store, search, list, folder) { plans = true }
                 }
             }
+            AnimatedVisibility(settings, enter = slideInHorizontally(tween(300)) { it / 8 } + fadeIn(tween(220)), exit = slideOutHorizontally(tween(300)) { it / 8 } + fadeOut(tween(180))) { SettingsScreen(store) { settings = false } }
+            // After those of what's under it.
+            if (settings) BackHandler { settings = false }
             pictures?.let { PictureScreen(it) { pictures = null } }
             store.shared?.let { key(it) { ShareTo(store, it) } }
         }
@@ -231,8 +243,8 @@ internal fun ChatList(
             item(key = "title") {
                 Row(Modifier.padding(start = 12.dp, top = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     BasicText(stringResource(R.string.chat_title), Modifier.weight(1f), style = Sans.copy(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold))
-                    val about = stringResource(R.string.chat_plans)
-                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onPlans).semantics { contentDescription = about }, contentAlignment = Alignment.Center) { Image(ChatIcons.Clock, null, Modifier.size(26.dp), colorFilter = ColorFilter.tint(Palette.foreground)) }
+                    TopButton(ChatIcons.Clock, stringResource(R.string.chat_plans), onPlans)
+                    TopButton(ChatIcons.Gear, stringResource(R.string.chat_set), LocalOpenSettings.current)
                 }
             }
             item(key = "search") {
@@ -384,6 +396,13 @@ internal fun folderNames(folders: List<String>): Map<String, String> {
     val short = folders.groupingBy { it.substringAfterLast('/') }.eachCount()
     return folders.associateWith { f -> f.substringAfterLast('/').let { if (short[it] == 1) it else f.split('/').takeLast(2).joinToString("/") } }
 }
+
+@Composable
+private fun TopButton(
+    icon: ImageVector,
+    about: String,
+    onClick: () -> Unit,
+) = Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = about }, contentAlignment = Alignment.Center) { Image(icon, null, Modifier.size(26.dp), colorFilter = ColorFilter.tint(Palette.foreground)) }
 
 /** As wide as the screen though its list has margins: what scrolls sideways goes on to the edge. */
 private fun Modifier.toEdges(margin: Dp) =

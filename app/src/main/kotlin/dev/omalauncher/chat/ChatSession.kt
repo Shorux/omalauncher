@@ -1123,6 +1123,17 @@ class ChatSession(
         store.tell(this, if (ask.questions.isNotEmpty()) ChatNotice.What.Question else if (ask.tool == "ExitPlanMode") ChatNotice.What.Plan else ChatNotice.What.Permission, ask = ask, silent = silent)
     }
 
+    /** Nothing of it is there yet. */
+    internal fun beginAs(
+        options: ChatStore.Options,
+        cwd: String,
+    ) {
+        mode = options.mode
+        model = options.model
+        effort = options.effort
+        this.cwd = cwd
+    }
+
     fun chooseMode(mode: ChatMode) {
         val before = this.mode
         this.mode = mode
