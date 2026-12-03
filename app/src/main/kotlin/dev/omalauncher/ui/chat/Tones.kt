@@ -104,7 +104,8 @@ internal object Tone {
                 // Nearer to the other words than a state's color is: it only helps to find one's way.
                 fun quiet(color: Color) = read(lerp(color, of.foreground, 0.2f), strong)
                 Code(
-                    comment = read(lerp(of.foreground, of.background, 0.4f), of.foreground),
+                    // In some themes the words themselves are barely dark enough for a line of a diff.
+                    comment = read(read(lerp(of.foreground, of.background, 0.4f), of.foreground), strong),
                     text = quiet(good),
                     word = quiet(thought),
                     value = quiet(orange),

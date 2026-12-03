@@ -816,7 +816,7 @@ class ChatShots {
     private fun Over(sheet: @Composable () -> Unit) =
         Box(Modifier.fillMaxSize()) {
             App()
-            sheet()
+            androidx.compose.runtime.CompositionLocalProvider(dev.omalauncher.ui.chat.LocalStore provides store) { sheet() }
         }
 
     private fun changed() {
