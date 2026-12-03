@@ -464,4 +464,13 @@
     <string name="chat_ask_unseen">Слишком длинно, здесь показано не всё. Осталось знаков: %1$d</string>
     <string name="chat_question">Вопрос Claude</string>
     <string name="chat_question_many">Можно выбрать несколько</string>
+    <string name="chat_code">Код</string>
+    <string name="chat_code_wrap">Переносить строки</string>
+    <string name="chat_code_lines">Не переносить</string>
+    <string name="chat_step_failed">не вышло</string>
+    <string name="chat_step_refused">отклонено</string>
+    <string name="chat_steps_failed">не вышло: %1$d</string>
+    <string name="chat_steps_before">Показать ещё %1$d, что раньше</string>
+    <string name="chat_step_picture">картинка</string>
+    <string name="chat_step_schedule">Меняет расписание</string>
 </resources>

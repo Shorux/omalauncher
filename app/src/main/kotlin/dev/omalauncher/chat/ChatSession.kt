@@ -1511,7 +1511,7 @@ class ChatSession(
             }
         val agent = req.optString("agent_id")
         // Nothing is agreed to unseen.
-        val whole = toolDetail(tool, input, most = Int.MAX_VALUE)
+        val whole = toolDetail(tool, input, asked = true)
         val detail = whole.take(ASKED)
         val ask = ChatAsk(requestId, chatAct(tool, input), tool, detail, questions, input, req.optJSONArray("permission_suggestions") ?: JSONArray(), agentStep(agent)?.agent?.about, agent, whole.length - detail.length)
         asks += ask

@@ -160,6 +160,9 @@ class ChatShots {
             "plansKept" to ::plansKept,
             "delivered" to ::delivered,
             "asking" to ::asking,
+            "reading" to ::reading,
+            "markdown" to ::markdown,
+            "steps" to ::steps,
             // The last: it changes the screen.
             "biggest" to ::biggest,
             "listedBig" to ::listedBig,
@@ -907,6 +910,9 @@ class ChatShots {
     /** All that was done for a message goes, by whatever it was done, and comes back. */
     /** What was only read isn't kept in memory; what's at work, or has words not sent, is. */
     private fun letGo() {
+        val blank = JSONObject().put("note", "Список").put("text", "")
+        assertEquals("note: Список", dev.omalauncher.chat.toolDetail("mcp__x__write", blank))
+        assertEquals(listOf("note: Список", "text:"), dev.omalauncher.chat.toolDetail("mcp__x__write", blank, asked = true).lines().map { it.trim() }.sorted())
         store.show(null)
         store.openSaved(store.saved.first { it.id == id(4) })
         val read = store.current!!
@@ -1752,6 +1758,266 @@ class ChatShots {
         timed("changes of all") { assertEquals(6, changes(all).size) }
     }
 
+    private fun openedAs(
+        title: String,
+        write: Lines.() -> Unit,
+    ): ChatSession {
+        chat(id(9), title, 1, write)
+        store.refresh()
+        settle { store.saved.size == 6 }
+        store.openSaved(store.saved.first { it.id == id(9) })
+        return store.current!!.also { s -> settle { !s.loading && s.items.isNotEmpty() } }
+    }
+
+    /** What's read stays where it is while more is written and cards open, and at the end the newest is in sight. */
+    private fun reading() {
+        val s = opened()
+        s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"$WORK","permissionMode":"auto"}"""))
+        stream(s, """{"type":"message_start"}""")
+        stream(s, """{"type":"content_block_start","content_block":{"type":"text"}}""")
+
+        fun say(text: String) = stream(s, JSONObject().put("type", "content_block_delta").put("delta", JSONObject().put("type", "text_delta").put("text", text)).toString())
+
+        fun part(n: Int) = "Часть $n: виджет берёт погоду раз в час и хранит последнюю, поэтому без интернета на экране остаётся прежняя, а не пустая плитка.\n\n"
+        for (n in 1..14) say(part(n))
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.shows("Часть 14")
+            // A step, then words again: each comes under the last row.
+            s.read(JSONObject("""{"type":"assistant","message":{"content":[{"type":"tool_use","id":"r1","name":"Bash","input":{"command":"owl-check weather.owl","description":"Проверить виджет"}}]}}"""))
+            screen.pass()
+            screen.shows("Проверить виджет")
+            s.read(JSONObject("""{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"r1","content":"weather.owl: compiles"}]}}"""))
+            stream(s, """{"type":"message_start"}""")
+            stream(s, """{"type":"content_block_start","content_block":{"type":"text"}}""")
+            for (n in 21..34) say(part(n))
+            screen.pass()
+            screen.shows("Часть 34")
+            screen.scroll(900f)
+            val at = screen.y("Часть 30")
+            for (n in 35..38) {
+                say(part(n))
+                screen.pass(6)
+            }
+            assertEquals("what's read stays", at, screen.y("Часть 30"), 2f)
+            assertFalse(screen.sees("Часть 38"))
+            screen.picture("120-reading-on")
+            s.read(JSONObject().put("type", "result").put("result", "Готово"))
+            screen.pass()
+            assertEquals("when it's done, too", at, screen.y("Часть 30"), 2f)
+            screen.press("К последнему")
+            screen.shows("Часть 38")
+            // And follows again.
+            s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"$WORK","permissionMode":"auto"}"""))
+            stream(s, """{"type":"message_start"}""")
+            stream(s, """{"type":"content_block_start","content_block":{"type":"text"}}""")
+            for (n in 41..44) {
+                say(part(n))
+                screen.pass(6)
+            }
+            screen.shows("Часть 44")
+        }
+        // Folded work opens under its line.
+        store.current = null
+        openedAs("Свёрнутая работа") {
+            for (n in 1..5) {
+                user("Вопрос $n", 40 - n)
+                say("Ответ $n: " + "что сделано и почему именно так. ".repeat(9), 40 - n)
+            }
+            user("Проверь виджеты", 18)
+            for (n in 1..6) {
+                tool("f$n", "Bash", JSONObject().put("command", "owl-check $n.owl").put("description", "Проверить виджет $n"), 17)
+                result("f$n", "ok", 16)
+                say("Виджет $n в порядке.", 15)
+            }
+            say("Все шесть в порядке.", 2)
+        }
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            val line = screen.y("6 действий")
+            screen.press("6 действий")
+            assertEquals("the line stays under the finger", line, screen.y("6 действий"), 2f)
+            screen.picture("121-unfolded-in-place")
+            // At the bottom it comes up, as there'd be nothing to see.
+            screen.press("Проверить виджет 2")
+            screen.shows("owl-check 2.owl")
+            screen.picture("129-opened-at-bottom")
+            screen.press("Проверить виджет 2")
+            screen.scroll(-700f)
+            val step = screen.y("Проверить виджет 3")
+            screen.press("Проверить виджет 3")
+            assertEquals("a step stays, too", step, screen.y("Проверить виджет 3"), 2f)
+            screen.shows("owl-check 3.owl")
+            assertFalse("a short line has nothing to wrap", screen.sees("Не переносить"))
+            screen.press("Проверить виджет 3")
+            assertEquals("and when it's closed", step, screen.y("Проверить виджет 3"), 2f)
+            screen.press("6 действий")
+            screen.shows("Все шесть в порядке")
+        }
+        store.current = null
+        chats()
+        openedShort()
+    }
+
+    private fun openedShort() {
+        openedAs("Короткий") {
+            user("Проверь виджет", 18)
+            tool("d1", "Bash", JSONObject().put("command", "owl-check").put("description", "Проверить виджет"), 17)
+            result("d1", "ok", 16)
+            say("Виджет в порядке.", 2)
+        }
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("1 действие")
+            screen.shows("Проверить виджет")
+            assertFalse("all of it is in sight", screen.sees("К последнему"))
+        }
+    }
+
+    private fun plain(text: String) = dev.omalauncher.ui.chat.styled(text, androidx.compose.ui.graphics.Color.Red, androidx.compose.ui.graphics.Color.Red) {}.text
+
+    private fun files(text: String): List<String> {
+        val to = ArrayList<String>()
+        val shown = dev.omalauncher.ui.chat.styled(text, androidx.compose.ui.graphics.Color.Red, androidx.compose.ui.graphics.Color.Red) { to += it }
+        shown.getLinkAnnotations(0, shown.length).forEach { (it.item as? androidx.compose.ui.text.LinkAnnotation.Clickable)?.let { l -> l.linkInteractionListener?.onClick(l) } ?: to.add((it.item as androidx.compose.ui.text.LinkAnnotation.Url).url) }
+        return to
+    }
+
+    private fun markdown() {
+        // Lists: how deep, and what goes on under an item.
+        val list = dev.omalauncher.ui.chat.blocks("1. Первое\n   - внутри\n      - глубже\n\n   Ещё о первом\n\n   ```sh\n   ls\n     -la\n   ```\n2. Второе\n\nКонец")
+        assertEquals(listOf(0, 1, 2, 0), list.filterIsInstance<dev.omalauncher.ui.chat.Block.Item>().map { it.depth })
+        assertEquals(listOf("Ещё о первом" to "1.", "Конец" to null), list.filterIsInstance<dev.omalauncher.ui.chat.Block.Paragraph>().map { it.text to it.of?.mark })
+        assertEquals(listOf("ls\n  -la" to "1."), list.filterIsInstance<dev.omalauncher.ui.chat.Block.Code>().map { it.text to it.of?.mark })
+        // Code in a line isn't the beginning of a block, and a heading keeps its last sign.
+        assertEquals(2, dev.omalauncher.ui.chat.blocks("```ls -la```\n\nДальше").size)
+        assertEquals("Про C#", (dev.omalauncher.ui.chat.blocks("## Про C#").single() as dev.omalauncher.ui.chat.Block.Heading).text)
+        // Pictures among words, and files with spaces and brackets in their names.
+        assertEquals(
+            listOf("/sdcard/Download/фото (1).png", "/root/a b.png"),
+            dev.omalauncher.ui.chat.blocks("Вот: ![до](/sdcard/Download/фото (1).png) и ![после](<~/a b.png>)").filterIsInstance<dev.omalauncher.ui.chat.Block.Picture>().map { it.path },
+        )
+        assertEquals(listOf("/sdcard/Download/фото (1).png"), dev.omalauncher.chat.picturesIn("![до](/sdcard/Download/фото (1).png)"))
+        assertEquals(listOf("/sdcard/Download/Отчёт за ноябрь (2).pdf"), files("[отчёт](/sdcard/Download/Отчёт за ноябрь (2).pdf)"))
+        assertEquals(listOf("/root/a.kt", "src/b.kt", "https://a.uz/x_(y)", "http://localhost:80/"), files("`~/a.kt:12-20`, [b](src/b.kt:3), https://a.uz/x_(y). `http://localhost:80/`"))
+        assertEquals("1 * 2, _так_, жирно, курсив, __init__, 2 ** 3 ** 4", plain("1 \\* 2, \\_так\\_, __жирно__, *курсив*, __init__, 2 ** 3 ** 4"))
+        assertEquals(listOf(-1, 0, 1), (dev.omalauncher.ui.chat.blocks("|а|б|в|\n|-|:-:|-:|\n|1|2|3|").single() as dev.omalauncher.ui.chat.Block.Table).sides)
+
+        // While it's written: as it will be.
+        for ((half, whole) in listOf(
+            "Это **важ" to "Это **важ**",
+            "Это **важно*" to "Это **важно**",
+            "Это **" to "Это ",
+            "Набери `ls -l" to "Набери `ls -l`",
+            "Смотри [сюда](https://a.u" to "Смотри сюда",
+            "Смотри [сю" to "Смотри сю",
+            "Есть\n-" to "Есть",
+            "Есть\n\n| а | б |\n|--" to "Есть\n",
+            "Есть\n\n| а | б |\n" to "Есть\n",
+            "| а | б |\n|---|---|\n| 1" to "| а | б |\n|---|---|\n| 1",
+            "```sh\nls **\n``" to "```sh\nls **",
+            "Готово, a[0] и **всё**." to "Готово, a[0] и **всё**.",
+        )) {
+            assertEquals(whole, dev.omalauncher.ui.chat.settled(half))
+        }
+        assertEquals(ANSWER, dev.omalauncher.ui.chat.settled(ANSWER))
+        for (n in 1..ANSWER.length) {
+            val drawn = dev.omalauncher.ui.chat.blocks(dev.omalauncher.ui.chat.settled(ANSWER.take(n))).filter { it is dev.omalauncher.ui.chat.Block.Paragraph || it is dev.omalauncher.ui.chat.Block.Item }
+            for (block in drawn) {
+                val words = plain(if (block is dev.omalauncher.ui.chat.Block.Item) block.text else (block as dev.omalauncher.ui.chat.Block.Paragraph).text)
+                assertFalse("$n: $words", "**" in words || '`' in words || '|' in words)
+            }
+        }
+
+        // Columns: with room as wide as their words ask for, then sharing it, then wider than the screen.
+        assertEquals(listOf(100, 300), dev.omalauncher.ui.chat.columnWidths(400, listOf(50, 150), listOf(50, 80), 80, 200))
+        assertEquals(400, dev.omalauncher.ui.chat.columnWidths(400, listOf(60, 900), listOf(50, 80), 80, 200).sum())
+        assertEquals(60, dev.omalauncher.ui.chat.columnWidths(400, listOf(60, 900), listOf(50, 80), 80, 200)[0])
+        assertEquals(listOf(200, 200, 200, 200), dev.omalauncher.ui.chat.columnWidths(400, listOf(900, 900, 900, 900), listOf(80, 80, 80, 80), 120, 200))
+
+        openedAs("Что делать дальше") {
+            user("Собери, что осталось", 4)
+            say(LISTS, 3)
+        }
+        shot("122-markdown") { App() }
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        shot("123-markdown-big") { App() }
+        org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        store.current = null
+        chats()
+        Palette.apply(LIGHT)
+        openedAs("Сравнение") {
+            user("Сравни варианты", 4)
+            say(TABLES, 3)
+        }
+        shot("124-tables-light") { App() }
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        shot("125-tables-big") { App() }
+        org.robolectric.RuntimeEnvironment.setFontScale(1f)
+    }
+
+    /** What tools were given and gave is for people to read. */
+    private fun steps() {
+        val edit = dev.omalauncher.chat.toolDetail("Edit", JSONObject().put("file_path", "/root/a.owl").put("old_string", "a\nb\nc").put("new_string", "a\nB\nc"))
+        assertEquals("/root/a.owl\n  a\n- b\n+ B\n  c", edit)
+        assertEquals(listOf(1, 1), FileChange("", listOf(edit)).let { listOf(it.added, it.removed) })
+        assertTrue(dev.omalauncher.chat.toolDetail("Write", JSONObject().put("file_path", "/root/a").put("content", "строка\n".repeat(2000))).endsWith(ChatThread.CUT))
+        assertEquals("query: select:Read\nmax_results: 3", dev.omalauncher.chat.toolDetail("ToolSearch", JSONObject("""{"query":"select:Read","max_results":3,"none":"","no":[]}""")))
+        val mcp = dev.omalauncher.chat.chatAct("mcp__claude_ai_Notion__search", JSONObject())
+        assertEquals("ok: true\nfound:\n  - title: Отчёт\n    path: /a/b\n  - title: План", dev.omalauncher.chat.toolResult("""{"ok":true,"found":[{"title":"Отчёт","path":"/a/b"},{"title":"План"}]}""", mcp))
+        // Two of them, or a command's own.
+        assertEquals("{\"a\":1}\n{\"b\":2}", dev.omalauncher.chat.toolResult("{\"a\":1}\n{\"b\":2}", mcp))
+        val run = dev.omalauncher.chat.chatAct("Bash", JSONObject().put("command", "x"))
+        assertEquals("{\"a\":1}", dev.omalauncher.chat.toolResult("{\"a\":1}", run))
+        assertEquals("File not found", dev.omalauncher.chat.toolResult("<tool_use_error>File not found</tool_use_error>", run))
+        assertEquals("ok", dev.omalauncher.chat.toolResult("\u001b[32mok\u001b[0m\n<system-reminder>о своём</system-reminder>", run))
+
+        fun words(tool: String) = dev.omalauncher.chat.stepWords(context, dev.omalauncher.chat.chatAct(tool, JSONObject()))
+        assertEquals("Использует: read mcp resource", words("ReadMcpResource"))
+        assertEquals("Меняет расписание", words("CronCreate"))
+
+        openedAs("Сборка виджета") {
+            user("Собери виджет", 4)
+            tool("s1", "Bash", JSONObject().put("command", "cd ~/.config/omalauncher/widgets && owl-check weather.owl --width 320 --theme light > /tmp/out.txt 2>&1; tail -n 3 /tmp/out.txt").put("description", "Проверить виджет"), 4)
+            failedResult("s1", "Exit code 1\nweather.owl:12: неизвестное слово paddin", 4)
+            tool("s2", "Edit", JSONObject().put("file_path", "/root/.config/omalauncher/widgets/weather.owl").put("old_string", "  size: 4x2\n  paddin: 16").put("new_string", "  size: 4x2\n  padding: 16\n  radius: 24"), 4)
+            result("s2", "ok", 4)
+            tool("s3", "Bash", JSONObject().put("command", "rm -r ~/.cache/owl").put("description", "Удалить старый кеш"), 4)
+            failedResult("s3", "The user said no to this. Don't do it another way: say what you'd do instead, or ask.", 4)
+            tool("s4", "mcp__claude_ai_Notion__search", JSONObject().put("query", "погода").put("filters", JSONObject().put("kind", "page")), 4)
+            result("s4", """{"found":[{"title":"Погода в виджете","path":"/заметки/погода"}]}""", 4)
+        }
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.picture("126-steps-folded")
+            screen.press("4 действия")
+            screen.press("Проверить виджет")
+            screen.picture("127-steps-open")
+            screen.press("Проверить виджет")
+            screen.press("Правит: weather.owl")
+            screen.press("Notion: ищет")
+            screen.picture("128-steps-more")
+        }
+        // Of very many the latest are shown at first.
+        store.current = null
+        chats()
+        openedAs("Долгая работа") {
+            user("Проверь всё", 4)
+            for (n in 1..60) {
+                tool("m$n", "Bash", JSONObject().put("command", "owl-check $n.owl").put("description", "Проверка номер $n"), 4)
+                result("m$n", "ok", 4)
+            }
+        }
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("60 действий")
+            assertFalse(screen.has("Проверка номер 20"))
+            assertTrue(screen.has("Проверка номер 21"))
+            screen.press("Показать ещё 20")
+            assertTrue(screen.has("Проверка номер 20"))
+        }
+    }
+
     /** Text twice as big as Android's usual on a narrow phone: nothing may be cut off that can't be read elsewhere. */
     private fun biggest() {
         org.robolectric.RuntimeEnvironment.setQualifiers("+w320dp-h700dp")
@@ -2437,6 +2703,12 @@ class ChatShots {
             ago: Int,
         ) = add("user", block("type" to "tool_result", "tool_use_id" to id, "content" to block("type" to "image", "source" to JSONObject().put("type", "base64").put("data", data))), ago)
 
+        fun failedResult(
+            id: String,
+            text: String,
+            ago: Int,
+        ) = add("user", block("type" to "tool_result", "tool_use_id" to id, "content" to text, "is_error" to true), ago)
+
         fun result(
             id: String,
             text: String,
@@ -2541,6 +2813,13 @@ class ChatShots {
                         out(type="result", is_error=False, result="")
                         if queue: begin(queue.pop(0))
             """.trimIndent()
+        const val LISTS =
+            "## Что осталось\n\n1. **Виджет погоды.** Отступы готовы, осталось проверить:\n   - узкую плитку;\n   - светлую тему, её файл `~/.config/omalauncher/style/style.toml:12`.\n\n   Проверяется одной командой:\n\n   ```sh\n   owl-check weather.owl --width 320 --theme light --out /tmp/weather-light.png\n   ```\n\n2. **Резервная копия.** Лежит в [архиве за ноябрь](/sdcard/Download/Копия (2).zip).\n10. Последнее\n\n" +
+                "Письмо можно отправить так:\n\n> **Привет!**\n>\n> - виджет готов\n> - копия сделана\n>\n> Подробности на https://example.com/wiki/Погода_(виджет).\n\n- [x] Отступы\n- [ ] Светлая тема"
+
+        const val TABLES =
+            "Коротко:\n\n| Что | Итог |\n|---|---|\n| Размер | 4 МБ |\n| Скорость | быстрее прежнего примерно вдвое, если телефон не греется |\n\nПо месяцам:\n\n| Месяц | Сборок | Ушло минут |\n|:--|--:|--:|\n| Октябрь | 8 | 96 |\n| Ноябрь | 41 | 1 240 |\n\nПодробно:\n\n" +
+                "| № | Что не так | Как лучше | Важность |\n|---|---|---|---|\n| 1 | Кнопка меньше пальца, и по ней не попасть с первого раза | Сделать её высотой 48 и оставить вид прежним | высокая |\n| 2 | Подпись серая на сером | Затемнить до контраста 4,5 | средняя |"
 
         const val MODELS =
             """[{"value":"default","displayName":"Default","description":"Opus 5.5 · Best for everyday, complex tasks","supportedEffortLevels":["low","medium","high","xhigh","max"]},

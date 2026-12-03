@@ -30,10 +30,11 @@ internal fun stepWords(
             "AskUserQuestion" -> R.string.chat_step_question
             "ExitPlanMode", "EnterPlanMode" -> R.string.chat_step_plan_ready
             "ToolSearch" -> R.string.chat_step_tools
-            "Monitor", "TaskOutput" -> R.string.chat_step_watch
-            "TaskStop" -> R.string.chat_step_task_stop
+            "Monitor", "TaskOutput", "BashOutput" -> R.string.chat_step_watch
+            "TaskStop", "KillShell", "KillBash" -> R.string.chat_step_task_stop
             "SendMessage" -> R.string.chat_step_message
             SEND_FILE -> R.string.chat_step_file
+            "CronCreate", "CronDelete", "CronList", "ScheduleWakeup" -> R.string.chat_step_schedule
             else -> null
         }.takeIf { act.verb == Act.Verb.Tool }
     val verb =
@@ -52,8 +53,11 @@ internal fun stepWords(
             },
         )
     // What a command is run for says it all.
-    return if (act.what.isEmpty() || own != null) verb else if (act.verb == Act.Verb.Run) act.what.replaceFirstChar { it.uppercase() } else "$verb: ${act.what}"
+    return if (act.what.isEmpty() || own != null) verb else if (act.verb == Act.Verb.Run) act.what.replaceFirstChar { it.uppercase() } else "$verb: " + if (act.verb == Act.Verb.Tool) toolName(act.what) else act.what
 }
+
+/** Of one that's new here: ReadMcpResource is three words. */
+private fun toolName(name: String) = if (name.matches(Regex("([A-Z][a-z0-9]+){2,}"))) name.replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), " ").lowercase() else name
 
 internal fun telegramWords(
     context: Context,
@@ -80,14 +84,17 @@ internal fun given(
 
 internal fun createdFor(changes: List<FileChange>): List<String> = changes.filter { it.what == ChatUndone.What.Created && it.path.startsWith("/sdcard/") }.map { it.path }
 
-private val LINKED = Regex("]\\((/[^)\\n]+)\\)")
+/** Phone's files have brackets in their names. */
+private const val PATH = "<?(/(?:[^()<>\\n]++|\\([^()\\n]*+\\))+)>?"
+
+private val LINKED = Regex("]\\($PATH\\)")
 
 /** Files the user has seen by the end of [items]: sent, or in the words. */
 internal fun shownIn(items: List<ChatItem>): Set<String> = given(items).toSet() + items.filterIsInstance<ChatItem.Reply>().flatMap { reply -> LINKED.findAll(reply.text).map { it.groupValues[1].trim() } }
 
 internal const val SEND_FILE = "SendUserFile"
 
-private val SHOWN_PICTURE = Regex("!\\[[^\\]\\n]*]\\((/[^)\\n]+)\\)")
+private val SHOWN_PICTURE = Regex("!\\[[^\\]\\n]*]\\($PATH\\)")
 
 /** Pictures of its own in the answer [text]. */
 internal fun picturesIn(text: String): List<String> = SHOWN_PICTURE.findAll(text).map { it.groupValues[1].trim() }.toList()

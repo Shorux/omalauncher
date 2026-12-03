@@ -450,4 +450,13 @@
     <string name="chat_ask_unseen">Not shown here, as it\'s too long. Letters: %1$d</string>
     <string name="chat_question">Claude\'s question</string>
     <string name="chat_question_many">You can pick several</string>
+    <string name="chat_code">Code</string>
+    <string name="chat_code_wrap">Wrap lines</string>
+    <string name="chat_code_lines">Keep lines whole</string>
+    <string name="chat_step_failed">failed</string>
+    <string name="chat_step_refused">refused</string>
+    <string name="chat_steps_failed">%1$d failed</string>
+    <string name="chat_steps_before">Show %1$d before</string>
+    <string name="chat_step_picture">picture</string>
+    <string name="chat_step_schedule">Changes the schedule</string>
 </resources>

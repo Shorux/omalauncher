@@ -49,7 +49,7 @@ import dev.omalauncher.chat.turns
 import dev.omalauncher.ui.Palette
 
 @Composable
-private fun counts(
+internal fun counts(
     added: Int,
     removed: Int,
 ) = buildAnnotatedString {
@@ -65,7 +65,7 @@ internal fun Changed(
     onClick: () -> Unit,
 ) {
     Row(
-        Modifier.padding(top = 10.dp).clip(RoundedCornerShape(20.dp)).background(Container).clickable(onClick = onClick).heightIn(min = 36.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.padding(top = 10.dp).clip(RoundedCornerShape(20.dp)).background(Container).clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

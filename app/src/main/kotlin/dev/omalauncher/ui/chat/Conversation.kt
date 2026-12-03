@@ -130,7 +130,7 @@ internal fun Conversation(
                 LimitsButton(store) { limits = true }
                 if (!session.unused) RoundButton(Mark.More, stringResource(R.string.chat_details), Palette.foreground) { details = true }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalFinding provides finding) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }) } }
+            Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }) } }
             val ask = session.asks.firstOrNull()
             if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, onOptions = { options = true }, onAttach = { attaching = true }, onReady = { ready = it }, onTask = onTask)
         }
@@ -191,6 +191,13 @@ internal fun Conversation(
             ) { details = false }
         }
     }
+}
+
+/** Claude names files from the chat's folder, too. */
+@Composable
+private fun openHere(cwd: String): (String) -> Unit {
+    val open = LocalOpenFile.current
+    return remember(open, cwd) { { path -> open(if (path.startsWith("/")) path else cwd.trimEnd('/') + "/" + path.removePrefix("./")) } }
 }
 
 internal sealed interface TurnRow {
@@ -319,7 +326,13 @@ private fun Transcript(
     }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    LaunchedEffect(session.said) { if (session.said > 0) list.scrollToItem(0) }
+    val isWorking = session.busy && session.asks.isEmpty() && !namedAbove(session)
+    val reading = rememberReading(list, if (isWorking) WORKING else keyOf(shown.first()))
+    LaunchedEffect(session.said) {
+        if (session.said == 0) return@LaunchedEffect
+        reading.follows = true
+        list.scrollToItem(0)
+    }
     // More of it comes before the top is reached.
     val nearTop by remember { derivedStateOf { list.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 4 } } }
     if (nearTop && session.hasEarlier) {
@@ -332,7 +345,7 @@ private fun Transcript(
     }
     val finding = LocalFinding.current
     val rows by rememberUpdatedState(shown)
-    val working by rememberUpdatedState(session.busy && session.asks.isEmpty() && !namedAbove(session))
+    val working by rememberUpdatedState(isWorking)
     val window = remember { arrayOfNulls<LayoutCoordinates>(1) }
     LaunchedEffect(finding?.at) {
         val at = finding?.at ?: return@LaunchedEffect
@@ -342,6 +355,7 @@ private fun Transcript(
         repeat(20) { if (row() < 0) withFrameNanos {} }
         val i = row()
         if (i < 0) return@LaunchedEffect
+        reading.follows = false
         list.scrollToItem(i + if (working) 1 else 0)
         // Once it's drawn, and again if it has grown to show all of itself.
         repeat(2) {
@@ -352,7 +366,8 @@ private fun Transcript(
             if (y != null && box != null && box.isAttached) list.scrollBy(box.positionInWindow().y + box.size.height / 2f - y)
         }
     }
-    val away by remember { derivedStateOf { list.firstVisibleItemIndex > 1 } }
+    // Far in an answer that's longer than the screen is away from its end, too.
+    val away by remember { derivedStateOf { list.layoutInfo.let { info -> info.visibleItemsInfo.firstOrNull()?.let { it.index > 1 || -it.offset > info.viewportSize.height / 2 } == true } } }
     // An answer longer than the screen is read from its beginning, and it's the end that's shown when it comes.
     val tall by remember {
         derivedStateOf {
@@ -362,7 +377,10 @@ private fun Transcript(
             if (!working && answer && first?.index == 0 && list.firstVisibleItemScrollOffset < END_PX) (first.size - (info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding)).coerceAtLeast(0) else 0
         }
     }
-    Box(Modifier.fillMaxSize().onGloballyPositioned { window[0] = it }) {
+    Box(Modifier.fillMaxSize().onGloballyPositioned {
+        window[0] = it
+        reading.window = it
+    }) {
         // From the bottom, so it stays at the newest words while they come, and where the user scrolled to otherwise.
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -371,17 +389,23 @@ private fun Transcript(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
         ) {
-            if (working) item(key = "working") { Working(session) }
-            itemsIndexed(shown, key = { _, row -> if (row is TurnRow.One) row.item.key else (row as TurnRow.Fold).key }) { i, row ->
+            if (working) item(key = WORKING) { Working(session) }
+            itemsIndexed(shown, key = { _, row -> keyOf(row) }) { i, row -> Placed(reading, keyOf(row), newest = i == 0) {
                 if (row is TurnRow.Fold) {
-                    WorkFold(row, opened[row.key] == true) { opened[row.key] = opened[row.key] != true }
-                    return@itemsIndexed
+                    WorkFold(row, opened[row.key] == true) {
+                        val opens = opened[row.key] != true
+                        // Under its line, which stays.
+                        reading.unfold(row.key, if (opens) row.items.size else -row.items.size)
+                        opened[row.key] = opens
+                        scope.launch { reading.look() }
+                    }
+                    return@Placed
                 }
                 when (val item = (row as TurnRow.One).item) {
                     is ChatItem.User -> UserBubble(item) { onHold(item) }
                     is ChatItem.Reply -> {
                         val made = made(store, session, row)
-                        Reply(item, row.answer, made, row.given + createdFor(made).filter { it !in row.seen }, { onChanges(row.asked) }) { onMore(item) }
+                        Reply(item, row.answer, live = i == 0 && session.busy, made, row.given + createdFor(made).filter { it !in row.seen }, { onChanges(row.asked) }) { onMore(item) }
                     }
                     is ChatItem.Woke -> WokeLine(item, onTask)
                     is ChatItem.Tools -> if (item.ofAgents) AgentRun(session, item, onAgent) else WorkRun(item, live = i == 0 && session.busy, showThoughts = store.thoughts)
@@ -391,21 +415,39 @@ private fun Transcript(
                         Note(item, if (goesOn) session::goOn else null, later) { session.undoBack(item) }
                     }
                 }
-            }
+            } }
             if (session.hasEarlier) item(key = "earlier") { BasicText(stringResource(R.string.chat_loading_earlier), Modifier.fillMaxWidth().padding(vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, color = Faint, textAlign = TextAlign.Center)) }
         }
         if (tall > END_PX) {
             Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Container.compositeOver(Palette.background))) {
-                RoundButton(Mark.Up, stringResource(R.string.chat_to_start), Palette.foreground) { scope.launch { list.scrollToItem(0, tall) } }
+                RoundButton(Mark.Up, stringResource(R.string.chat_to_start), Palette.foreground) {
+                    reading.follows = false
+                    scope.launch { list.scrollToItem(0, tall) }
+                }
             }
         }
         if (away) {
             Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Container.compositeOver(Palette.background))) {
-                RoundButton(Mark.Down, stringResource(R.string.chat_to_end), Palette.foreground) { scope.launch { list.scrollToItem(0) } }
+                RoundButton(Mark.Down, stringResource(R.string.chat_to_end), Palette.foreground) {
+                    reading.follows = true
+                    scope.launch { list.scrollToItem(0) }
+                }
             }
         }
     }
 }
+
+private const val WORKING = "working"
+
+private fun keyOf(row: TurnRow): Any = if (row is TurnRow.One) row.item.key else (row as TurnRow.Fold).key
+
+@Composable
+private fun Placed(
+    reading: Reading,
+    key: Any,
+    newest: Boolean,
+    content: @Composable () -> Unit,
+) = Steady(reading, key, newest) { CompositionLocalProvider(LocalReading provides reading, LocalRow provides key, content = content) }
 
 /** As near the end as none but the eye can tell, and by how much an answer has to be too long to fit. */
 private const val END_PX = 100

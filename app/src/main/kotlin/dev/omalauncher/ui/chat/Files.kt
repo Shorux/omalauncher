@@ -93,7 +93,7 @@ internal fun Given(
     /** With pictures of its own, that aren't shown again. */
     words: String,
 ) {
-    val shown = paths.distinct().filterNot { isImage(it) && "]($it)" in words }.take(MAX_CARDS)
+    val shown = paths.distinct().filterNot { isImage(it) && ("]($it)" in words || "](<$it>)" in words) }.take(MAX_CARDS)
     if (shown.isEmpty()) return
     Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (path in shown) if (isImage(path)) Thumbnail(path) else FileCard(path, shares = true)
