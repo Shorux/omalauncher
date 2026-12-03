@@ -415,6 +415,10 @@ internal fun Attach(
             onDismiss()
         }
     Sheet(stringResource(R.string.chat_attach), onDismiss) {
+        Recent {
+            session.attach(it)
+            onDismiss()
+        }
         Action(stringResource(R.string.chat_attach_photos), icon = ChatIcons.Photo) { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
         Action(stringResource(R.string.chat_attach_camera), icon = ChatIcons.Camera) {
             val dir = File(context.cacheDir, "share").apply { mkdirs() }

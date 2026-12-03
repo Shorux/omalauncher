@@ -214,8 +214,8 @@ private fun ChatList(
     val (pinned, others) = found.partition { it.id in store.pins }
     // Not in the list of saved ones yet, so they're put where they'll be in it.
     val fresh = if (word.isEmpty()) store.open.filter { s -> (s.running || s.busy || s.unsent) && (folder == null || s.cwd == folder) && store.saved.none { it.id == s.id } } else emptyList()
-    val (begun, quiet) = fresh.partition { it.busy || it.asks.isNotEmpty() }
-    val busy = store.open.filter { it.busy || it.asks.isNotEmpty() }.mapNotNull { it.id } + store.elsewhere
+    val (begun, quiet) = fresh.partition { it.busy || it.asks.isNotEmpty() || it.tasks.isNotEmpty() }
+    val busy = store.open.filter { it.busy || it.asks.isNotEmpty() || it.tasks.isNotEmpty() }.mapNotNull { it.id } + store.elsewhere
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.ime)), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 128.dp)) {
             item(key = "title") {
@@ -383,6 +383,7 @@ private fun ChatRow(
                 session != null && session.asks.isNotEmpty() -> stringResource(R.string.chat_waits) to Tone.waiting
                 session != null && session.busy -> doing(session) to Tone.working
                 id in store.elsewhere -> stringResource(R.string.chat_elsewhere) to Tone.working
+                session != null && session.tasks.isNotEmpty() -> (if (session.tasks.size == 1) stringResource(R.string.chat_background_one, session.tasks[0].about) else stringResource(R.string.chat_background, session.tasks.size)) to Faint
                 session != null && session.draft.text.isNotBlank() -> stringResource(R.string.chat_draft, session.draft.text.toString().replace('\n', ' ').take(120)) to Palette.accent
                 else -> null
             }
@@ -393,6 +394,7 @@ private fun ChatRow(
                     id in store.cut -> Spot(Tone.bad)
                     session != null && session.asks.isNotEmpty() -> Spot(Tone.waiting)
                     session != null && session.busy || id in store.elsewhere -> Pulse(size = 8)
+                    session != null && session.tasks.isNotEmpty() -> Spot(Tone.working)
                 }
             }
             BasicText(

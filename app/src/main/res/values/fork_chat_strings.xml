@@ -381,4 +381,10 @@
     <string name="chat_behind_gone">There’s no output to see</string>
     <string name="chat_behind_said">Latest output</string>
     <string name="chat_behind_command">Command</string>
+    <string name="chat_recent">Latest pictures</string>
+    <string name="chat_recent_about">Shown right here, if you allow it</string>
+    <string name="chat_recent_one">Picture, %1$s</string>
+    <string name="chat_recent_attach">Attach · %1$d</string>
+    <string name="chat_updated_message">The launcher was updated, which cut off the work. Continue from where you stopped.</string>
+    <string name="chat_behind_lost">The launcher closed, and what Claude was waiting for in the background ended: %1$s</string>
 </resources>

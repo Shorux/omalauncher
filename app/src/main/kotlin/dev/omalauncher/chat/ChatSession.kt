@@ -337,6 +337,8 @@ class ChatSession(
                 // It ends with a question or a step and nobody's at it: the launcher was updated, or Android took Claude.
                 val last = saved.lastOrNull()
                 if (!held && !busy && (last is ChatItem.User || last is ChatItem.Tools)) talk.note(context.getString(R.string.chat_cut), error = true, canContinue = true)
+                val lost = id?.let(store::lostIn)
+                if (!held && !busy && last is ChatItem.Reply && lost != null) talk.note(context.getString(R.string.chat_behind_lost, lost), error = true, canContinue = true)
                 goOnToAll()
             }
         }
@@ -630,6 +632,7 @@ class ChatSession(
         val message = ChatQueued(UUID.randomUUID().toString(), text)
         if (busy) {
             queued += message
+            store.keepUnread(this)
         } else {
             startedAt = System.currentTimeMillis()
             doing = ChatDoing.Waiting
@@ -666,6 +669,7 @@ class ChatSession(
         val message = queued.firstOrNull { it.uuid == uuid } ?: return
         flush()
         queued -= message
+        store.keepUnread(this)
         talk.dropEmpty()
         talk.user(message.message, message.uuid)
         store.undo.begin(this, uuid, store.elsewhere.isNotEmpty())
@@ -831,6 +835,7 @@ class ChatSession(
         request(json("subtype" to "cancel_async_message", "message_uuid" to message.uuid)) { answer ->
             // Read in the meantime, then.
             if (answer?.optBoolean("cancelled") != true || !queued.removeAll { it.uuid == message.uuid }) return@request
+            store.keepUnread(this)
             afterStop = message.message
             if (busy) stop() else sayAfterStop()
         }
@@ -846,6 +851,7 @@ class ChatSession(
     fun takeBack(message: ChatQueued) {
         request(json("subtype" to "cancel_async_message", "message_uuid" to message.uuid)) { answer ->
             if (answer?.optBoolean("cancelled") != true || !queued.removeAll { it.uuid == message.uuid }) return@request
+            store.keepUnread(this)
             draft.edit { replace(0, length, if (length == 0) message.message else message.message + "\n\n" + asCharSequence()) }
         }
     }
@@ -1060,6 +1066,7 @@ class ChatSession(
             "background_tasks_changed" -> {
                 tasks.clear()
                 tasks += ev.optJSONArray("tasks")?.objects().orEmpty().map { ChatTask(it.optString("task_id"), it.optString("description")) }
+                store.behind(this)
                 if (!busy && tasks.isEmpty()) store.undo.end(this, store.elsewhere.isNotEmpty())
                 scheduleIdle()
             }
@@ -1262,7 +1269,7 @@ class ChatSession(
         sayAfterStop()
     }
 
-    private fun settle() {
+    private fun settle(goesOn: Boolean = false) {
         flush()
         store.undo.end(this, store.elsewhere.isNotEmpty())
         main.removeCallbacks(idle)
@@ -1271,15 +1278,24 @@ class ChatSession(
         stopping = false
         retrying = false
         tasks.clear()
+        store.behind(this)
         asks.clear()
         answers.clear()
         talk.dropEmpty()
         // What Claude hadn't read goes back to the field rather than being lost.
-        if (queued.isNotEmpty()) {
-            val back = queued.joinToString("\n\n") { it.message }
-            queued.clear()
-            draft.edit { replace(0, length, if (length == 0) back else back + "\n\n" + asCharSequence()) }
-        }
+        val unread = queued.map { it.message }
+        queued.clear()
+        if (goesOn) return
+        store.keepUnread(this)
+        giveBack(unread)
+    }
+
+    private fun giveBack(unread: List<String>) {
+        if (unread.isEmpty()) return
+        val parts = unread.map { it.split(ChatThread.FILES_MARK, limit = 2) }
+        files += parts.flatMap { it.getOrNull(1)?.lines()?.filter { line -> line.startsWith("/") }.orEmpty() }.filter { it !in files }
+        val back = parts.map { it[0] }.filter { it.isNotBlank() }.joinToString("\n\n")
+        if (back.isNotEmpty()) draft.edit { replace(0, length, if (length == 0) back else back + "\n\n" + asCharSequence()) }
     }
 
     private fun exited(
@@ -1305,19 +1321,28 @@ class ChatSession(
         // What it waited for in the background is gone with it.
         val waited = tasks.isNotEmpty() && code == KILLED
         val cut = (busy || waited) && !stopping
-        settle()
+        // Once: if Android is at it again, the user has a say.
+        val goesOn = cut && code == KILLED && id != null && System.currentTimeMillis() - wentOnAt > GO_ON_EVERY
+        val unread = queued.map { it.message }
+        settle(goesOn)
         if (!cut) return
         // Killed, which here is Android, short of memory or at its limit of programs; 143 is a window of Claude Code's that took the chat.
         val killed = code == KILLED || code == 143 || why.isEmpty()
         val crowded = killed && crowded(context)
-        // Once: if Android is at it again, the user has a say.
-        val goesOn = code == KILLED && id != null && System.currentTimeMillis() - wentOnAt > GO_ON_EVERY
         val text = if (goesOn) context.getString(R.string.chat_killed_goes_on) else if (killed) context.getString(R.string.chat_killed) else why.takeLast(500)
         talk.note(if (crowded) text + "\n\n" + context.getString(R.string.chat_killed_crowded) else text, error = true, canContinue = !goesOn, crowded = crowded)
         if (!goesOn) return store.tell(this, ChatNotice.What.Cut, if (crowded) context.getString(R.string.chat_killed_crowded) else if (killed) null else why.takeLast(300))
         wentOnAt = System.currentTimeMillis()
         val before = said
-        main.postDelayed({ if (said == before && !busy && !busyElsewhere && this in store.open) goOn() }, GO_ON_MS)
+        main.postDelayed({
+            if (said == before && !busy && !busyElsewhere && this in store.open) {
+                goOn()
+                unread.forEach { say(it) }
+            } else {
+                giveBack(unread)
+                store.keepUnread(this)
+            }
+        }, GO_ON_MS)
     }
 
     /** What it wrote last is shown already: the transcript isn't read again for that. */

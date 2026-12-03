@@ -395,4 +395,10 @@
     <string name="chat_behind_gone">Вывод посмотреть нельзя</string>
     <string name="chat_behind_said">Последний вывод</string>
     <string name="chat_behind_command">Команда</string>
+    <string name="chat_recent">Последние снимки</string>
+    <string name="chat_recent_about">Покажу их прямо здесь, если разрешишь</string>
+    <string name="chat_recent_one">Снимок, %1$s</string>
+    <string name="chat_recent_attach">Прикрепить · %1$d</string>
+    <string name="chat_updated_message">Лаунчер обновился и прервал работу. Продолжай с того места, где остановился.</string>
+    <string name="chat_behind_lost">Лаунчер закрылся, и то, чего Claude ждал в фоне, прервалось: %1$s</string>
 </resources>

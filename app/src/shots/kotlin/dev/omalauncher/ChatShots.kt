@@ -116,6 +116,8 @@ class ChatShots {
             "folded" to ::folded,
             "menu" to ::menu,
             "woke" to ::woke,
+            "updated" to ::updated,
+            "recent" to ::recent,
             "queue" to ::queue,
             "commands" to ::commands,
             "cutOff" to ::cutOff,
@@ -439,6 +441,9 @@ class ChatShots {
         File(out, "b5x.output").writeText("> Task :app:compile\n  1%\r 50%\r100%\n\u001b[32mBUILD\u001b[0m идёт\n")
         val task = s.tasks.single()
         assertEquals("> Task :app:compile\n100%\nBUILD идёт", dev.omalauncher.chat.lastWords(File(out, "b5x.output")))
+        store.show(null)
+        shot("92-list-waits") { App() }
+        store.show(s)
         shot("91-behind", long = true) { Over { dev.omalauncher.ui.chat.TaskSheet(store, s, task) {} } }
         s.read(JSONObject("""{"type":"system","subtype":"background_tasks_changed","tasks":[]}"""))
         s.read(JSONObject().put("type", "system").put("subtype", "task_notification").put("task_id", "b5x").put("status", "completed").put("summary", "Background command \"Жду проверку на сервере\" completed (exit code 0)"))
@@ -459,6 +464,81 @@ class ChatShots {
         // A new chat from an answer knows nothing of what came by itself after it.
         store.branch(s, s.items.first { it is ChatItem.Reply })
         assertEquals(0, store.current!!.items.count { it is ChatItem.Woke })
+    }
+
+    /** The launcher went while chats worked: for its update they go on by themselves, otherwise it's the user's to say. */
+    private fun updated() {
+        val nm = context.getSystemService(android.app.NotificationManager::class.java)
+        nm.cancelAll()
+        val me = shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName)
+        val was = me.lastUpdateTime
+
+        fun again(): ChatStore {
+            context
+                .getSharedPreferences("chat", Context.MODE_PRIVATE)
+                .edit()
+                .putStringSet("working", setOf(id(2)))
+                .putString("behind", JSONObject().put(id(3), "Жду сборку").toString())
+                .putString("unread:" + id(2), JSONArray(listOf("И проверь размер")).toString())
+                .putString("draft:" + id(2), "Черновик")
+                .commit()
+            return ChatStore(context, Proot(context)).also { it.tellCut() }
+        }
+
+        fun said(s: ChatSession) = s.items.filterIsInstance<ChatItem.User>().map { it.text }
+        val go = context.getString(R.string.chat_updated_message)
+        me.lastUpdateTime = System.currentTimeMillis()
+        val after = again()
+        settle { after.open.size == 2 && after.open.all { go in said(it) || it.items.any { i -> i is ChatItem.Note } } }
+        val two = after.open.first { it.id == id(2) }
+        println("updated: " + after.open.map { said(it) + it.queued.map { q -> q.message } + it.draft.text })
+        assertTrue(go in said(two))
+        val all = said(two) + two.queued.map { it.message } + two.draft.text.toString()
+        assertEquals("$all", 1, all.count { "И проверь размер" in it })
+        assertTrue("$all", "Черновик" in two.draft.text)
+        assertEquals(0, nm.activeNotifications.size)
+        after.open.forEach { it.end() }
+
+        me.lastUpdateTime = 1
+        val gone = again()
+        settle { nm.activeNotifications.size == 2 }
+        assertEquals(emptyList<String?>(), gone.open.map { it.id })
+        assertEquals(setOf(id(2), id(3)), gone.cut)
+        gone.refresh()
+        settle { gone.saved.size == 5 }
+        val kept = store
+        store = gone
+        store.shown = true
+        gone.openSaved(gone.saved.first { it.id == id(3) })
+        val three = gone.current!!
+        settle { three.items.lastOrNull() is ChatItem.Note }
+        assertTrue((three.items.last() as ChatItem.Note).let { it.canContinue && "Жду сборку" in it.text })
+        shot("93-behind-lost") { App() }
+        gone.openSaved(gone.saved.first { it.id == id(2) })
+        assertEquals("И проверь размер\n\nЧерновик", gone.current!!.draft.text.toString())
+        store = kept
+        me.lastUpdateTime = was
+        nm.cancelAll()
+    }
+
+    private fun recent() {
+        opened()
+
+        fun photo(
+            n: Int,
+            color: Int,
+        ) = dev.omalauncher.ui.chat.RecentPhoto(android.net.Uri.parse("content://media/$n"), now - n * 60_000L, android.graphics.Bitmap.createBitmap(90, 200, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(color) }.asImageBitmap())
+        val photos = listOf(0xFF4C3A38, 0xFF305070, 0xFF3F6B45, 0xFF7A5C2E, 0xFF5B3F73, 0xFF2F5F66).mapIndexed { i, c -> photo(i, c.toInt()) }
+        val sheet: @Composable () -> Unit = {
+            dev.omalauncher.ui.chat.Sheet(context.getString(R.string.chat_attach), {}) {
+                dev.omalauncher.ui.chat.RecentRow(photos) {}
+                dev.omalauncher.ui.chat.Action(context.getString(R.string.chat_attach_photos), icon = dev.omalauncher.ui.chat.ChatIcons.Photo) {}
+                dev.omalauncher.ui.chat.Action(context.getString(R.string.chat_attach_camera), icon = dev.omalauncher.ui.chat.ChatIcons.Camera) {}
+                dev.omalauncher.ui.chat.Action(context.getString(R.string.chat_attach_files), icon = dev.omalauncher.ui.chat.ChatIcons.File) {}
+            }
+        }
+        shot("94-recent", long = true) { Over(sheet) }
+        shot("95-recent-chosen", Touch(400f, 1610f), long = true) { Over(sheet) }
     }
 
     private fun menu() = shot("18-menu", FIRST) { App() }

@@ -14,6 +14,8 @@
     <!-- Fork: the launcher installs its own releases from GitHub (ApkInstall), without a question from Android 12 on. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- Fork: the newest pictures in the chat's attach sheet (ui/chat/Recent.kt), only after a tap there. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <!-- Fork: scheduled chats with Claude (ChatSchedule) run while the phone sleeps. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-feature

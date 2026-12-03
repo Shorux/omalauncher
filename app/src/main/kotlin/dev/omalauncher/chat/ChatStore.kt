@@ -174,7 +174,10 @@ class ChatStore(
             main.post {
                 val session =
                     open.firstOrNull { it.id == id }
-                        ?: saved?.let { ChatSession(context, proot, it.id, it.title, it.cwd, this).apply { load(it.file) } }?.also { open += it }
+                        ?: saved?.let { ChatSession(context, proot, it.id, it.title, it.cwd, this).apply { load(it.file) } }?.also {
+                            restoreDraft(it)
+                            open += it
+                        }
                         ?: return@post
                 // What the user asked before this is still told of.
                 if (!session.busy) session.hush = hush
@@ -627,11 +630,22 @@ class ChatStore(
         return session
     }
 
-    private fun restoreDraft(session: ChatSession) {
-        val kept = prefs.getString(DRAFT + session.id.orEmpty(), null) ?: return
-        val parts = kept.split(ChatThread.FILES_MARK, limit = 2)
-        session.draft.edit { replace(0, length, parts[0]) }
-        session.files += parts.getOrNull(1)?.lines()?.filter { it.startsWith("/") }.orEmpty()
+    /** [unread]: what Claude hadn't read is written again too, rather than sent by itself. */
+    private fun restoreDraft(
+        session: ChatSession,
+        unread: Boolean = true,
+    ) {
+        val id = session.id.orEmpty()
+        val parts = ((if (unread) unreadIn(id) else emptyList()) + listOfNotNull(prefs.getString(DRAFT + id, null))).map { it.split(ChatThread.FILES_MARK, limit = 2) }
+        session.draft.edit { replace(0, length, parts.map { it[0] }.filter { it.isNotBlank() }.joinToString("\n\n")) }
+        session.files += parts.flatMap { it.getOrNull(1)?.lines()?.filter { line -> line.startsWith("/") }.orEmpty() }.distinct()
+    }
+
+    private fun unreadIn(id: String): List<String> = runCatching { JSONArray(prefs.getString(UNREAD + id, null) ?: return emptyList()).let { a -> List(a.length(), a::getString) } }.getOrDefault(emptyList())
+
+    internal fun keepUnread(session: ChatSession) {
+        val id = session.id ?: return
+        prefs.edit { if (session.queued.isEmpty()) remove(UNREAD + id) else putString(UNREAD + id, JSONArray(session.queued.map { it.message }).toString()) }
     }
 
     private fun home() = if (proot.guestFile(WORK_DIR)?.isDirectory == true) WORK_DIR else Proot.GUEST_HOME
@@ -667,7 +681,8 @@ class ChatStore(
             if (open.none { it.unused }) remove(DRAFT)
             for (s in open) {
                 val id = s.id ?: if (s.unused) "" else continue
-                val text = (s.queued.map { it.message } + s.draft.text.toString()).filter { it.isNotBlank() }.joinToString("\n\n")
+                val text = s.draft.text.toString()
+                if (s.id != null) if (s.queued.isEmpty()) remove(UNREAD + id) else putString(UNREAD + id, JSONArray(s.queued.map { it.message }).toString())
                 val all = if (s.files.isEmpty()) text else text + ChatThread.FILES_MARK + s.files.joinToString("\n")
                 if (all.isBlank()) remove(DRAFT + id) else putString(DRAFT + id, all)
             }
@@ -688,16 +703,56 @@ class ChatStore(
         if (on) cut -= id
     }
 
+    /** What each chat waits for in the background: it's gone with the launcher, and Claude isn't told. */
+    private val behindNow = HashMap<String, String>()
+
+    /** From before the launcher started. */
+    private val lost = runCatching { JSONObject(prefs.getString(BEHIND, null) ?: "{}").let { o -> o.keys().asSequence().associateWith(o::getString) } }.getOrDefault(emptyMap()).toMutableMap()
+
+    internal fun behind(session: ChatSession) {
+        val id = session.id ?: return
+        val about = session.tasks.joinToString(", ") { it.about }
+        if (about == behindNow[id].orEmpty()) return
+        if (about.isEmpty()) behindNow -= id else behindNow[id] = about
+        prefs.edit { putString(BEHIND, JSONObject(behindNow.toMap()).toString()) }
+    }
+
+    internal fun lostIn(id: String): String? = lost.remove(id)
+
     /** Once, as the launcher starts. */
     fun tellCut() {
         // Notifications from before are still there.
         answerer
-        prefs.edit { putStringSet(WORKING, workingNow.toSet()) }
-        if (cut.isEmpty()) return
-        files.execute {
-            val chats = transcripts().filter { it.name.removeSuffix(".jsonl") in cut }.mapNotNull(::describe)
-            main.post { for (chat in chats) post(ChatNotice(chat.id, chat.title, ChatNotice.What.Cut, context.getString(R.string.chat_cut), cwd = chat.cwd)) }
+        prefs.edit {
+            putStringSet(WORKING, workingNow.toSet())
+            putString(BEHIND, JSONObject(behindNow.toMap()).toString())
         }
+        cut = cut + lost.keys
+        if (cut.isEmpty()) return
+        val updated = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(0L)
+        files.execute {
+            val (update, other) = transcripts().filter { it.name.removeSuffix(".jsonl") in cut }.sortedByDescending { it.lastModified() }.distinctBy { it.name }.partition { System.currentTimeMillis() - updated < JUST_UPDATED_MS && it.lastModified() < updated + 60_000 }
+            val chats = update.mapNotNull(::describe)
+            val told = other.mapNotNull(::describe)
+            main.post {
+                for (chat in told) post(ChatNotice(chat.id, chat.title, ChatNotice.What.Cut, context.getString(R.string.chat_cut), cwd = chat.cwd))
+                // The user's own doing, and nothing that would end it again.
+                chats.forEachIndexed { i, chat -> main.postDelayed({ goOnUpdated(chat) }, i * ONE_BY_ONE_MS) }
+            }
+        }
+    }
+
+    private fun goOnUpdated(chat: SavedChat) {
+        // Opened meanwhile, it's the user's to go on with.
+        if (chat.id !in cut || open.any { it.id == chat.id } || chat.id in elsewhere) return
+        val unread = unreadIn(chat.id)
+        val session = ChatSession(context, proot, chat.id, chat.title, chat.cwd, this)
+        restoreDraft(session, unread = false)
+        session.load(chat.file)
+        open += session
+        lost -= chat.id
+        session.sendWords(context.getString(R.string.chat_updated_message))
+        unread.forEach(session::sendWords)
     }
 
     /** [goOn]: with the work that was cut off. */
@@ -1090,6 +1145,12 @@ class ChatStore(
         const val READY = "ready"
         const val PINS = "pins"
         const val DRAFT = "draft:"
+        const val UNREAD = "unread:"
+        const val BEHIND = "behind"
+
+        /** An update from longer ago isn't why a chat was cut off. */
+        const val JUST_UPDATED_MS = 30 * 60_000L
+        const val ONE_BY_ONE_MS = 2_000L
         const val WORKING = "working"
         const val OPTIONS = "options:"
         const val LIMITS = "limits"
