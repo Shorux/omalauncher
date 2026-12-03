@@ -447,7 +447,7 @@
     <string name="chat_plan_wrong_open">Открыть файл</string>
     <string name="chat_plan_wrong_fix">Исправить</string>
     <string name="chat_plan_wrong_message">Исправь файл задачи из расписания %1$s. Он не читается: %2$s</string>
-    <string name="chat_plan_unsaved">Здесь то, что ты не сохранил в прошлый раз.</string>
+    <string name="chat_plan_unsaved">Осталось с прошлого раза, не сохранено.</string>
     <string name="chat_day_other">Другой день</string>
     <string name="chat_month_before">Предыдущий месяц</string>
     <string name="chat_month_after">Следующий месяц</string>
