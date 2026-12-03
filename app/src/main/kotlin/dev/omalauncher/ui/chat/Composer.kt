@@ -87,7 +87,9 @@ internal fun Composer(
     LaunchedEffect(empty) { if (!empty && !session.busy) store.undo.ahead(store.elsewhere.isNotEmpty()) }
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (session.tasks.isNotEmpty() || session.queued.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(vertical = 2.dp)) {
+            // What's in the background is only a line of small text; a card is for what waits to be read.
+            val card = session.queued.isNotEmpty()
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (card) Container else Color.Transparent).heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(vertical = if (card) 4.dp else 0.dp)) {
                 Tasks(session)
                 for (message in session.queued.toList()) Queued(session, message)
             }
@@ -197,22 +199,23 @@ private fun Tasks(session: ChatSession) {
     val tasks: List<ChatTask> = session.tasks.toList()
     if (tasks.isEmpty()) return
     if (tasks.size > 1) {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }.heightIn(min = 40.dp).padding(start = 16.dp, end = 17.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicText(stringResource(R.string.chat_background, tasks.size), Modifier.weight(1f), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { open = !open }.heightIn(min = 28.dp).padding(start = 16.dp, end = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(stringResource(R.string.chat_background, tasks.size), Modifier.weight(1f), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
             Glyph(if (open) Mark.Down else Mark.Up, Faint, 14)
         }
         if (!open) return
     }
     for (task in tasks) {
-        Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             BasicText(
                 if (tasks.size == 1) stringResource(R.string.chat_background_one, task.about) else task.about,
                 Modifier.weight(1f),
-                style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint),
+                style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            RoundButton(Mark.Stop, stringResource(R.string.chat_stop), Faint, size = 40) { session.stopTask(task) }
+            // Compose takes touches for it from 48 dp around.
+            RoundButton(Mark.Stop, stringResource(R.string.chat_stop), Faint, size = 28) { session.stopTask(task) }
         }
     }
 }

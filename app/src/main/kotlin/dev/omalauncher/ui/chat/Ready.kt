@@ -72,7 +72,7 @@ internal fun ReadyRow(
     session.suggested?.takeIf { store.suggests }?.let { words ->
         Row(
             Modifier
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .background(Palette.accent.copy(alpha = 0.2f))
                 .combinedClickable(
                     role = Role.Button,
@@ -80,13 +80,13 @@ internal fun ReadyRow(
                     onLongClickLabel = stringResource(R.string.chat_suggested_change),
                     onLongClick = { say(words, send = false) },
                 ) { say(words, send = true) }
-                .heightIn(min = 48.dp)
-                .padding(start = 14.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+                .heightIn(min = 36.dp)
+                .padding(start = 12.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Image(ChatIcons.Ready, null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(Palette.accent))
-            BasicText(words, style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp, color = Palette.foreground))
+            Image(ChatIcons.Ready, null, Modifier.size(16.dp), colorFilter = ColorFilter.tint(Palette.accent))
+            BasicText(words, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Palette.foreground))
         }
     }
     if (store.ready.isEmpty()) return
@@ -95,11 +95,11 @@ internal fun ReadyRow(
             key(ready.text) {
                 Box(
                     Modifier
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .background(Container)
                         .combinedClickable(role = Role.Button, onLongClickLabel = stringResource(R.string.chat_ready_one), onLongClick = { onScreen(ReadyScreen.One(ready)) }) { say(ready.text, ready.send) }
-                        .heightIn(min = 40.dp)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .heightIn(min = 36.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     BasicText(ready.text.lineSequence().first(), Modifier.widthIn(max = 220.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Palette.foreground), maxLines = 1, overflow = TextOverflow.Ellipsis)

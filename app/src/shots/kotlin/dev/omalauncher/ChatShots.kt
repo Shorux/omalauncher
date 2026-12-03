@@ -811,6 +811,13 @@ class ChatShots {
         assertTrue("--prompt-suggestions" in s.command())
         suggest("Теперь подними влажность")
         shot("64-suggested") { App() }
+
+        fun behind(vararg tasks: String) = s.read(JSONObject().put("type", "system").put("subtype", "background_tasks_changed").put("tasks", JSONArray(tasks.mapIndexed { i, about -> JSONObject().put("task_id", "t$i").put("description", about) })))
+        behind("Жду проверку и картинки с буквами")
+        shot("73-background-suggested") { App() }
+        behind("Жду проверку и картинки с буквами", "Собираю виджет")
+        shot("74-background-two") { App() }
+        behind()
         // There again when the chat is opened anew, and not once something else was said in it.
         store.show(null)
         val again = opened()
