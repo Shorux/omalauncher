@@ -585,7 +585,7 @@ class ChatShots {
         store.branch(s, s.items.last { it is ChatItem.Reply })
         val d = store.current!!
         assertEquals(2, d.items.count { it is ChatItem.User })
-        assertTrue(d.command(), "--resume-session-at" in d.command() && second.after !in d.command())
+        assertTrue(d.command(), "--resume-session-at" in d.command() && second.after!! !in d.command())
         store.branch(d, d.items.first { it is ChatItem.Reply })
         assertEquals("Ветка: " + s.title, store.current!!.title)
         assertTrue(WORK in store.current!!.command())
