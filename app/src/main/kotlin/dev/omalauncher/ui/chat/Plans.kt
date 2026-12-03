@@ -460,7 +460,7 @@ internal fun PlanSheet(
                     val today = LocalDate.now()
                     val days = (0L..6L).map(today::plusDays)
                     for (day in days + listOfNotNull(plan.date?.takeIf { it !in days && it > today })) Chip(dayName(day), plan.date == day) { plan = plan.copy(date = day) }
-                    Chip(stringResource(if (calendar) R.string.chat_day_hide else R.string.chat_day_other)) { calendar = !calendar }
+                    Chip(stringResource(R.string.chat_day_other), calendar) { calendar = !calendar }
                 }
         }
         if (calendar && plan.repeat == ChatPlan.Repeat.Once) {

@@ -1834,6 +1834,10 @@ class ChatShots {
         settle { store.found("чайник") }
         shot("113-found-in-list") { Listed("чайник") }
         Palette.apply(LIGHT)
+        // Typed, it's looked for by itself; the second picture is of when that's over.
+        shot("114-not-found", long = true) { Listed("самовар", "/root") }
+        assertEquals("самовар", store.sought)
+        settle { store.found("самовар") }
         shot("114-not-found", long = true) { Listed("самовар", "/root") }
         Palette.apply(DARK)
         store.receive(emptyList(), "https://example.com/recipe Плов на четверых", null, this)

@@ -435,7 +435,6 @@
     <string name="chat_plan_wrong_message">Fix the scheduled task’s file %1$s. It can’t be read: %2$s</string>
     <string name="chat_plan_unsaved">This is what you didn’t save last time.</string>
     <string name="chat_day_other">Another day</string>
-    <string name="chat_day_hide">Hide the calendar</string>
     <string name="chat_month_before">Previous month</string>
     <string name="chat_month_after">Next month</string>
 </resources>
