@@ -276,4 +276,25 @@
     <string name="chat_tg_button">Button</string>
     <string name="chat_tg_text">Text</string>
     <string name="chat_tg_files">Files</string>
+    <string name="chat_more">More</string>
+    <string name="chat_answer_menu">Claude\'s answer</string>
+    <string name="chat_branch">New chat from here</string>
+    <string name="chat_branch_about">Claude remembers all up to the end of this answer, and this chat stays as it is. They share their files.</string>
+    <string name="chat_branch_message">Change in a new chat</string>
+    <string name="chat_branch_message_about">This chat stays as it is</string>
+    <string name="chat_branch_of">Branch: %1$s</string>
+    <string name="chat_branched">A new chat begins here. The one before stays as it was, and they share their files.</string>
+    <string name="chat_ready">Ready requests</string>
+    <string name="chat_ready_about">Buttons over the empty message field. A tap sends a request, holding it opens its settings.</string>
+    <string name="chat_ready_new">New request</string>
+    <string name="chat_ready_one">Ready request</string>
+    <string name="chat_ready_from">Make it a ready request</string>
+    <string name="chat_ready_hint">What to ask for</string>
+    <string name="chat_ready_send">Send at once</string>
+    <string name="chat_ready_sends">Sent at once</string>
+    <string name="chat_ready_fills">Goes into the field</string>
+    <string name="chat_ready_front">Put first</string>
+    <string name="chat_ready_go_on">Go on</string>
+    <string name="chat_ready_next">What\'s next?</string>
+    <string name="chat_ready_check">Check that everything works</string>
 </resources>

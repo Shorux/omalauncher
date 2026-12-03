@@ -57,6 +57,13 @@ data class ChatModel(
     val efforts: List<String>,
 )
 
+/** [send]: goes at once, rather than into the field. */
+@Immutable
+data class ChatReady(
+    val text: String,
+    val send: Boolean,
+)
+
 /** Which of Claude's thoughts are shown: none, the one it has now, or all. */
 enum class ChatThoughts { Never, Live, Always }
 
@@ -295,6 +302,54 @@ class ChatStore(
         session.sendWords(message)
     }
 
+    /** A new chat from that place in [old], which stays as it is; a message of the user's is in the field, to be changed. */
+    fun branch(
+        old: ChatSession,
+        at: ChatItem,
+    ) {
+        val words = at as? ChatItem.User
+        val session =
+            if (words != null && words.after == null) {
+                openNew().also { it.cwd = old.cwd }
+            } else {
+                val name = old.title.removePrefix(context.getString(R.string.chat_branch_of, ""))
+                ChatSession(context, proot, null, context.getString(R.string.chat_branch_of, name), old.cwd, this).also {
+                    it.goOnFrom(old, at)
+                    open += it
+                    show(it)
+                }
+            }
+        if (words == null) return
+        session.draft.edit {
+            // A new chat may have been begun and left.
+            replace(0, length, if (length == 0 || words.after != null) words.text else asCharSequence().toString() + "\n\n" + words.text)
+            placeCursorAtEnd()
+        }
+        session.files += words.files.filter { it !in session.files }
+    }
+
+    /** What the user asks for often, a tap away; the first ones are the launcher's. */
+    var ready by mutableStateOf(prefs.getString(READY, null)?.let(::parseReady) ?: READY_FIRST.map { ChatReady(context.getString(it), true) })
+        private set
+
+    fun isFirst(ready: ChatReady) = READY_FIRST.any { context.getString(it) == ready.text }
+
+    /** [old] becomes [new]; without either it's one more, or one less. */
+    fun keepReady(
+        old: ChatReady?,
+        new: ChatReady?,
+        toFront: Boolean = false,
+    ) {
+        val list = ready.filter { it == old || it.text != new?.text }.toMutableList()
+        val at = list.indexOf(old)
+        if (at >= 0) list.removeAt(at)
+        if (new != null) list.add(if (toFront || at < 0) 0 else at, new)
+        ready = list
+        prefs.edit { putString(READY, JSONArray(list.map { json("text" to it.text, "send" to it.send) }).toString()) }
+    }
+
+    private fun parseReady(json: String) = runCatching { JSONArray(json).objects().map { ChatReady(it.optString("text"), it.optBoolean("send", true)) } }.getOrElse { emptyList() }
+
     private var savedScale by mutableStateOf(prefs.getFloat(SCALE, 1f))
 
     /** Of the chat's text, over Android's own. */
@@ -425,7 +480,7 @@ class ChatStore(
         keepDrafts()
         current = session
         // A new chat nothing was written in isn't kept.
-        open.removeAll { it !== session && it.unused && it.draft.text.isBlank() && it.files.isEmpty() }
+        open.removeAll { it !== session && (it.unused || it.unsent) && it.draft.text.isBlank() && it.files.isEmpty() }
         session?.let(::seen)
     }
 
@@ -723,6 +778,8 @@ class ChatStore(
     }
 
     private companion object {
+        val READY_FIRST = listOf(R.string.chat_ready_go_on, R.string.chat_ready_next, R.string.chat_ready_check)
+        const val READY = "ready"
         const val PINS = "pins"
         const val DRAFT = "draft:"
         const val WORKING = "working"

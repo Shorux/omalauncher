@@ -290,4 +290,25 @@
     <string name="chat_tg_button">Кнопка</string>
     <string name="chat_tg_text">Текст</string>
     <string name="chat_tg_files">Файлы</string>
+    <string name="chat_more">Ещё</string>
+    <string name="chat_answer_menu">Ответ Claude</string>
+    <string name="chat_branch">Новый чат отсюда</string>
+    <string name="chat_branch_about">Claude помнит всё до конца этого ответа, а этот чат остаётся как есть. Файлы у них общие.</string>
+    <string name="chat_branch_message">Изменить в новом чате</string>
+    <string name="chat_branch_message_about">Этот чат останется как есть</string>
+    <string name="chat_branch_of">Ветка: %1$s</string>
+    <string name="chat_branched">Отсюда начинается новый чат. Прежний остался как был, файлы у них общие.</string>
+    <string name="chat_ready">Готовые просьбы</string>
+    <string name="chat_ready_about">Кнопки над пустым полем сообщения. Нажатие отправляет просьбу, удержание открывает её настройки.</string>
+    <string name="chat_ready_new">Новая просьба</string>
+    <string name="chat_ready_one">Готовая просьба</string>
+    <string name="chat_ready_from">Сделать готовой просьбой</string>
+    <string name="chat_ready_hint">О чём просить</string>
+    <string name="chat_ready_send">Отправлять сразу</string>
+    <string name="chat_ready_sends">Отправляется сразу</string>
+    <string name="chat_ready_fills">Встаёт в поле</string>
+    <string name="chat_ready_front">Поставить первой</string>
+    <string name="chat_ready_go_on">Продолжай</string>
+    <string name="chat_ready_next">Что дальше?</string>
+    <string name="chat_ready_check">Проверь, что всё работает</string>
 </resources>

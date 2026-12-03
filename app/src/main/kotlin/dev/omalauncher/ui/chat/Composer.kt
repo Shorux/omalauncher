@@ -72,6 +72,7 @@ internal fun Composer(
     session: ChatSession,
     onOptions: () -> Unit,
     onAttach: () -> Unit,
+    onReady: (ReadyScreen) -> Unit,
 ) {
     val context = LocalContext.current
     val speech = remember { Speech(context) }
@@ -83,6 +84,7 @@ internal fun Composer(
     }
     val askMic = rememberAskPermission(android.Manifest.permission.RECORD_AUDIO) { if (it) hear() }
     val empty = session.draft.text.isBlank() && session.files.isEmpty()
+    LaunchedEffect(empty) { if (!empty && !session.busy) store.undo.ahead(store.elsewhere.isNotEmpty()) }
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (session.tasks.isNotEmpty() || session.queued.isNotEmpty()) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(vertical = 2.dp)) {
@@ -93,6 +95,7 @@ internal fun Composer(
         Commands(store, session.draft)
         Paths(store, session)
         session.editing?.let { Editing(session) }
+        ReadyRow(store, session, empty && !speech.listening, onReady)
         speech.error?.let { BasicText(it, Modifier.padding(horizontal = 14.dp), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Palette.red)) }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Container).padding(6.dp)) {
             if (session.files.isNotEmpty()) {

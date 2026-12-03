@@ -178,7 +178,7 @@ private fun ChatList(
         store.search(word)
     }
     val (pinned, others) = found.partition { it.id in store.pins }
-    val fresh = if (word.isEmpty() && folder == null) store.open.filter { s -> s.running && store.saved.none { it.id == s.id } } else emptyList()
+    val fresh = if (word.isEmpty() && folder == null) store.open.filter { s -> (s.running || s.unsent) && store.saved.none { it.id == s.id } } else emptyList()
     val busy = store.open.filter { it.busy || it.asks.isNotEmpty() }.mapNotNull { it.id } + store.elsewhere
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.ime)), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 128.dp)) {

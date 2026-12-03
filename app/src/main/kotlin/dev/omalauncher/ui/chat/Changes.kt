@@ -237,6 +237,8 @@ internal fun MessageMenu(
     item: ChatItem.User,
     onFiles: () -> Unit,
     onPlan: () -> Unit,
+    onReady: () -> Unit,
+    onBranch: () -> Unit,
     onDismiss: () -> Unit,
 ) = Sheet(stringResource(R.string.chat_your_message), onDismiss) {
     val context = LocalContext.current
@@ -247,7 +249,9 @@ internal fun MessageMenu(
             onDismiss()
         }
         Action(stringResource(R.string.chat_plan_from), icon = ChatIcons.Clock, onClick = onPlan)
+        Action(stringResource(R.string.chat_ready_from), icon = ChatIcons.Ready, onClick = onReady)
     }
+    Action(stringResource(R.string.chat_branch_message), icon = ChatIcons.Branch, about = stringResource(R.string.chat_branch_message_about), onClick = onBranch)
     if (session.busy || item.uuid.isEmpty()) return@Sheet
     Action(stringResource(R.string.chat_edit_message), icon = ChatIcons.Edit) {
         onDismiss()

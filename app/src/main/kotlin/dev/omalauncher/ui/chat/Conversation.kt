@@ -87,7 +87,9 @@ internal fun Conversation(
     var limits by remember { mutableStateOf(false) }
     var attaching by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<ChatItem.User?>(null) }
+    var answered by remember { mutableStateOf<ChatItem.Reply?>(null) }
     var filesBack by remember { mutableStateOf<ChatItem.User?>(null) }
+    var ready by remember { mutableStateOf<ReadyScreen?>(null) }
     /** The message they were changed for. */
     var changed by remember { mutableStateOf<String?>(null) }
     var allChanged by remember { mutableStateOf(false) }
@@ -117,9 +119,9 @@ internal fun Conversation(
                 LimitsButton(store) { limits = true }
                 if (!session.unused) RoundButton(Mark.More, stringResource(R.string.chat_details), Palette.foreground) { details = true }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalFinding provides finding) { Transcript(store, session, onHold = { held = it }, onChanges = { changed = it }) } }
+            Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalFinding provides finding) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }) } }
             val ask = session.asks.firstOrNull()
-            if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, onOptions = { options = true }, onAttach = { attaching = true })
+            if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, onOptions = { options = true }, onAttach = { attaching = true }, onReady = { ready = it })
         }
         if (limits) Limits(store, session) { limits = false }
         if (options) Options(store, session) { options = false }
@@ -138,8 +140,23 @@ internal fun Conversation(
                     held = null
                     planned = newPlan(item.text, session.cwd)
                 },
+                onReady = {
+                    held = null
+                    ready = ReadyScreen.One(null, item.text)
+                },
+                onBranch = {
+                    held = null
+                    store.branch(session, item)
+                },
             ) { held = null }
         }
+        answered?.let { item ->
+            AnswerMenu(item, onBranch = {
+                answered = null
+                store.branch(session, item)
+            }) { answered = null }
+        }
+        ready?.let { ReadySheet(store, it, { to -> ready = to }) { ready = null } }
         planned?.let { PlanSheet(store, it) { planned = null } }
         filesBack?.let { FilesBack(session, it) { filesBack = null } }
         if (details) {
@@ -153,6 +170,10 @@ internal fun Conversation(
                 onChanges = {
                     details = false
                     allChanged = true
+                },
+                onReady = {
+                    details = false
+                    ready = ReadyScreen.All
                 },
             ) { details = false }
         }
@@ -245,6 +266,7 @@ private fun Transcript(
     store: ChatStore,
     session: ChatSession,
     onHold: (ChatItem.User) -> Unit,
+    onMore: (ChatItem.Reply) -> Unit,
     onChanges: (String) -> Unit,
 ) {
     val opened = remember { mutableStateMapOf<String, Boolean>() }
@@ -315,7 +337,7 @@ private fun Transcript(
                 }
                 when (val item = (row as TurnRow.One).item) {
                     is ChatItem.User -> UserBubble(item) { onHold(item) }
-                    is ChatItem.Reply -> Reply(item, row.answer, made(store, session, row)) { onChanges(row.asked) }
+                    is ChatItem.Reply -> Reply(item, row.answer, made(store, session, row), { onChanges(row.asked) }) { onMore(item) }
                     is ChatItem.Tools -> WorkRun(item, live = i == 0 && session.busy, showThoughts = store.thoughts)
                     is ChatItem.Note -> Note(item, if (item.canContinue && i == 0 && !session.busy) session::goOn else null) { session.undoBack(item) }
                 }
@@ -399,6 +421,7 @@ internal fun Details(
     session: ChatSession,
     onOptions: () -> Unit,
     onChanges: () -> Unit,
+    onReady: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var renaming by remember { mutableStateOf(false) }
@@ -411,6 +434,7 @@ internal fun Details(
         Choice(stringResource(R.string.chat_options), store.modelName(session.model) + " · " + stringResource(session.mode.label), false, onOptions)
         val openFolder = LocalOpenFolder.current
         Action(stringResource(R.string.chat_changes), icon = ChatIcons.Changes, onClick = onChanges)
+        Action(stringResource(R.string.chat_ready), icon = ChatIcons.Ready, onClick = onReady)
         Action(stringResource(R.string.chat_open_folder), icon = ChatIcons.Folder) { openFolder(session.cwd) }
         if (chat != null) {
             val pinned = chat.id in store.pins
@@ -438,6 +462,7 @@ internal fun Action(
     text: String,
     color: Color = Color.Unspecified,
     icon: ImageVector? = null,
+    about: String? = null,
     onClick: () -> Unit,
 ) = Row(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
@@ -445,7 +470,10 @@ internal fun Action(
     horizontalArrangement = Arrangement.spacedBy(18.dp),
 ) {
     if (icon != null) Image(icon, null, Modifier.size(24.dp), colorFilter = ColorFilter.tint(if (color == Color.Unspecified) Faint else color))
-    BasicText(text, style = if (color == Color.Unspecified) Sans else Sans.copy(color = color))
+    Column(Modifier.weight(1f, fill = false)) {
+        BasicText(text, style = if (color == Color.Unspecified) Sans else Sans.copy(color = color))
+        if (about != null) BasicText(about, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+    }
 }
 
 @Composable

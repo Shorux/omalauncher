@@ -1,6 +1,10 @@
 package dev.omalauncher
 
 import androidx.compose.foundation.background
+import dev.omalauncher.ui.chat.AnswerMenu
+import dev.omalauncher.ui.chat.ReadyScreen
+import dev.omalauncher.ui.chat.ReadySheet
+import dev.omalauncher.chat.ChatReady
 import dev.omalauncher.ui.chat.PlanSheet
 import dev.omalauncher.ui.chat.PlanList
 import dev.omalauncher.ui.chat.FilesBack
@@ -117,6 +121,8 @@ class ChatShots {
             "made" to ::made,
             "found" to ::found,
             "speed" to ::speed,
+            "branch" to ::branch,
+            "ready" to ::ready,
             "telegram" to ::telegram,
             "telegramLong" to ::telegramLong,
             // The last: it changes the screen.
@@ -350,7 +356,7 @@ class ChatShots {
         val s = opened()
         val item = s.items.filterIsInstance<ChatItem.User>().last()
         assertTrue("no id to go back to", item.uuid.isNotEmpty() && item.after != null)
-        shot("21-message") { Over { MessageMenu(s, item, {}, {}) {} } }
+        shot("21-message") { Over { MessageMenu(s, item, {}, {}, {}, {}) {} } }
     }
 
     private fun editing() {
@@ -521,6 +527,89 @@ class ChatShots {
         }
         settle { after != null }
         assertEquals(listOf("/root/a.txt"), after!!.map { it.path })
+        // The launcher went between the log and the index.
+        val index = File(kept, "index")
+        val stale = index.readText()
+        begin("m5")
+        put("a.txt", "Claude's again")
+        put("py/lib/x.py", "1")
+        undo.end(this, false)
+        since("m5")
+        index.writeText(stale)
+        val later = ChatUndo({ listOf("/root" to home) }, kept)
+
+        fun ask(vararg ids: String): List<String> {
+            var found: List<ChatUndone>? = null
+            later.since(ids.toSet(), false) { list, _ -> found = list }
+            settle { found != null }
+            return found!!.map { it.path.removePrefix("/root/") + (if (it.later) " later" else "") }.sorted()
+        }
+        assertEquals(listOf("a.txt", "py/lib/x.py"), ask("m5"))
+        // What a Python of its own holds is one thing from when it's one, and what was known of it isn't gone.
+        var sent = false
+        later.begin(this, "m6", false) { sent = true }
+        settle { sent }
+        put("py/lib/x.py", "2")
+        ask("m6")
+        put("py/pyvenv.cfg", "")
+        put("py/lib/y.py", "3")
+        assertEquals(emptyList<String>(), ask("m6"))
+        File(home, "py/pyvenv.cfg").delete()
+        assertEquals(listOf("py/lib/x.py"), ask("m6"))
+        assertEquals("3", File(home, "py/lib/y.py").readText())
+    }
+
+    private fun branch() {
+        val s = opened()
+        val (first, second) = s.items.filterIsInstance<ChatItem.User>()
+        val answer = s.items.last { it is ChatItem.Reply && it.key != s.items.last().key } as ChatItem.Reply
+        shot("61-answer-menu") { Over { AnswerMenu(answer, {}) {} } }
+        store.branch(s, answer)
+        val b = store.current!!
+        assertEquals(listOf(first.text), b.items.filterIsInstance<ChatItem.User>().map { it.text })
+        assertEquals(b.items.size, b.items.mapTo(HashSet()) { it.key }.size)
+        assertEquals("Ветка: " + s.title, b.title)
+        assertTrue(b.command(), WORK in b.command() && "--fork-session" in b.command() && second.after!! in b.command())
+        shot("62-branch") { App() }
+        // Left with nothing said in it, it's gone.
+        store.show(null)
+        assertTrue(b !in store.open)
+        store.branch(s, second)
+        val c = store.current!!
+        assertEquals(second.text, c.draft.text.toString())
+        assertEquals(1, c.items.count { it is ChatItem.User })
+        store.show(null)
+        assertTrue(c in store.open)
+        shot("63-branch-left") { App() }
+        // From its end, and a branch of that.
+        store.branch(s, s.items.last { it is ChatItem.Reply })
+        val d = store.current!!
+        assertEquals(2, d.items.count { it is ChatItem.User })
+        assertTrue(d.command(), "--resume-session-at" in d.command() && second.after !in d.command())
+        store.branch(d, d.items.first { it is ChatItem.Reply })
+        assertEquals("Ветка: " + s.title, store.current!!.title)
+        assertTrue(WORK in store.current!!.command())
+        d.read(JSONObject().put("type", "system").put("subtype", "init").put("session_id", id(9)))
+        assertTrue(d.command(), "--resume" in d.command() && id(9) in d.command() && "--fork-session" !in d.command() && "--resume-session-at" !in d.command())
+        // What comes before the first message is a new chat.
+        store.branch(s, first)
+        assertTrue(store.current!!.unused)
+        assertEquals(first.text, store.current!!.draft.text.toString())
+    }
+
+    private fun ready() {
+        opened()
+        shot("64-ready") { App() }
+        shot("65-ready-all") { Over { ReadySheet(store, ReadyScreen.All, {}) {} } }
+        shot("66-ready-one") { Over { ReadySheet(store, ReadyScreen.One(store.ready[1]), {}) {} } }
+        val old = store.ready
+        store.keepReady(null, ChatReady("Собери сводку по почте и задачам", false))
+        store.keepReady(old[1], null)
+        store.keepReady(old[2], old[2].copy(send = false), toFront = true)
+        assertEquals(listOf(old[2].text, "Собери сводку по почте и задачам", old[0].text), store.ready.map { it.text })
+        assertEquals(store.ready, ChatStore(context, Proot(context)).ready)
+        store.openNew()
+        shot("67-ready-new") { App() }
     }
 
     private fun filesBack() {
@@ -702,10 +791,10 @@ class ChatShots {
         val item = s.items.filterIsInstance<ChatItem.User>().first()
         shot("50-big-chat") { App() }
         shot("51-big-limits") { Over { Limits(store, s) {} } }
-        shot("52-big-details") { Over { Details(store, s, {}, {}) {} } }
+        shot("52-big-details") { Over { Details(store, s, {}, {}, {}) {} } }
         shot("53-big-changes") { Over { Changes(store, s, item.uuid) {} } }
         shot("54-big-plan") { Over { PlanSheet(store, ChatPlan("morning", "Утренняя сводка", "Собери утреннюю сводку", days = emptySet())) {} } }
-        shot("55-big-message") { Over { MessageMenu(s, item, {}, {}) {} } }
+        shot("55-big-message") { Over { MessageMenu(s, item, {}, {}, {}, {}) {} } }
         store.show(null)
         shot("56-big-list") { App() }
         val w = working()
@@ -716,7 +805,7 @@ class ChatShots {
         // The bottom of what's longer than the screen.
         org.robolectric.RuntimeEnvironment.setQualifiers("+w320dp-h1500dp")
         shot("58-big-plan-whole") { Over { PlanSheet(store, ChatPlan("morning", "Утренняя сводка", "Собери утреннюю сводку", days = emptySet())) {} } }
-        shot("59-big-details-whole") { Over { Details(store, w, {}, {}) {} } }
+        shot("59-big-details-whole") { Over { Details(store, w, {}, {}, {}) {} } }
     }
 
     private fun times() {

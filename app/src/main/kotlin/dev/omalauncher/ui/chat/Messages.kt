@@ -157,6 +157,7 @@ internal fun Reply(
     answer: Boolean,
     changes: List<FileChange>,
     onChanges: () -> Unit,
+    onMore: () -> Unit,
 ) {
     val words = shownWords(item)
     if (words.isEmpty()) return
@@ -167,10 +168,25 @@ internal fun Reply(
         if (answer) {
             FlowRow(Modifier.padding(top = 2.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 Small(stringResource(R.string.chat_copy)) { copyText(context, words) }
-                Small(stringResource(R.string.chat_share)) { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, words), null)) }
+                Small(stringResource(R.string.chat_more), onMore)
                 if (item.at > 0) BasicText(clock(item.at), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
             }
         }
+    }
+}
+
+@Composable
+internal fun AnswerMenu(
+    item: ChatItem.Reply,
+    onBranch: () -> Unit,
+    onDismiss: () -> Unit,
+) = Sheet(stringResource(R.string.chat_answer_menu), onDismiss) {
+    val context = LocalContext.current
+    val words = shownWords(item)
+    Action(stringResource(R.string.chat_branch), icon = ChatIcons.Branch, about = stringResource(R.string.chat_branch_about), onClick = onBranch)
+    Action(stringResource(R.string.chat_share), icon = ChatIcons.Share) {
+        onDismiss()
+        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, words), null))
     }
 }
 

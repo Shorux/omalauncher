@@ -93,6 +93,16 @@ class ChatThread(
         items += ChatItem.User(key(), if (words.isEmpty() && files.isEmpty()) parts[0].trim() else words, files, now(), uuid, lastAssistant)
     }
 
+    /** What was said before, elsewhere: it goes on from there. */
+    fun goOn(
+        from: List<ChatItem>,
+        after: String?,
+    ) {
+        lastKey = maxOf(lastKey, from.maxOfOrNull { it.key } ?: 0)
+        items += from
+        lastAssistant = after
+    }
+
     /** A new paragraph: the reply goes on after a pause for thought, or starts. */
     fun newText() {
         dropEmpty()
@@ -306,7 +316,7 @@ class ChatThread(
                 runCatching { thread.saved(JSONObject(line), stopped) }
             }
             thread.dropEmpty()
-            return ChatPage(items, start, from)
+            return ChatPage(items, start, from, thread.lastAssistant)
         }
 
         private fun asks(line: String): Boolean {
@@ -377,11 +387,12 @@ class ChatThread(
     }
 }
 
-/** [start]: where in the transcript it begins. [follows]: for the part before it. */
+/** [start]: where in the transcript it begins. [follows]: for the part before it. [last]: Claude's last message. */
 class ChatPage(
     val items: List<ChatItem>,
     val start: Long,
     val follows: String?,
+    val last: String?,
 )
 
 /** The lines with what the user and Claude said: most of a transcript is pictures and what tools gave, which needn't even be made text. */

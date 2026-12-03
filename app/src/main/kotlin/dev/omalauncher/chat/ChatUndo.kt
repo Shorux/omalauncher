@@ -118,13 +118,24 @@ class ChatUndo(
     var looks by mutableIntStateOf(0)
         private set
 
-    /** The first look reads everything, so it's better before there's a message to send. */
+    /** The first look reads everything, so it's better before there's a message to send; what's known is read too. */
     fun prepare() =
         worker.execute {
             runCatching {
-                if (!indexFile.isFile) look(emptySet(), null)
+                if (indexFile.isFile) load() else look(emptySet(), null)
             }.onFailure { Log.w(TAG, "can't look at the files", it) }
         }
+
+    private var aheadAt = 0L
+
+    /** A message is being written: what changed until now is seen to meanwhile, and there's little left when it goes. */
+    @MainThread
+    fun ahead(others: Boolean) {
+        val now = System.currentTimeMillis()
+        if (now - aheadAt < AHEAD_MS) return
+        aheadAt = now
+        worker.execute { runCatching { look(now(others), null) }.onFailure { Log.w(TAG, "can't look at the files", it) } }
+    }
 
     /** [who] is about to work on the message [uuid]; [then] sends it. Other windows' Claudes at work are [others]. */
     @MainThread
@@ -143,11 +154,16 @@ class ChatUndo(
         val late = Runnable { if (sent.compareAndSet(false, true)) then() }
         main.postDelayed(late, WAIT_MS)
         worker.execute {
-            runCatching { look(now(others), uuid) { !sent.get() } }.onFailure { Log.w(TAG, "can't look at the files", it) }
-            working[who] = uuid
-            saveWorking()
-            main.removeCallbacks(late)
-            send()
+            fun go() {
+                if (working[who] != uuid) {
+                    working[who] = uuid
+                    saveWorking()
+                }
+                main.removeCallbacks(late)
+                send()
+            }
+            runCatching { look(now(others), uuid, { !sent.get() }, ::go) }.onFailure { Log.w(TAG, "can't look at the files", it) }
+            go()
             main.post { looks++ }
         }
     }
@@ -297,6 +313,11 @@ class ChatUndo(
                 }
             }
             if (logFile.isFile) logFile.forEachLine { line -> runCatching { log += look(JSONObject(line)) } }
+            // The index is written after it, and may not have been.
+            for (c in log.lastOrNull()?.changes.orEmpty()) {
+                val held = index[c.path]?.held
+                if (c.after == null) index.remove(c.path) else if (!c.after.same(held)) index[c.path] = Entry("", c.after)
+            }
         }.onFailure {
             // Without its whole index it would take what's missing for new.
             Log.w(TAG, "begins anew", it)
@@ -327,16 +348,32 @@ class ChatUndo(
         return JSONObject().put("at", look.at).put("tags", JSONArray(look.tags.toList())).put("begins", look.begins ?: "").put("ch", ch).toString() + "\n"
     }
 
-    /** How many changed since the last look. [inTime]: whether the message it's for still waits. */
+    /** Within a folder that's one thing or nothing here: what was known of it before that isn't gone. */
+    private fun outside(path: String): Boolean {
+        var at = path.lastIndexOf('/')
+        while (at > 0) {
+            val folder = path.substring(0, at)
+            if (ignored(folder) || index[folder]?.held?.kind == 'd') return true
+            at = folder.lastIndexOf('/')
+        }
+        return false
+    }
+
+    /** How many changed since the last look. [inTime]: whether the message it's for still waits; [ready]: it can go. */
     @WorkerThread
     private fun look(
         tags: Set<String>,
         begins: String?,
         inTime: () -> Boolean = { true },
+        ready: () -> Unit = {},
     ): Int {
+        val asked = System.currentTimeMillis()
         load()
         val first = index.isEmpty()
         val began = System.currentTimeMillis()
+        var reading = 0L
+        // Were one thing, and what's in them wasn't known.
+        val opened = HashSet<String>()
         val seen = HashSet<String>(index.size * 2)
         val changes = ArrayList<Change>()
         var touched = first
@@ -350,10 +387,14 @@ class ChatUndo(
             seen += path
             val old = index[path]
             if (old != null && old.stamp.isNotEmpty() && old.stamp == stamp) return
-            val held = hold() ?: return
+            val from = System.nanoTime()
+            val held = hold().also { reading += System.nanoTime() - from } ?: return
             val sure = if (mtime < began - SAME_MOMENT_MS) stamp else ""
             if (old != null && held.same(old.held) && old.stamp == sure) return
-            if (!first && !held.same(old?.held)) changes += Change(path, old?.held, held)
+            val kinds = old?.held?.kind to held.kind
+            if (kinds == 'd' to 'p') opened += path
+            val same = held.same(old?.held) || kinds == 'd' to 'p' || kinds == 'p' to 'd' || old == null && opened.any { path.startsWith("$it/") }
+            if (!first && !same) changes += Change(path, old?.held, held)
             index[path] = Entry(sure, held)
             touched = true
         }
@@ -366,18 +407,27 @@ class ChatUndo(
             walk(guest, host, ::found)
         }
         for (path in index.keys.filter { it !in seen }) {
-            changes += Change(path, index.remove(path)!!.held, null)
+            if (!outside(path)) changes += Change(path, index.getValue(path).held, null)
             touched = true
         }
+        index.keys.retainAll(seen)
+        val walked = System.currentTimeMillis()
         val known = begins?.takeIf { inTime() }
         if (changes.isNotEmpty() || known != null) {
             val look = Look(began, tags, known, changes)
             log += look
             logFile.appendText(write(look))
         }
+        ready()
+        val logged = System.currentTimeMillis()
         if (touched) writeAtomically(indexFile, index.entries.joinToString("\n") { (path, e) -> path + "\t" + e.stamp + "\t" + e.held }.toByteArray())
-        val took = System.currentTimeMillis() - began
-        if (took >= ChatTimes.LONG_MS) ChatTimes.keep("files $took ms, ${changes.size} of ${index.size} changed")
+        val done = System.currentTimeMillis()
+        if (done - asked >= ChatTimes.LONG_MS) {
+            ChatTimes.keep(
+                "files ${done - asked} ms${if (begins != null) ", the message waited ${logged - asked}" else ""}: load ${began - asked}, walk ${walked - began - reading / 1_000_000}, " +
+                    "read ${reading / 1_000_000}, log ${logged - walked}, index ${done - logged}; ${changes.size} of ${index.size} changed",
+            )
+        }
         tidy()
         return changes.size
     }
@@ -488,7 +538,7 @@ class ChatUndo(
         }
         return before.mapNotNull { (path, then) ->
             val now = index[path]?.held
-            if (then == null && now == null || then != null && then.same(now)) return@mapNotNull null
+            if (then == null && now == null || then != null && then.same(now) || now == null && outside(path)) return@mapNotNull null
             val what = if (then == null) ChatUndone.What.Created else if (now == null) ChatUndone.What.Deleted else ChatUndone.What.Changed
             val lost = then != null && (if (then.kind == 'f') !blob(then.text).isFile else then.kind != 'l' && then.kind != 'p' && aside(path) == null)
             ChatUndone(path, what, path in later, path in shared, lost) to Change(path, then, now)
@@ -586,6 +636,7 @@ class ChatUndo(
         private const val OTHERS = "others"
 
         private const val WAIT_MS = 4_000L
+        private const val AHEAD_MS = 15_000L
         private const val SAME_MOMENT_MS = 2_000L
         private const val DAY_MS = 24 * 3_600_000L
         private const val KEEP_DAYS = 14
@@ -601,7 +652,7 @@ class ChatUndo(
         /** Programs' own business, and what Claude Code writes all the time. */
         private val OWN =
             setOf(
-                "/root/.cache", "/root/.local/state", "/root/.local/share/mise", "/root/.local/share/omarchy", "/root/.local/share/Trash", "/root/.claude.json",
+                "/root/.cache", "/root/.local/state", "/root/.local/share/mise", "/root/.local/share/uv", "/root/.local/share/omarchy", "/root/.local/share/Trash", "/root/.claude.json",
                 "/root/.bash_history", "/root/.codex", "/root/.npm", "/root/.gradle", "/root/Downloads/chat", "/etc/ld.so.cache", "/etc/resolv.conf", "/etc/pacman.d/gnupg", "/etc/ssl", "/etc/ca-certificates",
             )
 
@@ -627,7 +678,7 @@ class ChatUndo(
             path: String,
         ): Boolean {
             val name = path.substringAfterLast('/')
-            return name in MADE_AGAIN || path.endsWith("/.git/objects") || (name == "build" || name == "target" || name == "dist") && BUILT_BY.any { File(folder.parent.toFile(), it).isFile }
+            return name in MADE_AGAIN || path.endsWith("/.git/objects") || File(folder.toFile(), "pyvenv.cfg").isFile || (name == "build" || name == "target" || name == "dist") && BUILT_BY.any { File(folder.parent.toFile(), it).isFile }
         }
 
         /** Files of a repository's .git are one line: the commits. */

@@ -203,6 +203,39 @@ class ChatSession(
     /** A new chat nothing was sent in yet. */
     val unused get() = id == null && process == null && items.isEmpty()
 
+    /** The chat it begins from, until it has a transcript of its own. */
+    private var from: String? = null
+
+    /** What's earlier in it is in that chat's transcript. */
+    private var branched = false
+
+    /** Begun from another chat, and nothing said in it yet. */
+    val unsent get() = from != null && id == null && process == null
+
+    /** Goes on from [at] in [old], which stays as it is: from the end of an answer of Claude's, or from before a message of the user's. */
+    internal fun goOnFrom(
+        old: ChatSession,
+        at: ChatItem,
+    ) {
+        val i = old.items.indexOfFirst { it.key == at.key }
+        val end = if (at is ChatItem.User) i else (i + 1 until old.items.size).firstOrNull { old.items[it] is ChatItem.User } ?: old.items.size
+        val after = old.lastBefore(end)
+        from = old.id ?: old.from
+        branched = true
+        resumeAt = after
+        mode = old.mode
+        model = old.model
+        effort = old.effort
+        file = old.file
+        start = old.start
+        follows = old.follows
+        hasEarlier = old.hasEarlier
+        talk.goOn(old.items.subList(0, end).map { if (it is ChatItem.Note) it.copy(undo = null, canContinue = false) else it }, after)
+        talk.note(context.getString(R.string.chat_branched))
+    }
+
+    private fun lastBefore(end: Int) = if (end < items.size) (items[end] as ChatItem.User).after else talk.lastAssistant
+
     /** Where in the transcript what's shown begins; -1 before any is. */
     private var start = -1L
     private var follows: String? = null
@@ -251,6 +284,7 @@ class ChatSession(
                     start = page.start
                     follows = page.follows
                     hasEarlier = start > 0
+                    if (!first || talk.lastAssistant == null) talk.lastAssistant = page.last
                 }
                 if (first) {
                     items.addAll(0, saved)
@@ -311,6 +345,8 @@ class ChatSession(
     fun follow() {
         val f = file ?: return
         val id = id ?: return
+        // Another chat's transcript.
+        if (branched) return
         if (loading || busy || process != null || burying > 0) {
             busyElsewhere = false
             return
@@ -770,8 +806,8 @@ class ChatSession(
         return path
     }
 
-    private fun command(): String {
-        val resume = id?.let { " --resume ${shellQuote(it)}" }.orEmpty() + resumeAt?.let { " --resume-session-at ${shellQuote(it)}" }.orEmpty()
+    internal fun command(): String {
+        val resume = (id ?: from)?.let { " --resume ${shellQuote(it)}" + if (id == null) " --fork-session" else "" }.orEmpty() + resumeAt?.let { " --resume-session-at ${shellQuote(it)}" }.orEmpty()
         return "export CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1; cd ${shellQuote(cwd)} 2>/dev/null || cd; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
             "--include-partial-messages --replay-user-messages --thinking-display summarized " +
             "--permission-prompt-tool stdio --permission-mode ${mode.flag} " +
@@ -892,10 +928,9 @@ class ChatSession(
                 ev.optString("session_id").takeIf { it.isNotEmpty() && it != id }?.let {
                     id = it
                     store.keepOptions(this)
-                    if (plan != null) {
-                        store.schedule.began(plan, it)
-                        rename(title)
-                    }
+                    if (plan != null) store.schedule.began(plan, it)
+                    if (plan != null || from != null) rename(title)
+                    from = null
                     if (busy) store.working(this, true)
                     store.refresh()
                 }
