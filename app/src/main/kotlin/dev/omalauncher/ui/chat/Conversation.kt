@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import dev.omalauncher.chat.ChatPlan
 import dev.omalauncher.chat.ChatThoughts
@@ -90,6 +91,7 @@ internal fun Conversation(
     var options by remember { mutableStateOf<OptionsOf?>(null) }
     var writing by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
     var limits by remember { mutableStateOf(false) }
     var attaching by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<ChatItem.User?>(null) }
@@ -118,7 +120,7 @@ internal fun Conversation(
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground) { store.show(null) }
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { details = true }.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = stringResource(R.string.chat_details), role = Role.Button) { details = true }.padding(horizontal = 8.dp, vertical = 4.dp)) {
                     BasicText(session.title.ifEmpty { stringResource(R.string.chat_new) }, style = Sans.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val offline = store.net.absent && !session.busyElsewhere
                     val full = if (session.context100 >= 0) " · " + stringResource(R.string.chat_context_short, session.context100) else ""
@@ -130,7 +132,7 @@ internal fun Conversation(
                     )
                 }
                 LimitsButton(store) { limits = true }
-                if (!session.unused) RoundButton(Mark.More, stringResource(R.string.chat_details), Palette.foreground) { details = true }
+                if (!session.unused) RoundButton(Mark.More, stringResource(R.string.chat_menu), Palette.foreground) { menu = true }
             }
             Box(Modifier.weight(1f).fillMaxWidth().steady(writing && session.asks.isEmpty())) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }) } }
             val ask = session.asks.firstOrNull()
@@ -180,17 +182,27 @@ internal fun Conversation(
                 session,
                 onOptions = {
                     details = false
-                    options = OptionsOf.All
+                    options = it
+                },
+                onLimits = {
+                    details = false
+                    limits = true
                 },
                 onChanges = {
                     details = false
                     allChanged = true
                 },
+            ) { details = false }
+        }
+        if (menu) {
+            ChatMenu(
+                store,
+                session,
                 onReady = {
-                    details = false
+                    menu = false
                     ready = ReadyScreen.All
                 },
-            ) { details = false }
+            ) { menu = false }
         }
     }
 }
@@ -539,34 +551,52 @@ private fun Working(session: ChatSession) {
 private fun namedAbove(session: ChatSession) =
     (session.items.lastOrNull() as? ChatItem.Tools)?.let { last -> !last.ofAgents || last.steps.any { it.result == null && session.atWork(it) } } == true && !session.stopping && !session.retrying && session.doing != ChatDoing.Compacting
 
+/** What this chat is: how Claude works in it, how full it is, where, and what it changed. What's done with it is in [ChatMenu]. */
 @Composable
 internal fun Details(
     store: ChatStore,
     session: ChatSession,
-    onOptions: () -> Unit,
+    onOptions: (OptionsOf) -> Unit,
+    onLimits: () -> Unit,
     onChanges: () -> Unit,
+    onDismiss: () -> Unit,
+) = Sheet(session.title.ifEmpty { stringResource(R.string.chat_new) }, onDismiss) {
+    val openFolder = LocalOpenFolder.current
+    Action(stringResource(R.string.chat_options_model), icon = ChatIcons.Tune, about = listOfNotNull(store.modelName(session.model), session.effort?.let { stringResource(R.string.chat_set_effort, effortName(it).lowercase()) }).joinToString(", ")) { onOptions(OptionsOf.Model) }
+    Action(stringResource(R.string.chat_options_mode), icon = ChatIcons.Shield, about = stringResource(session.mode.label)) { onOptions(OptionsOf.Mode) }
+    if (session.id != null) {
+        val full = session.context100
+        Action(stringResource(R.string.chat_context), icon = ChatIcons.Compress, about = if (full < 0) stringResource(R.string.chat_context_unknown) else stringResource(R.string.chat_context_value, session.contextTokens / 1000, full), onClick = onLimits)
+        Action(stringResource(R.string.chat_changes), icon = ChatIcons.Changes, about = stringResource(R.string.chat_changes_about), onClick = onChanges)
+    }
+    Action(stringResource(R.string.chat_folder), icon = ChatIcons.Folder, about = folderName(session.cwd)) { openFolder(session.cwd) }
+}
+
+/** What can be done with this chat, and the way to what holds for all of them. */
+@Composable
+internal fun ChatMenu(
+    store: ChatStore,
+    session: ChatSession,
     onReady: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     val chat = store.saved.firstOrNull { it.id == session.id }
-    if (renaming && chat != null) return Rename(store, chat) { renaming = false }
-    if (deleting && chat != null) return Delete(store, chat) { deleting = false }
-    Sheet(session.title.ifEmpty { stringResource(R.string.chat_new) }, onDismiss) {
-        BasicText(folderName(session.cwd), Modifier.padding(start = 14.dp, bottom = 6.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
-        Choice(stringResource(R.string.chat_options), store.modelName(session.model) + " · " + stringResource(session.mode.label), false, onOptions)
-        val openFolder = LocalOpenFolder.current
-        Action(stringResource(R.string.chat_changes), icon = ChatIcons.Changes, onClick = onChanges)
-        Action(stringResource(R.string.chat_ready), icon = ChatIcons.Ready, onClick = onReady)
-        Action(stringResource(R.string.chat_open_folder), icon = ChatIcons.Folder) { openFolder(session.cwd) }
+    if (renaming && chat != null) return Rename(store, chat, onDismiss)
+    if (deleting && chat != null) return Delete(store, chat, onDismiss)
+    val settings = LocalOpenSettings.current
+    DropMenu(stringResource(R.string.chat_menu), onDismiss) {
         if (chat != null) {
             val pinned = chat.id in store.pins
-            Action(stringResource(if (pinned) R.string.chat_unpin else R.string.chat_pin), icon = ChatIcons.Pin) { store.pin(chat.id, !pinned) }
+            Action(stringResource(if (pinned) R.string.chat_unpin else R.string.chat_pin), icon = ChatIcons.Pin) {
+                store.pin(chat.id, !pinned)
+                onDismiss()
+            }
             Action(stringResource(R.string.chat_rename), icon = ChatIcons.Edit) { renaming = true }
         }
-        val settings = LocalOpenSettings.current
-        Action(stringResource(R.string.chat_set), icon = ChatIcons.Gear, about = stringResource(R.string.chat_set_about)) {
+        Action(stringResource(R.string.chat_ready), icon = ChatIcons.Ready, onClick = onReady)
+        Action(stringResource(R.string.chat_set), icon = ChatIcons.Gear) {
             onDismiss()
             settings()
         }

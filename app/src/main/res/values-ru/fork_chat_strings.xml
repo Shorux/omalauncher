@@ -166,7 +166,6 @@
     <string name="chat_files_back_do">Вернуть</string>
     <string name="chat_editing">Правка сообщения</string>
     <string name="chat_editing_about">Всё после него забудется</string>
-    <string name="chat_open_folder">Открыть папку</string>
     <string name="chat_text_size">Размер текста</string>
     <string name="chat_text_small">Мелкий</string>
     <string name="chat_text_normal">Обычный</string>
@@ -535,7 +534,6 @@
     <string name="chat_behind_quiet">Новых строк нет %1$s</string>
     <string name="chat_agent_quiet">Новых шагов нет %1$s</string>
     <string name="chat_set">Настройки</string>
-    <string name="chat_set_about">Размер текста, мысли, уведомления, хранение</string>
     <string name="chat_set_new">Новые чаты</string>
     <string name="chat_set_as_last">Как выбрано последним</string>
     <string name="chat_set_as_last_about">Что выбрано в одном чате, с тем начнётся следующий</string>
@@ -582,4 +580,7 @@
     <string name="chat_set_room_files">Вложения</string>
     <string name="chat_set_room_undo">Копии для отката</string>
     <string name="chat_set_effort">глубина: %1$s</string>
+    <string name="chat_menu">Действия с чатом</string>
+    <string name="chat_changes_about">Какие файлы правил Claude</string>
+    <string name="chat_context_unknown">Станет известен, когда Claude запустится</string>
 </resources>

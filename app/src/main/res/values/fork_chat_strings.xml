@@ -166,7 +166,6 @@
     <string name="chat_files_back_do">Put back</string>
     <string name="chat_editing">Editing a message</string>
     <string name="chat_editing_about">What came after it will be forgotten</string>
-    <string name="chat_open_folder">Open the folder</string>
     <string name="chat_text_size">Text size</string>
     <string name="chat_text_small">Small</string>
     <string name="chat_text_normal">Normal</string>
@@ -519,7 +518,6 @@
     <string name="chat_behind_quiet">No new lines for %1$s</string>
     <string name="chat_agent_quiet">No new steps for %1$s</string>
     <string name="chat_set">Settings</string>
-    <string name="chat_set_about">Text size, thoughts, notifications, storage</string>
     <string name="chat_set_new">New chats</string>
     <string name="chat_set_as_last">As chosen last</string>
     <string name="chat_set_as_last_about">What you choose in one chat, the next one begins with</string>
@@ -566,4 +564,7 @@
     <string name="chat_set_room_files">Attachments</string>
     <string name="chat_set_room_undo">Copies to go back to</string>
     <string name="chat_set_effort">depth: %1$s</string>
+    <string name="chat_menu">Chat actions</string>
+    <string name="chat_changes_about">Which files Claude changed</string>
+    <string name="chat_context_unknown">Known once Claude starts</string>
 </resources>

@@ -38,6 +38,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -369,6 +372,45 @@ internal fun Sheet(
             }
             content()
         }
+    }
+}
+
+/** Under the button at the end of a screen's top row: call it last in a Box that fills the screen. */
+@Composable
+internal fun DropMenu(
+    name: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val focus = LocalFocusManager.current
+    LaunchedEffect(Unit) { focus.clearFocus() }
+    BackHandler(onBack = onDismiss)
+    val there = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { there.animateTo(1f, tween(160, easing = FastOutSlowInEasing)) }
+    val close = stringResource(R.string.chat_close)
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onDismiss).semantics { contentDescription = close })
+        Column(
+            Modifier
+                .align(Alignment.TopEnd)
+                .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.navigationBars))
+                .padding(top = 60.dp, start = 12.dp, end = 12.dp, bottom = 12.dp)
+                .graphicsLayer {
+                    alpha = there.value
+                    scaleX = 0.85f + 0.15f * there.value
+                    scaleY = scaleX
+                    transformOrigin = TransformOrigin(1f, 0f)
+                }.shadow(8.dp, RoundedCornerShape(24.dp))
+                // Lighter than the cards it lies over.
+                .background(Palette.foreground.copy(alpha = 0.15f).compositeOver(Palette.background))
+                .pointerInput(Unit) { detectTapGestures {} }
+                .semantics { paneTitle = name }
+                .verticalScroll(rememberScrollState())
+                .widthIn(min = 200.dp, max = 320.dp)
+                .width(IntrinsicSize.Max)
+                .padding(6.dp),
+            content = content,
+        )
     }
 }
 

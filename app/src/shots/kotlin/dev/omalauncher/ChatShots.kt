@@ -410,7 +410,11 @@ open class ChatShots {
 
     private fun details() {
         opened()
-        shot("11-details", MORE) { App() }
+        shot("11-details", HEADER) { App() }
+        shot("180-chat-menu", MORE) { App() }
+        Palette.apply(LIGHT)
+        shot("181-chat-menu-light", MORE) { App() }
+        Palette.apply(DARK)
     }
 
     private fun limits() {
@@ -1913,9 +1917,13 @@ open class ChatShots {
             // From a chat, which is there after it.
             store.openSaved(store.saved.first { it.id == WORK })
             screen.pass()
-            screen.press("О чате")
-            screen.picture("179-chat-details")
-            screen.press("Размер текста, мысли, уведомления")
+            screen.press("Действия с чатом")
+            screen.press("Переименовать")
+            screen.back()
+            assertFalse("nothing is left of the menu", screen.has("Закрепить") || screen.has("Открепить"))
+            screen.press("Действия с чатом")
+            assertEquals(emptyList<String>(), screen.nameless())
+            screen.press("Настройки")
             screen.shows("Новые чаты")
             screen.back()
             assertEquals(WORK, store.current?.id)
@@ -2905,7 +2913,7 @@ open class ChatShots {
     /** A sheet goes with the finger. */
     private fun pulled() {
         opened()
-        shot("31-pulled", MORE, pull = 700f) { App() }
+        shot("31-pulled", HEADER, pull = 700f) { App() }
     }
 
     private fun said() {
@@ -3692,6 +3700,7 @@ open class ChatShots {
 
     private companion object {
         val MORE = Touch(879f, 220f)
+        val HEADER = Touch(300f, 220f)
         val MODEL = Touch(519f, 1982f)
         val PLUS = Touch(105f, 1982f)
         val LIMITS = Touch(759f, 220f)

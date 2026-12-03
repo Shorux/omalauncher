@@ -82,7 +82,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /** What the sheet of how Claude works is opened for. */
-internal enum class OptionsOf { Mode, Model, All }
+internal enum class OptionsOf { Mode, Model }
 
 @Composable
 internal fun Composer(
@@ -447,13 +447,11 @@ internal fun Options(
     session: ChatSession,
     of: OptionsOf,
     onDismiss: () -> Unit,
-) = Sheet(stringResource(if (of == OptionsOf.Mode) R.string.chat_options_mode else if (of == OptionsOf.Model) R.string.chat_options_model else R.string.chat_options), onDismiss) {
-    if (of != OptionsOf.Model) {
-        if (of == OptionsOf.All) SheetHeading(stringResource(R.string.chat_options_mode))
+) = Sheet(stringResource(if (of == OptionsOf.Mode) R.string.chat_options_mode else R.string.chat_options_model), onDismiss) {
+    if (of == OptionsOf.Mode) {
         for (mode in ChatMode.entries) Choice(stringResource(mode.label), stringResource(mode.about), session.mode == mode, one = true) { session.chooseMode(mode) }
+        return@Sheet
     }
-    if (of == OptionsOf.Mode) return@Sheet
-    if (of == OptionsOf.All) SheetHeading(stringResource(R.string.chat_options_model))
     Models(store, session.model, true, session.effort, session::chooseModel, session::chooseEffort)
 }
 
