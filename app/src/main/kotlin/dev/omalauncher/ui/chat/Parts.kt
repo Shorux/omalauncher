@@ -1,5 +1,12 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
 import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.layout.onSizeChanged
@@ -92,8 +99,9 @@ internal val Sans: TextStyle
 internal val CodeStyle: TextStyle
     @Composable get() = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 18.sp, color = Palette.foreground)
 
+/** As faint as 4.5:1 lets it be on a card on a sheet, in the dark theme too. */
 internal val Faint: Color
-    @Composable get() = Palette.foreground.copy(alpha = 0.62f)
+    @Composable get() = Palette.foreground.copy(alpha = 0.72f)
 
 internal val Container: Color
     @Composable get() = Palette.foreground.copy(alpha = 0.08f)
@@ -121,7 +129,28 @@ internal fun Pill(
             .padding(horizontal = 18.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(text, style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = if (filled) Palette.background else Palette.foreground), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicText(text, style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = if (filled) Palette.background else Palette.foreground, textAlign = TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Beside each other, or each on its own line when their words wouldn't fit so. */
+@Composable
+internal fun Pills(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) = Layout(content, modifier.fillMaxWidth()) { pills, limits ->
+    val gap = 8.dp.roundToPx()
+    val whole = limits.maxWidth
+    val each = (whole - gap * (pills.size - 1)) / pills.size.coerceAtLeast(1)
+    val beside = pills.all { it.maxIntrinsicWidth(Constraints.Infinity) <= each }
+    val drawn = pills.map { it.measure(Constraints.fixedWidth(if (beside) each else whole)) }
+    val height = if (beside) drawn.maxOfOrNull { it.height } ?: 0 else drawn.sumOf { it.height } + gap * (drawn.size - 1).coerceAtLeast(0)
+    layout(whole, height) {
+        var at = 0
+        for (pill in drawn) {
+            if (beside) pill.placeRelative(at, 0) else pill.placeRelative(0, at)
+            at += gap + if (beside) pill.width else pill.height
+        }
     }
 }
 
@@ -304,7 +333,7 @@ internal fun Sheet(
                 .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).size(32.dp, 4.dp).clip(CircleShape).background(Palette.foreground.copy(alpha = 0.3f)))
-            BasicText(title, Modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 10.dp), style = Sans.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            BasicText(title, Modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 10.dp), style = Sans.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold), maxLines = 4, overflow = TextOverflow.Ellipsis)
             content()
         }
     }
@@ -321,7 +350,7 @@ internal fun Choice(
     onClick: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Palette.accent.copy(alpha = 0.22f) else Color.Transparent).clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 9.dp),
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Palette.accent.copy(alpha = 0.22f) else Color.Transparent).semantics { if (on) selected = true }.clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -338,7 +367,7 @@ internal fun Switch(
     on: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { onChange(!on) }.heightIn(min = 56.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).toggleable(on, role = Role.Switch, onValueChange = onChange).heightIn(min = 56.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         BasicText(title, Modifier.weight(1f).padding(end = 12.dp), style = Sans)
         Toggle(on, null)
     }
@@ -383,7 +412,7 @@ internal fun Chip(
     on: Boolean = false,
     onClick: () -> Unit,
 ) {
-    Box(Modifier.clip(RoundedCornerShape(20.dp)).background(if (on) Palette.accent else Container).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Box(Modifier.clip(RoundedCornerShape(20.dp)).background(if (on) Palette.accent else Container).semantics { if (on) selected = true }.clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp)) {
         BasicText(text, Modifier.widthIn(max = 220.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (on) Palette.background else Palette.foreground), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -395,8 +424,8 @@ internal fun Meter(
     percent: Int,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row {
-            BasicText(title, Modifier.weight(1f), style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp))
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            BasicText(title, Modifier.padding(end = 12.dp), style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp))
             BasicText(value, style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
         }
         Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Palette.foreground.copy(alpha = 0.12f))) {

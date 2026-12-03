@@ -1,5 +1,8 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -241,13 +244,13 @@ internal fun PlanSheet(
         }
         when (plan.repeat) {
             ChatPlan.Repeat.Days ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     for (day in DayOfWeek.entries) {
                         val on = day in plan.days
                         Box(
-                            Modifier.size(42.dp).clip(CircleShape).background(if (on) Palette.accent else Container).clickable { plan = plan.copy(days = if (!on) plan.days + day else if (plan.days.size > 1) plan.days - day else plan.days) },
+                            Modifier.weight(1f).height(44.dp).clip(CircleShape).background(if (on) Palette.accent else Container).semantics { selected = on }.clickable { plan = plan.copy(days = if (!on) plan.days + day else if (plan.days.size > 1) plan.days - day else plan.days) },
                             contentAlignment = Alignment.Center,
-                        ) { BasicText(shortDay(day), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (on) Palette.background else Palette.foreground), maxLines = 1) }
+                        ) { BasicText(shortDay(day), style = Sans.copy(fontSize = held(14, 1.2f), lineHeight = held(19, 1.2f), color = if (on) Palette.background else Palette.foreground), maxLines = 1, softWrap = false) }
                     }
                 }
             ChatPlan.Repeat.Hours -> Chips { for (n in listOf(1, 2, 3, 4, 6, 12)) Chip(pluralStringResource(R.plurals.chat_plan_hours, n, n), plan.hours == n) { plan = plan.copy(hours = n) } }
@@ -284,9 +287,9 @@ internal fun PlanSheet(
             SheetHeading(stringResource(R.string.chat_folder))
             Chips { for (folder in (listOf(plan.folder) + store.folders).distinct().sorted().take(10)) Chip(if (folder == "/root") stringResource(R.string.chat_home) else folderName(folder), plan.folder == folder) { plan = plan.copy(folder = folder) } }
         }
-        Row(Modifier.padding(top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(stringResource(R.string.chat_cancel), Modifier.weight(1f), onClick = onDismiss)
-            Pill(stringResource(R.string.chat_save), Modifier.weight(1f), filled = true, enabled = message.text.isNotBlank() && next != null) {
+        Pills(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
+            Pill(stringResource(R.string.chat_cancel), onClick = onDismiss)
+            Pill(stringResource(R.string.chat_save), filled = true, enabled = message.text.isNotBlank() && next != null) {
                 schedule.put(whole())
                 onDismiss()
             }
@@ -336,19 +339,29 @@ private fun Wheel(
 ) {
     val list = rememberLazyListState(values.indexOf(value).coerceAtLeast(0))
     val change by rememberUpdatedState(onChange)
+    // Two of them have to fit beside each other.
+    val big = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
+    val row = 48.dp * big
     val middle by remember { derivedStateOf { (list.firstVisibleItemIndex + if (list.firstVisibleItemScrollOffset * 2 > (list.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: Int.MAX_VALUE / 4)) 1 else 0).coerceIn(values.indices) } }
     LaunchedEffect(list) { snapshotFlow { middle }.collect { change(values[it]) } }
     Box(Modifier.nestedScroll(Keeps), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(76.dp, 48.dp).clip(RoundedCornerShape(16.dp)).background(Container))
-        LazyColumn(Modifier.width(84.dp).height(144.dp), state = list, contentPadding = PaddingValues(vertical = 48.dp), flingBehavior = rememberSnapFlingBehavior(list), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(76.dp * big, row).clip(RoundedCornerShape(16.dp)).background(Container))
+        LazyColumn(Modifier.width(84.dp * big).height(row * 3), state = list, contentPadding = PaddingValues(vertical = row), flingBehavior = rememberSnapFlingBehavior(list), horizontalAlignment = Alignment.CenterHorizontally) {
             items(values.size) { i ->
-                Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
-                    BasicText("%02d".format(values[i]), style = Sans.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold, color = if (i == middle) Palette.foreground else Palette.foreground.copy(alpha = 0.3f)))
+                Box(Modifier.height(row), contentAlignment = Alignment.Center) {
+                    BasicText("%02d".format(values[i]), style = Sans.copy(fontSize = held(28, 1.5f), lineHeight = held(36, 1.5f), fontWeight = FontWeight.SemiBold, color = if (i == middle) Palette.foreground else Palette.foreground.copy(alpha = 0.3f)))
                 }
             }
         }
     }
 }
+
+/** Grows with Android's text only so far, where there's no room for more. */
+@Composable
+private fun held(
+    sp: Int,
+    most: Float,
+) = with(LocalDensity.current) { (sp * fontScale.coerceAtMost(most)).dp.toSp() }
 
 /** Beside a chat's name: a task began it. */
 @Composable

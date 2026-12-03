@@ -283,11 +283,11 @@ internal fun FilesBack(
     for (row in rows.take(MAX_ROWS)) UndoneRow(row, row.path in chosen) { chosen = if (row.path in chosen) chosen - row.path else chosen + row.path }
     if (rows.size > MAX_ROWS) BasicText(stringResource(R.string.chat_files_back_more, rows.size - MAX_ROWS), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, color = Faint))
     for (path in edited.take(MAX_ROWS)) UndoneRow(ChatUndone(path, ChatUndone.What.Changed), true, null)
-    Row(Modifier.padding(start = 6.dp, end = 6.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pill(stringResource(R.string.chat_cancel), Modifier.weight(1f), onClick = onDismiss)
+    Pills(Modifier.padding(start = 6.dp, end = 6.dp, top = 16.dp)) {
+        Pill(stringResource(R.string.chat_cancel), onClick = onDismiss)
         val count = chosen.size + edited.size
         if (rows.isNotEmpty() || edited.isNotEmpty()) {
-            Pill(stringResource(R.string.chat_files_back_do) + if (count > 0) " · $count" else "", Modifier.weight(1f), filled = true, enabled = count > 0) {
+            Pill(stringResource(R.string.chat_files_back_do) + if (count > 0) " · $count" else "", filled = true, enabled = count > 0) {
                 onDismiss()
                 back?.let { session.bringBack(item, it, chosen) { done, token -> session.noteFilesBack(done, token) } }
             }

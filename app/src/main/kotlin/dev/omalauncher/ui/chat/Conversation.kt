@@ -440,7 +440,7 @@ internal fun Action(
     icon: ImageVector? = null,
     onClick: () -> Unit,
 ) = Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp),
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(18.dp),
 ) {
@@ -456,9 +456,9 @@ internal fun Rename(
 ) = Sheet(stringResource(R.string.chat_rename), onDismiss) {
     val name = rememberTextFieldState(chat.title)
     Field(name, stringResource(R.string.chat_name_hint), Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Container).padding(16.dp), lines = 1)
-    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pill(stringResource(R.string.chat_cancel), Modifier.weight(1f), onClick = onDismiss)
-        Pill(stringResource(R.string.chat_save), Modifier.weight(1f), filled = true, enabled = name.text.isNotBlank()) {
+    Pills(Modifier.padding(top = 14.dp)) {
+        Pill(stringResource(R.string.chat_cancel), onClick = onDismiss)
+        Pill(stringResource(R.string.chat_save), filled = true, enabled = name.text.isNotBlank()) {
             store.rename(chat, name.text.toString())
             onDismiss()
         }
@@ -472,9 +472,9 @@ internal fun Delete(
     onDismiss: () -> Unit,
 ) = Sheet(stringResource(R.string.chat_delete_ask), onDismiss) {
     BasicText(chat.title + "\n" + stringResource(R.string.chat_delete_about), Modifier.padding(horizontal = 8.dp), style = Sans.copy(color = Faint))
-    Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pill(stringResource(R.string.chat_cancel), Modifier.weight(1f), onClick = onDismiss)
-        Pill(stringResource(R.string.chat_delete), Modifier.weight(1f), filled = true) {
+    Pills(Modifier.padding(top = 18.dp)) {
+        Pill(stringResource(R.string.chat_cancel), onClick = onDismiss)
+        Pill(stringResource(R.string.chat_delete), filled = true) {
             onDismiss()
             store.delete(chat)
         }

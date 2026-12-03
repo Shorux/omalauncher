@@ -82,9 +82,9 @@ internal fun Permission(
             Pill(stringResource(R.string.chat_deny_and_say), Modifier.fillMaxWidth(), filled = true) { session.deny(ask, instead.text.toString()) }
             return@Card
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(stringResource(R.string.chat_deny), Modifier.weight(1f)) { session.deny(ask) }
-            Pill(stringResource(R.string.chat_allow), Modifier.weight(1f), filled = true) { session.allow(ask, always = false) }
+        Pills {
+            Pill(stringResource(R.string.chat_deny)) { session.deny(ask) }
+            Pill(stringResource(R.string.chat_allow), filled = true) { session.allow(ask, always = false) }
         }
         if (ask.offersAlways) Pill(stringResource(R.string.chat_allow_always), Modifier.fillMaxWidth()) { session.allow(ask, always = true) }
     }
@@ -126,10 +126,10 @@ internal fun Questions(
         }
         // One choice of several: own words take its place.
         LaunchedEffect(other.text.isEmpty(), at) { if (!q.many && other.text.isNotEmpty()) picks.remove(at) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (at > 0) Pill(stringResource(R.string.chat_back), Modifier.weight(1f)) { at-- } else Pill(stringResource(R.string.chat_skip), Modifier.weight(1f)) { session.deny(ask) }
+        Pills {
+            if (at > 0) Pill(stringResource(R.string.chat_back)) { at-- } else Pill(stringResource(R.string.chat_skip)) { session.deny(ask) }
             val last = at == ask.questions.lastIndex
-            Pill(stringResource(if (last) R.string.chat_answer else R.string.chat_next), Modifier.weight(1f), filled = true, enabled = answer(at).isNotEmpty()) {
+            Pill(stringResource(if (last) R.string.chat_answer else R.string.chat_next), filled = true, enabled = answer(at).isNotEmpty()) {
                 if (last) session.answer(ask, ask.questions.mapIndexed { i, x -> x.question to answer(i) }.toMap()) else at++
             }
         }

@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.foundation.layout.FlowRow
 import dev.omalauncher.chat.ChatThoughts
 import dev.omalauncher.chat.FileChange
 import androidx.compose.foundation.combinedClickable
@@ -164,7 +165,7 @@ internal fun Reply(
         SelectionContainer { Markdown(words, Sans, item.key) }
         if (changes.isNotEmpty()) Changed(changes, onChanges)
         if (answer) {
-            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            FlowRow(Modifier.padding(top = 2.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 Small(stringResource(R.string.chat_copy)) { copyText(context, words) }
                 Small(stringResource(R.string.chat_share)) { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, words), null)) }
                 if (item.at > 0) BasicText(clock(item.at), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
