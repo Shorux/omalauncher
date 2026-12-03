@@ -1,6 +1,7 @@
 package dev.omalauncher.ui.chat
 
 import android.graphics.Color.RGBToHSV
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
@@ -78,6 +79,7 @@ internal object Tone {
 /** Of a limit, or the context. */
 internal fun fullness(percent: Int) = if (percent >= 85) Tone.bad else if (percent >= 60) Tone.waiting else Tone.good
 
+@Composable
 internal fun toneOf(mode: ChatMode) =
     when (mode) {
         ChatMode.Ask -> Faint
@@ -87,6 +89,7 @@ internal fun toneOf(mode: ChatMode) =
     }
 
 /** What a file is shows before its name is read. */
+@Composable
 internal fun toneOfFile(name: String) =
     when (name.substringAfterLast('.', "").lowercase()) {
         "pdf" -> Tone.bad

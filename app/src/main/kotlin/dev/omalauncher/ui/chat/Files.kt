@@ -134,11 +134,14 @@ internal fun FileCard(
             // A page is to be seen, not its text.
             .clickable { if (shares && path.substringAfterLast('.').lowercase() in SEEN) handOver(context, store.file(path), share = false) else openFile(path) }
             .heightIn(min = 52.dp)
-            .padding(start = 14.dp, end = if (shares) 2.dp else 14.dp),
+            .padding(start = 8.dp, end = if (shares) 2.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Image(ChatIcons.File, null, Modifier.size(22.dp), colorFilter = ColorFilter.tint(if (size < 0) Faint else toneOfFile(path)))
+        val tone = if (size < 0) Faint else toneOfFile(path)
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(tone.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+            Image(ChatIcons.File, null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(tone))
+        }
         Column(Modifier.weight(1f, fill = shares).padding(vertical = 8.dp)) {
             BasicText(shownName(path), style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             if (size != 0L) BasicText(if (size < 0) stringResource(R.string.chat_file_gone) else Formatter.formatShortFileSize(context, size), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))

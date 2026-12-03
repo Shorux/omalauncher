@@ -470,7 +470,7 @@ internal fun Details(
     if (deleting && chat != null) return Delete(store, chat) { deleting = false }
     Sheet(session.title.ifEmpty { stringResource(R.string.chat_new) }, onDismiss) {
         BasicText(folderName(session.cwd), Modifier.padding(start = 14.dp, bottom = 6.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
-        Choice(stringResource(R.string.chat_options), store.modelName(session.model) + " · " + stringResource(session.mode.label), false, onOptions)
+        Choice(stringResource(R.string.chat_options), store.modelName(session.model) + " · " + stringResource(session.mode.label), false, onClick = onOptions)
         val openFolder = LocalOpenFolder.current
         Action(stringResource(R.string.chat_changes), icon = ChatIcons.Changes, onClick = onChanges)
         Action(stringResource(R.string.chat_ready), icon = ChatIcons.Ready, onClick = onReady)
