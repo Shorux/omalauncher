@@ -41,9 +41,10 @@ internal fun GraphicsLayerScope.blurBy(radius: Dp) {
 }
 
 /** How much of Palette.overlay an open folder lays over home; more where Android can't blur. */
-internal val FOLDER_SCRIM = if (Build.VERSION.SDK_INT >= 31) 0.35f else 0.6f
+internal val FOLDER_SCRIM = if (Build.VERSION.SDK_INT >= 31) 0.42f else 0.6f
 
-internal val FOLDER_BLUR = 18.dp
+/** Lighter than the drawer's 28: home should still be recognizable around the folder (the owner found 18 too much). */
+internal val FOLDER_BLUR = 8.dp
 
 /** Palette.overlay is 0.9 solid itself. */
 private val FOLDER_DIM = FOLDER_SCRIM * 0.9f
