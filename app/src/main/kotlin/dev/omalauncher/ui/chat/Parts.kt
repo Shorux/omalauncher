@@ -129,7 +129,7 @@ internal fun Pill(
             .padding(horizontal = 18.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(text, style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = if (filled) Palette.background else Palette.foreground, textAlign = TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        BasicText(text, style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = if (filled) Palette.background else Palette.foreground, textAlign = TextAlign.Center), maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }
 
