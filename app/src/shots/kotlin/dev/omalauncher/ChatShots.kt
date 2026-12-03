@@ -199,6 +199,12 @@ open class ChatShots {
         )
 
     private fun chats() {
+        // The store before is done with, and isn't to write down what was in it over what's next.
+        if (::store.isInitialized) {
+            store.open.clear()
+            store.shown = false
+            shadowOf(Looper.getMainLooper()).idle()
+        }
         // Those of the stores before would answer a notification's button too.
         shadowOf(context.applicationContext as android.app.Application)
             .registeredReceivers
