@@ -71,6 +71,8 @@ class ApkInstall(
                     val http = openHttp(apk.url)
                     try {
                         if (http.responseCode != 200) throw IOException("HTTP ${http.responseCode}")
+                        // GitHub's site doesn't say the size beforehand, as its API does.
+                        val size = if (apk.size > 0) apk.size else http.contentLengthLong
                         http.inputStream.use { from ->
                             session.openWrite("base.apk", 0, -1).use { to ->
                                 val buffer = ByteArray(64 * 1024)
@@ -82,9 +84,9 @@ class ApkInstall(
                                     to.write(buffer, 0, n)
                                     digest.update(buffer, 0, n)
                                     done += n
-                                    if (apk.size > 0 && done - told > apk.size / 100) {
+                                    if (size > 0 && done - told > size / 100) {
                                         told = done
-                                        onProgress(done.toFloat() / apk.size)
+                                        onProgress(done.toFloat() / size)
                                     }
                                 }
                                 session.fsync(to)

@@ -41,6 +41,14 @@ class LauncherUpdatesTest {
         assertNull(ApkInstall.apkOf(json, "1.5.0"))
     }
 
+    @Test fun readsTheNewestReleaseOffTheSite() {
+        val json = LauncherUpdates.latestRelease("https://github.com/x/y/releases/tag/v1.6.0.2")!!
+        assertEquals("1.6.0.2" to "https://github.com/x/y/releases/tag/v1.6.0.2", newerRelease(json, "1.6.0.1"))
+        assertEquals(Apk("https://github.com/x/y/releases/download/v1.6.0.2/omalauncher-plus-1.6.0.2.apk", 0, null), ApkInstall.apkOf(json, "1.6.0.2"))
+        assertNull(LauncherUpdates.latestRelease("https://github.com/x/y/releases"))
+        assertNull(LauncherUpdates.latestRelease(""))
+    }
+
     @Test fun comparesVersionPartsAsNumbers() {
         assertTrue(compareVersions("1.10.0", "1.9.2") > 0)
         assertTrue(compareVersions("0.20.0", "1.0.0") < 0)

@@ -86,6 +86,7 @@ git diff            # решить, сохранив и правку автор�
 - Виджеты других приложений: `widgets/AppWidgets.kt`, `ui/home/AndroidWidgets.kt`. В `layout.toml` они не пишутся.
 - `omalauncher tree` (вся папка телефона за раз, с отметками), `omalauncher rm` (файл или пустая папка) и `--was=<отметка>` у `put` и `rm`:
   писать, только если файл не менялся с тех пор (`PhoneBridge.kt`, `PhoneFolders.kt`). Нужны синхронизации заметок Obsidian через Git.
+- `omalauncher steps [дней]` — шаги по дням из Health Connect (`PhoneBridge.kt`, `Wellbeing.walked`), можно и за прошлые дни.
 - owl: `android.wellbeing` и `wellbeing("usage"|"steps")` (`runtime/Wellbeing.kt`); `media("play", "пакет")`.
 - Светлая пара темы: если рядом с темой `X` есть `X-light`, в светлом режиме телефона показывается она
   (`theme/LightPair.kt`). Пара к ristretto лежит на телефоне: `~/.config/omarchy/themes/ristretto-light`.
@@ -99,7 +100,8 @@ git diff            # решить, сохранив и правку автор�
   при любом заряде (владелец решил 03.12.2026: расписания и ответы не ждут зарядки).
 - Уведомления для программ в Linux (`linux/NoticeFiles.kt`, зовёт `MediaListener`): приложения из `~/.config/omalauncher/notices` (package в строке),
   каждое их уведомление — файл JSON `{id, package, title, text, at}` в `~/.local/state/omalauncher/notices`, программа его забирает и удаляет.
-  Нет списка — ничего не пишется. Владелец разрешил это 03.12.2026; его список и программа живут вне репозитория.
+  Нет списка — ничего не пишется. Что пришло и взято ли, без текстов, — `notices.log` рядом с папкой. Сводки и закреплённые тоже берутся:
+  у части приложений так помечены все уведомления. Владелец разрешил это 03.12.2026; его список и программа живут вне репозитория.
 - Закреплённые чаты общие с виджетом «чаты Claude»: `~/.local/state/claude-chats/pins`, по номеру в строке.
 - Чат с Claude (`chat/`, `ui/chat/`, `ChatActivity.kt`, «Поделиться» через `.ShareToChat`, слова в `fork_chat_strings.xml`): обёртка над `claude -p` со stream-json,
   внешне по идеям мобильного чата Orca. Claude работает только по делу: запускается с сообщением, через 5 минут простоя
@@ -194,6 +196,7 @@ git diff            # решить, сохранив и правку автор�
 - Лаунчер обновляет себя сам, без Obtainium: настройки → «обновления системы» → «лаунчер» (`src/foss`: `LauncherUpdates.kt`,
   `ApkInstall.kt`, `LauncherUpdateRow.kt`). Берёт APK из релизов этого форка, сверяет SHA-256 и ставит через
   PackageInstaller. О новой сборке говорит уведомление (`UpdateNotice.kt`). Обновление обрывает весь Linux, поэтому ждёт, пока Claude закончит (файлы `/run/user/0/awake`).
+  GitHub API отвечает без входа 60 раз в час на адрес (он бывает общим у всего провайдера): кончилось — версия берётся с сайта, `releases/latest`.
 
 ## Секреты репозитория
 
