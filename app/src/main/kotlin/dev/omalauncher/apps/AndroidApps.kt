@@ -593,7 +593,7 @@ class AndroidAppCatalog(
         drawn: () -> Unit = {},
         drawable: () -> Drawable?,
     ) = launch {
-        val rendered = withContext(iconDispatcher) { runCatching { drawable()?.let { render(it, profile, clone) } }.getOrNull() }
+        val rendered = withContext(iconDispatcher) { runCatching { drawable()?.let { render(it, profile, clone, freeToo = iconPack == null) } }.getOrNull() }
         if (rendered != null) {
             icons[key] = rendered.first
             masks[key] = rendered.second
@@ -605,20 +605,22 @@ class AndroidAppCatalog(
         d: Drawable,
         profile: Long?,
         clone: Boolean,
+        /** Icon packs may be shapes of their own, and a menu's shortcuts are glyphs. */
+        freeToo: Boolean = false,
     ): Pair<ImageBitmap, ImageBitmap> {
         var bmp = Bitmap.createBitmap(iconPx, iconPx, Bitmap.Config.ARGB_8888)
         d.setBounds(0, 0, iconPx, iconPx)
         d.draw(Canvas(bmp))
         var mask = iconMask(d, iconPx)
-        // Fork: a square or rounded-square icon sits shrunk on a white disc, as Pixel Launcher does, so every icon on
-        // home, in the dock, folders and the drawer is round.
+        // Fork: an icon that isn't round sits shrunk on a white disc, as Pixel Launcher does, so every icon on home, in the
+        // dock, folders and the drawer is round.
         val pixels = IntArray(iconPx * iconPx).also { bmp.getPixels(it, 0, iconPx, 0, 0, iconPx, iconPx) }
-        val box = IconShape.square(iconPx) { x, y -> Color.alpha(pixels[y * iconPx + x]) }
+        val box = IconShape.unround(iconPx) { x, y -> Color.alpha(pixels[y * iconPx + x]) }?.takeIf { freeToo || !it.free }
         if (box != null) {
             val round = Bitmap.createBitmap(iconPx, iconPx, Bitmap.Config.ARGB_8888)
             val half = iconPx / 2f
             Canvas(round).run {
-                drawCircle(half, half, half, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+                drawCircle(half, half, half, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (box.free && isPale(pixels)) 0xFF202124.toInt() else Color.WHITE })
                 // The shape itself, without its margins, takes two thirds of the disc, its middle on the disc's.
                 val scale = iconPx * 0.66f / box.side
                 val left = (half - box.centerX * scale).toInt()
@@ -635,6 +637,12 @@ class AndroidAppCatalog(
         }
         if (profile != null) mask = addBadge(bmp, mask, if (clone) cloneMark else briefcase)
         return bmp.asImageBitmap() to mask.asImageBitmap()
+    }
+
+    /** Fork: a white glyph would vanish on a white disc. */
+    private fun isPale(pixels: IntArray): Boolean {
+        val solid = pixels.filter { Color.alpha(it) > 128 }
+        return solid.count { Color.luminance(it) > 0.8f } > solid.size * 0.85f
     }
 
     /** Only Android 15 on tells a launcher a profile's kind. */
