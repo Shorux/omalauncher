@@ -218,7 +218,7 @@ class ChatSession(
         at: ChatItem,
     ) {
         val i = old.items.indexOfFirst { it.key == at.key }
-        val end = if (at is ChatItem.User) i else (i + 1 until old.items.size).firstOrNull { old.items[it] is ChatItem.User } ?: old.items.size
+        val end = if (i >= 0 && at is ChatItem.User) i else if (i < 0) old.items.size else (i + 1 until old.items.size).firstOrNull { old.items[it] is ChatItem.User } ?: old.items.size
         val after = old.lastBefore(end)
         from = old.id ?: old.from
         branched = true
