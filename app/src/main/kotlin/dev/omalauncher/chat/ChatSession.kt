@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
+import android.widget.Toast
 import androidx.annotation.MainThread
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -59,6 +60,9 @@ class ChatAsk(
     internal val suggestions: JSONArray,
     /** What the one that asks was given to do, when it isn't Claude itself. */
     val agent: String? = null,
+    internal val agentId: String = "",
+    /** Letters of [detail] there's no room for. */
+    val more: Int = 0,
 ) {
     /** Claude says what it would remember; without that, "always" would ask again. */
     val offersAlways = telegramAct(tool) == null && suggestions.objects().any { it.optString("type") != "setMode" }
@@ -68,6 +72,21 @@ class ChatAsk(
 
     /** Answers to the first of [questions], given in a notification. */
     internal val told = ArrayList<String>()
+
+    // Fork: what's picked and written stays while the user looks at something else before answering.
+    internal val picks = mutableStateMapOf<Int, List<String>>()
+    internal val own = questions.map { TextFieldState() }
+    internal val instead = TextFieldState()
+    internal var at by mutableIntStateOf(0)
+
+    internal fun tell(said: String) {
+        val i = told.size
+        told += said
+        val labels = questions[i].labels(said)
+        if (labels != null) picks[i] = labels else picks -= i
+        own[i].edit { replace(0, length, if (labels == null) said else "") }
+        at = told.size.coerceAtMost(questions.lastIndex)
+    }
 }
 
 enum class ChatMode(
@@ -102,6 +121,14 @@ data class ChatQueued(
     /** The user wants it read now. */
     val urgent: Boolean = false,
 )
+
+/** As it's said to Claude: the files are named after the words. */
+internal fun withFiles(
+    text: String,
+    files: List<String>,
+) = if (files.isEmpty()) text else text + ChatThread.FILES_MARK + files.joinToString("\n")
+
+internal fun filesOf(message: String) = message.split(ChatThread.FILES_MARK, limit = 2).getOrNull(1)?.lines()?.filter { it.startsWith("/") }.orEmpty()
 
 /** What goes on in the background: a command, or an agent of Claude's. */
 @Immutable
@@ -186,8 +213,11 @@ class ChatSession(
     var stopping by mutableStateOf(false)
         private set
 
-    var retrying by mutableStateOf(false)
+    /** Why Claude tries again, in words; null when it doesn't. */
+    var retry by mutableStateOf<Int?>(null)
         private set
+
+    val retrying get() = retry != null
 
     var startedAt by mutableLongStateOf(0L)
         private set
@@ -225,6 +255,56 @@ class ChatSession(
 
     val running get() = process != null
 
+    /** It goes on by itself in a moment. */
+    private var goingOn = false
+
+    /** Opened again, it's this one and not a new one read from its transcript. */
+    internal val stays get() = process != null || busy || goingOn || copying.isNotEmpty() || (items.lastOrNull() as? ChatItem.Note)?.canContinue == true
+
+    /** Fork: said, and not yet in Claude's transcript: if Claude goes before it is, it goes back to the field. */
+    private var unheard by mutableStateOf<ChatQueued?>(null)
+
+    internal val unheardWords get() = unheard?.message
+
+    /** Nothing said in it is in a transcript, so there's nothing to go on from. */
+    private var fresh = id == null
+
+    /** Its first message is on its way. */
+    internal val beginning get() = fresh && unheard != null && plan == null
+
+    private fun gotIt() {
+        resumeAt = null
+        val first = fresh
+        fresh = false
+        if (unheard == null) return
+        unheard = null
+        if (first) store.keepDrafts() else store.keepUnread(this)
+    }
+
+    /** Takes it out of the chat. */
+    private fun takeUnheard(): String? {
+        val message = unheard ?: return null
+        unheard = null
+        items.removeAll { it is ChatItem.User && it.uuid == message.uuid }
+        if (fresh && from == null) {
+            store.working(this, false)
+            id = null
+            if (plan == null) title = ""
+        }
+        return message.message
+    }
+
+    /** What [takeUnheard] gave and is in the field: going on begins with it. */
+    private var returned: String? = null
+
+    internal fun putBack(
+        unread: List<String>,
+        unheard: String?,
+    ) {
+        if (unheard != null) returned = unheard
+        giveBack(listOfNotNull(unheard) + unread)
+    }
+
     /** A new chat nothing was sent in yet. */
     val unused get() = id == null && process == null && items.isEmpty()
 
@@ -236,6 +316,9 @@ class ChatSession(
 
     /** Begun from another chat, and nothing said in it yet. */
     val unsent get() = from != null && !busy
+
+    /** Only read here: it's read anew when it's opened, and a long one takes much memory. */
+    val atRest get() = id != null && !stays && !loading && editing == null && asks.isEmpty() && tasks.isEmpty() && queued.isEmpty()
 
     /** Goes on from [at] in [old], which stays as it is: from the end of an answer of Claude's, or from before a message of the user's. */
     internal fun goOnFrom(
@@ -307,7 +390,7 @@ class ChatSession(
         val id = id
         thread(name = "chat-load", isDaemon = true) {
             val page = runCatching { ChatTimes.of("open", about = { p: ChatPage -> "${(from.length() - p.start) shr 10} KB, ${p.items.size} items" }) { ChatThread.page(from, stopped, upTo = upTo) } }.onFailure { Log.w(TAG, "can't read the chat", it) }.getOrNull()
-            val saved = page?.items.orEmpty()
+            val saved = page?.items.orEmpty().map { inWords(it) }
             val held = id != null && store.heldElsewhere(id) != null
             main.post {
                 loading = false
@@ -346,6 +429,10 @@ class ChatSession(
         }
     }
 
+    private fun inWords(item: ChatItem): ChatItem = if (item is ChatItem.Note && item.error) item.copy(text = inWords(item.text)) else item
+
+    private fun inWords(error: String) = ChatTrouble.of(error)?.let { context.getString(it.words) } ?: error
+
     /** [then] when there's nothing earlier left to read. */
     fun loadAll(then: () -> Unit = {}) {
         forAll += then
@@ -381,7 +468,7 @@ class ChatSession(
                 start = page.start
                 this.follows = page.follows
                 hasEarlier = start > 0
-                items.addAll(0, page.items)
+                items.addAll(0, page.items.map { inWords(it) })
                 goOnToAll()
             }
         }
@@ -406,17 +493,24 @@ class ChatSession(
 
     fun send() {
         val text = draft.text.toString().trim()
-        if (text.isEmpty() && files.isEmpty()) return
-        val message = if (files.isEmpty()) text else text + ChatThread.FILES_MARK + files.joinToString("\n")
+        // It would go without what's being attached.
+        if (text.isEmpty() && files.isEmpty() || copying.isNotEmpty()) return
+        val message = withFiles(text, files)
         val old = editing
         if (old != null) {
             writeAnew(old, message)
             return
         }
         if (!say(message)) return
-        if (title.isEmpty()) title = text.lineSequence().firstOrNull().orEmpty().take(80)
+        nameBy(text)
         draft.clearText()
         files.clear()
+        // Or it would be there again, sent already, after the launcher was closed.
+        store.keepDrafts()
+    }
+
+    private fun nameBy(words: String) {
+        if (title.isEmpty()) title = words.lineSequence().firstOrNull().orEmpty().take(80)
     }
 
     /** A message of the user's being written anew, in the field. */
@@ -437,8 +531,15 @@ class ChatSession(
     /** Where the chat goes on from, instead of its end. */
     private var resumeAt: String? = null
 
+    /** What was in the field before that, and is again after it. */
+    private var aside: Pair<String, List<String>>? = null
+
+    /** The user's own words that aren't sent, whatever is in the field meanwhile. */
+    internal val unsaid get() = aside ?: (draft.text.toString() to files.toList())
+
     fun edit(item: ChatItem.User) {
         if (busy || item.uuid.isEmpty()) return
+        if (editing == null) aside = draft.text.toString() to files.toList()
         editing = item
         editingBack = null
         editingElsewhere = item.after == null
@@ -456,8 +557,11 @@ class ChatSession(
     fun stopEditing() {
         editing = null
         editingBack = null
-        draft.clearText()
+        val (words, with) = aside ?: ("" to emptyList())
+        aside = null
+        draft.edit { replace(0, length, words) }
         files.clear()
+        files += with
     }
 
     private fun compactedSince(
@@ -620,12 +724,28 @@ class ChatSession(
     }
 
     fun goOn() {
-        say(context.getString(R.string.chat_continue_message))
+        val back = returned
+        if (back == null) {
+            say(context.getString(R.string.chat_continue_message), own = false)
+            return
+        }
+        val text = back.substringBefore(ChatThread.FILES_MARK)
+        val now = draft.text.toString()
+        // The user has changed it since.
+        if (!now.startsWith(text)) return send()
+        if (!say(back)) return
+        nameBy(text)
+        // What was being written besides stays.
+        draft.edit { replace(0, length, now.removePrefix(text).trimStart()) }
+        files.removeAll(filesOf(back).toSet())
+        store.keepDrafts()
     }
 
+    /** [own]: the user's words, rather than the app's. */
     private fun say(
         text: String,
         run: ChatSchedule.RunOf? = null,
+        own: Boolean = true,
     ): Boolean {
         val id = id
         val closing = waiting
@@ -645,7 +765,10 @@ class ChatSession(
             doing = ChatDoing.Waiting
             answered = false
             talk.user(text, message.uuid)
+            unheard = message.takeIf { own }
+            store.keepUnread(this)
         }
+        returned = null
         busy = true
         busyElsewhere = false
         suggest(null)
@@ -673,6 +796,7 @@ class ChatSession(
 
     /** Claude has read it. */
     private fun heard(uuid: String) {
+        if (unheard?.uuid == uuid) gotIt()
         val message = queued.firstOrNull { it.uuid == uuid } ?: return
         flush()
         queued -= message
@@ -696,6 +820,7 @@ class ChatSession(
                     id = it
                     from = null
                     resumeAt = null
+                    fresh = false
                     store.keepOptions(this)
                 }
                 if (waiting !== closing) return@post
@@ -704,9 +829,8 @@ class ChatSession(
                     store.working(this, true)
                     closing.forEach(::tell)
                 } else {
-                    busy = false
                     made.onFailure { talk.note(context.getString(R.string.chat_cant_start, it.message.orEmpty()), error = true) }
-                    ran(ChatSchedule.Run.How.Failed, lastNote(), waiting = true)
+                    notBegun()
                 }
             }
         }
@@ -724,30 +848,47 @@ class ChatSession(
             main.post {
                 if (waiting !== closing) return@post
                 waiting = null
-                if (start()) {
-                    closing.forEach(::tell)
-                } else {
-                    busy = false
-                    store.working(this, false)
-                    ran(ChatSchedule.Run.How.Failed, lastNote(), waiting = true)
-                }
+                if (start()) closing.forEach(::tell) else notBegun()
             }
         }
     }
 
-    fun stop() {
+    /** Claude isn't there for what was said. */
+    private fun notBegun(how: ChatSchedule.Run.How = ChatSchedule.Run.How.Failed) {
+        busy = false
+        store.working(this, false)
+        val why = if (how == ChatSchedule.Run.How.Failed) lastNote() else ""
+        ran(how, why, waiting = true)
+        takeAllBack()
+    }
+
+    /** All that Claude hasn't read. */
+    private fun takeAllBack() {
+        val first = takeUnheard()
+        val later = queued.toList()
+        queued.clear()
+        for (message in later) toRun.remove(message.uuid)?.let { store.schedule.ended(it, ChatSchedule.Run.How.Stopped, "", id) }
+        putBack(later.map { it.message }, first)
+        store.keepDrafts()
+    }
+
+    /** [all]: what waits to be read goes back to the field, or Claude would begin with that at once. */
+    fun stop(all: Boolean = true) {
         if (waiting != null) {
             waiting = null
-            busy = false
-            store.working(this, false)
-            ran(ChatSchedule.Run.How.Stopped, waiting = true)
-            talk.note(context.getString(R.string.chat_stopped))
+            val back = unheard != null
+            notBegun(ChatSchedule.Run.How.Stopped)
+            if (!back) talk.note(context.getString(R.string.chat_stopped))
             return
         }
         val p = process ?: return
         if (!busy || stopping) return
         stopping = true
         asks.clear()
+        // It hasn't begun: asked to stop, it would first read the message, and then work on it.
+        if (unheard != null) return end()
+        // The last first: each goes before what's in the field.
+        if (all) queued.toList().asReversed().forEach(::takeBack)
         request(json("subtype" to "interrupt"))
         main.postDelayed({ if (process === p && stopping) end() }, STOP_MS)
     }
@@ -779,6 +920,7 @@ class ChatSession(
         val said = instead.trim()
         val message =
             when {
+                said.isEmpty() && ask.questions.isNotEmpty() -> "The user skipped this without answering. Don't ask it again now. That's no yes to anything that can't be undone or that others see. Go on as far as you can without the answer, choose what's easy to change later, and say what you assumed."
                 said.isEmpty() -> "The user said no to this. Don't do it another way: say what you'd do instead, or ask."
                 ask.tool == "ExitPlanMode" -> "The user wants the plan changed: $said"
                 else -> "The user said no to this, and: $said"
@@ -792,7 +934,9 @@ class ChatSession(
         run: ChatSchedule.RunOf? = null,
     ) {
         if (text.isBlank()) return
-        if (!say(text.trim(), run) && run != null) store.schedule.ended(run, ChatSchedule.Run.How.Failed, lastNote(), id)
+        val own = text != context.getString(R.string.chat_continue_message) && text != context.getString(R.string.chat_updated_message)
+        if (say(text.trim(), run, own)) return store.keepDrafts()
+        if (run != null) store.schedule.ended(run, ChatSchedule.Run.How.Failed, lastNote(), id) else if (own) putBack(emptyList(), text.trim())
     }
 
     /** Claude is at them. */
@@ -829,12 +973,24 @@ class ChatSession(
     ) {
         if (!asks.remove(ask)) return
         write(json("type" to "control_response", "response" to json("subtype" to "success", "request_id" to ask.id, "response" to response)))
+        // Several agents may ask, and a chat has one notification.
+        asks.firstOrNull()?.let(::tellOf)
     }
 
+    private fun tellOf(ask: ChatAsk) = store.tell(this, if (ask.questions.isNotEmpty()) ChatNotice.What.Question else if (ask.tool == "ExitPlanMode") ChatNotice.What.Plan else ChatNotice.What.Permission, ask = ask)
+
     fun chooseMode(mode: ChatMode) {
+        val before = this.mode
         this.mode = mode
         store.keepOptions(this)
-        if (process != null) request(json("subtype" to "set_permission_mode", "mode" to mode.flag))
+        if (process == null || mode == before) return
+        request(json("subtype" to "set_permission_mode", "mode" to mode.flag)) {
+            // Not every model has each of them, and what's shown is what Claude asks by.
+            if (it != null || this.mode != mode) return@request
+            this.mode = before
+            store.keepOptions(this)
+            Toast.makeText(context, context.getString(R.string.chat_mode_refused, context.getString(mode.label)), Toast.LENGTH_LONG).show()
+        }
     }
 
     fun chooseModel(model: String?) {
@@ -873,7 +1029,7 @@ class ChatSession(
             store.keepUnread(this)
             afterStop = message.message
             runAfterStop = toRun.remove(message.uuid)
-            if (busy) stop() else sayAfterStop()
+            if (busy) stop(all = false) else sayAfterStop()
         }
     }
 
@@ -887,16 +1043,22 @@ class ChatSession(
 
     /** Back to the field, if Claude hasn't read it yet. */
     fun takeBack(message: ChatQueued) {
+        // Claude isn't there yet.
+        if (waiting?.removeAll { it.uuid == message.uuid } == true) return tookBack(message)
         request(json("subtype" to "cancel_async_message", "message_uuid" to message.uuid)) { answer ->
-            if (answer?.optBoolean("cancelled") != true || !queued.removeAll { it.uuid == message.uuid }) return@request
-            store.keepUnread(this)
-            toRun.remove(message.uuid)?.let { store.schedule.ended(it, ChatSchedule.Run.How.Stopped, "", id) }
-            draft.edit { replace(0, length, if (length == 0) message.message else message.message + "\n\n" + asCharSequence()) }
+            if (answer?.optBoolean("cancelled") == true) tookBack(message)
         }
     }
 
+    private fun tookBack(message: ChatQueued) {
+        if (!queued.removeAll { it.uuid == message.uuid }) return
+        store.keepUnread(this)
+        toRun.remove(message.uuid)?.let { store.schedule.ended(it, ChatSchedule.Run.How.Stopped, "", id) }
+        giveBack(listOf(message.message))
+    }
+
     fun compact() {
-        say("/compact")
+        say("/compact", own = false)
     }
 
     /** False while Claude isn't running: the transcript is then the store's to write. */
@@ -919,15 +1081,26 @@ class ChatSession(
         request(json("subtype" to "get_usage")) { it?.optJSONObject("rate_limits")?.let(store::limited) }
     }
 
+    /** Files on their way here: a message waits for them, or the user for none of them. */
+    val copying = mutableStateListOf<Any>()
+
     /** [keep]: what the right to read them lasts as long as. */
     fun attach(
         uris: List<Uri>,
         keep: Any? = null,
     ) {
+        val all = uris.map { it to Any() }
+        copying.addAll(all.map { it.second })
         thread(name = "chat-attach", isDaemon = true) {
-            for (uri in uris) {
-                val path = runCatching { store.copyIn(uri) }.onFailure { Log.w(TAG, "can't copy a file", it) }.getOrNull() ?: continue
-                main.post { if (path !in files) files += path }
+            for ((uri, one) in all) {
+                val path = runCatching { store.copyIn(uri) }.onFailure { Log.w(TAG, "can't copy a file", it) }.getOrNull()
+                main.post {
+                    when {
+                        !copying.remove(one) -> path?.let(store::discard)
+                        path == null -> Toast.makeText(context, R.string.chat_share_failed, Toast.LENGTH_LONG).show()
+                        path !in files -> files += path
+                    }
+                }
             }
             Reference.reachabilityFence(keep)
         }
@@ -1044,6 +1217,8 @@ class ChatSession(
                             "text" ->
                                 if (ev.optString("error") == "rate_limit") {
                                     refused = block.optString("text")
+                                } else if (ev.optBoolean("is_api_error_message")) {
+                                    failed = block.optString("text")
                                 } else if (!streamed) {
                                     talk.newText()
                                     talk.text(block.optString("text"))
@@ -1055,7 +1230,7 @@ class ChatSession(
                     val call = ev.optString("parent_tool_use_id")
                     val last = ev.optJSONObject("message")?.optJSONArray("content")?.objects().orEmpty().lastOrNull { it.optString("type") == "tool_use" }
                     if (last?.optString("name") == ChatThread.HANDBACK) {
-                        talk.agent({ it.id == call }) { it.copy(said = plainStart(last.optJSONObject("input")?.optString("message").orEmpty(), ChatEnded.SAID)) }
+                        talk.agent({ it.id == call }) { it.copy(said = reportStart(last.optJSONObject("input")?.optString("message").orEmpty())) }
                     } else if (last != null) talk.agent({ it.id == call }) { it.copy(act = chatAct(last.optString("name"), last.optJSONObject("input") ?: JSONObject())) }
                 }
             "user" ->
@@ -1092,7 +1267,6 @@ class ChatSession(
         }
         when (ev.optString("subtype")) {
             "init" -> {
-                resumeAt = null
                 ev.optString("session_id").takeIf { it.isNotEmpty() && it != id }?.let {
                     id = it
                     store.keepOptions(this)
@@ -1104,8 +1278,15 @@ class ChatSession(
                     store.refresh()
                 }
             }
-            "api_retry" -> retrying = true
-            "status" -> if (ev.optString("status") == "compacting") doing = ChatDoing.Compacting else if (doing == ChatDoing.Compacting) doing = ChatDoing.Waiting
+            "api_retry" -> {
+                gotIt()
+                retry = ChatTrouble.again(ev)
+            }
+            // What's said is written down as Claude's server is asked.
+            "status" -> if (ev.optString("status") == "requesting") {
+                val asked = ev.optJSONArray("user_message_uuids")
+                if (asked == null || (0 until asked.length()).any { asked.optString(it) == unheard?.uuid }) gotIt()
+            } else if (ev.optString("status") == "compacting") doing = ChatDoing.Compacting else if (doing == ChatDoing.Compacting) doing = ChatDoing.Waiting
             "compact_boundary" -> talk.note(context.getString(R.string.chat_compacted))
             "task_started" ->
                 if (ev.optString("task_type") == "local_agent") {
@@ -1120,7 +1301,7 @@ class ChatSession(
                 val usage = ev.optJSONObject("usage")
                 val one = ChatEnded.of(ev.optString("task_id"), ev.optString("status"), ev.optString("summary")).copy(tools = usage?.optInt("tool_uses") ?: 0, took = usage?.optLong("duration_ms") ?: 0)
                 val report = ev.optBoolean("summary_is_report") || one.how != ChatEnded.How.Stopped && agentStep(one.id) != null
-                val over = if (report) one.copy(said = plainStart(ev.optString("summary").takeUnless { it.startsWith(ChatEnded.HANDED) }.orEmpty(), ChatEnded.SAID), about = tasks.firstOrNull { it.id == one.id }?.about ?: one.about) else one
+                val over = if (report) one.copy(said = reportStart(ev.optString("summary").takeUnless { it.startsWith(ChatEnded.HANDED) }.orEmpty()), about = tasks.firstOrNull { it.id == one.id }?.about ?: one.about) else one
                 val agent = talk.agent({ it.agent?.id == one.id }) { it.ended(over, System.currentTimeMillis()) }
                 // One Claude waited for is no news.
                 if (agent == null || agent.behind) ended += over.copy(about = agent?.about ?: over.about, said = over.said.ifEmpty { agent?.said.orEmpty() })
@@ -1148,7 +1329,7 @@ class ChatSession(
                 }
                 // Or it has read of them by now.
                 ended.clear()
-                retrying = false
+                retry = null
                 streamed = false
                 doing = ChatDoing.Waiting
                 main.removeCallbacks(idle)
@@ -1204,6 +1385,9 @@ class ChatSession(
 
     /** Claude Code's words on a limit that's used up, and what it knows of it. */
     private var refused: String? = null
+
+    /** Its words on why its server gave no answer. */
+    private var failed: String? = null
     private var refusedUntil = 0L
     private var refusedFor = ""
 
@@ -1223,13 +1407,19 @@ class ChatSession(
         flush()
         val limit = refused
         refused = null
+        val trouble = failed
+        failed = null
+        // It came to nothing before it was read, such as when the chat isn't there to go on with.
+        val unread = ev.optBoolean("is_error") && unheard != null && !stopping
+        if (!unread) gotIt()
         val said = if (ev.isNull("result")) "" else ev.optString("result")
         val wasStopped = stopping
         busy = false
         store.working(this, false)
         stopping = false
-        retrying = false
-        asks.clear()
+        retry = null
+        // An agent in the background goes on, and waits for its answer. Claude Code takes back what nobody waits for.
+        asks.removeAll { ask -> ask.agentId.isEmpty() }
         when {
             wasStopped -> talk.note(context.getString(R.string.chat_stopped))
             limit != null -> {
@@ -1237,9 +1427,10 @@ class ChatSession(
                 explainLimit()
             }
             ev.optBoolean("is_error") ->
-                if (!answered) {
-                    val why = said.ifEmpty { ev.optJSONArray("errors")?.optString(0).orEmpty() }.ifEmpty { ev.optString("subtype") }
-                    talk.note(why, error = true, canContinue = true)
+                // Also when there's half an answer: the rest isn't coming by itself.
+                if (!answered || trouble != null) {
+                    val why = trouble ?: said.ifEmpty { ev.optJSONArray("errors")?.optString(0).orEmpty() }.ifEmpty { ev.optString("subtype") }
+                    talk.note(inWords(why) + if (unread) "\n\n" + context.getString(R.string.chat_unheard) else "", error = true, canContinue = true)
                 }
             // A command such as /context answers only here.
             !answered && said.isNotBlank() -> {
@@ -1253,6 +1444,7 @@ class ChatSession(
             limit != null || ev.optBoolean("is_error") -> ran(ChatSchedule.Run.How.Failed, lastNote().ifEmpty { said })
             else -> ran(if (said.trimStart().startsWith(ChatPlan.QUIET)) ChatSchedule.Run.How.Quiet else ChatSchedule.Run.How.Done, said)
         }
+        if (unread) takeAllBack()
         talk.dropEmpty()
         talk.dropWoke()
         if (tasks.isEmpty()) store.undo.end(this, store.elsewhere.isNotEmpty())
@@ -1263,7 +1455,9 @@ class ChatSession(
             val note = items.lastOrNull() as? ChatItem.Note
             when {
                 limit != null -> store.tell(this, ChatNotice.What.Limit, note?.text ?: limit, until = note?.until ?: 0)
-                ev.optBoolean("is_error") -> store.tell(this, ChatNotice.What.Cut, said.ifEmpty { note?.text.orEmpty() })
+                ev.optBoolean("is_error") -> store.tell(this, ChatNotice.What.Cut, note?.text ?: said)
+                // What it waits for matters more, and there's one notification.
+                asks.isNotEmpty() -> Unit
                 else -> {
                     store.tell(this, ChatNotice.What.Done, said)
                     tellFiles(said)
@@ -1272,6 +1466,8 @@ class ChatSession(
         }
         store.refresh()
         scheduleIdle()
+        // Signed in again, it's another Claude that knows of it.
+        if (trouble != null && ChatTrouble.of(trouble) == ChatTrouble.Login && tasks.isEmpty()) end()
         sayAfterStop()
     }
 
@@ -1313,9 +1509,13 @@ class ChatSession(
                     )
                 }
             }
-        val ask = ChatAsk(requestId, chatAct(tool, input), tool, toolDetail(tool, input), questions, input, req.optJSONArray("permission_suggestions") ?: JSONArray(), req.optString("agent_id").takeIf { it.isNotEmpty() }?.let { agentStep(it)?.agent?.about })
+        val agent = req.optString("agent_id")
+        // Nothing is agreed to unseen.
+        val whole = toolDetail(tool, input, asked = true)
+        val detail = whole.take(ASKED)
+        val ask = ChatAsk(requestId, chatAct(tool, input), tool, detail, questions, input, req.optJSONArray("permission_suggestions") ?: JSONArray(), agentStep(agent)?.agent?.about, agent, whole.length - detail.length)
         asks += ask
-        store.tell(this, if (questions.isNotEmpty()) ChatNotice.What.Question else if (tool == "ExitPlanMode") ChatNotice.What.Plan else ChatNotice.What.Permission, ask = ask)
+        tellOf(ask)
     }
 
     /** By its own id, or its call's. */
@@ -1342,11 +1542,14 @@ class ChatSession(
 
     /** Claude ends; the chat stays. */
     fun end() {
+        if (waiting != null) stop()
         val p = process ?: return
         process = null
         val cut = busy
+        // It's as if it hadn't been said.
+        val back = unheard != null
         settle()
-        if (cut) talk.note(context.getString(R.string.chat_stopped))
+        if (cut && !back) talk.note(context.getString(R.string.chat_stopped))
         bury(p)
         sayAfterStop()
     }
@@ -1362,26 +1565,24 @@ class ChatSession(
         busy = false
         store.working(this, false)
         stopping = false
-        retrying = false
+        retry = null
+        failed = null
+        refused = null
         tasks.clear()
         store.behind(this)
         asks.clear()
         answers.clear()
         talk.dropEmpty()
-        // What Claude hadn't read goes back to the field rather than being lost.
-        val unread = queued.map { it.message }
-        queued.clear()
-        if (goesOn) return
+        if (goesOn) return queued.clear()
         ran(if (wasStopped) ChatSchedule.Run.How.Stopped else if (why.isEmpty()) ChatSchedule.Run.How.Cut else ChatSchedule.Run.How.Failed, why, waiting = true)
-        store.keepUnread(this)
-        giveBack(unread)
+        // What Claude hadn't read goes back to the field rather than being lost.
+        takeAllBack()
     }
 
     private fun giveBack(unread: List<String>) {
         if (unread.isEmpty()) return
-        val parts = unread.map { it.split(ChatThread.FILES_MARK, limit = 2) }
-        files += parts.flatMap { it.getOrNull(1)?.lines()?.filter { line -> line.startsWith("/") }.orEmpty() }.filter { it !in files }
-        val back = parts.map { it[0] }.filter { it.isNotBlank() }.joinToString("\n\n")
+        files += unread.flatMap(::filesOf).distinct().filter { it !in files }
+        val back = unread.map { it.substringBefore(ChatThread.FILES_MARK) }.filter { it.isNotBlank() }.joinToString("\n\n")
         if (back.isNotEmpty()) draft.edit { replace(0, length, if (length == 0) back else back + "\n\n" + asCharSequence()) }
     }
 
@@ -1409,7 +1610,11 @@ class ChatSession(
         val waited = tasks.isNotEmpty() && code == KILLED
         val cut = (busy || waited) && !stopping
         // Once: if Android is at it again, the user has a say.
-        val goesOn = cut && code == KILLED && id != null && System.currentTimeMillis() - wentOnAt > GO_ON_EVERY
+        val goesOn = cut && code == KILLED && (id != null || unheard != null) && System.currentTimeMillis() - wentOnAt > GO_ON_EVERY
+        val lost = unheard != null
+        val name = title
+        val first = if (goesOn) takeUnheard() else null
+        if (first != null) title = name
         val unread = queued.map { it.message }
         val toGoOn = queued.map { toRun[it.uuid] }
         // Killed, which here is Android, short of memory or at its limit of programs; 143 is a window of Claude Code's that took the chat.
@@ -1417,19 +1622,22 @@ class ChatSession(
         settle(goesOn, if (killed) "" else why.takeLast(300))
         if (!cut) return
         val crowded = killed && crowded(context)
-        val text = if (goesOn) context.getString(R.string.chat_killed_goes_on) else if (killed) context.getString(R.string.chat_killed) else why.takeLast(500)
+        val text = if (goesOn) context.getString(R.string.chat_killed_goes_on) else (if (killed) context.getString(R.string.chat_killed) else why.takeLast(500)) + if (lost) "\n\n" + context.getString(R.string.chat_unheard) else ""
         talk.note(if (crowded) text + "\n\n" + context.getString(R.string.chat_killed_crowded) else text, error = true, canContinue = !goesOn, crowded = crowded)
         if (!goesOn) return store.tell(this, ChatNotice.What.Cut, if (crowded) context.getString(R.string.chat_killed_crowded) else if (killed) null else why.takeLast(300))
         wentOnAt = System.currentTimeMillis()
         val before = said
+        goingOn = true
         main.postDelayed({
+            goingOn = false
             if (said == before && !busy && !busyElsewhere && this in store.open) {
-                goOn()
+                if (first != null) say(first) else goOn()
                 toRun.clear()
                 unread.forEachIndexed { i, words -> say(words, toGoOn[i]) }
             } else {
                 ran(ChatSchedule.Run.How.Cut, waiting = true)
-                giveBack(unread)
+                // Something else was said since: that's to go on with.
+                if (busy) giveBack(listOfNotNull(first) + unread) else putBack(unread, first)
                 store.keepUnread(this)
             }
         }, GO_ON_MS)
@@ -1463,6 +1671,9 @@ class ChatSession(
         const val GO_ON_EVERY = 10 * 60_000L
         const val STOP_MS = 8_000L
         const val FLUSH_MS = 50L
+
+        /** Letters of what Claude asks leave for. */
+        const val ASKED = 40_000
 
         const val PROMPT =
             "The user reads your replies in a chat app on their phone, not in a terminal. It renders markdown, but the screen is " +

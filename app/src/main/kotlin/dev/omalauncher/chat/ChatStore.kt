@@ -15,6 +15,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.RemoteInput
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -33,6 +34,7 @@ import androidx.core.content.edit
 import dev.omalauncher.R
 import dev.omalauncher.linux.Proot
 import dev.omalauncher.linux.statFields
+import dev.omalauncher.storage.LauncherData
 import dev.omalauncher.voice.isImage
 import dev.omalauncher.voice.json
 import dev.omalauncher.voice.objects
@@ -41,9 +43,11 @@ import kotlin.concurrent.thread
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.nio.file.Files
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 @Immutable
@@ -174,6 +178,8 @@ class ChatStore(
         id: String,
         text: String,
         hush: Boolean,
+        /** Rather than [text], unless it has gone on since. */
+        goOn: Boolean = false,
     ) {
         files.execute {
             val saved = transcripts().filter { it.name == "$id.jsonl" }.maxByOrNull { it.lastModified() }?.let(::describe)
@@ -185,6 +191,10 @@ class ChatStore(
                             open += it
                         }
                         ?: return@post
+                if (goOn) {
+                    if (!session.busy) session.goOn()
+                    return@post
+                }
                 // What the user asked before this is still told of.
                 if (!session.busy) session.hush = hush
                 session.sendWords(text)
@@ -235,6 +245,15 @@ class ChatStore(
     /** Chats with an answer the user hasn't seen. */
     var unread by mutableStateOf(prefs.getStringSet(UNREAD, null)?.toSet().orEmpty())
         internal set
+
+    /** By hand, too: one to come back to, or one that needs no look. */
+    fun mark(
+        id: String,
+        seen: Boolean,
+    ) {
+        if (seen) hush(id)
+        read(id, seen)
+    }
 
     private fun read(
         id: String,
@@ -316,37 +335,43 @@ class ChatStore(
         }
     }
 
-    /** Set aside rather than deleted, so a wrong tap isn't the end of it. */
+    /** For good, as the user chose: with its agents' records, and all that was kept for it. */
     fun delete(chat: SavedChat) {
-        val session = open.firstOrNull { it.id == chat.id }
+        val id = chat.id
+        val session = open.firstOrNull { it.id == id }
         session?.end()
         if (session != null) open -= session
         if (current === session) current = null
-        saved = saved.filter { it.id != chat.id }
-        pin(chat.id, false)
-        face.forget(chat.id)
-        name.forget(chat.id)
+        saved = saved.filter { it.id != id }
+        moving++
+        pin(id, false)
+        mark(id, true)
+        cut -= id
+        drafts = drafts - id
+        prefs.edit { for (key in listOf(OPTIONS, SUGGESTED, DRAFT, QUEUED, UNHEARD)) remove(key + id) }
+        schedule.dropGoOn(id)
+        face.forget(id)
+        name.forget(id)
         files.execute {
-            closeElsewhere(chat.id)
-            val bin = File(deletedDir, chat.file.parentFile?.name.orEmpty()).apply { mkdirs() }
-            chat.file.renameTo(File(bin, chat.file.name))
+            closeElsewhere(id)
+            runCatching { erase(id) }.onFailure { Log.w(TAG, "can't delete the chat", it) }
+            main.post { moving-- }
             refresh()
         }
     }
 
-    private val deletedDir get() = File(proot.rootfs, "root/.claude/deleted-chats")
-
-    var deleted by mutableStateOf<List<SavedChat>>(emptyList())
-        private set
-
-    fun restore(chat: SavedChat) {
-        deleted = deleted.filter { it.id != chat.id }
-        files.execute {
-            val project = File(projects, chat.file.parentFile?.name.orEmpty()).apply { mkdirs() }
-            chat.file.renameTo(File(project, chat.file.name))
-            refresh()
-        }
+    /** A chat that moved to another folder has a transcript in each. */
+    @WorkerThread
+    private fun erase(id: String) {
+        // It names folders that go with all that's in them.
+        if (runCatching { UUID.fromString(id).toString() }.getOrNull() != id) return
+        for (file in transcripts()) if (file.name == "$id.jsonl") file.delete()
+        val own = projects.listFiles().orEmpty().map { File(it, id) } + listOf("file-history", "session-env").map { File(proot.rootfs, "root/.claude/$it/$id") }
+        for (folder in own) if (folder.isDirectory && !Files.isSymbolicLink(folder.toPath())) LauncherData.deleteTree(folder)
     }
+
+    /** Chats being deleted: a list read before that's done would show them again. */
+    private var moving = 0
 
     /** A chat's first message written anew is a new chat, in the same folder. */
     internal fun beginAnew(
@@ -505,22 +530,87 @@ class ChatStore(
 
     @Volatile private var looked = ""
 
+    /** What [hits] are for. */
+    var sought by mutableStateOf("")
+        private set
+
+    /** Whether [hits] are all there is for [words]. */
+    fun found(words: String) = words.length < FIND_FROM || sought == words && !searching
+
+    /** What was found for [words] in each file as it was then: coming back to the list, or a letter more, reads only what may have them. */
+    private class Sought(
+        val words: String,
+        val files: ConcurrentHashMap<String, Pair<Long, String?>> = ConcurrentHashMap(),
+    )
+
+    private var soughtLast = Sought("")
+
+    /** How many files the last search read. */
+    @Volatile internal var readToFind = 0
+        private set
+
     fun search(words: String) {
         looked = words
-        hits = emptyMap()
-        searching = words.length >= 3
-        if (words.length < 3) return
-        val chats = saved
+        sought = words
+        searching = words.length >= FIND_FROM
+        if (words.length < FIND_FROM) {
+            hits = emptyMap()
+            soughtLast = Sought("")
+            return
+        }
+        val before = soughtLast
+        // Those still right stay: the list doesn't empty and fill again at each letter.
+        hits = hits.filterValues { it.contains(words, ignoreCase = true) }
+        val now = if (before.words == words) before else Sought(words)
+        soughtLast = now
+        older(all = true) { look(words, before.takeIf { it.words.isNotEmpty() && words.contains(it.words, ignoreCase = true) }, now) }
+    }
+
+    private fun look(
+        words: String,
+        before: Sought?,
+        now: Sought,
+    ) {
+        if (looked != words) return
+        // What's above others in the list is found first, so nothing comes in over it.
+        val chats = saved.sortedByDescending { it.id in pins }
         searcher.execute {
             val began = System.currentTimeMillis()
+            var read = 0
             for (chat in chats) {
                 if (looked != words) return@execute
-                val hit = runCatching { find(chat.file, words) }.getOrNull() ?: continue
-                main.post { if (looked == words) hits = hits + (chat.id to hit) }
+                val at = chat.file.lastModified()
+                val known = before?.files?.get(chat.file.path)?.takeIf { it.first == at }
+                val hit =
+                    if (known != null && (known.second == null || now === before)) {
+                        known.second
+                    } else {
+                        read++
+                        runCatching { find(chat.file, words) }.getOrNull()
+                    }
+                // Not whole when something else was typed meanwhile.
+                if (looked != words) return@execute
+                now.files[chat.file.path] = at to hit
+                if (hit != null) main.post { if (looked == words) hits = hits + (chat.id to hit) }
             }
-            ChatTimes.keep("search ${System.currentTimeMillis() - began} ms, ${chats.size} chats, ${chats.sumOf { it.file.length() } shr 20} MB")
+            readToFind = read
+            ChatTimes.keep("search ${System.currentTimeMillis() - began} ms, $read of ${chats.size} chats, ${chats.sumOf { it.file.length() } shr 20} MB")
             main.post { if (looked == words) searching = false }
         }
+    }
+
+    /** The words at [at] with those beside them, from a whole one, as they're read: where it's cut, they're still in sight. */
+    internal fun around(
+        text: String,
+        at: Int,
+        length: Int,
+    ): String {
+        val near = (at - 24).coerceAtLeast(0)
+        val from = if (near == 0) 0 else text.indexOfAny(charArrayOf(' ', '\n'), near).let { if (it in 0 until at) it + 1 else near }
+
+        fun plain(part: String) = part.replace("**", "").replace("`", "").replace('\n', ' ')
+        // What's looked for stays as it was written.
+        return (if (from > 0) "…" else "") + plain(text.substring(from, at)) + text.substring(at, at + length) + plain(text.substring(at + length, (at + length + 90).coerceAtMost(text.length)))
     }
 
     /** The last place it's in. */
@@ -538,7 +628,7 @@ class ChatStore(
             for (item in said) {
                 val text = (item as? ChatItem.User)?.text ?: (item as? ChatItem.Reply)?.text ?: continue
                 val at = text.indexOf(words, ignoreCase = true)
-                if (at >= 0) hit = (if (at > 30) "…" else "") + text.substring((at - 30).coerceAtLeast(0), (at + words.length + 90).coerceAtMost(text.length)).replace('\n', ' ')
+                if (at >= 0) hit = around(text, at, words.length)
             }
         }
         return hit
@@ -614,7 +704,7 @@ class ChatStore(
         keepDrafts()
         current = session
         // A new chat nothing was written in isn't kept.
-        open.removeAll { it !== session && (it.unused || it.unsent) && it.draft.text.isBlank() && it.files.isEmpty() }
+        open.removeAll { it !== session && (it.unused || it.unsent || it.atRest) && it.draft.text.isBlank() && it.files.isEmpty() }
         session?.let(::seen)
     }
 
@@ -624,13 +714,19 @@ class ChatStore(
         session.id?.let(::hush)
     }
 
+    /** Until then a new chat's draft is from before the launcher began, and stays as it is. */
+    private var tookNew = false
+
     /** The one begun and left without sending is still there. */
     fun openNew(): ChatSession {
         val session =
             open.firstOrNull { it.unused }
                 ?: ChatSession(context, proot, null, "", home(), this).also {
+                    // Once the launcher has begun, those words are another new chat's, as long as that's here.
+                    val free = !tookNew || open.none(::unwritten)
                     open += it
-                    restoreDraft(it)
+                    if (free) restoreDraft(it)
+                    tookNew = true
                 }
         show(session)
         return session
@@ -642,17 +738,31 @@ class ChatStore(
         unread: Boolean = true,
     ) {
         val id = session.id.orEmpty()
-        val parts = ((if (unread) unreadIn(id) else emptyList()) + listOfNotNull(prefs.getString(DRAFT + id, null))).map { it.split(ChatThread.FILES_MARK, limit = 2) }
-        session.draft.edit { replace(0, length, parts.map { it[0] }.filter { it.isNotBlank() }.joinToString("\n\n")) }
-        session.files += parts.flatMap { it.getOrNull(1)?.lines()?.filter { line -> line.startsWith("/") }.orEmpty() }.distinct()
+        session.putBack(listOfNotNull(prefs.getString(DRAFT + id, null)), null)
+        if (unread) session.putBack(unreadIn(id), unheardIn(id))
     }
+
+    /** Said, and not read by Claude when the launcher went away. */
+    private fun unheardIn(id: String): String? = prefs.getString(UNHEARD + id, null)
 
     private fun unreadIn(id: String): List<String> = runCatching { JSONArray(prefs.getString(QUEUED + id, null) ?: return emptyList()).let { a -> List(a.length(), a::getString) } }.getOrDefault(emptyList())
 
     internal fun keepUnread(session: ChatSession) {
         val id = session.id ?: return
-        prefs.edit { if (session.queued.isEmpty()) remove(QUEUED + id) else putString(QUEUED + id, JSONArray(session.queued.map { it.message }).toString()) }
+        prefs.edit { putUnread(session, id) }
     }
+
+    private fun SharedPreferences.Editor.putUnread(
+        s: ChatSession,
+        id: String,
+    ) {
+        if (s.queued.isEmpty()) remove(QUEUED + id) else putString(QUEUED + id, JSONArray(s.queued.map { it.message }).toString())
+        val first = s.unheardWords.takeUnless { s.beginning }
+        if (first == null) remove(UNHEARD + id) else putString(UNHEARD + id, first)
+    }
+
+    /** Nothing of it is in a transcript: its words are in the new chat's field once the launcher begins anew. */
+    private fun unwritten(s: ChatSession) = s.beginning || s.id == null && !s.unsent && s.plan == null
 
     private fun home() = if (proot.guestFile(WORK_DIR)?.isDirectory == true) WORK_DIR else Proot.GUEST_HOME
 
@@ -662,15 +772,16 @@ class ChatStore(
         find: String? = null,
     ) {
         val there = open.firstOrNull { it.id == chat.id }
-        if (there != null && (there.running || (there.items.lastOrNull() as? ChatItem.Note)?.canContinue == true)) {
+        if (there != null && there.stays) {
             there.find = find
             return show(there)
         }
         // It may have gone on in another window since.
         val session = ChatSession(context, proot, chat.id, chat.title, chat.cwd, this)
         if (there != null) {
-            session.draft.edit { replace(0, length, there.draft.text) }
-            session.files += there.files
+            val (words, with) = there.unsaid
+            session.draft.edit { replace(0, length, words) }
+            session.files += with
             open -= there
         }
         if (there == null) restoreDraft(session)
@@ -681,18 +792,49 @@ class ChatStore(
         show(session)
     }
 
+    /** What was written and not sent, with its files, by chat; a new one's is under "". */
+    var drafts by mutableStateOf(prefs.all.filterKeys { it.startsWith(DRAFT) }.entries.associate { (key, text) -> key.removePrefix(DRAFT) to text.toString() })
+        private set
+
     /** The launcher can go at any time, for its update too: what wasn't sent, or read by Claude, is there again after. */
-    private fun keepDrafts() =
+    internal fun keepDrafts() {
+        val now = drafts.toMutableMap()
+
+        fun show(
+            id: String,
+            text: String,
+            files: List<String>,
+        ) {
+            if (text.isBlank() && files.isEmpty()) now -= id else now[id] = withFiles(text, files)
+        }
         prefs.edit {
-            if (open.none { it.unused }) remove(DRAFT)
+            val new = open.filter(::unwritten)
+            val words = new.flatMap { s -> listOfNotNull(s.unheardWords) + s.queued.map { it.message } }.map { it.substringBefore(ChatThread.FILES_MARK) } + new.map { it.unsaid.first }
+            val files = new.flatMap { s -> filesOf(s.unheardWords.orEmpty()) + s.queued.flatMap { filesOf(it.message) } + s.unsaid.second }
+            if (tookNew) {
+                putDraft("", words.filter { it.isNotBlank() }.joinToString("\n\n"), files.distinct())
+                // One on its way to Claude is in the list as a chat.
+                val left = new.filterNot { it.beginning }
+                show("", left.map { it.unsaid.first }.filter { it.isNotBlank() }.joinToString("\n\n"), left.flatMap { it.unsaid.second }.distinct())
+            }
             for (s in open) {
-                val id = s.id ?: if (s.unused) "" else continue
-                val text = s.draft.text.toString()
-                if (s.id != null) if (s.queued.isEmpty()) remove(QUEUED + id) else putString(QUEUED + id, JSONArray(s.queued.map { it.message }).toString())
-                val all = if (s.files.isEmpty()) text else text + ChatThread.FILES_MARK + s.files.joinToString("\n")
-                if (all.isBlank()) remove(DRAFT + id) else putString(DRAFT + id, all)
+                val id = s.id ?: continue
+                if (s in new) continue
+                putUnread(s, id)
+                putDraft(id, s.unsaid.first, s.unsaid.second)
+                show(id, s.unsaid.first, s.unsaid.second)
             }
         }
+        drafts = now
+    }
+
+    private fun SharedPreferences.Editor.putDraft(
+        id: String,
+        text: String,
+        files: List<String>,
+    ) {
+        if (text.isBlank() && files.isEmpty()) remove(DRAFT + id) else putString(DRAFT + id, withFiles(text, files))
+    }
 
     /** Chats the launcher went away from while Claude worked. */
     var cut by mutableStateOf(prefs.getStringSet(WORKING, null)?.toSet().orEmpty())
@@ -752,12 +894,14 @@ class ChatStore(
         // Opened meanwhile, it's the user's to go on with.
         if (chat.id !in cut || open.any { it.id == chat.id } || chat.id in elsewhere) return
         val unread = unreadIn(chat.id)
+        val first = unheardIn(chat.id)
         val session = ChatSession(context, proot, chat.id, chat.title, chat.cwd, this)
         restoreDraft(session, unread = false)
         session.load(chat.file)
         open += session
         lost -= chat.id
-        session.sendWords(context.getString(R.string.chat_updated_message))
+        // With nothing begun there's nothing to go on with.
+        session.sendWords(first ?: context.getString(R.string.chat_updated_message))
         unread.forEach { session.sendWords(it) }
     }
 
@@ -770,28 +914,52 @@ class ChatStore(
             val file = transcripts().filter { it.name == "$id.jsonl" }.maxByOrNull { it.lastModified() }
             val chat = file?.let(::describe)
             main.post {
-                if (chat != null) openSaved(chat) else show(null)
+                val there = open.firstOrNull { it.id == id }
+                if (chat != null) {
+                    openSaved(chat)
+                } else {
+                    show(there)
+                    if (there == null) Toast.makeText(context, R.string.chat_gone, Toast.LENGTH_LONG).show()
+                }
                 if (chat != null && goOn) current?.takeIf { it.id == id && !it.busy }?.goOn()
             }
         }
     }
 
-    fun refresh() {
+    /** How many are listed, the latest. Those before them are read once they're wanted: each takes a while the first time. */
+    @Volatile private var most = MAX_CHATS
+
+    /** There are chats before the listed ones. */
+    var hasOlder by mutableStateOf(false)
+        private set
+
+    /** More of them, or [all]. */
+    fun older(
+        all: Boolean = false,
+        then: () -> Unit = {},
+    ) {
+        if (!hasOlder) return then()
+        most = if (all) Int.MAX_VALUE else most + MAX_CHATS
+        refresh(then)
+    }
+
+    fun refresh(then: () -> Unit = {}) {
         files.execute {
             // A chat that moved to another folder has a transcript in each, the newest with all of it.
             val held = runCatching { pinsFile.readLines().filter { it.isNotBlank() }.toSet() }.getOrNull()
             val all = transcripts().sortedByDescending { it.lastModified() }.distinctBy { it.name }
-            val list = all.filterIndexed { i, f -> i < MAX_CHATS || f.name.removeSuffix(".jsonl") in held.orEmpty() }.mapNotNull(::describe).sortedByDescending { it.at }
+            val upTo = most
+            val list = ChatTimes.of("list", about = { "${it.size} chats" }) { all.filterIndexed { i, f -> i < upTo || f.name.removeSuffix(".jsonl") in held.orEmpty() }.mapNotNull(::describe).sortedByDescending { it.at } }
             val busyThere = allWindows().filter { it.optString("status") == "busy" }.map { it.optString("sessionId") }.toSet()
-            val gone = deletedDir.listFiles().orEmpty().flatMap { it.listFiles { f -> f.name.endsWith(".jsonl") }.orEmpty().toList() }.sortedByDescending { it.lastModified() }.take(MAX_CHATS).mapNotNull(::describe)
             main.post {
-                saved = list
+                if (moving == 0) saved = list
+                hasOlder = all.size > upTo
                 if (held != null && pinning == 0) pins = held
-                deleted = gone
                 elsewhere = busyThere - open.filter { it.running }.mapNotNull { it.id }.toSet()
                 listed = true
                 for (s in open) list.firstOrNull { it.id == s.id }?.let { s.title = it.title }
                 name.list((list.filter { it.id in pins } + list).distinct().filter { it.id !in schedule.past }.take(SHARED).associate { it.id to it.title })
+                then()
             }
         }
     }
@@ -1034,13 +1202,16 @@ class ChatStore(
                 main.post {
                     when {
                         path == null -> Toast.makeText(context, R.string.chat_share_failed, Toast.LENGTH_LONG).show()
-                        one.dropped -> files.execute { file(path)?.delete() }
+                        one.dropped || one.to?.let { one !in it.copying } == true -> discard(path)
                         else -> (one.to?.files ?: one.files).add(path)
                     }
                 }
             }
             Reference.reachabilityFence(keep)
-            main.post { one.loading = false }
+            main.post {
+                one.loading = false
+                one.to?.copying?.remove(one)
+            }
         }
         if (chat != null) {
             files.execute {
@@ -1057,6 +1228,7 @@ class ChatStore(
         if (chat == null) openNew() else if (current?.id != chat.id) openSaved(chat)
         val session = current ?: return
         one.to = session
+        if (one.loading) session.copying.add(one)
         for (path in one.files) if (path !in session.files) session.files += path
         if (one.text.isNotEmpty()) session.draft.edit { append(if (length == 0) one.text else "\n" + one.text) }
     }
@@ -1065,9 +1237,11 @@ class ChatStore(
         val one = shared ?: return
         shared = null
         one.dropped = true
-        val copied = one.files.toList()
-        files.execute { for (path in copied) file(path)?.delete() }
+        one.files.forEach(::discard)
     }
+
+    /** A copy that isn't wanted any more. */
+    internal fun discard(path: String) = files.execute { file(path)?.delete() }
 
     @WorkerThread
     internal fun copyIn(uri: Uri): String? {
@@ -1165,7 +1339,7 @@ class ChatStore(
         if (does == ChatNotice.Does.Say && session != null && ask != null && ask.questions.isNotEmpty() && words.isNotBlank()) {
             // Answered in the chat meanwhile.
             if (intent.getIntExtra(ChatNotice.AT, 0) != ask.told.size) return
-            ask.told += ask.questions[ask.told.size].picked(words)
+            ask.tell(ask.questions[ask.told.size].picked(words))
             if (ask.told.size < ask.questions.size) return post(ChatNotice(id, session.title, ChatNotice.What.Question, ask = ask, cwd = session.cwd), again = true)
         }
         hush(id)
@@ -1174,7 +1348,7 @@ class ChatStore(
             ChatNotice.Does.Reply -> sayIn(id, words, hush = false)
             // Unless something else was said meanwhile.
             ChatNotice.Does.Suggestion -> if (words == prefs.getString(SUGGESTED + id, null)?.substringAfter('\n')) sayIn(id, words, hush = false)
-            ChatNotice.Does.GoOn -> sayIn(id, context.getString(R.string.chat_continue_message), hush = false)
+            ChatNotice.Does.GoOn -> sayIn(id, "", hush = false, goOn = true)
             else -> {
                 if (session == null || ask == null) return
                 when {
@@ -1195,6 +1369,7 @@ class ChatStore(
         const val PINS = "pins"
         const val DRAFT = "draft:"
         const val QUEUED = "queued:"
+        const val UNHEARD = "unheard:"
         const val BEHIND = "behind"
 
         /** An update from longer ago isn't why a chat was cut off. */
@@ -1220,6 +1395,9 @@ class ChatStore(
         const val SHARED = 5
         const val WORK_DIR = "${Proot.GUEST_HOME}/claude"
         const val MAX_CHATS = 80
+
+        /** Letters a search of the messages begins with. */
+        const val FIND_FROM = 3
         const val HEAD_LINES = 60
         const val CLOSE_MS = 4_000L
         const val TITLE_BYTES = 128L * 1024

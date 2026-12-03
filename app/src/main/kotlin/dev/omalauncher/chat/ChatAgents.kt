@@ -30,7 +30,7 @@ data class ChatAgent(
         when {
             text.startsWith(LAUNCHED) -> copy(behind = true, id = AGENT_ID.find(text)?.groupValues?.get(1) ?: id)
             how != null -> this
-            !failed -> copy(ended = at, how = ChatEnded.How.Done, said = plainStart(text.substringAfter(FRAME, text).substringBefore("\nagentId: ").trimIndent(), ChatEnded.SAID))
+            !failed -> copy(ended = at, how = ChatEnded.How.Done, said = reportStart(text.substringAfter(FRAME, text).substringBefore("\nagentId: ").trimIndent()))
             else -> copy(ended = at, how = if (INTERRUPTED.any { text.startsWith(it) }) ChatEnded.How.Stopped else ChatEnded.How.Failed)
         }
 
@@ -46,6 +46,15 @@ data class ChatAgent(
         val AGENT_ID = Regex("agentId: (\\w+)")
         val INTERRUPTED = listOf("[Request interrupted", "The user doesn't want")
     }
+}
+
+/** A heading says again what it was given to do. */
+internal fun reportStart(text: String): String {
+    val words = text.trim()
+    val first = words.lineSequence().first().trim()
+    val heading = first.startsWith("#") || first.startsWith("**") && first.endsWith("**") && first.length > 4 && "**" !in first.substring(2, first.length - 2)
+    val rest = words.substringAfter('\n', "").trim()
+    return plainStart(if (heading && rest.isNotEmpty()) rest else words, ChatEnded.SAID)
 }
 
 /** What an agent was told, did and said, from its own record. */

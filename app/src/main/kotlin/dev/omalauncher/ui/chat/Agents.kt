@@ -25,6 +25,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -54,19 +61,29 @@ internal fun AgentRun(
     onAgent: (String) -> Unit,
 ) {
     var all by remember { mutableStateOf(false) }
+    val tap = rememberTap()
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(vertical = 4.dp)) {
         if (item.steps.size > 1) BasicText(agentsDone(session, item), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
         val some = if (all || item.steps.size <= SHOWN + 1) item.steps else item.steps.take(SHOWN)
         for (step in some) AgentRow(session, step) { onAgent(step.id) }
         if (some.size < item.steps.size) {
-            Box(Modifier.fillMaxWidth().clickable { all = true }.heightIn(min = 48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth().clickable { tap(); all = true }.heightIn(min = 48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
                 BasicText(stringResource(R.string.chat_agents_more, item.steps.size - some.size), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = Palette.accent))
             }
         }
     }
 }
 
+/** Its end goes out softly, so a line cut in half doesn't look like a fault. */
+internal fun Modifier.fadeOut() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val from = size.height - 56.dp.toPx()
+    drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), from, size.height), blendMode = BlendMode.DstIn)
+}
+
 private const val SHOWN = 5
+private const val LONG = 900
+private const val LONG_LINES = 14
 
 @Composable
 internal fun agentsDone(
@@ -185,7 +202,12 @@ internal fun AgentSheet(
         val report = if (working) null else work?.report
         if (report != null) {
             SheetHeading(stringResource(R.string.chat_agent_report))
-            Box(Modifier.padding(horizontal = 14.dp)) { SelectionContainer { Markdown(report, Sans) } }
+            // What it did is under it: a long one is opened to be read.
+            val long = report.length > LONG || report.count { it == '\n' } > LONG_LINES
+            var whole by remember(step.id) { mutableStateOf(false) }
+            val cut = long && !whole
+            Box(Modifier.padding(horizontal = 14.dp).then(if (cut) Modifier.heightIn(max = 320.dp).clipToBounds().fadeOut().clickable { whole = true } else Modifier)) { SelectionContainer { Markdown(report, Sans) } }
+            if (cut) Action(stringResource(R.string.chat_agent_whole), Palette.accent) { whole = true }
         }
         Did(store, step.id, work, working)
         if (step.detail.isNotBlank()) {
@@ -231,14 +253,7 @@ private fun Did(
                 Thought(one.detail)
                 continue
             }
-            BasicText(
-                stepLabel(act),
-                Modifier.fillMaxWidth().clickable { opened[one.id] = opened[one.id] != true }.padding(horizontal = 16.dp, vertical = 9.dp),
-                style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (one.failed) Tone.bad else Palette.foreground),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (opened[one.id] == true) StepDetail(one)
+            StepRow(one, act, opened[one.id] == true) { opened[one.id] = opened[one.id] != true }
         }
         if (some.size < did.size) {
             Box(Modifier.fillMaxWidth().clickable { all = true }.heightIn(min = 48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {

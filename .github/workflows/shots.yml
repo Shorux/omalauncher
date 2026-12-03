@@ -1,15 +1,15 @@
-# Fork: draws the chat's screens from the code in the branch `preview` and keeps the pictures, nothing is released (FORK.md).
+# Fork: draws the chat's screens from the code in the branches `preview` and keeps the pictures, nothing is released (FORK.md).
 name: shots
 
 on:
   push:
-    branches: [preview]
+    branches: [preview, preview-a, preview-b, preview-c]
 
 permissions:
   contents: read
 
 concurrency:
-  group: shots
+  group: shots-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

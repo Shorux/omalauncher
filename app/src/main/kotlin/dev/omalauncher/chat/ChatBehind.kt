@@ -49,4 +49,4 @@ internal fun lastWords(
         .joinToString("\n")
 }
 
-private val ESCAPES = Regex("\u001b(\\[[0-9;?]*[ -/]*[@-~]|\\][^\u0007\u001b]*(\u0007|\u001b\\\\)|[@-Z\\\\^_=>])")
+internal val ESCAPES = Regex("\u001b(\\[[0-9;?]*[ -/]*[@-~]|\\][^\u0007\u001b]*(\u0007|\u001b\\\\)|[@-Z\\\\^_=>])")
