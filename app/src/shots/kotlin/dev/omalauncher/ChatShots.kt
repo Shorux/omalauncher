@@ -162,6 +162,11 @@ class ChatShots {
     }
 
     private fun chats() {
+        // Those of the stores before would answer a notification's button too.
+        shadowOf(context.applicationContext as android.app.Application)
+            .registeredReceivers
+            .filter { it.intentFilter.hasAction(dev.omalauncher.chat.ChatNotice.ACTION) }
+            .forEach { context.applicationContext.unregisterReceiver(it.broadcastReceiver) }
         File(context.filesDir, "arch").deleteRecursively()
         File(context.noBackupFilesDir, "chat-undo").deleteRecursively()
         context.getSharedPreferences("chat-schedule", Context.MODE_PRIVATE).edit().clear().commit()
