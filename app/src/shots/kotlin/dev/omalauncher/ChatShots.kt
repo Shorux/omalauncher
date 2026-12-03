@@ -906,13 +906,13 @@ class ChatShots {
     /** What was only read isn't kept in memory; what's at work, or has words not sent, is. */
     private fun letGo() {
         store.show(null)
-        store.openSaved(store.saved.first { it.id == id(7) })
+        store.openSaved(store.saved.first { it.id == id(4) })
         val read = store.current!!
         settle { !read.loading }
-        val rests = read.atRest
+        assertTrue(read.atRest)
         store.show(null)
-        assertEquals(!rests, read in store.open)
-        store.openSaved(store.saved.first { it.id == id(9) })
+        assertTrue("a chat only read stayed", read !in store.open)
+        store.openSaved(store.saved.first { it.id == id(5) })
         val written = store.current!!
         settle { !written.loading }
         written.draft.edit { append("не отправлено") }
