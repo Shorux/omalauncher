@@ -117,7 +117,8 @@ jobs:
       - name: Release
         if: steps.sync.outputs.build == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          # GITHUB_TOKEN may not tag a commit whose workflows are no longer the branch's, when one was pushed meanwhile.
+          GH_TOKEN: ${{ secrets.FORK_TOKEN }}
         run: |
           name=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts | head -1).${{ github.run_number }}
           apk="omalauncher-plus-$name.apk"
