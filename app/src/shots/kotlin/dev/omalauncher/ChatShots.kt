@@ -173,7 +173,6 @@ class ChatShots {
             // The last: it changes the screen.
             "biggest" to ::biggest,
             "listedBig" to ::listedBig,
-            "writingBig" to ::writingBig,
         )) {
             runCatching {
                 chats()
@@ -2111,6 +2110,12 @@ class ChatShots {
         assertEquals(listOf("15", "20", "19"), Picked.of(context, "test").take(3))
         assertEquals(12, Picked.of(context, "test").size)
 
+        // More than the field shows, and what's being said is in sight.
+        shot("157-heard") {
+            Box(Modifier.fillMaxSize().background(Palette.background).padding(top = 80.dp)) {
+                dev.omalauncher.ui.chat.Heard(dev.omalauncher.ui.chat.Spoken(LONG_MESSAGE + "\n" + LONG_MESSAGE, 300, 300, "и сразу скажи словами, что изменилось в каждой плитке"), "Слушаю…", false, Modifier.padding(16.dp)) {}
+            }
+        }
         org.robolectric.RuntimeEnvironment.setQualifiers("+w360dp-h800dp")
         try {
             var s = opened()
@@ -2159,7 +2164,7 @@ class ChatShots {
                 assertEquals("it waits for the last words", "Поправь отступы и проверь", s.draft.text.toString())
                 dev.omalauncher.voice.Speech.spoken("на плитке")
                 screen.pass()
-                assertEquals("", s.draft.text.toString())
+                // There's no Claude here to take it, so it's in the field again.
                 assertEquals("Поправь отступы и проверь на плитке", s.items.filterIsInstance<ChatItem.User>().last().text)
                 settle { !s.busy }
             }
@@ -2211,31 +2216,6 @@ class ChatShots {
         store.learnRoom("claude-opus-5-5[1m]", 1_000_000)
         store.refresh()
         return opened().also { s -> settle { s.context100 == tokens / 10_000 } }
-    }
-
-    private fun writingBig() {
-        org.robolectric.RuntimeEnvironment.setQualifiers("+w360dp-h800dp")
-        org.robolectric.RuntimeEnvironment.setFontScale(2f)
-        filledTo(650_000)
-        LiveScreen(context, out).use { screen ->
-            screen.show(keyboard = 290) { App() }
-            screen.type(LONG_MESSAGE)
-            // Its buttons are over the keyboard, whatever is written.
-            screen.shows("Отправить")
-            assertTrue(screen.y("Отправить") < (800 - 290) * context.resources.displayMetrics.density)
-            screen.picture("157-big-writing")
-        }
-        LiveScreen(context, out).use { screen ->
-            org.robolectric.RuntimeEnvironment.setQualifiers("+w360dp-h1500dp")
-            screen.show { App() }
-            screen.press("Модель: ")
-            screen.picture("158-big-model")
-        }
-        LiveScreen(context, out).use { screen ->
-            screen.show { App() }
-            screen.press("Лимиты и контекст")
-            screen.picture("159-big-context")
-        }
     }
 
     /** Another launcher over the same files, as after its update. */

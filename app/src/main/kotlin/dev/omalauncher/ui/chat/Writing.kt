@@ -182,7 +182,7 @@ internal fun Heard(
     val scroll = rememberScrollState()
     var drawn by remember { mutableStateOf<TextLayoutResult?>(null) }
     var height by remember { mutableIntStateOf(0) }
-    val end = words.before.length + words.said.length
+    val end = words.before.length + words.said.ifEmpty { hint }.length
     LaunchedEffect(drawn, height) {
         val d = drawn ?: return@LaunchedEffect
         if (height > 0) scroll.scrollTo((d.getLineBottom(d.getLineForOffset(end.coerceAtMost(d.layoutInput.text.length))).toInt() - height).coerceAtLeast(0))
@@ -192,10 +192,11 @@ internal fun Heard(
         val text =
             buildAnnotatedString {
                 append(words.before)
-                withStyle(SpanStyle(color = Palette.accent)) { append(words.said) }
+                // Till then it's said where the words will go.
+                withStyle(SpanStyle(color = if (words.said.isEmpty()) Faint else Palette.accent)) { append(words.said.ifEmpty { hint }) }
                 append(words.after)
             }
-        if (text.isBlank()) BasicText(hint, style = Sans.copy(color = Faint)) else BasicText(text, style = Sans, onTextLayout = { drawn = it })
+        BasicText(text, style = Sans, onTextLayout = { drawn = it })
     }
 }
 
