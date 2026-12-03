@@ -1738,17 +1738,17 @@ class ChatShots {
         for (n in 1..14) say(part(n))
         LiveScreen(context, out).use { screen ->
             screen.show { App() }
-            assertTrue("the newest is in sight", screen.sees("Часть 14"))
+            screen.shows("Часть 14")
             // A step, then words again: each comes under the last row.
             s.read(JSONObject("""{"type":"assistant","message":{"content":[{"type":"tool_use","id":"r1","name":"Bash","input":{"command":"owl-check weather.owl","description":"Проверить виджет"}}]}}"""))
             screen.pass()
-            assertTrue("the step is in sight", screen.sees("Проверить виджет"))
+            screen.shows("Проверить виджет")
             s.read(JSONObject("""{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"r1","content":"weather.owl: compiles"}]}}"""))
             stream(s, """{"type":"message_start"}""")
             stream(s, """{"type":"content_block_start","content_block":{"type":"text"}}""")
             for (n in 21..34) say(part(n))
             screen.pass()
-            assertTrue("words after a step are in sight", screen.sees("Часть 34"))
+            screen.shows("Часть 34")
             screen.scroll(900f)
             val at = screen.y("Часть 30")
             for (n in 35..38) {
@@ -1762,7 +1762,7 @@ class ChatShots {
             screen.pass()
             assertEquals("when it's done, too", at, screen.y("Часть 30"), 2f)
             screen.press("К последнему")
-            assertTrue("back at the end", screen.sees("Часть 38"))
+            screen.shows("Часть 38")
             // And follows again.
             s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"$WORK","permissionMode":"auto"}"""))
             stream(s, """{"type":"message_start"}""")
@@ -1771,7 +1771,7 @@ class ChatShots {
                 say(part(n))
                 screen.pass(6)
             }
-            assertTrue("goes on with it", screen.sees("Часть 44"))
+            screen.shows("Часть 44")
         }
         // Folded work opens under its line.
         store.current = null
@@ -1797,9 +1797,9 @@ class ChatShots {
             val step = screen.y("Проверить виджет 2")
             screen.press("Проверить виджет 2")
             assertEquals("and so does a step", step, screen.y("Проверить виджет 2"), 2f)
-            assertTrue(screen.sees("owl-check 2.owl"))
+            screen.shows("owl-check 2.owl")
             screen.press("6 действий")
-            assertTrue(screen.sees("Все шесть в порядке"))
+            screen.shows("Все шесть в порядке")
         }
     }
 

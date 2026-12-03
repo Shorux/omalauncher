@@ -398,7 +398,10 @@ internal fun Markdown(
 
 /** As wide as the mark of an item needs, in text of any size. */
 @Composable
-private fun markWidth(item: Block.Item): Dp = with(LocalDensity.current) { (if (item.mark == "•") 18.sp else 28.sp).toDp() }
+private fun markWidth(
+    item: Block.Item,
+    style: TextStyle,
+): Dp = with(LocalDensity.current) { style.fontSize.toDp() } * if (item.mark == "•") 1.125f else 1.75f
 
 @Composable
 private fun Drawn(
@@ -407,7 +410,7 @@ private fun Drawn(
 ) {
     val of = block.of
     if (of == null) return Plain(block, style)
-    Box(Modifier.padding(start = (of.depth * 16).dp + markWidth(of))) { Plain(block, style) }
+    Box(Modifier.padding(start = (of.depth * 16).dp + markWidth(of, style))) { Plain(block, style) }
 }
 
 @Composable
@@ -425,7 +428,7 @@ private fun Plain(
         is Block.Paragraph -> Inline(block.text, style, accent, code)
         is Block.Item ->
             Row(Modifier.padding(start = (block.depth * 16).dp)) {
-                BasicText(block.mark, Modifier.widthIn(min = markWidth(block)), style = style.copy(color = accent), softWrap = false)
+                BasicText(block.mark, Modifier.widthIn(min = markWidth(block, style)), style = style.copy(color = accent), softWrap = false)
                 Inline(block.text, style, accent, code, Modifier.weight(1f))
             }
         is Block.Quote -> {

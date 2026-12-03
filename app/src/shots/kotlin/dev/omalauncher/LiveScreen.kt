@@ -78,6 +78,13 @@ internal class LiveScreen(
     /** The end of it is on the screen, over what's typed in. */
     fun sees(words: String) = find(words).any { it.boundsInWindow.height > 0 }
 
+    /** With a picture of how it is when it's not so. */
+    fun shows(words: String) {
+        if (sees(words)) return
+        picture("129-lost")
+        throw AssertionError("\"$words\" isn't in sight: " + find(words).map { "${it.positionInWindow} ${it.size} ${it.boundsInWindow}" })
+    }
+
     fun press(words: String) {
         var node: SemanticsNode? = find(words).firstOrNull() ?: throw AssertionError("no \"$words\"")
         while (node != null && node.config.getOrNull(SemanticsActions.OnClick) == null) node = node.parent
