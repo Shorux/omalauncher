@@ -78,7 +78,7 @@ internal data class ChatNotice(
             ask != null && what == What.Plan -> first + "\n" + plainStart(ask.detail, NOTIFIED)
             ask != null -> {
                 val step = telegramWords(context, ask) ?: stepWords(context, ask.act)
-                val detail = ask.detail.trim().take(NOTIFIED)
+                val detail = ask.detail.trim().let { if (it.length > NOTIFIED) it.take(NOTIFIED) + "…" else it }
                 listOfNotNull(first, step, detail.takeUnless { it.isEmpty() || it.equals(step, ignoreCase = true) }).joinToString("\n")
             }
             what == What.Limit -> listOfNotNull(text ?: first, if (planned) context.getString(R.string.chat_go_on_planned, soon(context, until + LATER_MS)) else null).joinToString("\n")

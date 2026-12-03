@@ -1,8 +1,16 @@
 package dev.omalauncher.ui.chat
 
+import android.os.SystemClock
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.height
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import dev.omalauncher.chat.ChatMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,18 +26,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -39,17 +44,77 @@ import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
 import dev.omalauncher.chat.ChatAsk
 import dev.omalauncher.chat.ChatSession
-import dev.omalauncher.chat.labels
 import dev.omalauncher.chat.telegramAct
 import dev.omalauncher.ui.Palette
 
+/** Fork: for a moment it takes no touches: one meant for what was here before would agree to something unseen. */
 @Composable
-internal fun Card(content: @Composable ColumnScope.() -> Unit) =
+internal fun Card(content: @Composable ColumnScope.() -> Unit) {
+    val came = remember { SystemClock.uptimeMillis() }
     Column(
-        Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(28.dp)).background(Container).verticalScroll(rememberScrollState()).padding(18.dp),
+        Modifier
+            .fillMaxWidth()
+            .padding(12.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(Container)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    var early = false
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.any { it.changedToDownIgnoreConsumed() }) early = SystemClock.uptimeMillis() - came < UNSEEN_MS
+                        if (early) event.changes.forEach { it.consume() }
+                    }
+                }
+            }.verticalScroll(rememberScrollState())
+            .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         content = content,
     )
+}
+
+private const val UNSEEN_MS = 500L
+
+/** What's asked, how many more wait, and a way out of it all: the field with its button is under the card. */
+@Composable
+private fun Head(
+    session: ChatSession,
+    title: @Composable () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            title()
+            if (session.asks.size > 1) BasicText(stringResource(R.string.chat_asks_more, session.asks.size - 1), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+        }
+        if (session.busy) RoundButton(Mark.Stop, stringResource(R.string.chat_stop), Palette.foreground, background = Container) { session.stop() }
+    }
+}
+
+/** A long one is cut at first, softly, and opens by a tap with the buttons after it. */
+@Composable
+private fun Whole(
+    text: String,
+    max: Dp,
+    content: @Composable (String) -> Unit,
+) {
+    val long = text.length > LONG || text.count { it == '\n' } >= LONG_LINES
+    var open by rememberSaveable { mutableStateOf(false) }
+    if (!long || open) return content(text)
+    Column {
+        Box(Modifier.heightIn(max = max).clipToBounds().fadeOut()) { content(text.take(LONG * 4)) }
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { open = true }.heightIn(min = 48.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+            BasicText(stringResource(R.string.chat_whole), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
+        }
+    }
+}
+
+private const val LONG = 700
+private const val LONG_LINES = 12
+
+/** Wrapped, so that none of it is off the screen's edge. */
+@Composable
+private fun Command(text: String) =
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Palette.foreground.copy(alpha = 0.07f)).padding(14.dp)) { SelectionContainer { BasicText(text, style = CodeStyle) } }
 
 @Composable
 internal fun Permission(
@@ -58,24 +123,25 @@ internal fun Permission(
 ) {
     Card {
         val plan = ask.tool == "ExitPlanMode"
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (!plan) Spot(Tone.waiting, 10)
-            BasicText(stringResource(if (plan) R.string.chat_ask_plan else R.string.chat_ask), style = if (plan) Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Tone.thought) else Sans.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold))
+        Head(session) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!plan) Spot(Tone.waiting, 10)
+                BasicText(stringResource(if (plan) R.string.chat_ask_plan else R.string.chat_ask), style = if (plan) Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Tone.thought) else Sans.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold))
+            }
         }
         val telegram = telegramAct(ask.tool) != null
         if (ask.agent != null) BasicText(stringResource(R.string.chat_agent_one, ask.agent), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (!plan) BasicText(telegramTitle(ask) ?: stepLabel(ask.act), style = Sans.copy(fontSize = 15.sp, color = Faint))
+        if (!plan) BasicText(telegramTitle(ask) ?: stepLabel(ask.act), style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint))
         if (ask.detail.isNotEmpty()) {
-            Box(Modifier.heightIn(max = if (plan || telegram) 380.dp else 220.dp).verticalScroll(rememberScrollState())) {
-                when {
-                    plan -> Markdown(ask.detail, Sans)
-                    telegram -> TelegramFields(ask)
-                    ask.tool == "Edit" || ask.tool == "Write" -> Change(ask.detail)
-                    else -> CodeCard(null, ask.detail)
-                }
+            when {
+                plan -> Whole(ask.detail, 380.dp) { Markdown(it, Sans) }
+                telegram -> Box(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) { TelegramFields(ask) }
+                ask.tool == "Edit" || ask.tool == "Write" -> Whole(ask.detail, 220.dp) { Change(it) }
+                else -> Whole(ask.detail, 220.dp) { Command(it) }
             }
         }
-        val instead = rememberTextFieldState()
+        if (ask.more > 0) BasicText(stringResource(R.string.chat_ask_unseen, ask.more), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Tone.waiting))
+        val instead = ask.instead
         Field(instead, stringResource(if (plan) R.string.chat_plan_change else R.string.chat_instead), Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Container).padding(horizontal = 16.dp, vertical = 13.dp), lines = 4)
         val told = instead.text.isNotBlank()
         if (plan) {
@@ -104,48 +170,57 @@ internal fun Questions(
     session: ChatSession,
     ask: ChatAsk,
 ) {
-    // Some may have been answered in the notification.
-    val told = remember { ask.told.mapIndexed { i, said -> i to ask.questions[i].labels(said) } }
-    val picks = remember { mutableStateMapOf<Int, List<String>>().apply { for ((i, labels) in told) if (labels != null) put(i, labels) } }
-    var at by remember { mutableStateOf(told.size.coerceAtMost(ask.questions.lastIndex)) }
-    val others = ask.questions.mapIndexed { i, _ -> rememberTextFieldState(if (told.getOrNull(i)?.second == null) ask.told.getOrNull(i).orEmpty() else "") }
+    val at = ask.at
     val q = ask.questions[at]
-    val picked = picks[at].orEmpty()
-    val other = others[at]
-    fun answer(i: Int) = (picks[i].orEmpty() + others[i].text.toString().trim()).filter { it.isNotEmpty() }.joinToString(", ")
+    val picked = ask.picks[at].orEmpty()
+    val other = ask.own[at]
+
+    fun answer(i: Int) = (ask.picks[i].orEmpty() + ask.own[i].text.toString().trim()).filter { it.isNotEmpty() }.joinToString(", ")
     Card {
-        if (ask.questions.size > 1) BasicText("${at + 1} / ${ask.questions.size}", style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Palette.accent))
-        Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                // As high as the first line, whatever the text's size.
-                Box(Modifier.height(with(LocalDensity.current) { 24.sp.toDp() }), contentAlignment = Alignment.Center) { Spot(Tone.waiting, 10) }
-                BasicText(q.question, style = Sans.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold))
+        Head(session) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spot(Tone.waiting, 10)
+                BasicText(
+                    if (ask.questions.size > 1) stringResource(R.string.chat_notify_of, at + 1, ask.questions.size) else stringResource(R.string.chat_question),
+                    style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint),
+                )
             }
+        }
+        Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BasicText(q.question, style = Sans.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold))
+            if (q.many) BasicText(stringResource(R.string.chat_question_many), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
             for ((label, about) in q.options) {
                 val on = label in picked
-                Column(
+                Row(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
                         .background(if (on) Palette.accent.copy(alpha = 0.28f) else Container)
-                        .clickable {
-                            picks[at] = if (q.many) (if (on) picked - label else picked + label) else listOf(label)
+                        .selectable(on, role = if (q.many) Role.Checkbox else Role.RadioButton) {
+                            ask.picks[at] = if (q.many) (if (on) picked - label else picked + label) else listOf(label)
                             if (!q.many) other.edit { replace(0, length, "") }
-                        }.padding(horizontal = 16.dp, vertical = 12.dp),
+                        }.heightIn(min = 48.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    BasicText(label, style = Sans.copy(fontWeight = FontWeight.Medium))
-                    if (about.isNotEmpty() && about != label) BasicText(about, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
+                    Column(Modifier.weight(1f)) {
+                        BasicText(label, style = Sans.copy(fontWeight = FontWeight.Medium))
+                        if (about.isNotEmpty() && about != label) BasicText(about, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
+                    }
+                    // Its place is kept, so the words don't move.
+                    Box(Modifier.size(18.dp)) { if (on) Glyph(Mark.Check, Palette.foreground, 18) }
                 }
             }
             key(at) { Field(other, stringResource(R.string.chat_other), Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Container).padding(horizontal = 16.dp, vertical = 14.dp)) }
         }
         // One choice of several: own words take its place.
-        LaunchedEffect(other.text.isEmpty(), at) { if (!q.many && other.text.isNotEmpty()) picks.remove(at) }
+        LaunchedEffect(other.text.isEmpty(), at) { if (!q.many && other.text.isNotEmpty()) ask.picks.remove(at) }
         Pills {
-            if (at > 0) Pill(stringResource(R.string.chat_back)) { at-- } else Pill(stringResource(R.string.chat_skip)) { session.deny(ask) }
+            if (at > 0) Pill(stringResource(R.string.chat_back)) { ask.at-- } else Pill(stringResource(R.string.chat_skip)) { session.deny(ask) }
             val last = at == ask.questions.lastIndex
             Pill(stringResource(if (last) R.string.chat_answer else R.string.chat_next), filled = true, enabled = answer(at).isNotEmpty()) {
-                if (last) session.answer(ask, ask.questions.mapIndexed { i, x -> x.question to answer(i) }.toMap()) else at++
+                if (last) session.answer(ask, ask.questions.mapIndexed { i, x -> x.question to answer(i) }.toMap()) else ask.at++
             }
         }
     }

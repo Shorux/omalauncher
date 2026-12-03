@@ -15,6 +15,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.RemoteInput
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -174,6 +175,8 @@ class ChatStore(
         id: String,
         text: String,
         hush: Boolean,
+        /** Rather than [text], unless it has gone on since. */
+        goOn: Boolean = false,
     ) {
         files.execute {
             val saved = transcripts().filter { it.name == "$id.jsonl" }.maxByOrNull { it.lastModified() }?.let(::describe)
@@ -185,6 +188,10 @@ class ChatStore(
                             open += it
                         }
                         ?: return@post
+                if (goOn) {
+                    if (!session.busy) session.goOn()
+                    return@post
+                }
                 // What the user asked before this is still told of.
                 if (!session.busy) session.hush = hush
                 session.sendWords(text)
@@ -624,13 +631,19 @@ class ChatStore(
         session.id?.let(::hush)
     }
 
+    /** Until then a new chat's draft is from before the launcher began, and stays as it is. */
+    private var tookNew = false
+
     /** The one begun and left without sending is still there. */
     fun openNew(): ChatSession {
         val session =
             open.firstOrNull { it.unused }
                 ?: ChatSession(context, proot, null, "", home(), this).also {
+                    // Once the launcher has begun, those words are another new chat's, as long as that's here.
+                    val free = !tookNew || open.none(::unwritten)
                     open += it
-                    restoreDraft(it)
+                    if (free) restoreDraft(it)
+                    tookNew = true
                 }
         show(session)
         return session
@@ -642,17 +655,31 @@ class ChatStore(
         unread: Boolean = true,
     ) {
         val id = session.id.orEmpty()
-        val parts = ((if (unread) unreadIn(id) else emptyList()) + listOfNotNull(prefs.getString(DRAFT + id, null))).map { it.split(ChatThread.FILES_MARK, limit = 2) }
-        session.draft.edit { replace(0, length, parts.map { it[0] }.filter { it.isNotBlank() }.joinToString("\n\n")) }
-        session.files += parts.flatMap { it.getOrNull(1)?.lines()?.filter { line -> line.startsWith("/") }.orEmpty() }.distinct()
+        session.putBack(listOfNotNull(prefs.getString(DRAFT + id, null)), null)
+        if (unread) session.putBack(unreadIn(id), unheardIn(id))
     }
+
+    /** Said, and not read by Claude when the launcher went away. */
+    private fun unheardIn(id: String): String? = prefs.getString(UNHEARD + id, null)
 
     private fun unreadIn(id: String): List<String> = runCatching { JSONArray(prefs.getString(QUEUED + id, null) ?: return emptyList()).let { a -> List(a.length(), a::getString) } }.getOrDefault(emptyList())
 
     internal fun keepUnread(session: ChatSession) {
         val id = session.id ?: return
-        prefs.edit { if (session.queued.isEmpty()) remove(QUEUED + id) else putString(QUEUED + id, JSONArray(session.queued.map { it.message }).toString()) }
+        prefs.edit { putUnread(session, id) }
     }
+
+    private fun SharedPreferences.Editor.putUnread(
+        s: ChatSession,
+        id: String,
+    ) {
+        if (s.queued.isEmpty()) remove(QUEUED + id) else putString(QUEUED + id, JSONArray(s.queued.map { it.message }).toString())
+        val first = s.unheardWords.takeUnless { s.beginning }
+        if (first == null) remove(UNHEARD + id) else putString(UNHEARD + id, first)
+    }
+
+    /** Nothing of it is in a transcript: its words are in the new chat's field once the launcher begins anew. */
+    private fun unwritten(s: ChatSession) = s.beginning || s.id == null && !s.unsent && s.plan == null
 
     private fun home() = if (proot.guestFile(WORK_DIR)?.isDirectory == true) WORK_DIR else Proot.GUEST_HOME
 
@@ -662,15 +689,16 @@ class ChatStore(
         find: String? = null,
     ) {
         val there = open.firstOrNull { it.id == chat.id }
-        if (there != null && (there.running || (there.items.lastOrNull() as? ChatItem.Note)?.canContinue == true)) {
+        if (there != null && there.stays) {
             there.find = find
             return show(there)
         }
         // It may have gone on in another window since.
         val session = ChatSession(context, proot, chat.id, chat.title, chat.cwd, this)
         if (there != null) {
-            session.draft.edit { replace(0, length, there.draft.text) }
-            session.files += there.files
+            val (words, with) = there.unsaid
+            session.draft.edit { replace(0, length, words) }
+            session.files += with
             open -= there
         }
         if (there == null) restoreDraft(session)
@@ -682,17 +710,27 @@ class ChatStore(
     }
 
     /** The launcher can go at any time, for its update too: what wasn't sent, or read by Claude, is there again after. */
-    private fun keepDrafts() =
+    internal fun keepDrafts() =
         prefs.edit {
-            if (open.none { it.unused }) remove(DRAFT)
+            val new = open.filter(::unwritten)
+            val words = new.flatMap { s -> listOfNotNull(s.unheardWords) + s.queued.map { it.message } }.map { it.substringBefore(ChatThread.FILES_MARK) } + new.map { it.unsaid.first }
+            val files = new.flatMap { s -> filesOf(s.unheardWords.orEmpty()) + s.queued.flatMap { filesOf(it.message) } + s.unsaid.second }
+            if (tookNew) putDraft("", words.filter { it.isNotBlank() }.joinToString("\n\n"), files.distinct())
             for (s in open) {
-                val id = s.id ?: if (s.unused) "" else continue
-                val text = s.draft.text.toString()
-                if (s.id != null) if (s.queued.isEmpty()) remove(QUEUED + id) else putString(QUEUED + id, JSONArray(s.queued.map { it.message }).toString())
-                val all = if (s.files.isEmpty()) text else text + ChatThread.FILES_MARK + s.files.joinToString("\n")
-                if (all.isBlank()) remove(DRAFT + id) else putString(DRAFT + id, all)
+                val id = s.id ?: continue
+                if (s in new) continue
+                putUnread(s, id)
+                putDraft(id, s.unsaid.first, s.unsaid.second)
             }
         }
+
+    private fun SharedPreferences.Editor.putDraft(
+        id: String,
+        text: String,
+        files: List<String>,
+    ) {
+        if (text.isBlank() && files.isEmpty()) remove(DRAFT + id) else putString(DRAFT + id, withFiles(text, files))
+    }
 
     /** Chats the launcher went away from while Claude worked. */
     var cut by mutableStateOf(prefs.getStringSet(WORKING, null)?.toSet().orEmpty())
@@ -752,12 +790,14 @@ class ChatStore(
         // Opened meanwhile, it's the user's to go on with.
         if (chat.id !in cut || open.any { it.id == chat.id } || chat.id in elsewhere) return
         val unread = unreadIn(chat.id)
+        val first = unheardIn(chat.id)
         val session = ChatSession(context, proot, chat.id, chat.title, chat.cwd, this)
         restoreDraft(session, unread = false)
         session.load(chat.file)
         open += session
         lost -= chat.id
-        session.sendWords(context.getString(R.string.chat_updated_message))
+        // With nothing begun there's nothing to go on with.
+        session.sendWords(first ?: context.getString(R.string.chat_updated_message))
         unread.forEach { session.sendWords(it) }
     }
 
@@ -1034,13 +1074,16 @@ class ChatStore(
                 main.post {
                     when {
                         path == null -> Toast.makeText(context, R.string.chat_share_failed, Toast.LENGTH_LONG).show()
-                        one.dropped -> files.execute { file(path)?.delete() }
+                        one.dropped || one.to?.let { one !in it.copying } == true -> discard(path)
                         else -> (one.to?.files ?: one.files).add(path)
                     }
                 }
             }
             Reference.reachabilityFence(keep)
-            main.post { one.loading = false }
+            main.post {
+                one.loading = false
+                one.to?.copying?.remove(one)
+            }
         }
         if (chat != null) {
             files.execute {
@@ -1057,6 +1100,7 @@ class ChatStore(
         if (chat == null) openNew() else if (current?.id != chat.id) openSaved(chat)
         val session = current ?: return
         one.to = session
+        if (one.loading) session.copying += one
         for (path in one.files) if (path !in session.files) session.files += path
         if (one.text.isNotEmpty()) session.draft.edit { append(if (length == 0) one.text else "\n" + one.text) }
     }
@@ -1065,9 +1109,11 @@ class ChatStore(
         val one = shared ?: return
         shared = null
         one.dropped = true
-        val copied = one.files.toList()
-        files.execute { for (path in copied) file(path)?.delete() }
+        one.files.forEach(::discard)
     }
+
+    /** A copy that isn't wanted any more. */
+    internal fun discard(path: String) = files.execute { file(path)?.delete() }
 
     @WorkerThread
     internal fun copyIn(uri: Uri): String? {
@@ -1165,7 +1211,7 @@ class ChatStore(
         if (does == ChatNotice.Does.Say && session != null && ask != null && ask.questions.isNotEmpty() && words.isNotBlank()) {
             // Answered in the chat meanwhile.
             if (intent.getIntExtra(ChatNotice.AT, 0) != ask.told.size) return
-            ask.told += ask.questions[ask.told.size].picked(words)
+            ask.tell(ask.questions[ask.told.size].picked(words))
             if (ask.told.size < ask.questions.size) return post(ChatNotice(id, session.title, ChatNotice.What.Question, ask = ask, cwd = session.cwd), again = true)
         }
         hush(id)
@@ -1174,7 +1220,7 @@ class ChatStore(
             ChatNotice.Does.Reply -> sayIn(id, words, hush = false)
             // Unless something else was said meanwhile.
             ChatNotice.Does.Suggestion -> if (words == prefs.getString(SUGGESTED + id, null)?.substringAfter('\n')) sayIn(id, words, hush = false)
-            ChatNotice.Does.GoOn -> sayIn(id, context.getString(R.string.chat_continue_message), hush = false)
+            ChatNotice.Does.GoOn -> sayIn(id, "", hush = false, goOn = true)
             else -> {
                 if (session == null || ask == null) return
                 when {
@@ -1195,6 +1241,7 @@ class ChatStore(
         const val PINS = "pins"
         const val DRAFT = "draft:"
         const val QUEUED = "queued:"
+        const val UNHEARD = "unheard:"
         const val BEHIND = "behind"
 
         /** An update from longer ago isn't why a chat was cut off. */
