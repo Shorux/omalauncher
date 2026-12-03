@@ -57,11 +57,16 @@ internal class LiveScreen(
         pass()
     }
 
-    fun pass(times: Int = 25) =
+    fun pass(times: Int = 25) {
         repeat(times) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(32))
             Thread.sleep(3)
         }
+        // Where things are is only told when they're drawn.
+        draw()
+    }
+
+    private fun draw() = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
 
     private fun root(of: View = view): RootForTest? = of as? RootForTest ?: (of as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { root(g.getChildAt(it)) } }
 
@@ -101,8 +106,7 @@ internal class LiveScreen(
     }
 
     fun picture(name: String) {
-        val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        view.draw(Canvas(picture))
+        val picture = draw()
         File(out, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
         println("shot $name")
     }
