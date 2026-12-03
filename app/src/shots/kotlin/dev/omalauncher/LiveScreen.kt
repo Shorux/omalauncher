@@ -61,9 +61,9 @@ internal class LiveScreen(
         repeat(times) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(32))
             Thread.sleep(3)
+            // Where things are is only told when they're drawn.
+            draw()
         }
-        // Where things are is only told when they're drawn.
-        draw()
     }
 
     private fun draw() = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
