@@ -215,7 +215,7 @@ internal fun Questions(
                 ) {
                     Column(Modifier.weight(1f)) {
                         BasicText(label, style = Sans.copy(fontWeight = FontWeight.Medium))
-                        if (about.isNotEmpty() && about != label) BasicText(about, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
+                        if (about.isNotEmpty() && about != label) BasicText(about, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (on) Palette.foreground.copy(alpha = 0.9f) else Faint))
                     }
                     // Its place is kept, so the words don't move.
                     Box(Modifier.size(18.dp)) { if (on) Glyph(Mark.Check, Palette.foreground, 18) }

@@ -387,7 +387,8 @@ internal fun Choice(
     ) {
         Column(Modifier.weight(1f)) {
             BasicText(title, style = Sans.copy(fontWeight = FontWeight.Medium))
-            if (!about.isNullOrEmpty()) BasicText(about, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+            // Plain on the chosen one's color, too.
+            if (!about.isNullOrEmpty()) BasicText(about, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (on) Palette.foreground.copy(alpha = 0.9f) else Faint))
         }
         // Its place is kept, so the words don't move.
         if (one) Box(Modifier.padding(start = 10.dp).size(18.dp)) { if (on) Glyph(Mark.Check, Palette.foreground, 18) } else if (on) Glyph(Mark.Check, Palette.accent, 18)
