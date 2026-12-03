@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import dev.omalauncher.ChatActivity
 import dev.omalauncher.MainActivity
 
 fun Context.postNotification(
@@ -14,12 +15,19 @@ fun Context.postNotification(
     channelName: String,
     title: String,
     text: String?,
+    /** Fork: the chat it's from, which it opens. */
+    chat: String? = null,
 ): Boolean {
     val nm = getSystemService(NotificationManager::class.java)
     if (!nm.areNotificationsEnabled()) return false
     nm.createNotificationChannel(NotificationChannel(channel, channelName, NotificationManager.IMPORTANCE_DEFAULT))
     if (nm.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE) return false
-    val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+    val open =
+        if (chat == null) {
+            PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        } else {
+            PendingIntent.getActivity(this, chat.hashCode(), ChatActivity.intent(this, chat), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
     val n =
         Notification
             .Builder(this, channel)
@@ -47,4 +55,5 @@ private object NotificationIds {
 fun Context.postLinuxNotification(
     title: String,
     text: String?,
-) = postNotification("linux", getString(R.string.linux_notify_channel), title, text)
+    chat: String? = null,
+) = postNotification("linux", getString(R.string.linux_notify_channel), title, text, chat)

@@ -16,8 +16,8 @@ android {
         minSdk = 29
         targetSdk = 37
         // One more with each change here: the launcher then puts the new one in place of the old.
-        versionCode = 1
-        versionName = "1"
+        versionCode = 2
+        versionName = "2"
     }
 
     dependenciesInfo {

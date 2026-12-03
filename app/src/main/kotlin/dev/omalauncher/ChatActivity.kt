@@ -37,9 +37,8 @@ class ChatActivity : InstantActivity() {
             // Another app's extras fail to read when it put a class of its own in them.
             val uris = runCatching { ShareInActivity.sharedUris(intent) }.getOrDefault(emptyList())
             val text = runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT) }.getOrNull()
-            val session = runtime.chats.openNew()
-            session.attach(uris)
-            if (!text.isNullOrBlank()) session.draft.edit { append(if (length == 0) text else "\n$text") }
+            val chat = runCatching { intent.getStringExtra(EXTRA_ID) }.getOrNull()
+            runtime.chats.receive(uris, text?.toString().orEmpty(), chat, keep = this)
             return
         }
         val id = intent.getStringExtra(EXTRA_ID) ?: return

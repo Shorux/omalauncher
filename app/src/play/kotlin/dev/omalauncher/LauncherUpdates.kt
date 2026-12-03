@@ -25,6 +25,8 @@ class LauncherUpdates(
 
     fun watch() = Unit
 
+    fun lookNow() = Unit
+
     private val fromPlay = installerOf(context) == PLAY_STORE
     private val manager by lazy { AppUpdateManagerFactory.create(context) }
 

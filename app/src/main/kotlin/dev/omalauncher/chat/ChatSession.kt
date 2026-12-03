@@ -10,7 +10,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
 import androidx.annotation.MainThread
@@ -882,27 +881,13 @@ class ChatSession(
     ) {
         thread(name = "chat-attach", isDaemon = true) {
             for (uri in uris) {
-                val path = runCatching { copy(uri) }.onFailure { Log.w(TAG, "can't copy a file", it) }.getOrNull() ?: continue
+                val path = runCatching { store.copyIn(uri) }.onFailure { Log.w(TAG, "can't copy a file", it) }.getOrNull() ?: continue
                 main.post { if (path !in files) files += path }
             }
             Reference.reachabilityFence(keep)
         }
     }
 
-    private fun copy(uri: Uri): String? {
-        val resolver = context.contentResolver
-        val name =
-            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
-                ?: uri.lastPathSegment
-                ?: "file"
-        val safe = name.substringAfterLast('/').replace(Regex("[\\x00-\\x1f]"), "").takeLast(100).ifEmpty { "file" }
-        val path = "$FILES_DIR/${System.currentTimeMillis()}-$safe"
-        val dir = proot.guestFile(FILES_DIR) ?: return null
-        dir.mkdirs()
-        val to = File(dir, path.substringAfterLast('/'))
-        resolver.openInputStream(uri)?.use { from -> to.outputStream().use { from.copyTo(it) } } ?: return null
-        return path
-    }
 
     internal fun command(): String {
         val resume = id?.let { " --resume ${shellQuote(it)}" }.orEmpty() + resumeAt?.let { " --resume-session-at ${shellQuote(it)}" }.orEmpty()
@@ -1333,7 +1318,6 @@ class ChatSession(
     private var burying = 0
 
     private companion object {
-        const val FILES_DIR = "${Proot.GUEST_DOWNLOADS}/chat"
 
         const val IDLE_MS = 5 * 60_000L
         const val CONNECT_MS = 8_000

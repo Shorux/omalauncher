@@ -155,6 +155,7 @@ fun ChatScreen(
                 }
             }
             picture?.let { Picture(it) { picture = null } }
+            store.shared?.let { key(it) { ShareTo(store, it) } }
         }
     }
 }

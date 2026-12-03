@@ -25,7 +25,8 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
                                   temp, voltage, health, technology, cycles}
        omalauncher notify <title> [text]
                                   a notification on the phone (tapped, it opens
-                                  the home screen); prints nothing
+                                  the Claude chat it's from, or the home screen);
+                                  prints nothing
        omalauncher share <file>...
                                   Android's share sheet for the files, for the
                                   user to pick an app; prints nothing
@@ -70,6 +71,9 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
        omalauncher-sync call <request>...
                                   a request to a device this phone follows, as
                                   JSON (omalauncher-sync --help lists them)
+       omalauncher update         looks for a newer launcher now; the launcher
+                                  tells the user of one in a notification with a
+                                  button to install it; prints nothing
        omalauncher version        {version, versionCode, commands}
 
 Words that start with - are kept for options; put -- before one meant as
@@ -130,11 +134,15 @@ while [ $# -gt 0 ]; do
 done
 set -- "$cmd" ${words[@]+"${words[@]}"}
 case $1 in
-  location | battery | version | folders) [ $# -eq 1 ] || usage ;;
+  location | battery | version | update | folders) [ $# -eq 1 ] || usage ;;
   ls) [ $# -le 2 ] || usage ;;
   calendar) [ $# -le 2 ] || usage ;;
   airpods) [ $# -le 3 ] || usage ;;
-  notify) [ $# -ge 2 ] && [ $# -le 3 ] && [ -n "$2" ] || usage ;;
+  notify)
+    [ $# -ge 2 ] && [ $# -le 3 ] && [ -n "$2" ] || usage
+    # Fork: sent by Claude, it opens the chat that's from.
+    [ -z "${CLAUDE_CODE_SESSION_ID-}" ] || set -- notify "$2" "${3-}" "$CLAUDE_CODE_SESSION_ID"
+    ;;
   share)
     [ $# -ge 2 ] || usage
     args=(share)

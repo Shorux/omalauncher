@@ -381,4 +381,7 @@
     <string name="chat_notify_change">Изменить</string>
     <string name="chat_notify_else">Иначе</string>
     <string name="chat_notify_open">Открыть</string>
+    <string name="chat_share_to">Куда отправить?</string>
+    <string name="chat_share_in">В существующий чат</string>
+    <string name="chat_share_failed">Не получилось прочитать файл</string>
 </resources>

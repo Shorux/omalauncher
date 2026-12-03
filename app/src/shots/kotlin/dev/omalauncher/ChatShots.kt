@@ -141,6 +141,7 @@ class ChatShots {
             "compacted" to ::compacted,
             "notified" to ::notified,
             "acted" to ::acted,
+            "sharedIn" to ::sharedIn,
             "named" to ::named,
             "ready" to ::ready,
             "said" to ::said,
@@ -863,6 +864,30 @@ class ChatShots {
         answered(s)
         suggest(s, "Ещё раз")
         assertEquals(0, nm.activeNotifications.size)
+    }
+
+    private fun sharedIn() {
+        store.show(null)
+        store.receive(emptyList(), "https://example.com/recipe Плов на четверых", null, this)
+        store.shared!!.files += "/root/Downloads/chat/1796299049823-Отчёт.pdf"
+        settle { !store.shared!!.loading }
+        shot("88-share-to") { App() }
+        store.shareTo(store.saved.first { it.id == WORK })
+        assertNull(store.shared)
+        val s = store.current!!
+        assertEquals(WORK, s.id)
+        assertEquals(1, s.files.size)
+        assertTrue("Плов" in s.draft.text)
+        // One picked in Android's own sheet isn't asked about.
+        store.receive(emptyList(), "Ещё", WORK, this)
+        settle { store.shared == null }
+        assertTrue(s === store.current && s.draft.text.endsWith("\nЕщё"))
+        store.receive(emptyList(), "Не туда", null, this)
+        store.drop()
+        assertTrue("Не туда" !in s.draft.text)
+        s.files.clear()
+        s.draft.edit { replace(0, length, "") }
+        store.show(null)
     }
 
     /** What can be done in a notification, for each thing it can be of. */

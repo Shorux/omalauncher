@@ -1,5 +1,9 @@
 package dev.omalauncher.chat
 
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.util.Log
+import android.widget.Toast
 import dev.omalauncher.linux.shellQuote
 import dev.omalauncher.linux.run
 import dev.omalauncher.upgrade.writeAtomically
@@ -28,8 +32,11 @@ import androidx.core.content.edit
 import dev.omalauncher.R
 import dev.omalauncher.linux.Proot
 import dev.omalauncher.linux.statFields
+import dev.omalauncher.voice.isImage
 import dev.omalauncher.voice.json
 import dev.omalauncher.voice.objects
+import java.lang.ref.Reference
+import kotlin.concurrent.thread
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -723,6 +730,7 @@ class ChatStore(
                 elsewhere = busyThere - open.filter { it.running }.mapNotNull { it.id }.toSet()
                 listed = true
                 for (s in open) list.firstOrNull { it.id == s.id }?.let { s.title = it.title }
+                name.list((list.filter { it.id in pins } + list).distinct().filter { it.id !in schedule.past }.take(SHARED).associate { it.id to it.title })
             }
         }
     }
@@ -889,6 +897,91 @@ class ChatStore(
         }
     }
 
+    /** Came from another app's share sheet; the user picks the chat. */
+    internal class Shared(
+        val text: String,
+    ) {
+        val files = mutableStateListOf<String>()
+        var loading by mutableStateOf(true)
+
+        /** Where it went, for files still being copied. */
+        var to: ChatSession? = null
+        var dropped = false
+    }
+
+    internal var shared by mutableStateOf<Shared?>(null)
+        private set
+
+    /** [chat]: picked in the share sheet itself. */
+    fun receive(
+        uris: List<Uri>,
+        text: String,
+        chat: String?,
+        /** What the right to read them lasts as long as. */
+        keep: Any,
+    ) {
+        if (uris.isEmpty() && text.isBlank()) return
+        drop()
+        val one = Shared(text.trim())
+        shared = one
+        refresh()
+        thread(name = "chat-shared", isDaemon = true) {
+            for (uri in uris) {
+                val path = runCatching { copyIn(uri) }.onFailure { Log.w(TAG, "can't copy a file", it) }.getOrNull()
+                main.post {
+                    when {
+                        path == null -> Toast.makeText(context, R.string.chat_share_failed, Toast.LENGTH_LONG).show()
+                        one.dropped -> files.execute { file(path)?.delete() }
+                        else -> (one.to?.files ?: one.files).add(path)
+                    }
+                }
+            }
+            Reference.reachabilityFence(keep)
+            main.post { one.loading = false }
+        }
+        if (chat != null) {
+            files.execute {
+                val saved = transcripts().filter { it.name == "$chat.jsonl" }.maxByOrNull { it.lastModified() }?.let(::describe) ?: return@execute
+                main.post { if (shared === one) shareTo(saved) }
+            }
+        }
+    }
+
+    /** To a new one without [chat]. Nothing is sent: the user says what to do with it. */
+    internal fun shareTo(chat: SavedChat?) {
+        val one = shared ?: return
+        shared = null
+        if (chat == null) openNew() else if (current?.id != chat.id) openSaved(chat)
+        val session = current ?: return
+        one.to = session
+        for (path in one.files) if (path !in session.files) session.files += path
+        if (one.text.isNotEmpty()) session.draft.edit { append(if (length == 0) one.text else "\n" + one.text) }
+    }
+
+    internal fun drop() {
+        val one = shared ?: return
+        shared = null
+        one.dropped = true
+        val copied = one.files.toList()
+        files.execute { for (path in copied) file(path)?.delete() }
+    }
+
+    @WorkerThread
+    internal fun copyIn(uri: Uri): String? {
+        val resolver = context.contentResolver
+        val name =
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+                ?: uri.lastPathSegment
+                ?: "file"
+        val safe = name.substringAfterLast('/').replace(Regex("[\\x00-\\x1f]"), "").takeLast(100).ifEmpty { "file" }
+        val path = "$FILES_DIR/${System.currentTimeMillis()}-$safe"
+        val dir = proot.guestFile(FILES_DIR) ?: return null
+        dir.mkdirs()
+        val to = File(dir, path.substringAfterLast('/'))
+        resolver.openInputStream(uri)?.use { from -> to.outputStream().use { from.copyTo(it) } } ?: return null
+        return path
+    }
+
     /** A file to open or share, from a notification. */
     internal class Wanted(
         val path: String,
@@ -991,6 +1084,7 @@ class ChatStore(
     }
 
     private companion object {
+        const val TAG = "chat-store"
         const val SUGGESTS = "suggests"
         const val SUGGESTED = "suggested:"
         const val READY = "ready"
@@ -1010,6 +1104,10 @@ class ChatStore(
 
         /** For the terminal, or with a place of their own here. */
         val OTHERS = setOf("clear", "color", "config", "effort", "focus", "heapdump", "model", "output-style", "rename", "workflow-launch-exec", "design-consent", "design-revoke")
+        const val FILES_DIR = "${Proot.GUEST_DOWNLOADS}/chat"
+
+        /** Chats Android's share sheet is told of. */
+        const val SHARED = 5
         const val WORK_DIR = "${Proot.GUEST_HOME}/claude"
         const val MAX_CHATS = 80
         const val HEAD_LINES = 60

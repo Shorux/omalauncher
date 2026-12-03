@@ -37,6 +37,7 @@ class Post : ContentProvider() {
         val on = nm.areNotificationsEnabled() && nm.getNotificationChannel(CHANNEL).importance != NotificationManager.IMPORTANCE_NONE
         when (method) {
             "post" -> if (on) post(context, nm, extras!!)
+            "chat" -> shortcut(context, arg!!, extras!!)
             "cancel" -> nm.cancel(extras!!.getInt("code"))
             "forget" -> if (Build.VERSION.SDK_INT >= 30) context.getSystemService(ShortcutManager::class.java).removeLongLivedShortcuts(listOf(arg!!))
         }
@@ -54,21 +55,31 @@ class Post : ContentProvider() {
         if (extras.getBoolean("again") && nm.activeNotifications.none { it.id == code }) return
         val chat = extras.getString("chat")
         // Without its shortcut it's shown all the same, only not as a conversation.
-        if (chat != null && Build.VERSION.SDK_INT >= 30) {
-            runCatching {
-                context.getSystemService(ShortcutManager::class.java).pushDynamicShortcut(
-                    ShortcutInfo
-                        .Builder(context, chat)
-                        .setShortLabel(extras.getString("title")!!)
-                        .setLongLived(true)
-                        .setPerson(extras.getParcelable("person")!!)
-                        .setIcon(extras.getParcelable<Icon>("icon"))
-                        .setIntent(Intent(context, Door::class.java).setAction(Intent.ACTION_VIEW).putExtra("id", chat))
-                        .build(),
-                )
-            }
-        }
+        if (chat != null) shortcut(context, chat, extras)
         nm.notify(code, extras.getParcelable<Notification>("notification"))
+    }
+
+    /** To the chat: of its notification, and in the share sheet. */
+    @Suppress("DEPRECATION")
+    private fun shortcut(
+        context: Context,
+        chat: String,
+        extras: Bundle,
+    ) {
+        if (Build.VERSION.SDK_INT < 30) return
+        runCatching {
+            context.getSystemService(ShortcutManager::class.java).pushDynamicShortcut(
+                ShortcutInfo
+                    .Builder(context, chat)
+                    .setShortLabel(extras.getString("title")!!)
+                    .setLongLived(true)
+                    .setCategories(setOf(SHARE))
+                    .setPerson(extras.getParcelable("person")!!)
+                    .setIcon(extras.getParcelable<Icon>("icon"))
+                    .setIntent(Intent(context, Door::class.java).setAction(Intent.ACTION_VIEW).putExtra("id", chat))
+                    .build(),
+            )
+        }
     }
 
     override fun query(
@@ -102,5 +113,8 @@ class Post : ContentProvider() {
     private companion object {
         /** The launcher makes its notifications for this one. */
         const val CHANNEL = "chat"
+
+        /** As in res/xml/shortcuts.xml. */
+        const val SHARE = "dev.omalauncher.claude.CHAT"
     }
 }

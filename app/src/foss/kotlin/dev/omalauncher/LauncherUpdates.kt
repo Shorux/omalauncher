@@ -121,6 +121,12 @@ class LauncherUpdates(
         if (!power.isInteractive || power.isPowerSaveMode) return
         // A little less than the loop's pause, or every other round would come too early.
         if (System.currentTimeMillis() - checkedAt < WATCH_EVERY - 60_000L) return
+        lookNow()
+    }
+
+    /** One that's just out is told of at once (`omalauncher update`). */
+    fun lookNow() {
+        if (!installs) return
         look(force = true) {
             val newer = version
             when {

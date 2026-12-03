@@ -7,7 +7,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 
-/** Fork: opens the launcher's chats; sent by the launcher with "ask", asks the user for notifications. */
+/** Fork: opens the launcher's chats, hands them what's shared; sent by the launcher with "ask", asks the user for notifications. */
 class Door : Activity() {
     private var askedAt = 0L
 
@@ -15,7 +15,14 @@ class Door : Activity() {
         super.onCreate(savedInstanceState)
         // Made anew behind Android's question, it still gets the answer.
         if (savedInstanceState != null) return
-        if (!intent.getBooleanExtra("ask", false)) {
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            // With what's shared, and the right to read it. A chat picked in the sheet itself comes as its shortcut's id.
+            runCatching {
+                val on = Intent(intent).setClassName(LAUNCHER, "dev.omalauncher.ClaudeApp").setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(on.putExtra("id", intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID)))
+            }
+            finish()
+        } else if (!intent.getBooleanExtra("ask", false)) {
             val chats = Intent().setClassName(LAUNCHER, "dev.omalauncher.ClaudeApp").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { startActivity(chats.putExtra("id", intent.getStringExtra("id"))) }
             finish()

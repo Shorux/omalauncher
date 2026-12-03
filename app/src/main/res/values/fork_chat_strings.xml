@@ -367,4 +367,7 @@
     <string name="chat_notify_change">Change it</string>
     <string name="chat_notify_else">Instead</string>
     <string name="chat_notify_open">Open</string>
+    <string name="chat_share_to">Send it where?</string>
+    <string name="chat_share_in">To a chat</string>
+    <string name="chat_share_failed">Couldn’t read the file</string>
 </resources>

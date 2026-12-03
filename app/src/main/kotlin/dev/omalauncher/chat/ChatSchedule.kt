@@ -214,7 +214,9 @@ class ChatSchedule(
     fun goOnAt(
         session: ChatSession,
         until: Long,
-    ) = goOnAt(session.id ?: return, session.title, session.cwd, until)
+    ) {
+        goOnAt(session.id ?: return, session.title, session.cwd, until)
+    }
 
     fun goOnAt(
         id: String,

@@ -2,6 +2,7 @@ package dev.omalauncher.chat
 
 import android.app.Notification
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -80,6 +81,13 @@ internal class ChatName(
     fun look() {
         calls.execute {
             val now = if (!installed()) State.Absent else if (call("state")) State.On else State.Silent
+            // It has an entry of its own there, with Claude's name and icon.
+            val shares = now == State.Absent || runCatching { context.packageManager.getPackageInfo(PACKAGE, 0).longVersionCode < SHARES }.getOrDefault(true)
+            runCatching {
+                val entry = ComponentName(context.packageName, "dev.omalauncher.ShareToChat")
+                val wanted = if (shares) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                if (context.packageManager.getComponentEnabledSetting(entry) != wanted) context.packageManager.setComponentEnabledSetting(entry, wanted, PackageManager.DONT_KILL_APP)
+            }
             val old = now != State.Absent && bundled && runCatching { context.packageManager.getPackageInfo(PACKAGE, 0).longVersionCode < BuildConfig.CLAUDE_APP }.getOrDefault(false)
             main.post {
                 state = now
@@ -114,6 +122,29 @@ internal class ChatName(
                     putParcelable("icon", Icon.createWithAdaptiveBitmap(avatar))
                 }
             if (!call("post", extras = extras)) main.post(instead)
+        }
+    }
+
+    private var listed = emptyMap<String, String>()
+
+    /** [chats], their names by id, are the ones Android's share sheet may offer. */
+    fun list(chats: Map<String, String>) {
+        if (chats == listed || !installed()) return
+        val fresh = chats.filter { (id, title) -> listed[id] != title }
+        listed = chats
+        for ((id, title) in fresh) {
+            val avatar = face.avatar(id, title)
+            calls.execute {
+                call(
+                    "chat",
+                    id,
+                    Bundle().apply {
+                        putString("title", title)
+                        putParcelable("person", face.claude(avatar))
+                        putParcelable("icon", Icon.createWithAdaptiveBitmap(avatar))
+                    },
+                )
+            }
         }
     }
 
@@ -222,6 +253,9 @@ internal class ChatName(
         /** Its provider's name too. */
         const val PACKAGE = "dev.omalauncher.my.claude"
         private const val APK = "claude.apk"
+
+        /** The first version that takes what's shared. */
+        private const val SHARES = 2
         private const val INSTALL = "dev.omalauncher.CHAT_NAME_INSTALL"
         private const val QUIETLY = "quietly"
         private const val REFUSED = "refused"
