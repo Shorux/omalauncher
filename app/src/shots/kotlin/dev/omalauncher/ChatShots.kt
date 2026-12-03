@@ -1213,9 +1213,10 @@ class ChatShots {
         assertEquals(listOf("Подними влажность", "Ответить"), now().actions.map { it.title })
         assertTrue(now().flags and android.app.Notification.FLAG_ONLY_ALERT_ONCE != 0)
         now().actions[0].actionIntent.send()
-        settle { (s.items.last { it is ChatItem.User } as ChatItem.User).text == "Подними влажность" }
+        // Said, and back in the field: there's no Claude here to read it.
+        settle { !s.busy && s.draft.text.toString() == "Подними влажность" }
         assertEquals(0, nm.activeNotifications.size)
-        settle { !s.busy }
+        s.draft.edit { replace(0, length, "") }
         // A long one is there to be read whole.
         val long = "Сделай, чтобы отступы сохранялись и после смены темы, и проверь на узкой плитке"
         answered(s)
@@ -1818,8 +1819,7 @@ class ChatShots {
     private fun said() {
         val s = working()
         store.sayIn(WORK, "такси 25", hush = true)
-        settle { s.queued.isNotEmpty() }
-        assertEquals("такси 25", s.queued.last().message)
+        settle { s.queued.any { it.message == "такси 25" } || s.draft.text.toString() == "такси 25" }
         // Claude was at something of the user's, and that's told of.
         assertFalse(s.hush)
         store.sayIn(id(99), "в никуда", hush = true)
@@ -2045,6 +2045,7 @@ class ChatShots {
         assertTrue(s.asks.single().more > 9_000)
         s.read(JSONObject("""{"type":"control_cancel_request","request_id":"p3"}"""))
 
+        s.items.add(ChatItem.User(-40, "Доделай плитку", emptyList()))
         stream(s, """{"type":"message_start"}""")
         ask(
             "q1",

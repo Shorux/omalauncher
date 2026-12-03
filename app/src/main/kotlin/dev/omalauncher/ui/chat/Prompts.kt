@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -131,7 +132,9 @@ internal fun Permission(
         }
         val telegram = telegramAct(ask.tool) != null
         if (ask.agent != null) BasicText(stringResource(R.string.chat_agent_one, ask.agent), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (!plan) BasicText(telegramTitle(ask) ?: stepLabel(ask.act), style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint))
+        val what = telegramTitle(ask) ?: stepLabel(ask.act)
+        // A command Claude said nothing about is its own title: once is enough.
+        if (!plan && !ask.detail.startsWith(what.removeSuffix("…"), ignoreCase = true)) BasicText(what, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint))
         if (ask.detail.isNotEmpty()) {
             when {
                 plan -> Whole(ask.detail, 380.dp) { Markdown(it, Sans) }
@@ -186,7 +189,9 @@ internal fun Questions(
                 )
             }
         }
-        Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // In big letters the card is moved as one, with no second moving part in it.
+        val apart = if (LocalDensity.current.fontScale > 1.3f) Modifier else Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())
+        Column(apart, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BasicText(q.question, style = Sans.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold))
             if (q.many) BasicText(stringResource(R.string.chat_question_many), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
             for ((label, about) in q.options) {
