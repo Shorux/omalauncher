@@ -360,6 +360,6 @@
     <string name="chat_cmd_xlsx">Таблицы Excel</string>
     <string name="chat_cmd_pptx">Презентации PowerPoint</string>
     <string name="chat_cmd_pdf">Файлы PDF</string>
-    <string name="chat_at_time">в %1$s</string>
-    <string name="chat_at_day">%1$s в %2$s</string>
+    <string name="chat_at_time">в\u00A0%1$s</string>
+    <string name="chat_at_day">%1$s в\u00A0%2$s</string>
 </resources>
