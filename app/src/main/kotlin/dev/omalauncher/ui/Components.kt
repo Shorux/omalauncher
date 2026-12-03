@@ -301,7 +301,7 @@ fun <T> ChoicePopup(
                 Modifier
                     .width(IntrinsicSize.Max)
                     .widthIn(min = minWidth)
-                    .frame(2.dp, Palette.accent, Palette.background)
+                    .menuFrame()
                     .holdsKeys(start = selectedFocus.takeIf { selected in options })
                     .verticalScroll(rememberScrollState())
                     .padding(4.dp),
@@ -443,7 +443,7 @@ fun MenuItems(
         Modifier
             .width(IntrinsicSize.Max)
             .widthIn(min = minWidth)
-            .frame(2.dp, Palette.accent, Palette.background)
+            .menuFrame()
             .padding(vertical = 6.dp),
     ) {
         top()

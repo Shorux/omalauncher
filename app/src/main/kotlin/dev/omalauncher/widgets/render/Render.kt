@@ -129,6 +129,7 @@ import dev.omalauncher.ui.Palette
 import dev.omalauncher.ui.frame
 import dev.omalauncher.ui.holdsKeys
 import dev.omalauncher.ui.keyActivated
+import dev.omalauncher.ui.menuFrame
 import dev.omalauncher.ui.home.TerminalView
 import dev.omalauncher.ui.BrowserView
 import dev.omalauncher.widgets.lang.Action
@@ -1255,7 +1256,7 @@ private fun PopupNode(
         // Android lays out a popup's window left to right whatever the widget runs.
         OwnDirection(inst.program.rtl) {
             Column(
-                (if (framed) mod else Modifier.frame(2.dp, Palette.accent, Palette.background).then(mod).then(if (p.has("padding")) Modifier else Modifier.padding(4.dp))).holdsKeys(),
+                (if (framed) mod else Modifier.menuFrame().then(mod).then(if (p.has("padding")) Modifier else Modifier.padding(4.dp))).holdsKeys(),
                 verticalArrangement = Arrangement.spacedBy(gap),
                 horizontalAlignment = align,
             ) { Nodes(el.children, env, inst, this) }

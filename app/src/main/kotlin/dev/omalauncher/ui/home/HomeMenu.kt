@@ -32,7 +32,7 @@ import dev.omalauncher.ui.BracketAction
 import dev.omalauncher.ui.Mono
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.ui.TextSize
-import dev.omalauncher.ui.frame
+import dev.omalauncher.ui.menuFrame
 import dev.omalauncher.ui.holdsKeys
 import dev.omalauncher.ui.settings.SettingsPage
 import dev.omalauncher.ui.settings.ThemeStrip
@@ -41,7 +41,7 @@ import dev.omalauncher.ui.settings.ThemeStrip
 internal fun EditBar(content: @Composable () -> Unit) {
     Row(
         Modifier
-            .frame(2.dp, Palette.accent, Palette.background)
+            .menuFrame()
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) { content() }
@@ -148,7 +148,7 @@ private fun Menu(
         Column(
             Modifier
                 .widthIn(min = 240.dp, max = 360.dp)
-                .frame(2.dp, Palette.accent, Palette.background, radius = 20.dp)
+                .menuFrame(20.dp)
                 .clickable(enabled = false) {}
                 .holdsKeys()
                 .padding(8.dp),

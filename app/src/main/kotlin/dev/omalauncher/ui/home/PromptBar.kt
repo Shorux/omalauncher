@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -117,6 +118,9 @@ internal fun PromptBar(
     val text = state.query
     var focused by remember { mutableStateOf(false) }
     val panelShown by remember(state) { derivedStateOf { state.drawer.value > 0.01f } }
+    // Fork: the focus ring and the cursor show only with the drawer in place. The field keeps its focus until the drawer is
+    // gone, for the keyboard's sake, and the ring travelled down with it.
+    val inPlace by remember(state) { derivedStateOf { state.drawer.value >= 0.97f } }
     val agent = runtime.agents.default
     val linux = linuxPhase(runtime) == LinuxPhase.Installed
     val opensVoice = rememberOpensVoice(runtime, agent, linux)
@@ -254,12 +258,14 @@ internal fun PromptBar(
                 style = Mono.copy(color = Palette.red, fontSize = TextSize.Small),
             )
         }
+        val ring by androidx.compose.animation.core.animateFloatAsState(if (speech.listening || focused && inPlace) 1f else 0f, androidx.compose.animation.core.tween(90), label = "ring")
         Box(Modifier.onSizeChanged { frame = it.height }) {
             Row(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = PromptBarHeight)
-                    .tile(listening || focused)
+                    .tile()
+                    .then(if (ring > 0f) Modifier.border(LauncherStyle.focusWidth, LauncherStyle.focusBorder.copy(alpha = ring), LauncherStyle.shape()) else Modifier)
                     .padding(start = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -274,7 +280,7 @@ internal fun PromptBar(
                     readOnly = listening,
                     maxLines = 5,
                     textStyle = Mono.copy(fontSize = TextSize.Item, color = if (listening) Palette.accent else Palette.foreground),
-                    cursorBrush = SolidColor(Palette.accent),
+                    cursorBrush = SolidColor(if (inPlace) Palette.accent else Color.Transparent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { submit() }),
                     modifier =

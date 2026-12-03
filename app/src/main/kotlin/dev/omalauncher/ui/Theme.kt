@@ -199,6 +199,9 @@ fun Modifier.frame(
     return clip(shape).background(fill, shape).then(if (width > 0.dp) Modifier.border(width, color, shape) else Modifier)
 }
 
+/** Fork: menus, popups and open folders stand apart by a hairline, not by a thick accent frame. */
+fun Modifier.menuFrame(radius: Dp = 16.dp): Modifier = frame(1.dp, Palette.border.copy(alpha = 0.6f), Palette.background, radius)
+
 /** Omarchy's gaps, like Hyprland's gaps_in and gaps_out, from style.toml. */
 val HomeGap: Dp get() = LauncherStyle.style[Style.GAPS_IN].toFloat().dp
 

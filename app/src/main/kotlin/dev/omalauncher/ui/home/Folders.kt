@@ -68,7 +68,7 @@ import dev.omalauncher.ui.LauncherStyle
 import dev.omalauncher.ui.Mono
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.ui.TextSize
-import dev.omalauncher.ui.frame
+import dev.omalauncher.ui.menuFrame
 import dev.omalauncher.ui.holdsKeys
 
 @Composable
@@ -217,8 +217,7 @@ internal fun FolderPanel(
                 .offset { IntOffset(p.left, p.top) }
                 .size(with(density) { p.width.toDp() }, with(density) { p.height.toDp() })
                 .graphicsLayer { alpha = (o * 5f).coerceAtMost(1f) }
-                // Fork: a hairline keeps the panel apart from what's blurred behind it.
-                .frame(1.dp, Palette.border.copy(alpha = 0.4f), Palette.background, radius = radius),
+                .menuFrame(radius),
         )
     }
     Box(Modifier.fillMaxSize().then(grow).graphicsLayer { alpha = ((open - 0.35f) / 0.5f).coerceIn(0f, 1f) }) {
