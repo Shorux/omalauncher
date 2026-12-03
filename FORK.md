@@ -33,7 +33,7 @@
    gh run view <id> -R Shorux/omalauncher --log-failed | grep ' e: '
    gh release list -R Shorux/omalauncher -L 1
    ```
-   Сборка идёт 10–15 минут, дольше, если заново собираются нативные библиотеки. Новый пуш отменяет сборку, ждущую в
+   Сборка идёт около 4 минут (в R8 четыре потока, без lintVital, proot и терминал берутся из кэша), дольше, если заново собираются нативные библиотеки. Новый пуш отменяет сборку, ждущую в
    очереди, но не ту, что уже идёт: правки из отменённой попадут в следующую. Если сборка не появилась, запустить её:
    `gh workflow run fork.yml -R Shorux/omalauncher --ref custom -f build=true`.
    Ответ «Actions has been disabled for this repository» значит, что GitHub сам отключил сборки в форке: владелец жмёт

@@ -41,6 +41,10 @@ jobs:
         with:
           path: app/src/main/cpp/ghostty-vt
           key: ghostty-vt-${{ runner.os }}-${{ hashFiles('scripts/fetch-ghostty-vt.sh', 'scripts/fetch-proot.sh') }}
+      - uses: actions/cache/restore@v6
+        with:
+          path: app/src/main/jniLibs
+          key: proot-${{ runner.os }}-${{ hashFiles('scripts/fetch-proot.sh', 'patches/proot/**') }}
 
       - name: Draw
         run: ./gradlew :claude:assembleRelease :app:testFossDebugUnitTest --tests '*ChatShots*' --tests '*IconShapeTest*' -Pshots

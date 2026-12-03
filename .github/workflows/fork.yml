@@ -60,12 +60,24 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         if: steps.sync.outputs.build == 'true'
 
-      - name: Fetch proot
+      - name: Install the NDK
         if: steps.sync.outputs.build == 'true'
         run: |
-          sudo apt-get update -q && sudo apt-get install -yq libarchive-tools
           ndk=$(sed -n 's/^NDK_VERSION=//p' scripts/fetch-proot.sh)
           [ -d "$ANDROID_HOME/ndk/$ndk" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" >/dev/null
+
+      # A minute, and it changes only with its script and patches.
+      - uses: actions/cache@v6
+        if: steps.sync.outputs.build == 'true'
+        id: proot
+        with:
+          path: app/src/main/jniLibs
+          key: proot-${{ runner.os }}-${{ hashFiles('scripts/fetch-proot.sh', 'patches/proot/**') }}
+
+      - name: Build proot
+        if: steps.sync.outputs.build == 'true' && steps.proot.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq libarchive-tools
           scripts/fetch-proot.sh
 
       # The terminal's library takes half the build, and changes only with its script.
@@ -112,7 +124,10 @@ jobs:
           ./gradlew :claude:assembleRelease
           mkdir -p app/src/foss/assets
           cp claude/build/outputs/apk/release/claude-release.apk app/src/foss/assets/claude.apk
-          ./gradlew :app:assembleFossRelease -PforkBuild=${{ github.run_number }}
+          # One thread in R8 is for F-Droid's builds to be the same bytes, and upstream's own CI lints: without both a
+          # third of the time is saved.
+          ./gradlew :app:assembleFossRelease -PforkBuild=${{ github.run_number }} -Pandroid.r8.threadPoolSize=4 \
+            -x lintVitalFossRelease -x lintVitalReportFossRelease -x lintVitalAnalyzeFossRelease
 
       - name: Release
         if: steps.sync.outputs.build == 'true'
