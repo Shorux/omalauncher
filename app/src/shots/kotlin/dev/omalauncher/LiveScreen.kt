@@ -80,6 +80,9 @@ internal class LiveScreen(
     /** Where the place with these words begins, from the window's top. */
     fun y(words: String): Float = find(words).firstOrNull()?.positionInWindow?.y ?: throw AssertionError("no \"$words\"")
 
+    /** On the screen or past its edge. */
+    fun has(words: String) = find(words).isNotEmpty()
+
     /** The end of it is on the screen, over what's typed in. */
     fun sees(words: String) = find(words).any { it.boundsInWindow.height > 0 }
 

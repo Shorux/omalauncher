@@ -501,18 +501,26 @@ internal fun CodeCard(
     val context = LocalContext.current
     val scroll = rememberScrollState()
     var wrapped by remember { mutableStateOf(wraps) }
+    // Some of its lines don't fit.
+    var folds by remember { mutableStateOf(false) }
+    val tap = rememberTap()
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Palette.foreground.copy(alpha = 0.07f))) {
         if (title != null) {
             FlowRow(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                 BasicText(title, Modifier.padding(end = 8.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint), maxLines = 1)
                 Row {
-                    if (wrapped || scroll.maxValue in 1 until Int.MAX_VALUE) CodeAction(stringResource(if (wrapped) R.string.chat_code_lines else R.string.chat_code_wrap)) { wrapped = !wrapped }
+                    if (if (wrapped) folds else scroll.maxValue in 1 until Int.MAX_VALUE) {
+                        CodeAction(stringResource(if (wrapped) R.string.chat_code_lines else R.string.chat_code_wrap)) {
+                            tap()
+                            wrapped = !wrapped
+                        }
+                    }
                     CodeAction(stringResource(R.string.chat_copy)) { copyText(context, text) }
                 }
             }
         }
         Box((if (wrapped) Modifier else Modifier.sideways(scroll)).padding(start = 14.dp, end = 14.dp, top = if (title == null) 14.dp else 0.dp, bottom = 14.dp)) {
-            if (title == null) SelectionContainer { BasicText(text, style = CodeStyle, softWrap = wrapped) } else BasicText(withFound(text), style = CodeStyle, softWrap = wrapped)
+            if (title == null) SelectionContainer { BasicText(text, style = CodeStyle, softWrap = wrapped) } else BasicText(withFound(text), style = CodeStyle, softWrap = wrapped, onTextLayout = { folds = it.lineCount > text.count { c -> c == '\n' } + 1 })
         }
     }
 }

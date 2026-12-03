@@ -1804,6 +1804,7 @@ class ChatShots {
             screen.press("Проверить виджет 3")
             assertEquals("a step stays, too", step, screen.y("Проверить виджет 3"), 2f)
             screen.shows("owl-check 3.owl")
+            assertFalse("a short line has nothing to wrap", screen.sees("Не переносить"))
             screen.press("Проверить виджет 3")
             assertEquals("and when it's closed", step, screen.y("Проверить виджет 3"), 2f)
             screen.press("6 действий")
@@ -1952,6 +1953,24 @@ class ChatShots {
             screen.press("Правит: weather.owl")
             screen.press("Notion: ищет")
             screen.picture("128-steps-more")
+        }
+        // Of very many the latest are shown at first.
+        store.current = null
+        chats()
+        openedAs("Долгая работа") {
+            user("Проверь всё", 4)
+            for (n in 1..60) {
+                tool("m$n", "Bash", JSONObject().put("command", "owl-check $n.owl").put("description", "Проверка номер $n"), 4)
+                result("m$n", "ok", 4)
+            }
+        }
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("60 действий")
+            assertFalse(screen.has("Проверка номер 20"))
+            assertTrue(screen.has("Проверка номер 21"))
+            screen.press("Показать ещё 20")
+            assertTrue(screen.has("Проверка номер 20"))
         }
     }
 
