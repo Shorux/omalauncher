@@ -58,6 +58,7 @@ import dev.omalauncher.R
 import dev.omalauncher.chat.ChatItem
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStep
+import dev.omalauncher.chat.soon
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.ui.decodeSampled
 import dev.omalauncher.voice.Act
@@ -169,7 +170,9 @@ internal fun Reply(
         if (answer) {
             FlowRow(Modifier.padding(top = 2.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 Small(stringResource(R.string.chat_copy)) { copyText(context, words) }
-                Small(stringResource(R.string.chat_more), onMore)
+                Small(stringResource(R.string.chat_more), onClick = onMore)
+                val reader = LocalStore.current.reader
+                if (reader.reading == words) Small(stringResource(R.string.chat_aloud_stop), Palette.accent, reader::stop)
                 if (item.at > 0) BasicText(clock(item.at), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
             }
         }
@@ -185,6 +188,12 @@ internal fun AnswerMenu(
     val context = LocalContext.current
     val words = shownWords(item)
     Action(stringResource(R.string.chat_branch), icon = ChatIcons.Branch, about = stringResource(R.string.chat_branch_about), onClick = onBranch)
+    val reader = LocalStore.current.reader
+    val reading = reader.reading == words
+    Action(stringResource(if (reading) R.string.chat_aloud_stop else R.string.chat_aloud), icon = ChatIcons.Sound) {
+        onDismiss()
+        if (reading) reader.stop() else reader.read(words)
+    }
     Action(stringResource(R.string.chat_share), icon = ChatIcons.Share) {
         onDismiss()
         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, words), null))
@@ -194,8 +203,9 @@ internal fun AnswerMenu(
 @Composable
 private fun Small(
     text: String,
+    color: Color = Faint,
     onClick: () -> Unit,
-) = Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 12.dp)) { BasicText(text, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = Faint)) }
+) = Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 12.dp)) { BasicText(text, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = color)) }
 
 @Composable
 internal fun stepLabel(act: Act): String {
@@ -333,6 +343,8 @@ private const val MAX_LINES = 200
 internal fun Note(
     item: ChatItem.Note,
     onContinue: (() -> Unit)?,
+    /** Goes on by itself once the limit begins anew; null when it isn't to. */
+    later: ChatLater?,
     onUndo: () -> Unit,
 ) {
     if (!item.error) {
@@ -345,10 +357,27 @@ internal fun Note(
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Palette.red.copy(alpha = 0.14f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SelectionContainer { BasicText(item.text, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp)) }
         val login = LocalLogin.current
-        if ("/login" in item.text) Pill(stringResource(R.string.chat_login), filled = true, onClick = login) else if (onContinue != null) Pill(stringResource(R.string.chat_continue), filled = true, onClick = onContinue)
+        if ("/login" in item.text) Pill(stringResource(R.string.chat_login), filled = true, onClick = login) else if (later != null) Later(item.until, later) else if (onContinue != null) Pill(stringResource(R.string.chat_continue), filled = true, onClick = onContinue)
         if (item.crowded) {
             val context = LocalContext.current
             Pill(stringResource(R.string.chat_developer)) { runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }.onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) } } }
         }
     }
+}
+
+internal class ChatLater(
+    val planned: Boolean,
+    val plan: () -> Unit,
+    val drop: () -> Unit,
+)
+
+@Composable
+private fun Later(
+    until: Long,
+    later: ChatLater,
+) {
+    val time = soon(LocalContext.current, until + 60_000L)
+    if (!later.planned) return Pill(stringResource(R.string.chat_go_on_at, time), filled = true, onClick = later.plan)
+    BasicText(stringResource(R.string.chat_go_on_planned, time), style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium))
+    Pill(stringResource(R.string.chat_go_on_drop), onClick = later.drop)
 }

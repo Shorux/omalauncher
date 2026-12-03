@@ -320,6 +320,15 @@ private fun Transcript(
         }
     }
     val away by remember { derivedStateOf { list.firstVisibleItemIndex > 1 } }
+    // An answer longer than the screen is read from its beginning, and it's the end that's shown when it comes.
+    val tall by remember {
+        derivedStateOf {
+            val info = list.layoutInfo
+            val first = info.visibleItemsInfo.firstOrNull()
+            val answer = (rows.firstOrNull() as? TurnRow.One)?.answer == true
+            if (!working && answer && first?.index == 0 && list.firstVisibleItemScrollOffset < END_PX) (first.size - (info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding)).coerceAtLeast(0) else 0
+        }
+    }
     Box(Modifier.fillMaxSize().onGloballyPositioned { window[0] = it }) {
         // From the bottom, so it stays at the newest words while they come, and where the user scrolled to otherwise.
         LazyColumn(
@@ -339,10 +348,19 @@ private fun Transcript(
                     is ChatItem.User -> UserBubble(item) { onHold(item) }
                     is ChatItem.Reply -> Reply(item, row.answer, made(store, session, row), { onChanges(row.asked) }) { onMore(item) }
                     is ChatItem.Tools -> WorkRun(item, live = i == 0 && session.busy, showThoughts = store.thoughts)
-                    is ChatItem.Note -> Note(item, if (item.canContinue && i == 0 && !session.busy) session::goOn else null) { session.undoBack(item) }
+                    is ChatItem.Note -> {
+                        val goesOn = item.canContinue && i == 0 && !session.busy
+                        val later = if (goesOn && session.id != null && limited(item.until)) ChatLater(store.schedule.goOnOf(session.id) != null, { store.schedule.goOnAt(session, item.until) }, { session.id?.let(store.schedule::dropGoOn) }) else null
+                        Note(item, if (goesOn) session::goOn else null, later) { session.undoBack(item) }
+                    }
                 }
             }
             if (session.hasEarlier) item(key = "earlier") { BasicText(stringResource(R.string.chat_loading_earlier), Modifier.fillMaxWidth().padding(vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, color = Faint, textAlign = TextAlign.Center)) }
+        }
+        if (tall > END_PX) {
+            Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Container.compositeOver(Palette.background))) {
+                RoundButton(Mark.Up, stringResource(R.string.chat_to_start), Palette.foreground) { scope.launch { list.scrollToItem(0, tall) } }
+            }
         }
         if (away) {
             Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Container.compositeOver(Palette.background))) {
@@ -350,6 +368,22 @@ private fun Transcript(
             }
         }
     }
+}
+
+/** As near the end as none but the eye can tell, and by how much an answer has to be too long to fit. */
+private const val END_PX = 100
+
+/** Until that time, and it changes when it comes. */
+@Composable
+private fun limited(until: Long): Boolean {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(until) {
+        while (now < until) {
+            delay((until - now).coerceIn(1_000, 60_000))
+            now = System.currentTimeMillis()
+        }
+    }
+    return now < until
 }
 
 @Composable

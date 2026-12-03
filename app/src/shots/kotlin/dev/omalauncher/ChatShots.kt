@@ -49,6 +49,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import dev.omalauncher.chat.ChatQueued
+import dev.omalauncher.chat.ChatReader
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.telegramAct
@@ -102,6 +103,9 @@ class ChatShots {
             "options" to ::options,
             "details" to ::details,
             "limits" to ::limits,
+            "limitOut" to ::limitOut,
+            "filled" to ::filled,
+            "aloud" to ::aloud,
             "attach" to ::attach,
             "fresh" to ::fresh,
             "folded" to ::folded,
@@ -326,6 +330,65 @@ class ChatShots {
     }
 
     private fun menu() = shot("18-menu", FIRST) { App() }
+
+    private fun limitOut() {
+        val s = working()
+        val until = now + 3 * 3_600_000L
+        s.read(JSONObject("""{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":${until / 1000},"rateLimitType":"five_hour"}}"""))
+        val words = """{"type":"assistant","error":"rate_limit","message":{"content":[{"type":"text","text":"You've hit your session limit · resets 6pm (Asia/Tashkent)"}]}}"""
+        s.read(JSONObject(words))
+        s.read(JSONObject("""{"type":"result","is_error":true,"result":"You've hit your session limit · resets 6pm (Asia/Tashkent)"}"""))
+        val note = s.items.last() as ChatItem.Note
+        assertTrue(note.text, note.until == until / 1000 * 1000 && note.text.startsWith(context.getString(R.string.chat_limit_5h)))
+        shot("77-limit-out") { App() }
+        println("limit: " + note.text + " / " + dev.omalauncher.chat.soon(context, now + 50 * 3_600_000L))
+        store.schedule.goOnAt(s, note.until)
+        val plan = store.schedule.goOnOf(WORK)!!
+        assertEquals(WORK, plan.chat)
+        val next = store.schedule.nextOf(plan)!!.toInstant().toEpochMilli()
+        assertTrue(next - note.until in 1..60_000)
+        shot("78-limit-planned") { App() }
+        // The user goes on before that.
+        s.sendWords("Я сам")
+        assertNull(store.schedule.goOnOf(WORK))
+        settle { !s.busy }
+    }
+
+    private fun filled() {
+        val file = store.saved.first { it.id == WORK }.file
+        val usage = """{"input_tokens":2,"cache_creation_input_tokens":12000,"cache_read_input_tokens":187998,"output_tokens":0}"""
+        val line = file.readLines().last { "\"type\":\"assistant\"" in it }
+        file.appendText(JSONObject(line).put("parentUuid", JSONObject(line).getString("uuid")).put("uuid", "context-1").apply { getJSONObject("message").put("model", "claude-opus-5-5").put("usage", JSONObject(usage)) }.toString() + "\n")
+        store.learnRoom("claude-opus-5-5[1m]", 1_000_000)
+        store.refresh()
+        val s = opened()
+        settle { s.context100 == 20 }
+        assertEquals(200_000, s.contextTokens)
+        shot("79-context", LIMITS) { App() }
+        // Since it was compacted there's less.
+        assertEquals(17_000, ChatThread.filled(listOf(line, """{"type":"system","subtype":"compact_boundary","compactMetadata":{"postTokens":17000}}"""))!!.first)
+        // What Claude said last is in the list.
+        assertTrue(store.saved.first { it.id == id(2) }.last, store.saved.first { it.id == id(2) }.last.startsWith("Вижу"))
+        assertFalse(store.commands.any { it.name == "color" })
+    }
+
+    private fun aloud() {
+        assertEquals(
+            listOf("Готово", "Версия 92, смотри сборку.", "Где, Стало", "Края, 16", "первое"),
+            ChatReader.aloud("## Готово\n\nВерсия **92**, смотри [сборку](https://a.b/c).\n\n| Где | Стало |\n|---|---|\n| Края | 16 |\n\n```sh\nls\n```\n---\n- первое\nhttps://a.b/c"),
+        )
+        assertTrue(ChatReader.aloud("Слово и ещё. ".repeat(900)).all { it.length <= 1501 })
+        chat(id(9), "Длинный ответ", 1) {
+            user("Расскажи подробно", 3)
+            say((1..30).joinToString("\n\n") { "Абзац $it: длинный ответ читают с начала, а показан его конец." }, 1)
+        }
+        store.refresh()
+        settle { store.saved.any { it.id == id(9) } }
+        store.openSaved(store.saved.first { it.id == id(9) })
+        settle { store.current!!.items.size == 2 }
+        shot("80-long-answer") { App() }
+        shot("81-long-answer-start", Touch(915f, 1718f)) { App() }
+    }
 
     private fun queue() {
         val s = working()
@@ -606,7 +669,7 @@ class ChatShots {
         val s = opened()
         val (first, second) = s.items.filterIsInstance<ChatItem.User>()
         val answer = s.items.last { it is ChatItem.Reply && it.key != s.items.last().key } as ChatItem.Reply
-        shot("61-answer-menu") { Over { AnswerMenu(answer, {}) {} } }
+        shot("61-answer-menu") { Over { androidx.compose.runtime.CompositionLocalProvider(dev.omalauncher.ui.chat.LocalStore provides store) { AnswerMenu(answer, {}) {} } } }
         store.branch(s, answer)
         val b = store.current!!
         assertEquals(listOf(first.text), b.items.filterIsInstance<ChatItem.User>().map { it.text })
@@ -1357,7 +1420,7 @@ class ChatShots {
             {"value":"sonnet","displayName":"Sonnet 5.5","description":"Most efficient"},{"value":"haiku","displayName":"Haiku 5.5","description":"Fastest"},
             {"value":"claude-sonnet-5","displayName":"Sonnet 5","description":"Older"}]"""
 
-        const val COMMANDS = """[{"name":"compact","description":"Сжать разговор"},{"name":"context","description":"Show what fills the context"},{"name":"code-review","description":"Review the changes"}]"""
+        const val COMMANDS = """[{"name":"compact","description":"Сжать разговор"},{"name":"context","description":"Show what fills the context"},{"name":"color","description":"Set the prompt bar color for this session"},{"name":"code-review","description":"Review the changes"}]"""
 
         val DARK =
             mapOf("mode" to "dark", "accent" to "#f38d70", "muted" to "#72696a", "background" to "#2c2525", "lighter_background" to "#3d2f2a", "foreground" to "#e6d9db", "dark_foreground" to "#72696a", "red" to "#fd6883", "green" to "#adda78")
