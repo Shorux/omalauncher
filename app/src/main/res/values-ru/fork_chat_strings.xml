@@ -314,4 +314,5 @@
     <string name="chat_suggested_change">Поправить перед отправкой</string>
     <string name="chat_notify_suggested">Подсказка: «%1$s»</string>
     <string name="chat_notify_send">Отправить подсказку</string>
+    <string name="chat_you">Ты</string>
 </resources>

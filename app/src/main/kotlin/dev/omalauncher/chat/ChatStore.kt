@@ -13,7 +13,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Context
-import android.graphics.BitmapFactory
+import android.graphics.drawable.Icon
 import android.os.Handler
 import android.os.Looper
 import android.system.Os
@@ -291,6 +291,7 @@ class ChatStore(
         if (current === session) current = null
         saved = saved.filter { it.id != chat.id }
         pin(chat.id, false)
+        face.forget(chat.id)
         files.execute {
             closeElsewhere(chat.id)
             val bin = File(deletedDir, chat.file.parentFile?.name.orEmpty()).apply { mkdirs() }
@@ -825,7 +826,7 @@ class ChatStore(
         post(id, title, what, text, null, suggested = words)
     }
 
-    private val icon by lazy { runCatching { context.assets.open("icons/agent-claude.png").use(BitmapFactory::decodeStream) }.getOrNull() }
+    internal val face = ChatFace(context)
 
     private fun post(
         id: String?,
@@ -845,18 +846,24 @@ class ChatStore(
         val onButton = suggested != null && suggested.length <= BUTTON
         val said = text?.let { if (ask != null) it.trim().take(NOTIFIED) else if (suggested == null || onButton) plainStart(it, NOTIFIED) else plainStart(it, NOTIFIED - suggested.length.coerceAtMost(NOTIFIED / 2)).lines().take(4).joinToString("\n") }
         val body = listOfNotNull(said?.ifEmpty { null }, suggested?.takeUnless { onButton }?.let { context.getString(R.string.chat_notify_suggested, it) }).joinToString("\n\n").ifEmpty { null }
+        val name = title.ifEmpty { context.getString(R.string.chat_new) }
+        // An answer speaks for itself.
+        val first = what.replaceFirstChar { it.uppercase() }
+        val words = if (what == context.getString(R.string.chat_notify_done)) body ?: first else listOfNotNull(first, body).joinToString("\n")
         val n =
             Notification
                 .Builder(context, CHANNEL)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setSubText(context.getString(R.string.chat_name))
-                .setLargeIcon(icon)
-                .setContentTitle(title.ifEmpty { context.getString(R.string.chat_new) } + " · " + what)
-                .setContentText(body)
-                .setStyle(body?.let { Notification.BigTextStyle().bigText(it) })
+                .setSmallIcon(Icon.createWithBitmap(face.mark))
+                .setColor(CLAUDE)
+                .setCategory(Notification.CATEGORY_MESSAGE)
+                .setStyle(Notification.MessagingStyle(face.user).setConversationTitle(name).setGroupConversation(false).addMessage(words, System.currentTimeMillis(), face.claude))
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(suggested != null)
+        if (id != null) {
+            face.publish(id, name)
+            n.setShortcutId(id)
+        }
         if (ask != null && id != null) {
             answerer
             for (allow in listOf(false, true)) {
@@ -929,6 +936,9 @@ class ChatStore(
 
         /** So many letters fit on a notification's button beside another. */
         const val BUTTON = 22
+
+        /** Its picture's color. */
+        const val CLAUDE = 0xFFD97757.toInt()
         const val REPLY = "dev.omalauncher.CHAT_REPLY"
         const val THOUGHTS = "thoughts"
         const val SHOW_THOUGHTS = "showThoughts"

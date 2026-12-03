@@ -1,5 +1,8 @@
 package dev.omalauncher
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import dev.omalauncher.ui.chat.AnswerMenu
 import dev.omalauncher.ui.chat.ReadyScreen
@@ -646,7 +649,12 @@ class ChatShots {
 
         fun now() = nm.activeNotifications.single().notification
 
-        fun text(n: android.app.Notification) = n.extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT).toString()
+        fun text(n: android.app.Notification) =
+            android.app.Notification.MessagingStyle.Message
+                .getMessagesFromBundleArray(n.extras.getParcelableArray(android.app.Notification.EXTRA_MESSAGES))
+                .single()
+                .text
+                .toString()
 
         fun answered(s: ChatSession) {
             stream(s, """{"type":"message_start"}""")
@@ -661,6 +669,16 @@ class ChatShots {
         store.shown = false
         answered(s)
         assertEquals(listOf("Ответить"), now().actions.map { it.title })
+        // A conversation of its own, by the chat's name.
+        assertEquals(WORK, now().shortcutId)
+        assertEquals(s.title, now().extras.getCharSequence(android.app.Notification.EXTRA_CONVERSATION_TITLE).toString())
+        assertEquals(listOf(s.title), context.getSystemService(android.content.pm.ShortcutManager::class.java).dynamicShortcuts.filter { it.id == WORK }.map { it.shortLabel.toString() })
+        assertTrue(store.face.mark.getPixel(0, 0) ushr 24 == 0 && store.face.mark.getPixel(48, 48) ushr 24 == 255)
+        shot("69-face") {
+            androidx.compose.foundation.layout.Column {
+                for (bitmap in listOf(store.face.avatar, store.face.mark)) androidx.compose.foundation.Image(bitmap.asImageBitmap(), null, androidx.compose.ui.Modifier.size(200.dp))
+            }
+        }
         suggest(s, "Подними влажность")
         assertEquals(listOf("Подними влажность", "Ответить"), now().actions.map { it.title })
         assertTrue(now().flags and android.app.Notification.FLAG_ONLY_ALERT_ONCE != 0)
