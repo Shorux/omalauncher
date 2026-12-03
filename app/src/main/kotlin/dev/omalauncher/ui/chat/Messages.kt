@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.text.style.TextAlign
 import android.text.format.DateUtils
 import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -345,5 +346,9 @@ internal fun Note(
         SelectionContainer { BasicText(item.text, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp)) }
         val login = LocalLogin.current
         if ("/login" in item.text) Pill(stringResource(R.string.chat_login), filled = true, onClick = login) else if (onContinue != null) Pill(stringResource(R.string.chat_continue), filled = true, onClick = onContinue)
+        if (item.crowded) {
+            val context = LocalContext.current
+            Pill(stringResource(R.string.chat_developer)) { runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }.onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) } } }
+        }
     }
 }

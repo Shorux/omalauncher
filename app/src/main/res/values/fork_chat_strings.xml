@@ -308,4 +308,6 @@
     <string name="chat_from_no">No, thanks</string>
     <string name="chat_from_install">Install</string>
     <string name="chat_from_installing">Installing…</string>
+    <string name="chat_killed_crowded">Claude closed before it was done. It seems too many programs were running: Android keeps no more than 32 and closes the rest. The chat is saved.\n\nSo it doesn’t happen again, turn on “Disable child process restrictions” in the developer options.</string>
+    <string name="chat_developer">Developer options</string>
 </resources>

@@ -349,6 +349,9 @@ class ChatShots {
         store.openSaved(store.saved.first { it.id == id(6) })
         settle { store.current!!.items.size > 2 }
         shot("15-cut-off") { App() }
+        val s = store.current!!
+        s.items += ChatItem.Note(-5, context.getString(R.string.chat_killed_crowded), error = true, canContinue = true, crowded = true)
+        shot("75-crowded") { App() }
     }
 
     @Composable

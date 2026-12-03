@@ -3,9 +3,11 @@ package dev.omalauncher.chat
 import androidx.compose.foundation.text.input.placeCursorAtEnd
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.util.Log
 import androidx.annotation.MainThread
 import androidx.compose.foundation.text.input.TextFieldState
@@ -20,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.omalauncher.R
 import dev.omalauncher.linux.Proot
+import dev.omalauncher.linux.descendants
 import dev.omalauncher.linux.killTree
 import dev.omalauncher.linux.shellQuote
 import dev.omalauncher.voice.Act
@@ -1184,9 +1187,10 @@ class ChatSession(
         Log.i(TAG, "Claude exited $code, ${why.length} chars of complaints")
         settle()
         if (cut) {
-            // 137 and 143: killed, which here is Android short of memory.
+            // 137 and 143: killed, which here is Android, short of memory or at its limit of programs.
             val killed = code == 137 || code == 143 || why.isEmpty()
-            talk.note(if (killed) context.getString(R.string.chat_killed) else why.takeLast(500), error = true, canContinue = true)
+            val crowded = killed && crowded(context)
+            talk.note(if (crowded) context.getString(R.string.chat_killed_crowded) else if (killed) context.getString(R.string.chat_killed) else why.takeLast(500), error = true, canContinue = true, crowded = crowded)
             store.tell(this, context.getString(R.string.chat_notify_cut), null)
         }
         bury(p)
@@ -1222,3 +1226,15 @@ class ChatSession(
                 "command and task you run: write those in the user's language. " + ChatPlan.HOW
     }
 }
+
+/**
+ * Android 12 and newer keep 32 programs started by all apps together, and end the rest at their next look. Some are gone
+ * already when this one is.
+ */
+private fun crowded(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < 31) return false
+    val off = runCatching { Settings.Global.getString(context.contentResolver, "settings_enable_monitor_phantom_procs") }.getOrNull() == "false"
+    return !off && descendants(android.os.Process.myPid()).size >= CROWD
+}
+
+private const val CROWD = 18

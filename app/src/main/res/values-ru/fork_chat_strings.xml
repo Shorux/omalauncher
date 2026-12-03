@@ -322,4 +322,6 @@
     <string name="chat_from_no">Не надо</string>
     <string name="chat_from_install">Установить</string>
     <string name="chat_from_installing">Ставится…</string>
+    <string name="chat_killed_crowded">Claude закрылся, не закончив. Похоже, работало слишком много программ: Android оставляет не больше 32 и закрывает лишние. Чат сохранён.\n\nЧтобы не повторялось, в настройках разработчика включи отключение ограничений для дочерних процессов.</string>
+    <string name="chat_developer">Настройки разработчика</string>
 </resources>
