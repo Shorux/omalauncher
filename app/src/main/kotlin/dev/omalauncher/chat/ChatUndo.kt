@@ -58,7 +58,7 @@ class ChatUndo(
     private val roots: () -> List<Pair<String, File>>,
     private val dir: File,
 ) {
-    /** [kind]: f a file, l a link, b a file too big to keep, d a folder taken as one, p any other. [text]: its hash, or where it leads. */
+    /** [kind]: f a file, l a link, b a file too big to keep, d a folder taken as one, p any other, x a file of another app. [text]: its hash, or where it leads. */
     private class Held(
         val kind: Char,
         val mode: Int,
@@ -398,7 +398,7 @@ class ChatUndo(
             if (old != null && held.same(old.held) && old.stamp == sure) return
             val kinds = old?.held?.kind to held.kind
             if (kinds == 'd' to 'p') opened += path
-            val same = held.same(old?.held) || kinds == 'd' to 'p' || kinds == 'p' to 'd' || old == null && opened.any { path.startsWith("$it/") }
+            val same = held.same(old?.held) || held.kind == 'x' || old?.held?.kind == 'x' || kinds == 'd' to 'p' || kinds == 'p' to 'd' || old == null && opened.any { path.startsWith("$it/") }
             if (!first && !same && unknown.none { path.startsWith("$it/") }) changes += Change(path, old?.held, held)
             index[path] = Entry(sure, held)
             touched = true
@@ -412,8 +412,8 @@ class ChatUndo(
             for (it in walkers.invoke(Walk(host.toPath(), guest, places.toSet(), top = true, inRepo = false))) found(it.path, it.stamp, it.mtime, it.hold)
         }
         for (path in index.keys.filter { it !in seen }) {
-            // Other apps' files were looked at once too: those are only let go of.
-            if (!outside(path) && !foreign(path)) changes += Change(path, index.getValue(path).held, null)
+            val held = index.getValue(path).held
+            if (held.kind != 'x' && !outside(path)) changes += Change(path, held, null)
             touched = true
         }
         index.keys.retainAll(seen)
@@ -493,10 +493,13 @@ class ChatUndo(
                 if ("/l2s/" !in target && !target.substringAfterLast('/').startsWith(".l2s.")) return Found(path, "l" + mtime + "/" + attrs.fileKey().hashCode(), mtime) { Held('l', 0, 0, target) }
                 about = runCatching { Files.readAttributes(file, BasicFileAttributes::class.java) }.getOrNull() ?: return null
             }
-            if (!about.isRegularFile || guest.startsWith(PHONE) && !Files.isWritable(file)) return null
+            if (!about.isRegularFile) return null
             val mtime = about.lastModifiedTime().toMillis()
             val limit = if (repo && "/.git/" !in path) REPO_BYTES else MAX_BYTES
-            return Found(path, "${about.size()}/$mtime/${about.fileKey().hashCode()}", mtime) { hold(file, about.size(), mtime, limit) }
+            return Found(path, "${about.size()}/$mtime/${about.fileKey().hashCode()}", mtime) {
+                // The phone takes its time to tell, so it's asked once for each.
+                if (guest.startsWith(PHONE) && !Files.isWritable(file)) Held('x', 0, 0, "") else hold(file, about.size(), mtime, limit)
+            }
         }
     }
 
