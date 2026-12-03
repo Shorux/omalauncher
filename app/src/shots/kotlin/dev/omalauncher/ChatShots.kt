@@ -1226,12 +1226,13 @@ class ChatShots {
         assertTrue(text(now()), long in text(now()) && text(now()).lines().size <= 6)
         // Too late once something else was said.
         val old = now().actions[0].actionIntent
-        val asked = s.items.count { it is ChatItem.User }
         s.sendWords("Другое")
-        settle { !s.busy }
+        settle { !s.busy && s.draft.text.toString() == "Другое" }
         old.send()
         repeat(5) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
-        assertEquals(asked + 1, s.items.count { it is ChatItem.User })
+        // Sent, it would be back in the field too.
+        assertEquals("Другое", s.draft.text.toString())
+        s.draft.edit { replace(0, length, "") }
         // Put away by the user, it doesn't come back.
         answered(s)
         nm.cancelAll()
