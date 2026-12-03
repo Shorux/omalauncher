@@ -224,11 +224,20 @@ android {
     }
 }
 
+// The app the chats' notifications are from, in this one's APK (chat/ChatName.kt): CI builds it first.
+android {
+    defaultConfig {
+        val claude = rootProject.file("claude/build.gradle.kts").readLines().first { "versionCode = " in it }.substringAfter("= ").trim()
+        buildConfigField("int", "CLAUDE_APP", claude)
+    }
+}
+
 // Pictures of the chat's screens, to look at before a build: -Pshots, .github/workflows/shots.yml.
 if (project.hasProperty("shots")) {
     android {
         testOptions { unitTests.isIncludeAndroidResources = true }
         sourceSets.getByName("test").kotlin.directories.add("src/shots/kotlin")
+        sourceSets.getByName("test").kotlin.directories.add("../claude/src/main/kotlin")
     }
     dependencies {
         "testImplementation"("org.robolectric:robolectric:4.18.1")

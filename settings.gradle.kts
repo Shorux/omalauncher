@@ -29,3 +29,5 @@ dependencyResolutionManagement {
 
 include(":app")
 include(":owl")
+// Fork
+include(":claude")

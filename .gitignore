@@ -21,3 +21,5 @@ fastlane/README.md
 keystore.properties
 # captured by scripts/collage-captures.sh
 store/collage/raw/
+# the module claude/, built before the launcher
+app/src/foss/assets/claude.apk

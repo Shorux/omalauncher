@@ -435,6 +435,8 @@ internal fun Details(
         val openFolder = LocalOpenFolder.current
         Action(stringResource(R.string.chat_changes), icon = ChatIcons.Changes, onClick = onChanges)
         Action(stringResource(R.string.chat_ready), icon = ChatIcons.Ready, onClick = onReady)
+        // Refused in the list, it's still here.
+        if (store.name.unfinished && !store.name.offered) Action(stringResource(R.string.chat_from), icon = ChatIcons.Bell) { store.name.goOn() }
         Action(stringResource(R.string.chat_open_folder), icon = ChatIcons.Folder) { openFolder(session.cwd) }
         if (chat != null) {
             val pinned = chat.id in store.pins

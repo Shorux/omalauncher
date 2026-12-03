@@ -78,6 +78,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import dev.omalauncher.chat.ChatName
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.SavedChat
@@ -170,6 +172,10 @@ private fun ChatList(
             delay(5000)
         }
     }
+    LifecycleResumeEffect(store) {
+        store.name.look()
+        onPauseOrDispose {}
+    }
     val word = search.text.toString().trim()
     val past = store.schedule.past
     val found = store.saved.filter { (word.isNotEmpty() || it.id !in past) && (folder == null || it.cwd == folder) && (word.isEmpty() || it.title.contains(word, ignoreCase = true) || it.last.contains(word, ignoreCase = true) || it.id in store.hits || it.cwd.contains(word, ignoreCase = true)) }
@@ -196,6 +202,7 @@ private fun ChatList(
                     if (word.isNotEmpty()) Box(Modifier.clip(CircleShape).clickable { search.edit { replace(0, length, "") } }.padding(10.dp)) { Glyph(Mark.Close, Faint, 14) }
                 }
             }
+            if (word.isEmpty() && store.name.offered) item(key = "name") { NameOffer(store.name) }
             val folders = store.saved.map { it.cwd }.distinct()
             if (folders.size > 1) {
                 item(key = "folders") {
@@ -272,6 +279,21 @@ private fun ChatList(
         }
         renaming?.let { Rename(store, it) { renaming = null } }
         deleting?.let { Delete(store, it) { deleting = null } }
+    }
+}
+
+/** The app the notifications could be from: its name and icon instead of the launcher's. */
+@Composable
+private fun NameOffer(name: ChatName) {
+    Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Palette.accent.copy(alpha = 0.16f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val silent = name.state == ChatName.State.Silent
+        BasicText(stringResource(R.string.chat_from), style = Sans.copy(fontWeight = FontWeight.SemiBold))
+        BasicText(stringResource(if (silent) R.string.chat_from_silent else R.string.chat_from_about), style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp))
+        name.failed?.let { BasicText(stringResource(R.string.chat_from_failed, it), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Palette.red)) }
+        Pills(Modifier.padding(top = 8.dp)) {
+            Pill(stringResource(R.string.chat_from_no)) { name.refuse() }
+            Pill(stringResource(if (silent) R.string.chat_allow else if (name.installing) R.string.chat_from_installing else R.string.chat_from_install), filled = true, enabled = !name.installing) { name.goOn() }
+        }
     }
 }
 

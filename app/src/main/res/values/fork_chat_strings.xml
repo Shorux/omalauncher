@@ -301,4 +301,11 @@
     <string name="chat_notify_suggested">Suggestion: “%1$s”</string>
     <string name="chat_notify_send">Send suggestion</string>
     <string name="chat_you">You</string>
+    <string name="chat_from">Notifications from Claude</string>
+    <string name="chat_from_about">Now they come in the launcher’s name. The little app “Claude chat” gives them its own name and icon. It does nothing else.</string>
+    <string name="chat_from_silent">“Claude chat” is installed. It’s still to be allowed to show notifications.</string>
+    <string name="chat_from_failed">It wasn’t installed: %1$s</string>
+    <string name="chat_from_no">No, thanks</string>
+    <string name="chat_from_install">Install</string>
+    <string name="chat_from_installing">Installing…</string>
 </resources>

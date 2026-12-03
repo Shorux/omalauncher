@@ -44,7 +44,13 @@
         android:name="android.hardware.telephony"
         android:required="false" />
 
+    <!-- Fork: the app that lends the chats' notifications its name opens them (the module claude/). -->
+    <permission
+        android:name="${applicationId}.permission.CHAT"
+        android:protectionLevel="signature" />
+
     <queries>
+        <package android:name="dev.omalauncher.my.claude" />
         <!-- Fork: players' media button receivers, so play can wake a chosen player (Spotify) directly. -->
         <intent>
             <action android:name="android.intent.action.MEDIA_BUTTON" />
@@ -388,6 +394,11 @@
             android:taskAffinity="${applicationId}.chat"
             android:theme="@style/Theme.Omalauncher.Window"
             android:windowSoftInputMode="adjustResize" />
+        <activity-alias
+            android:name=".ClaudeApp"
+            android:exported="true"
+            android:permission="${applicationId}.permission.CHAT"
+            android:targetActivity=".ChatActivity" />
         <activity-alias
             android:name=".ShareToChat"
             android:exported="true"

@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import dev.omalauncher.ui.chat.AnswerMenu
 import dev.omalauncher.ui.chat.ReadyScreen
 import dev.omalauncher.ui.chat.ReadySheet
+import dev.omalauncher.chat.ChatName
 import dev.omalauncher.chat.ChatReady
 import dev.omalauncher.ui.chat.PlanSheet
 import dev.omalauncher.ui.chat.PlanList
@@ -127,6 +128,7 @@ class ChatShots {
             "branch" to ::branch,
             "compacted" to ::compacted,
             "notified" to ::notified,
+            "named" to ::named,
             "ready" to ::ready,
             "said" to ::said,
             "telegram" to ::telegram,
@@ -150,6 +152,7 @@ class ChatShots {
         File(context.noBackupFilesDir, "chat-undo").deleteRecursively()
         context.getSharedPreferences("chat-schedule", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("chat", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("chat-name", Context.MODE_PRIVATE).edit().clear().commit()
         Palette.apply(DARK)
         context.applicationInfo.nativeLibraryDir = File(context.filesDir, "native").path
         store = ChatStore(context, Proot(context))
@@ -711,6 +714,79 @@ class ChatShots {
         answered(s)
         suggest(s, "Ещё раз")
         assertEquals(0, nm.activeNotifications.size)
+    }
+
+    /** Notifications from the little app (claude/), with its own code beside the launcher's. */
+    private fun named() {
+        val nm = context.getSystemService(android.app.NotificationManager::class.java)
+        nm.cancelAll()
+        val pm = shadowOf(context.packageManager)
+        val name = store.name
+        name.bundled = true
+        name.look()
+        settle { name.state == ChatName.State.Absent }
+        shot("70-name-offered") { App() }
+        val signature = arrayOf(android.content.pm.Signature("0a"))
+        pm.getInternalMutablePackageInfo(context.packageName).signatures = signature
+        pm.installPackage(
+            android.content.pm.PackageInfo().apply {
+                packageName = ChatName.PACKAGE
+                applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = ChatName.PACKAGE }
+                signatures = signature
+                longVersionCode = 99
+            },
+        )
+        Robolectric.buildContentProvider(dev.omalauncher.claude.Post::class.java).create(ChatName.PACKAGE)
+        shadowOf(nm).setNotificationsEnabled(false)
+        name.look()
+        settle { name.state == ChatName.State.Silent }
+        shot("71-name-silent") { App() }
+        name.refuse()
+        assertTrue(!name.offered && name.unfinished)
+        val refusing = opened()
+        shot("72-name-details") { Over { Details(store, refusing, {}, {}, {}) {} } }
+        store.show(null)
+        shadowOf(nm).setNotificationsEnabled(true)
+        name.look()
+        settle { name.state == ChatName.State.On }
+        assertTrue(!name.unfinished)
+
+        val s = opened()
+        store.shown = false
+
+        fun answered() {
+            stream(s, """{"type":"message_start"}""")
+            s.read(JSONObject().put("type", "result").put("result", ANSWER))
+        }
+        answered()
+        settle { nm.activeNotifications.size == 1 }
+        // The launcher's own have a tag.
+        assertEquals(null, nm.activeNotifications.single().tag)
+        assertEquals(WORK, nm.activeNotifications.single().notification.shortcutId)
+        val shortcut = context.getSystemService(android.content.pm.ShortcutManager::class.java).dynamicShortcuts.single { it.id == WORK }
+        assertEquals("dev.omalauncher.claude.Door", shortcut.intent!!.component!!.className)
+        s.read(JSONObject().put("type", "prompt_suggestion").put("suggestion", "Ещё"))
+        settle { nm.activeNotifications.single().notification.actions.size == 2 }
+        // Read, it's gone.
+        store.show(s)
+        settle { nm.activeNotifications.isEmpty() }
+        // Put away by the user, it doesn't come back with a suggestion.
+        answered()
+        settle { nm.activeNotifications.size == 1 }
+        nm.cancelAll()
+        s.read(JSONObject().put("type", "prompt_suggestion").put("suggestion", "Снова"))
+        repeat(10) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+            Thread.sleep(20)
+        }
+        assertEquals(0, nm.activeNotifications.size)
+        // Not allowed any more, they're the launcher's again.
+        nm.getNotificationChannel("chat").importance = android.app.NotificationManager.IMPORTANCE_NONE
+        answered()
+        settle { nm.activeNotifications.size == 1 }
+        assertEquals("chat", nm.activeNotifications.single().tag)
+        nm.cancelAll()
+        pm.deletePackage(ChatName.PACKAGE)
     }
 
     private fun ready() {

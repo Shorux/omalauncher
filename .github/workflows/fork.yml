@@ -107,7 +107,12 @@ jobs:
 
       - name: Build
         if: steps.sync.outputs.build == 'true'
-        run: ./gradlew :app:assembleFossRelease -PforkBuild=${{ github.run_number }}
+        run: |
+          # The little app chat notifications are from goes inside the launcher (chat/ChatName.kt).
+          ./gradlew :claude:assembleRelease
+          mkdir -p app/src/foss/assets
+          cp claude/build/outputs/apk/release/claude-release.apk app/src/foss/assets/claude.apk
+          ./gradlew :app:assembleFossRelease -PforkBuild=${{ github.run_number }}
 
       - name: Release
         if: steps.sync.outputs.build == 'true'

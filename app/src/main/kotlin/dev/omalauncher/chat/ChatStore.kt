@@ -292,6 +292,7 @@ class ChatStore(
         saved = saved.filter { it.id != chat.id }
         pin(chat.id, false)
         face.forget(chat.id)
+        name.forget(chat.id)
         files.execute {
             closeElsewhere(chat.id)
             val bin = File(deletedDir, chat.file.parentFile?.name.orEmpty()).apply { mkdirs() }
@@ -587,7 +588,7 @@ class ChatStore(
     private fun seen(session: ChatSession) {
         session.follow()
         session.id?.let { read(it, true) }
-        session.id?.let { context.getSystemService(NotificationManager::class.java).cancel(CHANNEL, it.hashCode()) }
+        session.id?.let(::hush)
     }
 
     /** The one begun and left without sending is still there. */
@@ -822,11 +823,19 @@ class ChatStore(
         words: String,
     ) {
         val (title, what, text) = answers.remove(id) ?: return
-        if (!suggests || context.getSystemService(NotificationManager::class.java).activeNotifications.none { it.tag == CHANNEL && it.id == id.hashCode() }) return
-        post(id, title, what, text, null, suggested = words)
+        if (suggests) post(id, title, what, text, null, suggested = words)
     }
 
     internal val face = ChatFace(context)
+
+    /** The app they're from, when it's there. */
+    internal val name = ChatName(context, face)
+
+    /** There's nothing left to tell of the chat [id]. */
+    private fun hush(id: String) {
+        context.getSystemService(NotificationManager::class.java).cancel(CHANNEL, id.hashCode())
+        name.cancel(id.hashCode())
+    }
 
     private fun post(
         id: String?,
@@ -837,9 +846,6 @@ class ChatStore(
         goOn: Boolean = false,
         suggested: String? = null,
     ) {
-        val nm = context.getSystemService(NotificationManager::class.java)
-        if (!nm.areNotificationsEnabled()) return
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.chat_name), NotificationManager.IMPORTANCE_HIGH))
         val code = id.hashCode()
         val open = PendingIntent.getActivity(context, code, ChatActivity.intent(context, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         // Nothing is sent that wasn't there to read: what a button has no room for is in the text, which is shorter then.
@@ -860,10 +866,7 @@ class ChatStore(
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(suggested != null)
-        if (id != null) {
-            face.publish(id, name)
-            n.setShortcutId(id)
-        }
+        if (id != null) n.setShortcutId(id)
         if (ask != null && id != null) {
             answerer
             for (allow in listOf(false, true)) {
@@ -896,13 +899,29 @@ class ChatStore(
             if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
             n.addAction(action.build())
         }
-        nm.notify(CHANNEL, code, n.build())
+        val whole = n.build()
+        this.name.post(code, whole, id, name, again = suggested != null) { postHere(code, whole, id, name, again = suggested != null) }
+    }
+
+    /** From the launcher itself. [again]: in place of the one before, if that's still there. */
+    private fun postHere(
+        code: Int,
+        n: Notification,
+        id: String?,
+        title: String,
+        again: Boolean,
+    ) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (!nm.areNotificationsEnabled() || again && nm.activeNotifications.none { it.tag == CHANNEL && it.id == code }) return
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.chat_name), NotificationManager.IMPORTANCE_HIGH))
+        if (id != null) face.publish(id, title)
+        nm.notify(CHANNEL, code, n)
     }
 
     private val answerer by lazy {
         context.registerNotExported(IntentFilter(ANSWER).apply { listOf(REPLY, SUGGESTION).forEach(::addAction) }) { intent ->
             val id = intent.getStringExtra("id") ?: return@registerNotExported
-            context.getSystemService(NotificationManager::class.java).cancel(CHANNEL, id.hashCode())
+            hush(id)
             if (intent.action != ANSWER) {
                 val suggested = intent.getStringExtra(WORDS).takeIf { intent.action == SUGGESTION }
                 // Something else was said meanwhile.

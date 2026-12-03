@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The launcher's own, for apps with its signature: opens its chats. -->
+    <uses-permission android:name="dev.omalauncher.my.permission.CHAT" />
+
+    <queries>
+        <package android:name="dev.omalauncher.my" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name">
+
+        <!-- Shows nothing itself: opens the launcher's chats, or asks for notifications. A conversation's shortcut needs an
+             app with an activity of this kind. -->
+        <activity
+            android:name=".Door"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@style/Door">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Answers only apps with its own signature. -->
+        <provider
+            android:name=".Post"
+            android:authorities="dev.omalauncher.my.claude"
+            android:exported="true" />
+    </application>
+</manifest>

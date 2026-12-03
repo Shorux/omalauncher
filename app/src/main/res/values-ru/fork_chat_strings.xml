@@ -315,4 +315,11 @@
     <string name="chat_notify_suggested">Подсказка: «%1$s»</string>
     <string name="chat_notify_send">Отправить подсказку</string>
     <string name="chat_you">Ты</string>
+    <string name="chat_from">Уведомления от Claude</string>
+    <string name="chat_from_about">Сейчас они приходят от имени лаунчера. Маленькое приложение «Чат Claude» даст им своё имя и значок. Больше оно ничего не делает.</string>
+    <string name="chat_from_silent">«Чат Claude» установлен. Осталось разрешить ему уведомления.</string>
+    <string name="chat_from_failed">Не установилось: %1$s</string>
+    <string name="chat_from_no">Не надо</string>
+    <string name="chat_from_install">Установить</string>
+    <string name="chat_from_installing">Ставится…</string>
 </resources>
