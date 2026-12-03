@@ -844,7 +844,7 @@ class ChatShots {
 
     private fun large() {
         opened()
-        store.textScale = 1.3f
+        store.textScale = 1.15f
         shot("24-large") { App() }
     }
 

@@ -563,7 +563,7 @@ internal fun Details(
         }
         SheetHeading(stringResource(R.string.chat_text_size))
         FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((scale, name) in listOf(0.88f to R.string.chat_text_small, 1f to R.string.chat_text_normal, 1.15f to R.string.chat_text_large, 1.3f to R.string.chat_text_largest)) {
+            for ((scale, name) in listOf(0.88f to R.string.chat_text_small, 1f to R.string.chat_text_normal, 1.15f to R.string.chat_text_large)) {
                 Chip(stringResource(name), store.textScale == scale) { store.textScale = scale }
             }
         }

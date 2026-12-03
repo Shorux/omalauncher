@@ -509,7 +509,7 @@ class ChatStore(
 
     private fun parseReady(json: String) = runCatching { JSONArray(json).objects().map { ChatReady(it.optString("text"), it.optBoolean("send", true)) } }.getOrElse { emptyList() }
 
-    private var savedScale by mutableStateOf(prefs.getFloat(SCALE, 1f))
+    private var savedScale by mutableStateOf(prefs.getFloat(SCALE, 1f).coerceAtMost(1.15f))
 
     /** Of the chat's text, over Android's own. */
     var textScale: Float

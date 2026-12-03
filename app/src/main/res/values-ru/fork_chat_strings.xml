@@ -171,7 +171,6 @@
     <string name="chat_text_small">Мелкий</string>
     <string name="chat_text_normal">Обычный</string>
     <string name="chat_text_large">Крупный</string>
-    <string name="chat_text_largest">Самый крупный</string>
     <string name="chat_searching">Ищу в переписке…</string>
     <string name="chat_show_thoughts">Мысли Claude</string>
     <string name="chat_thoughts_never">Скрыть</string>
