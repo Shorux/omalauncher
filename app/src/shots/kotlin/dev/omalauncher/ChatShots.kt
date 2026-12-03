@@ -350,8 +350,37 @@ class ChatShots {
         settle { store.current!!.items.size > 2 }
         shot("15-cut-off") { App() }
         val s = store.current!!
-        s.items += ChatItem.Note(-5, context.getString(R.string.chat_killed_crowded), error = true, canContinue = true, crowded = true)
+        s.items += ChatItem.Note(-5, context.getString(R.string.chat_killed) + "\n\n" + context.getString(R.string.chat_killed_crowded), error = true, canContinue = true, crowded = true)
         shot("75-crowded") { App() }
+        // Killed by Android it goes on by itself, once.
+        s.items.removeAt(s.items.lastIndex)
+        s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"${id(6)}","permissionMode":"auto"}"""))
+        stream(s, """{"type":"message_start"}""")
+        assertTrue(s.busy)
+
+        fun goOns() = s.items.count { it is ChatItem.User && it.text == context.getString(R.string.chat_continue_message) }
+        assertTrue("MCP_CONNECTION_NONBLOCKING=false" in s.command() && "\${MCP_TIMEOUT:-8000}" in s.command())
+        s.ended(137, "")
+        assertTrue(s.items.any { it is ChatItem.Note && !it.canContinue && it.text.startsWith(context.getString(R.string.chat_killed_goes_on)) })
+        shot("76-goes-on") { App() }
+        settle { goOns() == 1 }
+        settle { !s.busy }
+        stream(s, """{"type":"message_start"}""")
+        s.ended(137, "")
+        assertTrue((s.items.last() as ChatItem.Note).canContinue)
+        repeat(10) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1000)) }
+        assertEquals(1, goOns())
+        // A start with nothing said leaves the chat where it was in the list.
+        val file = store.saved.first { it.id == id(6) }.file
+        val at = store.saved.first { it.id == id(6) }.at
+        file.appendText("""{"type":"mode","mode":"normal","sessionId":"${id(6)}"}""" + "\n")
+        file.setLastModified(now + 60_000L)
+        store.refresh()
+        repeat(20) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+            Thread.sleep(20)
+        }
+        assertEquals(at, store.saved.first { it.id == id(6) }.at)
     }
 
     @Composable

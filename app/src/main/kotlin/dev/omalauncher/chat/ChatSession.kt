@@ -877,7 +877,9 @@ class ChatSession(
 
     internal fun command(): String {
         val resume = id?.let { " --resume ${shellQuote(it)}" }.orEmpty() + resumeAt?.let { " --resume-session-at ${shellQuote(it)}" }.orEmpty()
-        return "export CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1; cd ${shellQuote(cwd)} 2>/dev/null || cd; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
+        // Connectors that come after the first message are told of anew at each start, some 15,000 tokens of them: it waits for
+        // them, a few seconds that go by as the user writes (warm), and not long for one that doesn't answer.
+        return "export CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1 MCP_CONNECTION_NONBLOCKING=false MCP_TIMEOUT=\${MCP_TIMEOUT:-$CONNECT_MS}; cd ${shellQuote(cwd)} 2>/dev/null || cd; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
             "--include-partial-messages --replay-user-messages --thinking-display summarized " +
             "--permission-prompt-tool stdio --permission-mode ${mode.flag} " +
             (model?.let { "--model ${shellQuote(it)} " } ?: "") + (effort?.let { "--effort ${shellQuote(it)} " } ?: "") +
@@ -885,10 +887,32 @@ class ChatSession(
             (if (plan == null && store.suggests) " --prompt-suggestions true" else "") + resume
     }
 
-    private fun start(): Boolean {
+    private var warming = false
+    private var warmedAt = 0L
+
+    private val canWarm get() = process == null && waiting == null && from == null && resumeAt == null && editing == null && !busy && !busyElsewhere
+
+    /** The user begins to write: Claude is there by the time they send it, or ends as after any pause. */
+    fun warm() {
+        val id = id ?: return
+        // Not at each letter, if it can't be.
+        if (warming || !canWarm || System.currentTimeMillis() - warmedAt < WARM_EVERY) return
+        warming = true
+        warmedAt = System.currentTimeMillis()
+        thread(name = "chat-warm", isDaemon = true) {
+            // One of its other windows may have it: that's only closed for a message.
+            val free = runCatching { store.heldElsewhere(id) == null }.getOrDefault(false)
+            main.post {
+                warming = false
+                if (free && canWarm && start(quietly = true)) scheduleIdle()
+            }
+        }
+    }
+
+    private fun start(quietly: Boolean = false): Boolean {
         val p =
             runCatching { proot.process(command()).redirectErrorStream(false).start() }.getOrElse {
-                talk.note(context.getString(R.string.chat_cant_start, it.message.orEmpty()), error = true)
+                if (!quietly) talk.note(context.getString(R.string.chat_cant_start, it.message.orEmpty()), error = true)
                 return false
             }
         process = p
@@ -1182,19 +1206,36 @@ class ChatSession(
     ) {
         if (process !== p) return
         process = null
-        val cut = busy && !stopping
         val why = complaints.joinToString("\n").trim()
         Log.i(TAG, "Claude exited $code, ${why.length} chars of complaints")
-        settle()
-        if (cut) {
-            // 137 and 143: killed, which here is Android, short of memory or at its limit of programs.
-            val killed = code == 137 || code == 143 || why.isEmpty()
-            val crowded = killed && crowded(context)
-            talk.note(if (crowded) context.getString(R.string.chat_killed_crowded) else if (killed) context.getString(R.string.chat_killed) else why.takeLast(500), error = true, canContinue = true, crowded = crowded)
-            store.tell(this, context.getString(R.string.chat_notify_cut), null)
-        }
+        ended(code, why)
         bury(p)
         sayAfterStop()
+    }
+
+    /** When it last went on by itself. */
+    private var wentOnAt = 0L
+
+    internal fun ended(
+        code: Int,
+        why: String,
+    ) {
+        // What it waited for in the background is gone with it.
+        val waited = tasks.isNotEmpty() && code == KILLED
+        val cut = (busy || waited) && !stopping
+        settle()
+        if (!cut) return
+        // Killed, which here is Android, short of memory or at its limit of programs; 143 is a window of Claude Code's that took the chat.
+        val killed = code == KILLED || code == 143 || why.isEmpty()
+        val crowded = killed && crowded(context)
+        // Once: if Android is at it again, the user has a say.
+        val goesOn = code == KILLED && id != null && System.currentTimeMillis() - wentOnAt > GO_ON_EVERY
+        val text = if (goesOn) context.getString(R.string.chat_killed_goes_on) else if (killed) context.getString(R.string.chat_killed) else why.takeLast(500)
+        talk.note(if (crowded) text + "\n\n" + context.getString(R.string.chat_killed_crowded) else text, error = true, canContinue = !goesOn, crowded = crowded)
+        if (!goesOn) return store.tell(this, context.getString(R.string.chat_notify_cut), null)
+        wentOnAt = System.currentTimeMillis()
+        val before = said
+        main.postDelayed({ if (said == before && !busy && !busyElsewhere && this in store.open) goOn() }, GO_ON_MS)
     }
 
     /** What it wrote last is shown already: the transcript isn't read again for that. */
@@ -1217,6 +1258,13 @@ class ChatSession(
         const val FILES_DIR = "${Proot.GUEST_DOWNLOADS}/chat"
 
         const val IDLE_MS = 5 * 60_000L
+        const val CONNECT_MS = 8_000
+        const val WARM_EVERY = 20_000L
+
+        /** By SIGKILL. */
+        const val KILLED = 137
+        const val GO_ON_MS = 3_000L
+        const val GO_ON_EVERY = 10 * 60_000L
         const val STOP_MS = 8_000L
         const val FLUSH_MS = 50L
 
