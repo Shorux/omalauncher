@@ -988,12 +988,12 @@ class ChatShots {
         words("Готово, посмотри.", "📎 Отчёт.pdf")
         assertEquals("/root/claude/Отчёт.pdf", shadowOf(now().actions[0].actionIntent).savedIntent.getStringExtra("file"))
         assertTrue(shadowOf(now().actions[1].actionIntent).savedIntent.getBooleanExtra("share", false))
-        s.items.add(ChatItem.User(-20, "И график"))
+        s.items.add(ChatItem.User(-20, "И график", emptyList()))
         gives("График.png")
         settle { messages().size == 2 }
         assertEquals("image/png", messages()[0].dataMimeType)
         assertEquals("Ответить", titles().last())
-        s.items.add(ChatItem.User(-21, "И всё вместе"))
+        s.items.add(ChatItem.User(-21, "И всё вместе", emptyList()))
         gives("График.png", "Отчёт.pdf")
         settle { "📎" in messages().last().text }
         assertEquals(listOf("Ответить"), titles())
