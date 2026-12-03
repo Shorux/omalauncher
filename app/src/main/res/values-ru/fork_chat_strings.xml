@@ -98,7 +98,7 @@
     <string name="chat_name_hint">Название</string>
     <string name="chat_delete">Удалить</string>
     <string name="chat_delete_ask">Удалить чат?</string>
-    <string name="chat_delete_about">Его можно вернуть: «Удалённые чаты» в конце списка.</string>
+    <string name="chat_delete_about">Это навсегда: вернуть чат будет нельзя.</string>
     <string name="chat_cancel">Отмена</string>
     <string name="chat_save">Сохранить</string>
     <string name="chat_search">Поиск по чатам</string>
@@ -140,9 +140,6 @@
     <string name="chat_minutes">%1$d мин</string>
     <string name="chat_hours">%1$d ч %2$d мин</string>
     <string name="chat_share">Поделиться</string>
-    <string name="chat_deleted">Удалённые чаты</string>
-    <string name="chat_deleted_about">Хранятся здесь, пока не вернёшь.</string>
-    <string name="chat_restore">Вернуть</string>
     <string name="chat_draft">Черновик: %1$s</string>
     <string name="chat_reply">Ответить</string>
     <string name="chat_home">Домашняя</string>

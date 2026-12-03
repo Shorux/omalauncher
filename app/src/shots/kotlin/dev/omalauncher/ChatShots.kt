@@ -1819,18 +1819,30 @@ class ChatShots {
         assertTrue(store.unread.isEmpty())
         store.schedule.dropGoOn(id(3))
 
-        // One on its way to the deleted ones isn't back for a moment.
+        // One being deleted isn't back for a moment, and nothing of it stays: nor is anything else gone.
         val gone = store.saved.first { it.id == id(3) }
+        shot("105-delete") { Over { dev.omalauncher.ui.chat.Delete(store, gone) {} } }
+        val claude = File(context.filesDir, "arch/root/.claude")
+        val his = listOf("projects/-root/${id(3)}/subagents/agent-x.jsonl", "file-history/${id(3)}/a@v1", "projects/-root-claude/${id(3)}.jsonl").map { File(claude, it) }
+        val others = listOf("projects/-root/${id(4)}/subagents/agent-x.jsonl", "file-history/${id(4)}/a@v1").map { File(claude, it) }
+        for (f in his + others) f.apply { parentFile!!.mkdirs() }.writeText("{}\n")
+        prefs.edit().putString("options:" + id(3), "auto||").commit()
         store.refresh()
         store.delete(gone)
         settle {
             assertTrue(store.saved.none { it.id == gone.id })
-            store.deleted.size == 1
+            his.none { it.exists() } && !gone.file.exists()
         }
+        assertTrue("another chat's are gone", others.all { it.isFile })
+        assertTrue(prefs.all.keys.none { it.endsWith(id(3)) })
         // The chosen folder's only chat was that one, and its chip is gone too.
         shot("111-folder-gone") { Listed(folder = "/root") }
-        store.restore(store.deleted.single())
-        settle { store.saved.size == 5 && store.deleted.isEmpty() }
+        chat(id(3), "Расходы за ноябрь", 60 * 20) {
+            user("Сколько ушло на такси?", 60 * 20 + 1)
+            say("1 240 000 сум.", 60 * 20)
+        }
+        store.refresh()
+        settle { store.saved.size == 5 }
         store.openId(id(77))
         settle { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == context.getString(R.string.chat_gone) }
 

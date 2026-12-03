@@ -117,13 +117,15 @@ internal fun Pill(
     modifier: Modifier = Modifier,
     filled: Boolean = false,
     enabled: Boolean = true,
+    /** Of a filled one. */
+    color: Color = Palette.accent,
     onClick: () -> Unit,
 ) {
     Box(
         modifier
             .alpha(if (enabled) 1f else 0.4f)
             .clip(RoundedCornerShape(24.dp))
-            .background(if (filled) Palette.accent else Container)
+            .background(if (filled) color else Container)
             .clickable(enabled = enabled, onClick = onClick)
             .heightIn(min = 48.dp)
             .padding(horizontal = 18.dp, vertical = 12.dp),

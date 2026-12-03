@@ -220,7 +220,6 @@ internal fun ChatList(
     var menu by remember { mutableStateOf<SavedChat?>(null) }
     var renaming by remember { mutableStateOf<SavedChat?>(null) }
     var deleting by remember { mutableStateOf<SavedChat?>(null) }
-    var binned by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
             if (store.shown) store.refresh()
@@ -318,24 +317,6 @@ internal fun ChatList(
                     var read by remember { mutableIntStateOf(0) }
                     LaunchedEffect(read) { store.older { read++ } }
                     BasicText(stringResource(R.string.chat_loading_earlier), Modifier.padding(12.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
-                }
-            }
-            if (store.deleted.isNotEmpty() && word.isEmpty()) {
-                item(key = "deleted") { Action(stringResource(R.string.chat_deleted) + " · " + store.deleted.size, Faint) { binned = true } }
-            }
-        }
-        if (binned && store.deleted.isEmpty()) binned = false
-        if (binned) {
-            Sheet(stringResource(R.string.chat_deleted), { binned = false }) {
-                BasicText(stringResource(R.string.chat_deleted_about), Modifier.padding(start = 8.dp, bottom = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
-                for (chat in store.deleted) {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                            BasicText(chat.title, style = Sans, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            BasicText(chat.last, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Pill(stringResource(R.string.chat_restore)) { store.restore(chat) }
-                    }
                 }
             }
         }

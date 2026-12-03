@@ -33,6 +33,7 @@ import androidx.core.content.edit
 import dev.omalauncher.R
 import dev.omalauncher.linux.Proot
 import dev.omalauncher.linux.statFields
+import dev.omalauncher.storage.LauncherData
 import dev.omalauncher.voice.isImage
 import dev.omalauncher.voice.json
 import dev.omalauncher.voice.objects
@@ -41,6 +42,7 @@ import kotlin.concurrent.thread
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.nio.file.Files
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -326,44 +328,43 @@ class ChatStore(
         }
     }
 
-    /** Set aside rather than deleted, so a wrong tap isn't the end of it. */
+    /** For good, as the user chose: with its agents' records, and all that was kept for it. */
     fun delete(chat: SavedChat) {
-        val session = open.firstOrNull { it.id == chat.id }
+        val id = chat.id
+        val session = open.firstOrNull { it.id == id }
         session?.end()
         if (session != null) open -= session
         if (current === session) current = null
-        saved = saved.filter { it.id != chat.id }
+        saved = saved.filter { it.id != id }
         moving++
-        pin(chat.id, false)
-        face.forget(chat.id)
-        name.forget(chat.id)
+        pin(id, false)
+        mark(id, true)
+        cut -= id
+        drafts = drafts - id
+        prefs.edit { for (key in listOf(OPTIONS, SUGGESTED, DRAFT, QUEUED)) remove(key + id) }
+        schedule.dropGoOn(id)
+        face.forget(id)
+        name.forget(id)
         files.execute {
-            closeElsewhere(chat.id)
-            val bin = File(deletedDir, chat.file.parentFile?.name.orEmpty()).apply { mkdirs() }
-            chat.file.renameTo(File(bin, chat.file.name))
+            closeElsewhere(id)
+            runCatching { erase(id) }.onFailure { Log.w(TAG, "can't delete the chat", it) }
             main.post { moving-- }
             refresh()
         }
     }
 
-    /** Chats on their way to the deleted ones or back: a list read before that would show them where they were. */
+    /** A chat that moved to another folder has a transcript in each. */
+    @WorkerThread
+    private fun erase(id: String) {
+        // It names folders that go with all that's in them.
+        if (runCatching { UUID.fromString(id).toString() }.getOrNull() != id) return
+        for (file in transcripts()) if (file.name == "$id.jsonl") file.delete()
+        val own = projects.listFiles().orEmpty().map { File(it, id) } + listOf("file-history", "session-env").map { File(proot.rootfs, "root/.claude/$it/$id") }
+        for (folder in own) if (folder.isDirectory && !Files.isSymbolicLink(folder.toPath())) LauncherData.deleteTree(folder)
+    }
+
+    /** Chats being deleted: a list read before that's done would show them again. */
     private var moving = 0
-
-    private val deletedDir get() = File(proot.rootfs, "root/.claude/deleted-chats")
-
-    var deleted by mutableStateOf<List<SavedChat>>(emptyList())
-        private set
-
-    fun restore(chat: SavedChat) {
-        deleted = deleted.filter { it.id != chat.id }
-        moving++
-        files.execute {
-            val project = File(projects, chat.file.parentFile?.name.orEmpty()).apply { mkdirs() }
-            chat.file.renameTo(File(project, chat.file.name))
-            main.post { moving-- }
-            refresh()
-        }
-    }
 
     /** A chat's first message written anew is a new chat, in the same folder. */
     internal fun beginAnew(
@@ -904,12 +905,8 @@ class ChatStore(
             val upTo = most
             val list = ChatTimes.of("list", about = { "${it.size} chats" }) { all.filterIndexed { i, f -> i < upTo || f.name.removeSuffix(".jsonl") in held.orEmpty() }.mapNotNull(::describe).sortedByDescending { it.at } }
             val busyThere = allWindows().filter { it.optString("status") == "busy" }.map { it.optString("sessionId") }.toSet()
-            val gone = deletedDir.listFiles().orEmpty().flatMap { it.listFiles { f -> f.name.endsWith(".jsonl") }.orEmpty().toList() }.sortedByDescending { it.lastModified() }.take(MAX_CHATS).mapNotNull(::describe)
             main.post {
-                if (moving == 0) {
-                    saved = list
-                    deleted = gone
-                }
+                if (moving == 0) saved = list
                 hasOlder = all.size > upTo
                 if (held != null && pinning == 0) pins = held
                 elsewhere = busyThere - open.filter { it.running }.mapNotNull { it.id }.toSet()

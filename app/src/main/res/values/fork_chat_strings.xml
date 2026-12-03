@@ -98,7 +98,7 @@
     <string name="chat_name_hint">Name</string>
     <string name="chat_delete">Delete</string>
     <string name="chat_delete_ask">Delete the chat?</string>
-    <string name="chat_delete_about">It can be put back from the end of the list.</string>
+    <string name="chat_delete_about">This is for good: it can\'t be put back.</string>
     <string name="chat_cancel">Cancel</string>
     <string name="chat_save">Save</string>
     <string name="chat_search">Search chats</string>
@@ -140,9 +140,6 @@
     <string name="chat_minutes">%1$d min</string>
     <string name="chat_hours">%1$d h %2$d min</string>
     <string name="chat_share">Share</string>
-    <string name="chat_deleted">Deleted chats</string>
-    <string name="chat_deleted_about">They stay here until you put them back.</string>
-    <string name="chat_restore">Put back</string>
     <string name="chat_draft">Draft: %1$s</string>
     <string name="chat_reply">Reply</string>
     <string name="chat_home">Home</string>
