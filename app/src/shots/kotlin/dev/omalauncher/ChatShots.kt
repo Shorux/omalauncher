@@ -146,6 +146,7 @@ class ChatShots {
             "branch" to ::branch,
             "compacted" to ::compacted,
             "notified" to ::notified,
+            "toldWhole" to ::toldWhole,
             "acted" to ::acted,
             "sharedIn" to ::sharedIn,
             "named" to ::named,
@@ -182,6 +183,8 @@ class ChatShots {
         Palette.apply(DARK)
         context.applicationInfo.nativeLibraryDir = File(context.filesDir, "native").path
         store = ChatStore(context, Proot(context))
+        // Only [toldWhole] is about that.
+        store.patience = 0
         chat(WORK, "Отступы в виджете погоды", 4) {
             user("Поправь отступы в виджете погоды, текст прилипает к краю", 9)
             thinking("Нужно посмотреть, как виджет задаёт padding. Скорее всего, он ноль у внешнего Column, а радиус углов большой.", 9)
@@ -1082,6 +1085,48 @@ class ChatShots {
         assertEquals(listOf(first.text, "А температуру сделай мельче"), b.items.filterIsInstance<ChatItem.User>().map { it.text })
         assertEquals(was, s.items.size)
         assertTrue(second.after in store.transcript(b.id!!)!!.readText())
+    }
+
+    /** It waits for the suggestion, so it needn't change once it's seen, but not for long. */
+    private fun toldWhole() {
+        val nm = context.getSystemService(android.app.NotificationManager::class.java)
+        nm.cancelAll()
+        val s = opened()
+        store.shown = false
+        store.patience = 4_000
+
+        fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+        fun answered() {
+            stream(s, """{"type":"message_start"}""")
+            s.read(JSONObject().put("type", "result").put("result", ANSWER))
+        }
+        answered()
+        pass(1_000)
+        assertEquals(0, nm.activeNotifications.size)
+        s.read(JSONObject().put("type", "prompt_suggestion").put("suggestion", "Ещё"))
+        assertEquals(2, nm.activeNotifications.single().notification.actions.size)
+        // None came.
+        nm.cancelAll()
+        answered()
+        pass(3_000)
+        assertEquals(0, nm.activeNotifications.size)
+        pass(1_500)
+        assertEquals(1, nm.activeNotifications.single().notification.actions.size)
+        // Opened meanwhile, there's nothing to tell.
+        nm.cancelAll()
+        answered()
+        store.shown = true
+        store.show(null)
+        store.show(s)
+        pass(6_000)
+        assertEquals(0, nm.activeNotifications.size)
+        // What Claude waits for is told of at once.
+        store.shown = false
+        stream(s, """{"type":"message_start"}""")
+        asks(s, "Bash", JSONObject().put("command", "ls"))
+        assertEquals(1, nm.activeNotifications.size)
+        nm.cancelAll()
     }
 
     /** The answer's notification gets what Claude suggests, and a tap on that says it. */

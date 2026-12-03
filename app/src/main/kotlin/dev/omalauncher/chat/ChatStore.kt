@@ -17,6 +17,7 @@ import android.app.RemoteInput
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.system.Os
 import android.system.OsConstants
 import androidx.annotation.MainThread
@@ -918,13 +919,36 @@ class ChatStore(
     ) {
         val id = session.id
         told -= id
+        held.remove(id)?.let(main::removeCallbacks)
         if (shown && current === session) return
         val notice = ChatNotice(id, session.title, what, text, ask, until, cwd = session.cwd)
         if (id != null) {
             read(id, false)
             told[id] = notice
+            val wait = if (what != ChatNotice.What.Done) 0L else if (suggests && session.plan == null) patience else patience / 4
+            if (wait > 0) return hold(id, wait)
         }
         post(notice)
+    }
+
+    /** An answer is told of once its suggestion and files are there, so its notification doesn't change before the user's eyes. Not for long: some have neither. */
+    internal var patience = 6_000L
+
+    private val held = HashMap<String?, Runnable>()
+
+    private fun hold(
+        id: String,
+        wait: Long,
+    ) {
+        // Claude is done, and the phone may go to sleep before that.
+        context.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "omalauncher:told").acquire(wait + 2_000L)
+        val release =
+            Runnable {
+                held -= id
+                told[id]?.let { post(it) }
+            }
+        held[id] = release
+        main.postDelayed(release, wait)
     }
 
     fun tells(id: String) = id in told
@@ -940,7 +964,11 @@ class ChatStore(
         val notice = told[id]?.takeIf { it.what == ChatNotice.What.Done } ?: return
         change(notice).let {
             told[id] = it
-            post(it, again = true)
+            val waits = held[id] ?: return post(it, again = true)
+            // A file's buttons take the suggestion's place.
+            if (it.suggested == null && it.files.size != 1) return
+            main.removeCallbacks(waits)
+            waits.run()
         }
     }
 
@@ -1073,6 +1101,7 @@ class ChatStore(
     /** There's nothing left to tell of the chat [id]. */
     private fun hush(id: String) {
         told -= id
+        held.remove(id)?.let(main::removeCallbacks)
         context.getSystemService(NotificationManager::class.java).cancel(ChatNotice.CHANNEL, id.hashCode())
         name.cancel(id.hashCode())
     }
