@@ -341,6 +341,7 @@ class ChatShots {
         val note = s.items.last() as ChatItem.Note
         assertTrue(note.text, note.until == until / 1000 * 1000 && note.text.startsWith(context.getString(R.string.chat_limit_5h)))
         shot("77-limit-out") { App() }
+        println("limit: " + note.text + " / " + dev.omalauncher.chat.soon(context, now + 50 * 3_600_000L))
         store.schedule.goOnAt(s, note.until)
         val plan = store.schedule.goOnOf(WORK)!!
         assertEquals(WORK, plan.chat)
@@ -668,7 +669,7 @@ class ChatShots {
         val s = opened()
         val (first, second) = s.items.filterIsInstance<ChatItem.User>()
         val answer = s.items.last { it is ChatItem.Reply && it.key != s.items.last().key } as ChatItem.Reply
-        shot("61-answer-menu") { Over { AnswerMenu(answer, {}) {} } }
+        shot("61-answer-menu") { Over { androidx.compose.runtime.CompositionLocalProvider(dev.omalauncher.ui.chat.LocalStore provides store) { AnswerMenu(answer, {}) {} } } }
         store.branch(s, answer)
         val b = store.current!!
         assertEquals(listOf(first.text), b.items.filterIsInstance<ChatItem.User>().map { it.text })

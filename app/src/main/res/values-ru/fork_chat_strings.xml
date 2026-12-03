@@ -326,10 +326,10 @@
     <string name="chat_killed_goes_on">Android закрыл Claude на полуслове. Сейчас он продолжит сам.</string>
     <string name="chat_developer">Настройки разработчика</string>
     <string name="chat_limit_any">Лимит</string>
-    <string name="chat_limit_out">%1$s закончился. Обновится: %2$s.</string>
+    <string name="chat_limit_out">%1$s закончился, обновится %2$s.</string>
     <string name="chat_notify_limit">Лимит закончился</string>
-    <string name="chat_go_on_at">Продолжить в %1$s</string>
-    <string name="chat_go_on_planned">Продолжит сам: %1$s</string>
+    <string name="chat_go_on_at">Продолжить %1$s</string>
+    <string name="chat_go_on_planned">Продолжит сам %1$s</string>
     <string name="chat_go_on_drop">Не продолжать</string>
     <string name="chat_go_on_title">Продолжить: %1$s</string>
     <string name="chat_aloud">Прочитать вслух</string>
@@ -360,4 +360,6 @@
     <string name="chat_cmd_xlsx">Таблицы Excel</string>
     <string name="chat_cmd_pptx">Презентации PowerPoint</string>
     <string name="chat_cmd_pdf">Файлы PDF</string>
+    <string name="chat_at_time">в %1$s</string>
+    <string name="chat_at_day">%1$s в %2$s</string>
 </resources>

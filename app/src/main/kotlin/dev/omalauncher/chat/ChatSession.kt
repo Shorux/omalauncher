@@ -113,13 +113,15 @@ data class ChatLimit(
     val resetsAt: Long,
 )
 
-/** The time, with the day unless it's today. */
+/** "at 18:00", with the day unless it's today. */
 fun soon(
     context: Context,
     at: Long,
 ): String {
     val today = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate() == LocalDate.now()
-    return DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_TIME or if (today) 0 else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR)
+    val time = DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_TIME)
+    if (today) return context.getString(R.string.chat_at_time, time)
+    return context.getString(R.string.chat_at_day, DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR), time)
 }
 
 enum class ChatDoing { Waiting, Thinking, Writing, Tool, Compacting }

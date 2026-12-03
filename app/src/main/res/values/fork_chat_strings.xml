@@ -312,10 +312,10 @@
     <string name="chat_killed_goes_on">Android closed Claude before it was done. It goes on by itself in a moment.</string>
     <string name="chat_developer">Developer options</string>
     <string name="chat_limit_any">The limit</string>
-    <string name="chat_limit_out">%1$s is used up. It begins anew: %2$s.</string>
+    <string name="chat_limit_out">%1$s is used up until it begins anew %2$s.</string>
     <string name="chat_notify_limit">Out of limit</string>
-    <string name="chat_go_on_at">Go on at %1$s</string>
-    <string name="chat_go_on_planned">Goes on by itself: %1$s</string>
+    <string name="chat_go_on_at">Go on %1$s</string>
+    <string name="chat_go_on_planned">Goes on by itself %1$s</string>
     <string name="chat_go_on_drop">Don’t go on</string>
     <string name="chat_go_on_title">Go on: %1$s</string>
     <string name="chat_aloud">Read aloud</string>
@@ -346,4 +346,6 @@
     <string name="chat_cmd_xlsx">Excel spreadsheets</string>
     <string name="chat_cmd_pptx">PowerPoint slides</string>
     <string name="chat_cmd_pdf">PDF files</string>
+    <string name="chat_at_time">at %1$s</string>
+    <string name="chat_at_day">%1$s at %2$s</string>
 </resources>
