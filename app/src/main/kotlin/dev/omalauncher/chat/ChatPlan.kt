@@ -36,6 +36,8 @@ data class ChatPlan(
     val quiet: Boolean = false,
     /** Goes on in one chat rather than beginning a new one each time. */
     val sameChat: Boolean = false,
+    /** Goes on in this chat of the user's, as the user left it, or begins one when it's gone. */
+    val chat: String? = null,
     val on: Boolean = true,
 ) {
     enum class Repeat { Days, Hours, Once }
@@ -74,11 +76,14 @@ data class ChatPlan(
             effort?.let { put("effort", it) }
             put("quiet", quiet)
             put("same_chat", sameChat)
+            chat?.let { put("chat", it) }
             put("on", on)
         }
 
     companion object {
         const val DIR = "${Proot.GUEST_HOME}/.config/omalauncher/schedule"
+
+        private val CHAT = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
         /** Before an answer with nothing new in it. */
         const val QUIET = "[quiet]"
@@ -86,7 +91,7 @@ data class ChatPlan(
         const val HOW =
             "To do something later or regularly, write a file $DIR/<short-latin-name>.json and the app starts a new chat with its message at that time, also when this one is closed: " +
                 "{\"title\":\"…\",\"message\":\"what to do, complete, as the new chat knows nothing of this one\",\"time\":\"09:00\",\"days\":\"daily\" or [\"mon\",\"fri\"], or \"every_hours\":3, or \"date\":\"2030-01-31\" for once," +
-                "\"quiet\":true to notify only when there's news}. What's wrong with such a file is in errors.txt there after a second. Make it at once, with sensible choices, and say what you chose. Cron tools stop with this chat: don't use them for that."
+                "\"quiet\":true to notify only when there's news, \"chat\":\"<session id>\" to go on in that chat instead of a new one}. What's wrong with such a file is in errors.txt there after a second. Make it at once, with sensible choices, and say what you chose. Cron tools stop with this chat: don't use them for that."
 
         const val PROMPT = " This chat was begun by the user's schedule and they aren't watching: do it without asking where you can, and keep the answer short, what matters first, as it's read in a notification."
 
@@ -124,6 +129,7 @@ data class ChatPlan(
                 o.optString("effort").ifEmpty { null },
                 o.optBoolean("quiet"),
                 o.optBoolean("same_chat"),
+                o.optString("chat").ifEmpty { null }?.also { if (!CHAT.matches(it)) error("\"chat\" is a session's id") },
                 o.optBoolean("on", true),
             )
         }

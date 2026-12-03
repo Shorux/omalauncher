@@ -650,6 +650,10 @@ class ChatShots {
         for (wrong in listOf("{}", """{"message":"m"}""", """{"message":"m","time":"25:00"}""", """{"message":"m","time":"09:00","days":["xx"]}""", """{"message":"m","every_hours":0}""")) assertTrue(wrong, runCatching { ChatPlan.parse("t", wrong) }.isFailure)
         val plan = ChatPlan.parse("t", """{"message":"m","time":"09:00","days":["mon","thu"],"quiet":true,"model":"haiku"}""")
         assertEquals(plan, ChatPlan.parse("t", plan.toJson().toString()))
+        val bound = ChatPlan.parse("t", """{"message":"m","time":"09:05","chat":"$WORK"}""")
+        assertEquals(WORK, bound.chat)
+        assertEquals(bound, ChatPlan.parse("t", bound.toJson().toString()))
+        assertTrue(runCatching { ChatPlan.parse("t", """{"message":"m","time":"09:05","chat":"../x"}""") }.isFailure)
     }
 
     private fun plans() {

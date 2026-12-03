@@ -180,8 +180,9 @@ class ChatSchedule(
 
     /** Now, whatever its time. */
     fun run(plan: ChatPlan) {
-        val last = kept[plan.name]?.chats?.firstOrNull()
-        if (store.open.any { it.busy && (it.plan?.name == plan.name || it.id != null && it.id == last) }) return
+        val last = plan.chat ?: kept[plan.name]?.chats?.firstOrNull()
+        // In a chat of the user's it waits for its turn.
+        if (plan.chat == null && store.open.any { it.busy && (it.plan?.name == plan.name || it.id != null && it.id == last) }) return
         Log.i(TAG, "begins ${plan.name}")
         awake(context)
         kept = kept + (plan.name to (kept[plan.name] ?: Kept(System.currentTimeMillis())).copy(ranAt = System.currentTimeMillis()))

@@ -132,7 +132,7 @@ class ChatSession(
 
     var title by mutableStateOf(title)
 
-    private val kept = if (plan != null) ChatStore.Options(plan.mode, plan.model, plan.effort) else store.optionsOf(id)
+    private val kept = if (plan != null && (plan.chat == null || plan.chat != id)) ChatStore.Options(plan.mode, plan.model, plan.effort) else store.optionsOf(id)
 
     /** Each chat has its own; a new one begins with what was chosen last. */
     var mode by mutableStateOf(kept.mode)

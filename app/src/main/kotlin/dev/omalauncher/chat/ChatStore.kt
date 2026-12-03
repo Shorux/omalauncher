@@ -132,11 +132,12 @@ class ChatStore(
         last: String?,
     ) {
         files.execute {
-            val file = last?.takeIf { plan.sameChat }?.let { id -> transcripts().filter { it.name == "$id.jsonl" }.maxByOrNull { it.lastModified() } }
+            val file = last?.takeIf { plan.sameChat || plan.chat != null }?.let { id -> transcripts().filter { it.name == "$id.jsonl" }.maxByOrNull { it.lastModified() } }
+            val theirs = if (plan.chat != null) file?.let(::describe) else null
             main.post {
                 val id = if (file != null) last else null
-                if (id != null) open.firstOrNull { it.id == id }?.let { return@post if (it.busy) Unit else it.sendWords(plan.message) }
-                val session = ChatSession(context, proot, id, plan.chatTitle(), plan.folder, this, plan)
+                if (id != null) open.firstOrNull { it.id == id }?.let { return@post if (it.busy && plan.chat == null) Unit else it.sendWords(plan.message) }
+                val session = ChatSession(context, proot, id, theirs?.title ?: plan.chatTitle(), theirs?.cwd ?: plan.folder, this, plan)
                 if (file != null) session.load(file)
                 open += session
                 session.sendWords(plan.message)
