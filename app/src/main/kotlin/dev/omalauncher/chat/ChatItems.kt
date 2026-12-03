@@ -74,6 +74,8 @@ data class ChatEnded(
     /** Of an agent: how many tool calls it made, and how long it took. */
     val tools: Int = 0,
     val took: Long = 0,
+    /** Its report's beginning. */
+    val said: String = "",
 ) {
     enum class How { Done, Failed, Stopped, Told }
 
@@ -94,6 +96,8 @@ data class ChatEnded(
             },
         )
 
+        internal const val SAID = 300
+
         private val ONE = Regex("<task-notification>(.*?)</task-notification>", RegexOption.DOT_MATCHES_ALL)
 
         /** As they are in a transcript. */
@@ -102,7 +106,7 @@ data class ChatEnded(
                 .findAll(text)
                 .map { m ->
                     fun tag(name: String) = m.groupValues[1].substringAfter("<$name>", "").substringBefore("</$name>").trim()
-                    of(tag("task-id"), tag("status"), tag("summary")).copy(tools = tag("tool_uses").toIntOrNull() ?: 0, took = tag("duration_ms").toLongOrNull() ?: 0)
+                    of(tag("task-id"), tag("status"), tag("summary")).copy(tools = tag("tool_uses").toIntOrNull() ?: 0, took = tag("duration_ms").toLongOrNull() ?: 0, said = plainStart(tag("result"), SAID))
                 }.filter { it.about.isNotEmpty() }
                 .toList()
     }
@@ -223,7 +227,8 @@ class ChatThread(
     private fun step(step: ChatStep) {
         dropEmpty()
         val last = items.lastOrNull()
-        if (last is ChatItem.Tools && last.ofAgents == (step.agent != null)) {
+        // Agents sent off once those before are done are others.
+        if (last is ChatItem.Tools && last.ofAgents == (step.agent != null) && (step.agent == null || last.steps.any { it.agent?.how == null || it.id == step.id })) {
             if (last.steps.none { it.id == step.id }) items[items.lastIndex] = last.copy(steps = last.steps + step)
         } else {
             items += ChatItem.Tools(key(), listOf(step))

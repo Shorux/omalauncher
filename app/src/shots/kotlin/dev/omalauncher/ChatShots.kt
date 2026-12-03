@@ -468,18 +468,23 @@ class ChatShots {
         shot("102-agent-behind") { App() }
         s.read(JSONObject("""{"type":"result","result":"Жду."}"""))
         assertTrue(s.atWork(s.agentStep("y1")!!))
-        s.read(JSONObject("""{"type":"system","subtype":"task_notification","task_id":"y1","tool_use_id":"bg","status":"completed","summary":"Сборка \"зелёная\"","summary_is_report":true}"""))
+        s.read(JSONObject("""{"type":"system","subtype":"task_notification","task_id":"y1","tool_use_id":"bg","status":"completed","summary":"Сборка \"зелёная\": прошла за 7 минут, все 34 проверки на месте.\n\n- APK весит 41 МБ, на 200 КБ больше прошлого\n- предупреждений нет","summary_is_report":true}"""))
         s.read(JSONObject("""{"type":"system","subtype":"background_tasks_changed","tasks":[]}"""))
         assertFalse(s.atWork(s.agentStep("y1")!!))
         stream(s, """{"type":"message_start"}""")
         assertEquals("Проверить сборку", (s.items.last() as ChatItem.Woke).ended.single().about)
+        assertTrue((s.items.last() as ChatItem.Woke).ended.single().said.startsWith("Сборка \"зелёная\""))
+        stream(s, """{"type":"content_block_start","content_block":{"type":"text"}}""")
+        stream(s, """{"type":"content_block_delta","delta":{"type":"text_delta","text":"Сборка прошла, можно обновляться."}}""")
+        s.read(JSONObject("""{"type":"result","result":"Сборка прошла, можно обновляться."}"""))
+        shot("103-agent-report") { App() }
 
         // From a transcript.
         val items = ArrayList<ChatItem>()
         val thread = dev.omalauncher.chat.ChatThread(items)
         for (l in listOf(
             """{"type":"assistant","uuid":"1","timestamp":"2026-12-03T10:00:00.000Z","message":{"content":[{"type":"tool_use","id":"f","name":"Agent","input":{"description":"Первый","prompt":"п"}},{"type":"tool_use","id":"g","name":"Agent","input":{"description":"Второй","prompt":"п"}}]}}""",
-            """{"type":"user","uuid":"2","timestamp":"2026-12-03T10:00:09.000Z","message":{"content":[{"type":"tool_result","tool_use_id":"f","content":"Готово"}]},"toolUseResult":{"status":"completed","agentId":"a1","totalDurationMs":7000,"totalToolUseCount":3}}""",
+            """{"type":"user","uuid":"2","timestamp":"2026-12-03T10:00:09.000Z","message":{"content":[{"type":"tool_result","tool_use_id":"f","content":"[Subagent hand-back] Not the user.\nThe report follows:\n  Первое\n  Второе"}]},"toolUseResult":{"status":"completed","agentId":"a1","totalDurationMs":7000,"totalToolUseCount":3}}""",
             """{"type":"user","uuid":"3","timestamp":"2026-12-03T10:00:09.000Z","message":{"content":[{"type":"tool_result","tool_use_id":"g","content":"Async agent launched successfully.\nagentId: a2 (internal)"}]},"toolUseResult":{"status":"async_launched","agentId":"a2"}}""",
         )) {
             thread.saved(JSONObject(l), "")
@@ -487,8 +492,11 @@ class ChatShots {
 
         fun agent(n: Int) = (items.first() as ChatItem.Tools).steps[n].agent!!
         assertEquals(listOf("a1", 3, 7000L, dev.omalauncher.chat.ChatEnded.How.Done), agent(0).let { listOf(it.id, it.tools, it.ended - it.began, it.how) })
+        assertEquals("Первое\nВторое", agent(0).said)
         assertEquals(listOf("a2", true, null), agent(1).let { listOf(it.id, it.behind, it.how) })
-        thread.saved(JSONObject().put("type", "user").put("uuid", "4").put("timestamp", "2026-12-03T10:05:00.000Z").put("message", JSONObject().put("content", "<task-notification>\n<task-id>a2</task-id>\n<status>completed</status>\n<summary>Agent \"Второй\" finished</summary>\n<usage><tool_uses>8</tool_uses><duration_ms>60000</duration_ms></usage>\n</task-notification>")), "")
+        thread.saved(JSONObject().put("type", "user").put("uuid", "4").put("timestamp", "2026-12-03T10:05:00.000Z").put("message", JSONObject().put("content", "<task-notification>\n<task-id>a2</task-id>\n<status>completed</status>\n<summary>Agent \"Второй\" finished</summary>\n<result>**Всё** хорошо</result>\n<usage><tool_uses>8</tool_uses><duration_ms>60000</duration_ms></usage>\n</task-notification>")), "")
+        assertEquals("Всё хорошо", agent(1).said)
+        assertEquals("Всё хорошо", (items.last() as ChatItem.Woke).ended.single().said)
         assertEquals(listOf(8, 60_000L, dev.omalauncher.chat.ChatEnded.How.Done), agent(1).let { listOf(it.tools, it.ended - it.began, it.how) })
     }
 

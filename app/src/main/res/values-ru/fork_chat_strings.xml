@@ -433,4 +433,6 @@
     <string name="chat_agent_did_latest">Что делал, последнее сверху</string>
     <string name="chat_agent_told">Задание</string>
     <string name="chat_agent_gone">Запись его работы не сохранилась.</string>
+    <string name="chat_agent_report_of">Итог агента: %1$s</string>
+    <string name="chat_agent_report_bad">Агент не справился: %1$s</string>
 </resources>

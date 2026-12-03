@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,9 +38,13 @@ import kotlinx.coroutines.withContext
 internal fun WokeLine(
     item: ChatItem.Woke,
     onTask: (ChatTask) -> Unit,
-) = Column(Modifier.fillMaxWidth()) {
+) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (item.ended.any { it.said.isNotEmpty() }) 8.dp else 0.dp)) {
     for (ended in item.ended) {
         val bad = ended.how == ChatEnded.How.Failed
+        if (ended.said.isNotEmpty()) {
+            Report(ended, item.at) { onTask(ChatTask(ended.id, ended.about)) }
+            continue
+        }
         val words =
             when (ended.how) {
                 ChatEnded.How.Done -> R.string.chat_behind_done
@@ -57,6 +62,28 @@ internal fun WokeLine(
             if (item.at > 0) BasicText(clock(item.at), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
         }
     }
+}
+
+/** An agent's, as it came: the whole of it and how it got there are a tap away. */
+@Composable
+private fun Report(
+    ended: ChatEnded,
+    at: Long,
+    onClick: () -> Unit,
+) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val bad = ended.how == ChatEnded.How.Failed
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Glyph(if (bad) Mark.Close else Mark.Check, if (bad) Tone.bad else Faint, 12)
+        BasicText(
+            stringResource(if (bad) R.string.chat_agent_report_bad else R.string.chat_agent_report_of, ended.about),
+            Modifier.weight(1f),
+            style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (bad) Tone.bad else Faint),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (at > 0) BasicText(clock(at), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
+    }
+    BasicText(ended.said, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp), maxLines = 3, overflow = TextOverflow.Ellipsis)
 }
 
 /** What something in the background has said so far, and what it is. */

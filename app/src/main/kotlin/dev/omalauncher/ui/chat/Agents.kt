@@ -94,7 +94,7 @@ private fun AgentRow(
         Column(Modifier.weight(1f)) {
             BasicText(agent.about, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val act = agent.act
-            val words = if (!working) stateOf(step, false) + steps(agent.tools) else if (act == null) stringResource(R.string.chat_agent_begins) else stepLabel(act)
+            val words = if (!working) agent.said.replace('\n', ' ').takeIf { it.isNotEmpty() && agent.how == ChatEnded.How.Done } ?: (stateOf(step, false) + steps(agent.tools)) else if (act == null) stringResource(R.string.chat_agent_begins) else stepLabel(act)
             BasicText(words, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (bad(step, working)) Tone.bad else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val took = agent.ended - agent.began

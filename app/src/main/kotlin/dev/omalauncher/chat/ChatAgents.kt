@@ -19,6 +19,8 @@ data class ChatAgent(
     val tools: Int = 0,
     /** Claude goes on meanwhile. */
     val behind: Boolean = false,
+    /** Its report's beginning. */
+    val said: String = "",
 ) {
     internal fun answered(
         text: String,
@@ -28,16 +30,19 @@ data class ChatAgent(
         when {
             text.startsWith(LAUNCHED) -> copy(behind = true, id = AGENT_ID.find(text)?.groupValues?.get(1) ?: id)
             how != null -> this
-            else -> copy(ended = at, how = if (!failed) ChatEnded.How.Done else if (INTERRUPTED.any { text.startsWith(it) }) ChatEnded.How.Stopped else ChatEnded.How.Failed)
+            !failed -> copy(ended = at, how = ChatEnded.How.Done, said = plainStart(text.substringAfter(FRAME, text).substringBefore("\nagentId: ").trimIndent(), ChatEnded.SAID))
+            else -> copy(ended = at, how = if (INTERRUPTED.any { text.startsWith(it) }) ChatEnded.How.Stopped else ChatEnded.How.Failed)
         }
 
     internal fun ended(
         with: ChatEnded,
         at: Long,
-    ) = copy(ended = if (with.took > 0 && began > 0) began + with.took else at, how = with.how, tools = if (with.tools > 0) with.tools else tools)
+    ) = copy(ended = if (with.took > 0 && began > 0) began + with.took else at, how = with.how, tools = if (with.tools > 0) with.tools else tools, said = with.said.ifEmpty { said })
 
     private companion object {
         const val LAUNCHED = "Async agent launched"
+        /** Claude Code's own words come before it. */
+        const val FRAME = "The report follows:\n"
         val AGENT_ID = Regex("agentId: (\\w+)")
         val INTERRUPTED = listOf("[Request interrupted", "The user doesn't want")
     }

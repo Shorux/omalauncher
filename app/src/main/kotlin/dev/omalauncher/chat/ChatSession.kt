@@ -1117,9 +1117,11 @@ class ChatSession(
             "task_notification" -> {
                 val usage = ev.optJSONObject("usage")
                 val one = ChatEnded.of(ev.optString("task_id"), ev.optString("status"), ev.optString("summary")).copy(tools = usage?.optInt("tool_uses") ?: 0, took = usage?.optLong("duration_ms") ?: 0)
-                val agent = talk.agent({ it.agent?.id == one.id }) { it.ended(one, System.currentTimeMillis()) }
-                // An agent's has all it said, and one Claude waited for is no news.
-                if (agent == null || agent.behind) ended += one.copy(about = agent?.about ?: if (ev.optBoolean("summary_is_report")) tasks.firstOrNull { it.id == one.id }?.about ?: one.about else one.about)
+                val report = ev.optBoolean("summary_is_report") || one.how != ChatEnded.How.Stopped && agentStep(one.id) != null
+                val over = if (report) one.copy(said = plainStart(ev.optString("summary"), ChatEnded.SAID), about = tasks.firstOrNull { it.id == one.id }?.about ?: one.about) else one
+                val agent = talk.agent({ it.agent?.id == one.id }) { it.ended(over, System.currentTimeMillis()) }
+                // One Claude waited for is no news.
+                if (agent == null || agent.behind) ended += over.copy(about = agent?.about ?: over.about)
             }
             "background_tasks_changed" -> {
                 tasks.clear()
