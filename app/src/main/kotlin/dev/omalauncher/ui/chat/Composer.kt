@@ -204,7 +204,8 @@ private fun Tasks(session: ChatSession) {
     val tasks: List<ChatTask> = session.tasks.toList()
     if (tasks.isEmpty()) return
     if (tasks.size > 1) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { open = !open }.heightIn(min = 28.dp).padding(start = 16.dp, end = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { open = !open }.heightIn(min = 28.dp).padding(start = 16.dp, end = 15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spot(Tone.working, 6)
             BasicText(stringResource(R.string.chat_background, tasks.size), Modifier.weight(1f), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
             Glyph(if (open) Mark.Down else Mark.Up, Faint, 14)
         }

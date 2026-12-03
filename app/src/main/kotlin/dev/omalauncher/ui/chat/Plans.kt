@@ -114,7 +114,7 @@ internal fun PlanList(
             }
             if (schedule.plans.isNotEmpty() && held) {
                 item(key = "held") {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Palette.accent.copy(alpha = 0.16f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Tone.waiting.copy(alpha = 0.14f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         BasicText(stringResource(R.string.chat_plans_held), style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp))
                         Pill(stringResource(R.string.chat_allow), filled = true) { letRun(context) }
                     }

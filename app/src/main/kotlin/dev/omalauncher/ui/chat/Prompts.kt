@@ -1,6 +1,8 @@
 package dev.omalauncher.ui.chat
 
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.platform.LocalDensity
 import dev.omalauncher.chat.ChatMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -54,14 +56,12 @@ internal fun Permission(
 ) {
     Card {
         val plan = ask.tool == "ExitPlanMode"
-        BasicText(stringResource(if (plan) R.string.chat_ask_plan else R.string.chat_ask), style = if (plan) Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Tone.thought) else Sans.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold))
-        val telegram = telegramAct(ask.tool) != null
-        if (!plan) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Spot(Tone.waiting)
-                BasicText(telegramTitle(ask) ?: stepLabel(ask.act), style = Sans.copy(fontSize = 15.sp, color = Faint))
-            }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!plan) Spot(Tone.waiting, 10)
+            BasicText(stringResource(if (plan) R.string.chat_ask_plan else R.string.chat_ask), style = if (plan) Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Tone.thought) else Sans.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold))
         }
+        val telegram = telegramAct(ask.tool) != null
+        if (!plan) BasicText(telegramTitle(ask) ?: stepLabel(ask.act), style = Sans.copy(fontSize = 15.sp, color = Faint))
         if (ask.detail.isNotEmpty()) {
             Box(Modifier.heightIn(max = if (plan || telegram) 380.dp else 220.dp).verticalScroll(rememberScrollState())) {
                 when {
@@ -111,7 +111,11 @@ internal fun Questions(
     Card {
         if (ask.questions.size > 1) BasicText("${at + 1} / ${ask.questions.size}", style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Palette.accent))
         Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            BasicText(q.question, style = Sans.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // As high as the first line, whatever the text's size.
+                Box(Modifier.height(with(LocalDensity.current) { 24.sp.toDp() }), contentAlignment = Alignment.Center) { Spot(Tone.waiting, 10) }
+                BasicText(q.question, style = Sans.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold))
+            }
             for ((label, about) in q.options) {
                 val on = label in picked
                 Column(

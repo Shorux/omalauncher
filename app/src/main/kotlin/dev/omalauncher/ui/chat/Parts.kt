@@ -154,7 +154,7 @@ internal fun Pills(
     }
 }
 
-internal enum class Mark { Back, Plus, Send, Stop, Close, Up, Down, Mic, Search, More }
+internal enum class Mark { Back, Plus, Send, Stop, Close, Up, Down, Mic, Search, More, Check }
 
 @Composable
 internal fun RoundButton(
@@ -221,6 +221,10 @@ private fun DrawScope.glyph(
         Mark.Close -> {
             line(0.15f, 0.15f, 0.85f, 0.85f)
             line(0.85f, 0.15f, 0.15f, 0.85f)
+        }
+        Mark.Check -> {
+            line(0.14f, 0.54f, 0.4f, 0.8f)
+            line(0.4f, 0.8f, 0.88f, 0.26f)
         }
         Mark.Up -> {
             line(0.2f, 0.65f, 0.5f, 0.35f)
@@ -361,7 +365,7 @@ internal fun Choice(
             }
             if (!about.isNullOrEmpty()) BasicText(about, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
         }
-        if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(Palette.accent))
+        if (on) Glyph(Mark.Check, Palette.accent, 18)
     }
 }
 

@@ -260,7 +260,20 @@ class ChatShots {
             assertTrue("a blue that's blue in $theme", tone.working.blue > tone.working.red)
         }
         Palette.apply(ristretto)
+        val s = working()
+        store.show(null)
+        val others = store.saved.map { it.id }.filter { it != WORK }
+        store.cut = setOf(others[0])
+        store.elsewhere = setOf(others[1])
+        store.unread = setOf(others[2])
         shot("84-colors") { App() }
+        Palette.apply(LIGHT)
+        shot("85-colors-light") { App() }
+        asks(s, "Bash", JSONObject().put("command", "rm -r ~/.cache/old-widgets").put("description", "Удалить старый кеш"))
+        shot("86-waits-light") { App() }
+        store.cut = emptySet()
+        store.elsewhere = emptySet()
+        store.unread = emptySet()
     }
 
     private fun finished() {
