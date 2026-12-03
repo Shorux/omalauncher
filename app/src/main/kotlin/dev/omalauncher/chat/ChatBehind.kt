@@ -39,8 +39,8 @@ internal fun lastWords(
     return text
         .replace(ESCAPES, "")
         .replace("\r\n", "\n")
-        .lines()
-        // Progress is written over itself.
+        // Not lines(): a lone return isn't a new line, progress is written over itself with it.
+        .split('\n')
         .map { it.trimEnd('\r').substringAfterLast('\r').trimEnd() }
         .joinToString("\n")
         .trim('\n')
