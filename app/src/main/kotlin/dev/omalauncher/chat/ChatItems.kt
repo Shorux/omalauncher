@@ -76,6 +76,8 @@ data class ChatEnded(
     val took: Long = 0,
     /** Its report's beginning. */
     val said: String = "",
+    /** Its report came before this, by itself. */
+    val handed: Boolean = false,
 ) {
     enum class How { Done, Failed, Stopped, Told }
 
@@ -98,6 +100,9 @@ data class ChatEnded(
 
         internal const val SAID = 300
 
+        /** Claude Code's words in place of the report. */
+        internal const val HANDED = "This agent's report was delivered to you"
+
         private val ONE = Regex("<task-notification>(.*?)</task-notification>", RegexOption.DOT_MATCHES_ALL)
 
         /** As they are in a transcript. */
@@ -106,7 +111,7 @@ data class ChatEnded(
                 .findAll(text)
                 .map { m ->
                     fun tag(name: String) = m.groupValues[1].substringAfter("<$name>", "").substringBefore("</$name>").trim()
-                    of(tag("task-id"), tag("status"), tag("summary")).copy(tools = tag("tool_uses").toIntOrNull() ?: 0, took = tag("duration_ms").toLongOrNull() ?: 0, said = plainStart(tag("result"), SAID))
+                    of(tag("task-id"), tag("status"), tag("summary")).copy(tools = tag("tool_uses").toIntOrNull() ?: 0, took = tag("duration_ms").toLongOrNull() ?: 0, handed = tag("result").startsWith(HANDED)).let { if (it.handed) it else it.copy(said = plainStart(tag("result"), SAID)) }
                 }.filter { it.about.isNotEmpty() }
                 .toList()
     }
@@ -293,6 +298,7 @@ class ChatThread(
     ) {
         this.line = -(line.optString("uuid").hashCode().toLong() and 0xffffffffL) * 1000 - 1
         lineAt = runCatching { Instant.parse(line.optString("timestamp")).toEpochMilli() }.getOrDefault(0L)
+        if (line.optString("type") == "user") handedBack(line.optJSONObject("origin"), meanwhile = false)
         if (line.optBoolean("isMeta") || line.optBoolean("isSidechain") && !ofAgent || line.optBoolean("isCompactSummary")) return
         when (line.optString("type")) {
             "user" -> {
@@ -323,14 +329,36 @@ class ChatThread(
                                 newThought()
                                 thought(block.optString("thinking"))
                             }
-                        "tool_use" -> tool(block.optString("id"), block.optString("name"), block.optJSONObject("input") ?: JSONObject())
+                        "tool_use" ->
+                            if (ofAgent && block.optString("name") == HANDBACK) {
+                                newText()
+                                text(block.optJSONObject("input")?.optString("message").orEmpty())
+                            } else {
+                                tool(block.optString("id"), block.optString("name"), block.optJSONObject("input") ?: JSONObject())
+                            }
                     }
                 }
                 lastAssistant = line.optString("uuid").ifEmpty { lastAssistant }
             }
             // Written while Claude was working.
-            "attachment" -> line.optJSONObject("attachment")?.takeIf { it.optString("type") == "queued_command" }?.let { userContent(it.opt("prompt"), stopped, it.optString("source_uuid"), meanwhile = true) }
+            "attachment" -> line.optJSONObject("attachment")?.takeIf { it.optString("type") == "queued_command" }?.let {
+                handedBack(it.optJSONObject("origin"), meanwhile = true)
+                // Another Claude's words aren't the user's.
+                if (it.optJSONObject("origin")?.optString("kind") != "peer") userContent(it.opt("prompt"), stopped, it.optString("source_uuid"), meanwhile = true)
+            }
         }
+    }
+
+    /** Claude goes on from an agent's report: Claude Code says that it ended only after. */
+    private fun handedBack(
+        origin: JSONObject?,
+        meanwhile: Boolean,
+    ) {
+        if (origin == null || !origin.optBoolean("handback")) return
+        val id = origin.optString("from")
+        val said = plainStart(origin.optString("handbackReportText"), ChatEnded.SAID)
+        val agent = agent({ it.agent?.id == id }) { it.copy(said = said, how = ChatEnded.How.Done, ended = now()) }
+        if (!meanwhile) woke(listOf(ChatEnded(id, agent?.about ?: origin.optString("name"), ChatEnded.How.Done, said = said)))
     }
 
     private fun userContent(
@@ -357,7 +385,8 @@ class ChatThread(
             text.startsWith("<task-notification>") || text.startsWith("[SYSTEM NOTIFICATION") && "<task-notification>" in text -> {
                 val ended = ChatEnded.all(text)
                 for (one in ended) agent({ it.agent?.id == one.id }) { it.ended(one, now()) }
-                if (!meanwhile) woke(ended)
+                // One that handed its report in was told of with that.
+                if (!meanwhile) woke(ended.filter { !it.handed })
             }
             // Commands and their output.
             text.isEmpty() || text.startsWith("<") || text.startsWith("[SYSTEM NOTIFICATION") -> Unit
@@ -370,6 +399,9 @@ class ChatThread(
         const val FILES_MARK = "\n\nВложения (открой и посмотри их):\n"
 
         const val MAX_DETAIL = 6_000
+
+        /** The call an agent gives its report with, where Claude decides by itself what's allowed. */
+        internal const val HANDBACK = "SubagentHandback"
 
         private const val PAGE_ASKED = 12
         private const val PAGE_BYTES = 24L * 1024 * 1024

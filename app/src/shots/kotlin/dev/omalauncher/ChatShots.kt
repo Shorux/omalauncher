@@ -471,7 +471,10 @@ class ChatShots {
         shot("102-agent-behind") { App() }
         s.read(JSONObject("""{"type":"result","result":"Жду."}"""))
         assertTrue(s.atWork(s.agentStep("y1")!!))
-        s.read(JSONObject("""{"type":"system","subtype":"task_notification","task_id":"y1","tool_use_id":"bg","status":"completed","summary":"Сборка \"зелёная\": прошла за 7 минут, все 34 проверки на месте.\n\n- APK весит 41 МБ, на 200 КБ больше прошлого\n- предупреждений нет","summary_is_report":true}"""))
+        // Where Claude decides what's allowed, the report comes by a call of its own.
+        val report = "Сборка \"зелёная\": прошла за 7 минут, все 34 проверки на месте.\n\n- APK весит 41 МБ, на 200 КБ больше прошлого\n- предупреждений нет"
+        s.read(JSONObject().put("type", "assistant").put("parent_tool_use_id", "bg").put("message", JSONObject().put("content", use("h", "SubagentHandback", JSONObject().put("message", report)))))
+        s.read(JSONObject("""{"type":"system","subtype":"task_notification","task_id":"y1","tool_use_id":"bg","status":"completed","summary":"This agent's report was delivered to you as a message from \"y1\" (its SubagentHandback call).","summary_is_report":true}"""))
         s.read(JSONObject("""{"type":"system","subtype":"background_tasks_changed","tasks":[]}"""))
         assertFalse(s.atWork(s.agentStep("y1")!!))
         stream(s, """{"type":"message_start"}""")
@@ -501,6 +504,27 @@ class ChatShots {
         assertEquals("Всё хорошо", agent(1).said)
         assertEquals("Всё хорошо", (items.last() as ChatItem.Woke).ended.single().said)
         assertEquals(listOf(8, 60_000L, dev.omalauncher.chat.ChatEnded.How.Done), agent(1).let { listOf(it.tools, it.ended - it.began, it.how) })
+        // Claude answers the report, and only then is it told that the agent ended.
+        items.clear()
+        for (l in listOf(
+            """{"type":"assistant","uuid":"1","timestamp":"2026-12-03T10:00:00.000Z","message":{"content":[{"type":"tool_use","id":"h","name":"Agent","input":{"description":"Третий","prompt":"п"}}]}}""",
+            """{"type":"user","uuid":"2","timestamp":"2026-12-03T10:00:01.000Z","message":{"content":[{"type":"tool_result","tool_use_id":"h","content":"Async agent launched successfully.\nagentId: a3 (internal)"}]},"toolUseResult":{"status":"async_launched","agentId":"a3"}}""",
+            """{"type":"assistant","uuid":"3","timestamp":"2026-12-03T10:00:02.000Z","message":{"content":[{"type":"text","text":"Жду."}]}}""",
+            """{"type":"user","isMeta":true,"uuid":"4","timestamp":"2026-12-03T10:01:00.000Z","origin":{"kind":"peer","from":"a3","handback":true,"handbackReportText":"**Всё** на месте","name":"Explore"},"message":{"content":"Another Claude session sent a message"}}""",
+            """{"type":"assistant","uuid":"5","timestamp":"2026-12-03T10:01:05.000Z","message":{"content":[{"type":"text","text":"Готово."}]}}""",
+            """{"type":"user","uuid":"6","timestamp":"2026-12-03T10:01:06.000Z","message":{"content":"<task-notification>\n<task-id>a3</task-id>\n<status>completed</status>\n<summary>Agent \"Третий\" finished</summary>\n<result>This agent's report was delivered to you as a message from a3.\n</result>\n<usage><tool_uses>5</tool_uses><duration_ms>60000</duration_ms></usage>\n</task-notification>"}}""",
+        )) {
+            thread.saved(JSONObject(l), "")
+        }
+        assertEquals(listOf("Tools", "Reply", "Woke", "Reply"), items.map { it.javaClass.simpleName })
+        assertEquals(listOf("Третий", "Всё на месте"), (items[2] as ChatItem.Woke).ended.single().let { listOf(it.about, it.said) })
+        assertEquals(listOf("Всё на месте", 5), agent(0).let { listOf(it.said, it.tools) })
+        // Read while Claude is at work, it's no message of the user's.
+        thread.saved(JSONObject("""{"type":"attachment","uuid":"7","timestamp":"2026-12-03T10:02:00.000Z","attachment":{"type":"queued_command","prompt":"Another Claude session sent a message:","origin":{"kind":"peer","from":"a3","handback":true,"handbackReportText":"Ещё раз"}}}"""), "")
+        assertEquals(4, items.size)
+        assertEquals("Ещё раз", agent(0).said)
+        record.writeText(line("user", "Проверь", 1) + line("assistant", use("s1", "Read", JSONObject().put("file_path", "/root/log.txt")), 2) + line("assistant", use("s2", "SubagentHandback", JSONObject().put("message", "Отчёт **целиком**")), 3))
+        assertEquals("Отчёт **целиком**", dev.omalauncher.chat.agentWork(record, "").report)
     }
 
     private fun woke() {
