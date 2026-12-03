@@ -2113,15 +2113,16 @@ class ChatShots {
         // More than the field shows, and what's being said is in sight.
         shot("157-heard") {
             Box(Modifier.fillMaxSize().background(Palette.background).padding(top = 80.dp)) {
-                dev.omalauncher.ui.chat.Heard(dev.omalauncher.ui.chat.Spoken(LONG_MESSAGE + "\n" + LONG_MESSAGE, 311, 311, "и сразу скажи словами, что изменилось в каждой плитке"), "Слушаю…", false, Modifier.padding(16.dp)) {}
+                dev.omalauncher.ui.chat.Heard(dev.omalauncher.ui.chat.Spoken(LONG_MESSAGE + "\n" + LONG_MESSAGE, 315, 315, "и сразу скажи словами, что изменилось в каждой плитке"), "Слушаю…", false, Modifier.padding(16.dp)) {}
             }
         }
+        val nameless = ArrayList<String>()
         org.robolectric.RuntimeEnvironment.setQualifiers("+w360dp-h800dp")
         try {
             var s = opened()
             LiveScreen(context, out).use { screen ->
                 screen.show(keyboard = 290) { App() }
-                assertEquals(emptyList<String>(), screen.nameless())
+                nameless += screen.nameless()
                 assertFalse(screen.has("На весь экран"))
                 val line = screen.y("Сообщение")
                 screen.type(LONG_MESSAGE)
@@ -2149,7 +2150,7 @@ class ChatShots {
                 screen.pass()
                 screen.press("Надиктовать")
                 screen.shows("Отмена")
-                assertEquals(emptyList<String>(), screen.nameless())
+                nameless += screen.nameless()
                 screen.picture("153-dictating")
                 screen.press("Отмена")
                 assertEquals("Поправь отступы", s.draft.text.toString())
@@ -2185,14 +2186,14 @@ class ChatShots {
                 screen.show(keyboard = 290) { App() }
                 screen.type("Сравни")
                 screen.pass(60)
-                assertEquals(emptyList<String>(), screen.nameless())
+                nameless += screen.nameless()
                 screen.picture("152-attached-light")
                 screen.press("Убрать: Экран.png")
                 assertEquals(1, s.files.size)
                 screen.press("Opus 5.5")
                 screen.shows("Глубина размышлений")
                 screen.picture("154-model-light")
-                assertEquals(emptyList<String>(), screen.nameless())
+                nameless += screen.nameless()
             }
             store.show(null)
             s = filledTo(880_000)
@@ -2203,11 +2204,12 @@ class ChatShots {
                 screen.press("Что делать")
                 screen.shows("Сжать контекст")
                 screen.picture("156-context-full-light")
-                assertEquals(emptyList<String>(), screen.nameless())
+                nameless += screen.nameless()
             }
         } finally {
             org.robolectric.RuntimeEnvironment.setQualifiers("+w384dp-h857dp")
         }
+        assertEquals(emptyList<String>(), nameless)
     }
 
     /** The chat as it is with so much in its context, of a million. */

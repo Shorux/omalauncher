@@ -118,6 +118,8 @@ internal class LiveScreen(
     fun nameless() =
         root()!!.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true).filter { node ->
             node.config.getOrNull(SemanticsActions.OnClick) != null && node.config.getOrNull(SemanticsActions.SetText) == null && node.boundsInWindow.height > 0 &&
+                // A link in a text is that text's to TalkBack.
+                node.config.none { it.key.name == "LinkTestMarker" } &&
                 node.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty() && node.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty()
         }.map { "${it.boundsInWindow} ${it.config}" }
 
