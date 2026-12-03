@@ -190,6 +190,10 @@ class ChatStore(
 
     fun modelName(model: String?) = models.firstOrNull { it.id == (model ?: "default") }?.let { if (model == null) it.about.substringBefore(" · ") else it.name } ?: model ?: "Claude"
 
+    /** A folder, too. */
+    @WorkerThread
+    fun place(guestPath: String): File? = proot.guestFile(guestPath)
+
     @WorkerThread
     fun file(guestPath: String): File? = proot.guestFile(guestPath)?.takeIf { it.isFile }
 

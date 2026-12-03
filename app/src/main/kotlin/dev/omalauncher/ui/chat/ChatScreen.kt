@@ -1,5 +1,7 @@
 package dev.omalauncher.ui.chat
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.ColorFilter
@@ -87,7 +89,7 @@ import dev.omalauncher.ui.Palette
 
 internal val LocalStore = staticCompositionLocalOf<ChatStore> { error("no chats") }
 
-/** Opens a file of Linux's: a picture here, anything else in the editor. */
+/** Opens a file of Linux's: a picture here, text in the editor, anything else in the app the phone has for it. */
 internal val LocalOpenFile = staticCompositionLocalOf<(String) -> Unit> { {} }
 
 internal val LocalOpenFolder = staticCompositionLocalOf<(String) -> Unit> { {} }
@@ -107,7 +109,22 @@ fun ChatScreen(
     onExit: () -> Unit,
 ) {
     var picture by remember { mutableStateOf<String?>(null) }
-    val openFile: (String) -> Unit = remember(onEdit) { { path -> if (isImage(path)) picture = path else onEdit(path) } }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val openFile: (String) -> Unit =
+        remember(onEdit, onFolder) {
+            { path ->
+                scope.launch {
+                    val file = withContext(Dispatchers.IO) { store.place(path) }
+                    when (withContext(Dispatchers.IO) { fileKind(file, path.substringAfterLast('/')) }) {
+                        FileKind.Gone -> toast(context, R.string.chat_file_gone)
+                        FileKind.Folder -> onFolder(path)
+                        FileKind.Text -> onEdit(path)
+                        FileKind.Other -> if (isImage(path)) picture = path else handOver(context, file, share = false)
+                    }
+                }
+            }
+        }
     // Here, so the list is as it was left when a chat is closed.
     val search = rememberTextFieldState()
     val list = rememberLazyListState()
@@ -149,7 +166,11 @@ private fun Picture(
     val image by produceState<ImageBitmap?>(null, path) { value = withContext(Dispatchers.IO) { store.file(path)?.let { f -> runCatching { decodeSampled(f, 1400, maxBytes = 64L * 1024 * 1024) }.getOrNull()?.asImageBitmap() } } }
     Box(Modifier.fillMaxSize().background(Color.Black).clickable(interactionSource = null, indication = null) {}, contentAlignment = Alignment.Center) {
         image?.let { ZoomableImage(it, shownName(path), Modifier.fillMaxSize()) }
-        Box(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(12.dp)) { RoundButton(Mark.Close, stringResource(R.string.chat_back), Color.White, background = Color.White.copy(alpha = 0.2f), onClick = onDismiss) }
+        val context = LocalContext.current
+        Row(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ShareButton(Color.White, Color.White.copy(alpha = 0.2f)) { handOver(context, store.file(path), share = true) }
+            RoundButton(Mark.Close, stringResource(R.string.chat_back), Color.White, background = Color.White.copy(alpha = 0.2f), onClick = onDismiss)
+        }
     }
 }
 

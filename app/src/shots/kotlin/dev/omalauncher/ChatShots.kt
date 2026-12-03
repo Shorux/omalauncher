@@ -128,6 +128,7 @@ class ChatShots {
             "noThoughts" to ::noThoughts,
             "pulled" to ::pulled,
             "diff" to ::diff,
+            "given" to ::givenFiles,
             "made" to ::made,
             "found" to ::found,
             "speed" to ::speed,
@@ -986,6 +987,39 @@ class ChatShots {
     }
 
     /** What commands did shows as what Claude's own tools do, and one file goes back by itself. */
+    private fun givenFiles() {
+        fun words(
+            tool: String,
+            input: String,
+        ) = dev.omalauncher.chat.ChatConnector.of(dev.omalauncher.chat.chatAct(tool, JSONObject(input)).what)!!.let { "${it.name} ${it.does} ${it.about}" }
+        assertEquals("Telegram Find такси", words("mcp__tg-user__tg_search", """{"query":"такси"}"""))
+        assertEquals("Telegram Look Али", words("mcp__tg-user__tg_read_chat", """{"chat":"Али","limit":5}"""))
+        assertEquals("Google Drive Find ", words("mcp__claude_ai_Google_Drive__search_files", "{}"))
+        assertEquals("Obsidian Edit Чат", words("mcp__claude_ai_Obsidian__mozg_edit", """{"note":"Чат"}"""))
+        val tmp = File(context.filesDir, "arch/root/claude").apply { mkdirs() }
+        File(tmp, "Отчёт за ноябрь.pdf").writeBytes(ByteArray(240_000))
+        chat(id(9), "Отчёт", 1) {
+            user("Сделай отчёт за ноябрь", 3)
+            tool("g0", "mcp__tg-user__tg_search", JSONObject().put("query", "такси"), 2)
+            result("g0", "ok", 2)
+            tool("g1", "SendUserFile", JSONObject().put("files", JSONArray(listOf("/root/claude/Отчёт за ноябрь.pdf", "/root/claude/gone.zip"))).put("caption", "Отчёт"), 2)
+            result("g1", "1 file delivered", 2)
+            say("Готово: такси 1 240 000 сум, еда 2 100 000.", 1)
+        }
+        store.refresh()
+        settle { store.saved.any { it.id == id(9) } }
+        store.openSaved(store.saved.first { it.id == id(9) })
+        settle { store.current!!.items.size == 3 }
+        shot("82-given") { App() }
+        store.current!!.items.add(ChatItem.User(-9, "Добавь сюда", listOf("/root/claude/Отчёт за ноябрь.pdf")))
+        store.current!!.items.add(ChatItem.Tools(-10, listOf(dev.omalauncher.chat.ChatStep("g2", dev.omalauncher.chat.chatAct("mcp__tg-user__tg_search", JSONObject("""{"query":"такси"}""")), "{}", "ok"))))
+        shot("83-connector") { App() }
+        val file = File(tmp, "Отчёт за ноябрь.pdf")
+        assertEquals(dev.omalauncher.ui.chat.FileKind.Other, dev.omalauncher.ui.chat.fileKind(file, file.name))
+        assertEquals(dev.omalauncher.ui.chat.FileKind.Folder, dev.omalauncher.ui.chat.fileKind(tmp, tmp.name))
+        assertEquals(dev.omalauncher.ui.chat.FileKind.Gone, dev.omalauncher.ui.chat.fileKind(File(tmp, "нет"), "нет"))
+    }
+
     private fun made() {
         val s = opened()
         val item = s.items.filterIsInstance<ChatItem.User>().last()

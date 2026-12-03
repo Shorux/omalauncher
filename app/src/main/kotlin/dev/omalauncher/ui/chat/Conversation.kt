@@ -189,6 +189,8 @@ internal sealed interface TurnRow {
         val changes: List<FileChange> = emptyList(),
         /** The message that turn was for. */
         val asked: String = "",
+        /** Files sent to the user in it. */
+        val given: List<String> = emptyList(),
     ) : TurnRow
 
     data class Fold(
@@ -256,7 +258,7 @@ internal class TurnRows {
             val ended = (turn[answer] as ChatItem.Reply).at
             out += TurnRow.Fold("fold${head.first().key}", head.toList(), if (began in 1 until ended) ended - began else 0)
         }
-        for (n in (if (folds) answer else 0) until turn.size) out += TurnRow.One(turn[n], n == answer, if (n == answer) changes(turn) else emptyList(), if (n == answer) user?.uuid.orEmpty() else "")
+        for (n in (if (folds) answer else 0) until turn.size) out += TurnRow.One(turn[n], n == answer, if (n == answer) changes(turn) else emptyList(), if (n == answer) user?.uuid.orEmpty() else "", if (n == answer) given(turn) else emptyList())
         return out
     }
 }
@@ -346,7 +348,10 @@ private fun Transcript(
                 }
                 when (val item = (row as TurnRow.One).item) {
                     is ChatItem.User -> UserBubble(item) { onHold(item) }
-                    is ChatItem.Reply -> Reply(item, row.answer, made(store, session, row), { onChanges(row.asked) }) { onMore(item) }
+                    is ChatItem.Reply -> {
+                        val made = made(store, session, row)
+                        Reply(item, row.answer, made, row.given + createdFor(made), { onChanges(row.asked) }) { onMore(item) }
+                    }
                     is ChatItem.Tools -> WorkRun(item, live = i == 0 && session.busy, showThoughts = store.thoughts)
                     is ChatItem.Note -> {
                         val goesOn = item.canContinue && i == 0 && !session.busy
