@@ -104,7 +104,7 @@ class ChatShots {
             "details" to ::details,
             "limits" to ::limits,
             "limitOut" to ::limitOut,
-            "context" to ::context,
+            "filled" to ::filled,
             "aloud" to ::aloud,
             "attach" to ::attach,
             "fresh" to ::fresh,
@@ -353,7 +353,7 @@ class ChatShots {
         settle { !s.busy }
     }
 
-    private fun context() {
+    private fun filled() {
         val file = store.saved.first { it.id == WORK }.file
         val usage = """{"input_tokens":2,"cache_creation_input_tokens":12000,"cache_read_input_tokens":187998,"output_tokens":0}"""
         val line = file.readLines().last { "\"type\":\"assistant\"" in it }
