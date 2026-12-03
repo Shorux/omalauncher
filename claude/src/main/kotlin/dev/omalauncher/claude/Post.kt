@@ -38,7 +38,12 @@ class Post : ContentProvider() {
         when (method) {
             "post" -> if (on) post(context, nm, extras!!)
             "chat" -> shortcut(context, arg!!, extras!!)
-            "cancel" -> nm.cancel(extras!!.getInt("code"))
+            "cancel" -> {
+                val code = extras!!.getInt("code")
+                nm.cancel(code)
+                // Not as long as there's one under it: Android takes away those with it.
+                if ((chats(nm) - code).isEmpty()) nm.cancel(ALL)
+            }
             "forget" -> if (Build.VERSION.SDK_INT >= 30) context.getSystemService(ShortcutManager::class.java).removeLongLivedShortcuts(listOf(arg!!))
         }
         return Bundle().apply { putBoolean("on", on) }
@@ -57,7 +62,12 @@ class Post : ContentProvider() {
         // Without its shortcut it's shown all the same, only not as a conversation.
         if (chat != null) shortcut(context, chat, extras)
         nm.notify(code, extras.getParcelable<Notification>("notification"))
+        val all = extras.getParcelable<Notification>("summary")
+        if (all != null && (chats(nm) + code).size > 1) nm.notify(ALL, all)
     }
+
+    /** Those told of now. */
+    private fun chats(nm: NotificationManager) = nm.activeNotifications.mapTo(HashSet()) { it.id } - ALL
 
     /** To the chat: of its notification, and in the share sheet. */
     @Suppress("DEPRECATION")
@@ -113,6 +123,9 @@ class Post : ContentProvider() {
     private companion object {
         /** The launcher makes its notifications for this one. */
         const val CHANNEL = "chat"
+
+        /** What several chats are under, as the launcher calls it too. */
+        const val ALL = 1
 
         /** As in res/xml/shortcuts.xml. */
         const val SHARE = "dev.omalauncher.claude.CHAT"

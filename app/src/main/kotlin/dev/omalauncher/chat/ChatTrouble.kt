@@ -1,5 +1,6 @@
 package dev.omalauncher.chat
 
+import android.content.Context
 import dev.omalauncher.R
 import org.json.JSONObject
 
@@ -14,6 +15,12 @@ internal enum class ChatTrouble(
     Full(R.string.chat_trouble_full),
     Big(R.string.chat_trouble_big),
     ;
+
+    /** It passes with the connection. */
+    val ofNet get() = this == Lost || this == Net
+
+    /** Going on from here comes to the same. */
+    val stays get() = this == Login || this == Full || this == Big
 
     companion object {
         private val NET = Regex("Can't reach|Unable to connect|[Cc]onnection|timed out|\\((ENOTFOUND|ECONN|ETIMEDOUT|EAI_AGAIN|ENET|EHOST)")
@@ -30,6 +37,12 @@ internal enum class ChatTrouble(
                 NET.containsMatchIn(said.take(160)) -> Net
                 else -> null
             }
+
+        /** By what the chat says of it. */
+        fun told(
+            context: Context,
+            text: String,
+        ): ChatTrouble? = entries.firstOrNull { text.startsWith(context.getString(it.words)) }
 
         /** While it tries again by itself. */
         fun again(retry: JSONObject): Int =

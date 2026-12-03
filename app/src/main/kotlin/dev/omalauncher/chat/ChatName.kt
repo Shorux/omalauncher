@@ -120,6 +120,7 @@ internal class ChatName(
                     putString("title", title)
                     putParcelable("person", face.claude(avatar))
                     putParcelable("icon", Icon.createWithAdaptiveBitmap(avatar))
+                    putParcelable("summary", ChatNotice.summary(context, face))
                 }
             if (!call("post", extras = extras)) main.post(instead)
         }

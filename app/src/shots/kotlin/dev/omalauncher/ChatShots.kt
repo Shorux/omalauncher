@@ -57,6 +57,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.omalauncher.chat.ChatQueued
 import dev.omalauncher.chat.ChatReader
 import dev.omalauncher.chat.ChatSession
+import dev.omalauncher.chat.ChatNet
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.telegramAct
 import dev.omalauncher.linux.Proot
@@ -166,6 +167,9 @@ class ChatShots {
             "code" to ::code,
             "manyChanges" to ::manyChanges,
             "pictures" to ::pictures,
+            "offline" to ::offline,
+            "toldRight" to ::toldRight,
+            "behindLong" to ::behindLong,
             // The last: it changes the screen.
             "biggest" to ::biggest,
             "listedBig" to ::listedBig,
@@ -654,7 +658,8 @@ class ChatShots {
 
         me.lastUpdateTime = 1
         val gone = again()
-        settle { nm.activeNotifications.size == 2 }
+        // With what they're both under.
+        settle { nm.activeNotifications.size == 3 }
         assertEquals(emptyList<String?>(), gone.open.map { it.id })
         assertEquals(setOf(id(2), id(3)), gone.cut)
         gone.refresh()
@@ -847,7 +852,7 @@ class ChatShots {
 
     private fun large() {
         opened()
-        store.textScale = 1.3f
+        store.textScale = 1.15f
         shot("24-large") { App() }
     }
 
@@ -860,11 +865,16 @@ class ChatShots {
             text: String,
         ) = JSONObject().put("type", type).put("uuid", id).put("parentUuid", parent ?: JSONObject.NULL).put("message", JSONObject().put("content", if (type == "user") text else JSONArray().put(JSONObject().put("type", "text").put("text", text)))).toString()
         val lines = listOf(line("user", "u1", null, "раз"), line("assistant", "a1", "u1", "ответ один"), line("user", "u2", "a1", "старое"), line("assistant", "a2", "u2", "старый ответ"), line("user", "u3", "a1", "новое"), line("assistant", "a3", "u3", "новый ответ"))
-        assertEquals(setOf(2, 3), ChatThread.rewritten(lines).first)
-        assertEquals(emptySet<Int>(), ChatThread.rewritten(lines.take(4)).first)
+        assertEquals(setOf(2, 3), ChatThread.rewritten(lines.map { JSONObject(it) }).first)
+        assertEquals(emptySet<Int>(), ChatThread.rewritten(lines.take(4).map { JSONObject(it) }).first)
         val file = File(context.filesDir, "t.jsonl").apply { writeText(lines.joinToString("\n", postfix = "\n")) }
         val shown = ChatThread.page(file, "").items.map { (it as? ChatItem.User)?.text ?: (it as ChatItem.Reply).text }
         assertEquals(listOf("раз", "ответ один", "новое", "новый ответ"), shown)
+        // What Claude Code sent is passed over, wherever it is.
+        val sent = JSONObject().put("type", "api-request-blob").put("message", JSONObject().put("role", "user").put("content", "x".repeat(600_000))).toString()
+        assertTrue(sent.startsWith("{\"type\":\"api-request"))
+        file.writeText((listOf(sent) + lines.flatMap { listOf(it, sent) }).joinToString("\n", postfix = "\n"))
+        assertEquals(shown, ChatThread.page(file, "").items.map { (it as? ChatItem.User)?.text ?: (it as ChatItem.Reply).text })
     }
 
     /** A long chat full of pictures comes in parts, all of it and nothing twice. */
@@ -2335,6 +2345,21 @@ class ChatShots {
         asks(w, "AskUserQuestion", JSONObject("""{"questions":[{"question":"Какой размер плитки сделать основным?","options":[{"label":"4×2","description":"Шире, влезает прогноз на три дня"},{"label":"2×2","description":"Только температура и значок"}]}]}"""))
         w.asks.single().picks[0] = listOf("4×2")
         shot("139-big-question") { App() }
+        // Fork: without a connection.
+        store.openSaved(store.saved.first { it.id == id(2) })
+        val waiting = store.current!!
+        settle { waiting.items.isNotEmpty() }
+        store.net.lost()
+        waiting.sendWords("Проверь плитку на узком экране")
+        shot("160-big-held") { App() }
+        waiting.stopWaiting()
+        waiting.draft.edit { replace(0, length, "") }
+        waiting.read(JSONObject("""{"type":"result","is_error":true,"result":"API Error: Can't reach the API server (ENOTFOUND)"}"""))
+        shot("164-big-offline") { App() }
+        waiting.goOnLater()
+        shot("165-big-planned") { App() }
+        waiting.stopWaiting()
+        store.net.found()
         w.asks.clear()
         asks(w, "Bash", JSONObject().put("command", "rm -r ~/.cache/old-widgets").put("description", "Удалить старый кеш"), """[{"type":"addRules"}]""")
         org.robolectric.RuntimeEnvironment.setQualifiers("+w320dp-h900dp")
@@ -2620,14 +2645,14 @@ class ChatShots {
         val ask = s.asks.single()
         assertEquals("Али (id 42)\nБуду в семь, встретимся у метро.\nЕсли опоздаю, напишу.\n/root/Downloads/план.pdf", ask.detail)
         assertFalse(ask.offersAlways)
-        assertTrue(ask.fitsNotification)
+        assertTrue(ask.fits())
         shot("32-telegram") { App() }
     }
 
     private fun telegramLong() {
         val s = working()
         asks(s, "mcp__tg-user__tg_send_confirm", JSONObject().put("code", "a1b2c3").put("to", "Али (id 42)").put("text", "Длинное сообщение, которое видно целиком. ".repeat(30)))
-        assertFalse(s.asks.single().fitsNotification)
+        assertFalse(s.asks.single().fits())
         assertNull(telegramAct("mcp__tg-user__tg_read_chat"))
         assertEquals("новое", telegramAct("mcp__tg-user__tg_новое"))
         shot("33-telegram-long") { App() }
@@ -2790,6 +2815,314 @@ class ChatShots {
             "Failed to authenticate. API Error: 403 Request not allowed" to null,
             "Your plan has a connection" to null,
         )) assertEquals(words, trouble, dev.omalauncher.chat.ChatTrouble.of(words)?.name)
+    }
+
+    /** With no connection: what's said waits for one, and what broke off goes on with it if the user says so. */
+    private fun offline() {
+        val log = File(context.filesDir, "claude.log").apply { delete() }
+        val claude = File(context.filesDir, "native/libproot.so")
+        claude.parentFile!!.mkdirs()
+        claude.writeText(CLAUDE.replace("LOG", log.path))
+        assertTrue(claude.setExecutable(true))
+        File(log.path + ".go").writeText("")
+        val nm = context.getSystemService(android.app.NotificationManager::class.java)
+        nm.cancelAll()
+
+        fun heard(words: String) = if (log.isFile) log.readLines().count { "\"user\"" in it && words in it } else 0
+
+        fun said(s: ChatSession) = s.items.filterIsInstance<ChatItem.User>().map { it.text }
+
+        fun say(
+            s: ChatSession,
+            words: String,
+        ) {
+            s.draft.edit { replace(0, length, words) }
+            s.send()
+        }
+
+        fun until(
+            what: String,
+            done: () -> Boolean,
+        ) = runCatching { settle(done) }.getOrElse { throw AssertionError("$what: ${store.net.waits} ${log.takeIf { it.isFile }?.readText()}") }
+        val go = context.getString(R.string.chat_continue_message)
+        var up = false
+        val net = store.net
+        net.reach = { up }
+        net.begin()
+        try {
+            val s = opened()
+            net.lost()
+            say(s, "Проверь плитку на узком экране")
+            assertFalse(s.busy || s.running)
+            assertEquals(listOf("", 1, setOf(WORK)), listOf(s.draft.text.toString(), s.held.size, net.waits.keys))
+            shot("160-held") { App() }
+            say(s, "И сохрани снимок")
+            assertEquals(1, s.items.count { it is ChatItem.Note })
+            store.openNew()
+            val n = store.current!!
+            say(n, "Собери список покупок")
+            assertEquals(2, net.waits.size)
+            store.show(null)
+            assertTrue(n in store.open)
+            shot("161-list-held") { App() }
+
+            // The launcher begins anew meanwhile.
+            val after = ChatStore(context, Proot(context))
+            after.net.reach = { false }
+            after.net.lost()
+            after.net.begin()
+            after.refresh()
+            settle { after.saved.isNotEmpty() }
+            val fresh = after.open.single()
+            assertEquals(listOf("Собери список покупок"), said(fresh))
+            assertEquals("", after.openNew().draft.text.toString())
+            after.openSaved(after.saved.first { it.id == WORK })
+            val again = after.current!!
+            settle { again.items.size > 4 }
+            assertEquals(listOf("Проверь плитку на узком экране", "И сохрани снимок"), said(again).takeLast(2))
+            assertEquals(2, again.held.size)
+            assertEquals("", again.draft.text.toString())
+
+            // Thought better of, it's in the field.
+            store.show(n)
+            n.stopWaiting()
+            assertEquals(listOf("Собери список покупок", "", true, setOf(WORK)), listOf(n.draft.text.toString(), n.title, n.items.isEmpty(), net.waits.keys))
+            n.draft.edit { replace(0, length, "") }
+
+            // A network with no way to Claude is none.
+            store.show(s)
+            net.found()
+            until("blocked") { net.blocked }
+            assertEquals(0, heard("Проверь плитку"))
+            shot("162-held-blocked") { App() }
+            up = true
+            net.found()
+            until("said") { !s.busy && heard("сохрани снимок") == 1 && (s.items.lastOrNull() as? ChatItem.Reply)?.text?.contains("снимок") == true }
+            assertEquals(1, heard("Проверь плитку"))
+            // In the order they were said in.
+            assertTrue(log.readText().let { it.indexOf("Проверь плитку") < it.indexOf("сохрани снимок") })
+            assertEquals(1, said(s).count { it == "Проверь плитку на узком экране" })
+            assertTrue(net.waits.isEmpty() && s.held.isEmpty() && s.items.none { it is ChatItem.Note })
+
+            // Claude gave up: it's the user who says that it goes on.
+            say(s, "no net")
+            until("given up") { !s.busy }
+            assertTrue(net.waits.isEmpty())
+            shot("163-net-gone") { App() }
+            net.lost()
+            shot("164-net-offline") { App() }
+            up = false
+            s.goOnLater()
+            assertEquals(setOf(WORK), net.waits.keys)
+            shot("165-net-planned") { App() }
+            Palette.apply(LIGHT)
+            shot("165-net-planned-light") { App() }
+            Palette.apply(DARK)
+            store.show(null)
+            shot("166-list-planned") { App() }
+            store.show(s)
+            s.stopWaiting()
+            assertTrue(net.waits.isEmpty())
+            s.goOnLater()
+            up = true
+            net.found()
+            until("gone on") { !s.busy && heard(go) == 1 && s.items.lastOrNull() is ChatItem.Reply }
+            assertTrue(net.waits.isEmpty())
+
+            // Gone again before it got anywhere, it's waited for without a word.
+            store.shown = false
+            net.lost()
+            say(s, "no net again")
+            net.found()
+            until("on its way") { s.busy }
+            up = false
+            until("waits again") { !s.busy && WORK in net.waits }
+            assertEquals(ChatNet.TRIES - 1, net.waits.getValue(WORK).tries)
+            assertEquals(0, nm.activeNotifications.size)
+            // Something else is said: that's to go on with.
+            net.lost()
+            net.found()
+            s.sendWords("Другое")
+            assertTrue(net.waits.isEmpty())
+            until("other") { !s.busy && heard("Другое") == 1 }
+            assertEquals(1, heard(go))
+        } finally {
+            store.open.toList().forEach { it.end() }
+            nm.cancelAll()
+            store.shown = true
+            claude.delete()
+        }
+    }
+
+    /** Notifications that say what's so now, are heard when that's of use, and let nothing be agreed to unseen. */
+    private fun toldRight() {
+        val nm = context.getSystemService(android.app.NotificationManager::class.java)
+        nm.cancelAll()
+
+        fun chats() = nm.activeNotifications.filter { it.id != dev.omalauncher.chat.ChatNotice.ALL }
+
+        fun now() = chats().single().notification
+
+        fun titles() = now().actions.map { it.title.toString() }
+
+        fun words() = android.app.Notification.MessagingStyle.Message.getMessagesFromBundleArray(now().extras.getParcelableArray(android.app.Notification.EXTRA_MESSAGES)).last().text.toString()
+
+        fun heard() = now().groupAlertBehavior != android.app.Notification.GROUP_ALERT_SUMMARY
+
+        fun ask(
+            s: ChatSession,
+            id: String,
+            command: String,
+            agent: String = "",
+        ) = s.read(JSONObject().put("type", "control_request").put("request_id", id).put("request", JSONObject().put("subtype", "can_use_tool").put("tool_name", "Bash").put("input", JSONObject().put("command", command).put("description", "Убрать старое")).put("agent_id", agent)))
+
+        fun cancel(
+            s: ChatSession,
+            id: String,
+        ) = s.read(JSONObject().put("type", "control_cancel_request").put("request_id", id))
+        val s = working()
+        store.shown = false
+        // Its end is what matters, and it isn't there to read.
+        ask(s, "n1", "cd ~/claude && for f in *.owl; do owl-check \"\$f\"; done\n" + List(12) { "cp /tmp/shots/widget-$it.png ~/claude/preview/" }.joinToString("\n") + "\nrm -r ~/claude")
+        println("toldRight: " + words().replace("\n", " / "))
+        assertEquals(listOf("Отклонить", "Прочитать целиком", "Иначе"), titles())
+        assertEquals(WORK, shadowOf(now().actions[1].actionIntent).savedIntent.getStringExtra("id"))
+        assertTrue(words(), words().endsWith("…") && words().lines().size <= 9)
+        // At a large font less of it is seen.
+        val middling = "cp -r ~/claude/widgets/weather ~/claude/widgets/old && rm -r ~/claude/widgets/weather/cache ~/claude/widgets/weather/tmp"
+        ask(s, "n2", middling)
+        assertEquals(listOf("Отклонить", "Разрешить", "Иначе"), titles())
+        assertFalse(s.asks.last().fits("Просит разрешения\nУбрать старое", 2f))
+        // No longer asked, the other is told of, and then nothing is.
+        cancel(s, "n2")
+        assertTrue("Прочитать целиком" in titles())
+        cancel(s, "n1")
+        assertEquals(0, nm.activeNotifications.size)
+
+        // Looked at and left, the question is there without a sound.
+        ask(s, "n3", "ls")
+        assertTrue(heard())
+        store.shown = true
+        assertEquals(0, nm.activeNotifications.size)
+        store.shown = false
+        assertFalse(heard())
+        assertEquals(listOf("Отклонить", "Разрешить", "Иначе"), titles())
+        // Put away, it stays away.
+        nm.cancelAll()
+        store.shown = false
+        assertEquals(0, nm.activeNotifications.size)
+        cancel(s, "n3")
+
+        // What ended in the background: nothing to say, a part of it, and the last.
+        fun tasks(vararg ids: String) = s.read(JSONObject().put("type", "system").put("subtype", "background_tasks_changed").put("tasks", JSONArray(ids.map { JSONObject().put("task_id", it).put("description", "Задача $it") })))
+
+        fun woke(answer: String) {
+            stream(s, """{"type":"message_start"}""")
+            s.read(JSONObject().put("type", "result").put("result", answer))
+        }
+        tasks("t1", "t2")
+        s.read(JSONObject("""{"type":"result","result":"Запустил обе."}"""))
+        nm.cancelAll()
+        woke("")
+        woke("[quiet] Закончилась старая загрузка.")
+        assertEquals(0, nm.activeNotifications.size)
+        tasks("t2")
+        woke("Первая готова.")
+        assertFalse(heard())
+        tasks()
+        woke("Обе готовы.")
+        assertTrue(heard())
+
+        // Two chats are together.
+        store.shown = true
+        store.openSaved(store.saved.first { it.id == id(2) })
+        val two = store.current!!
+        settle { two.items.isNotEmpty() }
+        store.shown = false
+        woke("Ещё раз.")
+        stream(two, """{"type":"message_start"}""")
+        two.read(JSONObject("""{"type":"result","result":"И здесь."}"""))
+        assertEquals(2, chats().size)
+        val all = nm.activeNotifications.single { it.id == dev.omalauncher.chat.ChatNotice.ALL }.notification
+        assertTrue(all.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0 && chats().all { it.notification.group == all.group })
+        store.mark(WORK, true)
+        assertEquals(1, chats().size)
+        assertEquals(2, nm.activeNotifications.size)
+        store.mark(id(2), true)
+        assertEquals(0, nm.activeNotifications.size)
+
+        // Without a connection it goes on with that, at a touch; what can't be gone on with from here has no button for it.
+        fun broke(why: String) {
+            stream(two, """{"type":"message_start"}""")
+            two.read(JSONObject().put("type", "assistant").put("is_api_error_message", true).put("message", JSONObject().put("content", JSONArray().put(JSONObject().put("type", "text").put("text", why)))))
+            two.read(JSONObject().put("type", "result").put("is_error", true).put("result", why))
+        }
+        broke("Prompt is too long")
+        assertEquals(null, now().actions)
+        broke("API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)")
+        assertEquals(listOf("Когда будет связь", "Ответить"), titles())
+        now().actions[0].actionIntent.send()
+        settle { id(2) in store.net.waits }
+        assertEquals(listOf("Не продолжать"), titles())
+        println("toldRight: " + words().replace("\n", " / "))
+        assertTrue(context.getString(R.string.chat_net_planned) in words())
+        now().actions[0].actionIntent.send()
+        settle { store.net.waits.isEmpty() }
+        assertEquals(listOf("Когда будет связь", "Ответить"), titles())
+        // Gone on otherwise, it's no news, also once the launcher has begun anew.
+        val after = ChatStore(context, Proot(context))
+        after.past(WORK)
+        assertEquals(1, nm.activeNotifications.size)
+        after.past(id(2))
+        assertEquals(0, nm.activeNotifications.size)
+        store.shown = true
+    }
+
+    /** What's in the background: for how long, whether it still moves, and how it ended. */
+    private fun behindLong() {
+        fun began(id: String) = "Command running in background with ID: $id. Output is being written to: /root/tasks/$id.output. You will be notified when it completes."
+
+        fun notice(
+            id: String,
+            how: String,
+            summary: String,
+        ) = "<task-notification>\n<task-id>$id</task-id>\n<status>$how</status>\n<summary>$summary</summary>\n</task-notification>"
+        chat(id(7), "Новая версия", 1) {
+            user("Собери новую версию", 90)
+            tool("w1", "Bash", JSONObject().put("command", "./build --release").put("description", "Собрать версию для телефона"), 89)
+            result("w1", began("c1x"), 89)
+            tool("w2", "Bash", JSONObject().put("command", "./upload").put("description", "Загрузить снимки"), 88)
+            result("w2", began("c2x"), 88)
+            say("Собираю и загружаю.", 88)
+            user(notice("c2x", "failed", "Background command \"Загрузить снимки\" failed with exit code 1"), 60)
+            say("Снимки не загрузились: нет места. Сборка идёт дальше.", 59)
+            user(notice("c1x", "stopped", "Background shell command didn't finish before the previous session ended"), 30)
+            say("Сборка прервалась, запускаю снова.", 29)
+            user(notice("c0x", "stopped", "3 background shell command tasks didn't finish before the previous session ended"), 20)
+            say("Старые задачи больше не нужны.", 19)
+        }
+        val out = File(context.filesDir, "arch/root/tasks").apply { mkdirs() }
+        File(out, "c1x.output").writeText("> Task :app:compileReleaseKotlin\n> Task :app:minifyRelease\n")
+        File(out, "c1x.output").setLastModified(now - 12 * 60_000L)
+        File(out, "c2x.output").writeText("shot-01.png ok\nshot-02.png ok\nerror: no space left on device\n")
+        store.refresh()
+        settle { store.saved.size == 6 }
+        store.openSaved(store.saved.first { it.id == id(7) })
+        val s = store.current!!
+        settle { s.items.size > 2 }
+        val ended = s.items.filterIsInstance<ChatItem.Woke>().flatMap { it.ended }
+        val how = dev.omalauncher.chat.ChatEnded.How.entries
+        assertEquals(listOf("Загрузить снимки" to how[1], "Собрать версию для телефона" to how[4], "" to how[4]), ended.map { it.about to it.how })
+        shot("167-behind-ended") { App() }
+        shot("168-behind-failed", long = true) { Over { dev.omalauncher.ui.chat.TaskSheet(store, s, dev.omalauncher.chat.ChatTask("c2x", "Загрузить снимки")) {} } }
+        s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"${id(7)}","permissionMode":"auto"}"""))
+        s.read(JSONObject("""{"type":"system","subtype":"task_started","task_id":"c1x","task_type":"local_bash","description":"Собрать версию для телефона"}"""))
+        s.read(JSONObject("""{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"c1x","description":"Собрать версию для телефона"}]}"""))
+        assertTrue(s.tasks.single().at >= now)
+        s.tasks[0] = s.tasks[0].copy(at = now - 75 * 60_000L)
+        shot("169-behind-quiet", long = true) { Over { dev.omalauncher.ui.chat.TaskSheet(store, s, s.tasks[0]) {} } }
+        store.show(null)
+        shot("169-list-behind") { App() }
     }
 
     /** Leave and questions: long ones, several at once, and answers half given. */

@@ -28,6 +28,7 @@ import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.ChatTask
 import dev.omalauncher.chat.behind
+import dev.omalauncher.chat.endOf
 import dev.omalauncher.chat.lastWords
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -51,13 +52,14 @@ internal fun WokeLine(
                 ChatEnded.How.Failed -> R.string.chat_behind_failed
                 ChatEnded.How.Stopped -> R.string.chat_behind_stopped
                 ChatEnded.How.Told -> R.string.chat_behind_told
+                ChatEnded.How.Lost -> if (ended.about.isEmpty()) R.string.chat_behind_unfinished_one else R.string.chat_behind_unfinished_of
             }
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onTask(ChatTask(ended.id, ended.about)) }.heightIn(min = 28.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Glyph(if (bad || ended.how == ChatEnded.How.Stopped) Mark.Close else Mark.Check, if (bad) Tone.bad else Faint, 12)
+            Glyph(if (bad || ended.how == ChatEnded.How.Stopped || ended.how == ChatEnded.How.Lost) Mark.Close else Mark.Check, if (bad) Tone.bad else Faint, 12)
             BasicText(stringResource(words, ended.about), Modifier.weight(1f), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (bad) Tone.bad else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (item.at > 0) BasicText(clock(item.at), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
         }
@@ -86,6 +88,45 @@ private fun Report(
     BasicText(ended.said, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp), maxLines = 3, overflow = TextOverflow.Ellipsis)
 }
 
+/** For how long it has run: to the second at first, and once that's hours, in words. */
+@Composable
+internal fun runsFor(at: Long): String {
+    val ago = laterThan(at)
+    return if (ago >= 3_600_000L) duration(ago) else since(at)
+}
+
+/** How long ago [at] was, looked at again every so often. */
+@Composable
+private fun laterThan(at: Long): Long {
+    val ago by produceState((System.currentTimeMillis() - at).coerceAtLeast(0), at) {
+        while (true) {
+            value = (System.currentTimeMillis() - at).coerceAtLeast(0)
+            delay(20_000L)
+        }
+    }
+    return ago
+}
+
+/** "In the background for 12 min: …": the time goes first, as a long name is cut off. */
+@Composable
+internal fun behindFor(task: ChatTask): String {
+    val ago = if (task.at > 0) laterThan(task.at) else 0
+    return if (ago < 60_000L) stringResource(R.string.chat_background_one, task.about) else stringResource(R.string.chat_background_for, duration(ago), task.about)
+}
+
+/** That nothing has come for long; nothing while that says nothing. */
+@Composable
+internal fun Silence(
+    words: Int,
+    last: Long,
+    from: Long,
+) {
+    val ago = if (last > 0) laterThan(last) else 0
+    if (ago >= from) BasicText(stringResource(words, duration(ago)), Modifier.padding(horizontal = 14.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
+}
+
+private const val SILENT_MS = 60_000L
+
 /** What something in the background has said so far, and what it is. */
 @Composable
 internal fun TaskSheet(
@@ -93,24 +134,46 @@ internal fun TaskSheet(
     session: ChatSession,
     task: ChatTask,
     onDismiss: () -> Unit,
-) = Sheet(task.about, onDismiss) {
-    val running = session.tasks.any { it.id == task.id }
+) = Sheet(task.about.ifEmpty { stringResource(R.string.chat_behind_one) }, onDismiss) {
+    val now = session.tasks.firstOrNull { it.id == task.id }
+    val running = now != null
     val known = remember(task, running) { behind(session.items.toList(), task.id) }
-    Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (running) Spot(Tone.working, 8)
-        val state = stringResource(if (running) R.string.chat_behind_runs else R.string.chat_behind_over)
-        BasicText(if (running && known != null && known.began > 0) state + " · " + since(known.began) else state, style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = if (running) Tone.working else Faint))
-    }
+    val end = if (running) null else remember(task, session.items.size) { endOf(session.items.toList(), task.id) }
     // Empty is nothing yet, null is that there's none to be seen.
-    val said by produceState<String?>("", known, running) {
+    val said by produceState<Pair<String?, Long>>("" to 0L, known, running) {
         while (true) {
-            value = withContext(Dispatchers.IO) { known?.output?.let(store::file)?.let { runCatching { lastWords(it) }.getOrNull() } }
+            value = withContext(Dispatchers.IO) { known?.output?.let(store::file)?.let { file -> runCatching { lastWords(file) to file.lastModified() }.getOrNull() } ?: (null to 0L) }
             if (!running) break
             delay(1000)
         }
     }
+    val words = said.first
+    Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val how = end?.first?.how
+        val bad = how == ChatEnded.How.Failed
+        when {
+            running -> Spot(Tone.working, 8)
+            how == ChatEnded.How.Done -> Glyph(Mark.Check, Faint, 12)
+            how != null -> Glyph(Mark.Close, if (bad) Tone.bad else Faint, 12)
+        }
+        val state =
+            stringResource(
+                when (how) {
+                    null -> if (running) R.string.chat_behind_runs else R.string.chat_behind_over
+                    ChatEnded.How.Done -> R.string.chat_behind_ok
+                    ChatEnded.How.Failed -> R.string.chat_behind_bad
+                    ChatEnded.How.Stopped -> R.string.chat_behind_halted
+                    ChatEnded.How.Lost -> R.string.chat_behind_unfinished
+                    ChatEnded.How.Told -> R.string.chat_behind_over
+                },
+            )
+        val began = now?.at?.takeIf { it > 0 } ?: known?.began ?: 0
+        val time = if (running && began > 0) runsFor(began) else end?.second?.takeIf { it > 0 }?.let { clock(it) }
+        BasicText(listOfNotNull(state, time).joinToString(" · "), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = if (running) Tone.working else if (bad) Tone.bad else Faint))
+    }
+    // Whether it still moves. Of one that has said nothing at all it's said below.
+    if (running && !words.isNullOrEmpty()) Silence(R.string.chat_behind_quiet, said.second, SILENT_MS)
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val words = said
         when {
             words == null -> if (!running || known?.output != null) BasicText(stringResource(R.string.chat_behind_gone), Modifier.padding(horizontal = 14.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
             words.isEmpty() -> BasicText(stringResource(if (running) R.string.chat_behind_silent else R.string.chat_behind_said_nothing), Modifier.padding(horizontal = 14.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))

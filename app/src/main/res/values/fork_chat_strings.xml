@@ -171,7 +171,6 @@
     <string name="chat_text_small">Small</string>
     <string name="chat_text_normal">Normal</string>
     <string name="chat_text_large">Large</string>
-    <string name="chat_text_largest">Largest</string>
     <string name="chat_searching">Searching messages…</string>
     <string name="chat_show_thoughts">Claude\'s thoughts</string>
     <string name="chat_thoughts_never">Hide</string>
@@ -481,4 +480,25 @@
         <item quantity="one">%1$d file</item>
         <item quantity="other">%1$d files</item>
     </plurals>
+    <!-- Fork: without a connection -->
+    <string name="chat_net_none">No network</string>
+    <string name="chat_net_gone">Claude can’t be reached.</string>
+    <string name="chat_net_held">No connection. It’s sent by itself once there is one.</string>
+    <string name="chat_net_sends">Sent once there’s a connection</string>
+    <string name="chat_net_planned">Goes on by itself once there’s a connection</string>
+    <string name="chat_net_later">Go on once there’s a connection</string>
+    <string name="chat_net_button">Once connected</string>
+    <string name="chat_net_dont_send">Don’t send</string>
+    <string name="chat_net_now">Try now</string>
+    <string name="chat_notify_whole">Read it all</string>
+    <string name="chat_background_for">In the background for %1$s: %2$s</string>
+    <string name="chat_behind_one">Background task</string>
+    <string name="chat_behind_ok">Done</string>
+    <string name="chat_behind_bad">Failed</string>
+    <string name="chat_behind_halted">Stopped</string>
+    <string name="chat_behind_unfinished">Cut off before it was done</string>
+    <string name="chat_behind_unfinished_of">Cut off in the background: %1$s</string>
+    <string name="chat_behind_unfinished_one">A background task was cut off</string>
+    <string name="chat_behind_quiet">No new lines for %1$s</string>
+    <string name="chat_agent_quiet">No new steps for %1$s</string>
 </resources>

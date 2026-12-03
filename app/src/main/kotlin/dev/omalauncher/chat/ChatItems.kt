@@ -11,6 +11,7 @@ import org.json.JSONTokener
 import java.io.File
 import java.io.RandomAccessFile
 import java.time.Instant
+import java.util.stream.IntStream
 
 /** Fork: what a chat with Claude shows, built the same way from its live stream and from its saved transcript. */
 @Immutable
@@ -80,7 +81,8 @@ data class ChatEnded(
     /** Its report came before this, by itself. */
     val handed: Boolean = false,
 ) {
-    enum class How { Done, Failed, Stopped, Told }
+    /** [Lost]: it went with the Claude that had begun it. */
+    enum class How { Done, Failed, Stopped, Told, Lost }
 
     companion object {
         fun of(
@@ -90,8 +92,8 @@ data class ChatEnded(
         ) = ChatEnded(
             id,
             // Background command "Wait for the build" completed (exit code 0)
-            (Regex("\"(.+)\"", RegexOption.DOT_MATCHES_ALL).find(summary)?.groupValues?.get(1) ?: summary).replace('\n', ' ').trim(),
-            when (status) {
+            (Regex("\"(.+)\"", RegexOption.DOT_MATCHES_ALL).find(summary)?.groupValues?.get(1) ?: if (UNFINISHED in summary) "" else summary).replace('\n', ' ').trim(),
+            if (UNFINISHED in summary) How.Lost else when (status) {
                 "completed" -> How.Done
                 "failed" -> How.Failed
                 "stopped", "killed" -> How.Stopped
@@ -100,6 +102,9 @@ data class ChatEnded(
         )
 
         internal const val SAID = 300
+
+        /** Claude Code's words on what went with the launcher, mostly without its name. */
+        private const val UNFINISHED = "didn't finish before the previous session ended"
 
         /** Claude Code's words in place of the report. */
         internal const val HANDED = "This agent's report was delivered to you"
@@ -113,7 +118,7 @@ data class ChatEnded(
                 .map { m ->
                     fun tag(name: String) = m.groupValues[1].substringAfter("<$name>", "").substringBefore("</$name>").trim()
                     of(tag("task-id"), tag("status"), tag("summary")).copy(tools = tag("tool_uses").toIntOrNull() ?: 0, took = tag("duration_ms").toLongOrNull() ?: 0, handed = tag("result").startsWith(HANDED)).let { if (it.handed) it else it.copy(said = reportStart(tag("result"))) }
-                }.filter { it.about.isNotEmpty() }
+                }.filter { it.about.isNotEmpty() || it.how == How.Lost }
                 .toList()
     }
 }
@@ -328,7 +333,7 @@ class ChatThread(
                 for (block in line.optJSONObject("message")?.optJSONArray("content")?.objects().orEmpty()) {
                     when (block.optString("type")) {
                         // Said to nobody, when a chat goes on after it was cut off.
-                        "text" -> if (block.optString("text") != "No response requested.") {
+                        "text" -> if (block.optString("text") != NOTHING) {
                             newText()
                             text(block.optString("text"))
                         }
@@ -391,7 +396,7 @@ class ChatThread(
             text.startsWith("[Request interrupted") -> note(stopped)
             // One that came while Claude worked is read then, and is an attachment.
             text.startsWith("<task-notification>") || text.startsWith("[SYSTEM NOTIFICATION") && "<task-notification>" in text -> {
-                val ended = ChatEnded.all(text)
+                val ended = ChatEnded.all(text).map { if (it.about.isEmpty()) it.copy(about = nameOf(items, it.id)) else it }
                 for (one in ended) agent({ it.agent?.id == one.id }) { it.ended(one, now()) }
                 // One that handed its report in was told of with that.
                 if (!meanwhile) woke(ended.filter { !it.handed })
@@ -407,6 +412,8 @@ class ChatThread(
         const val FILES_MARK = "\n\nВложения (открой и посмотри их):\n"
 
         const val MAX_DETAIL = 6_000
+
+        internal const val NOTHING = "No response requested."
 
         /** The last line of what's longer than that. */
         const val CUT = "\n" + LineDiff.GAP
@@ -479,13 +486,15 @@ class ChatThread(
                     if ("\"type\":\"assistant\"" in line) before = runCatching { JSONObject(line).takeIf { !it.optBoolean("isSidechain") && it.optString("type") == "assistant" }?.optString("uuid") }.getOrNull()
                 }
             }
-            val (gone, from) = rewritten(lines, follows)
+            // Most of the time goes to this, and each line can be read by itself.
+            val parsed = lines.sideBySide { line -> if ("\"uuid\"" in line || WANTED.any { it in line }) runCatching { JSONObject(line) }.getOrNull() else null }
+            val (gone, from) = rewritten(parsed, follows)
             val items = ArrayList<ChatItem>()
             val thread = ChatThread(items)
             thread.lastAssistant = before
             lines.forEachIndexed { i, line ->
                 if (i in gone || WANTED.none { it in line }) return@forEachIndexed
-                runCatching { thread.saved(JSONObject(line), stopped) }
+                parsed[i]?.let { runCatching { thread.saved(it, stopped) } }
             }
             thread.dropEmpty()
             thread.dropWoke()
@@ -542,7 +551,7 @@ class ChatThread(
          * where it goes on before the first.
          */
         internal fun rewritten(
-            lines: List<String>,
+            lines: List<JSONObject?>,
             follows: String? = null,
         ): Pair<Set<Int>, String?> {
             class Link(
@@ -552,10 +561,8 @@ class ChatThread(
                 val asks: Boolean,
             )
             val links =
-                lines.mapIndexedNotNull { i, line ->
-                    if ("\"uuid\"" !in line) return@mapIndexedNotNull null
-                    val o = runCatching { JSONObject(line) }.getOrNull() ?: return@mapIndexedNotNull null
-                    if (o.optBoolean("isSidechain") || o.optString("uuid").isEmpty()) return@mapIndexedNotNull null
+                lines.mapIndexedNotNull { i, o ->
+                    if (o == null || o.optBoolean("isSidechain") || o.optString("uuid").isEmpty()) return@mapIndexedNotNull null
                     val content = o.optJSONObject("message")?.opt("content")
                     val asks = o.optString("type") == "user" && !o.optBoolean("isMeta") && !o.optBoolean("isCompactSummary") && !(content is JSONArray && content.objects().any { it.optString("type") == "tool_result" })
                     Link(i, o.optString("uuid"), if (o.isNull("parentUuid")) "" else o.optString("parentUuid"), asks)
@@ -663,6 +670,14 @@ internal fun said(
     return "\"type\":\"user\"" in plain && "\"tool_use_id\"" !in plain || "\"type\":\"assistant\"" in plain && "\"type\":\"text\"" in plain || "\"type\":\"queued_command\"" in plain
 }
 
+/** By as many threads as there are cores, in the same order. */
+internal fun <T, R> List<T>.sideBySide(work: (T) -> R): List<R> {
+    val out = arrayOfNulls<Any?>(size)
+    IntStream.range(0, size).parallel().forEach { out[it] = work(this[it]) }
+    @Suppress("UNCHECKED_CAST")
+    return out.asList() as List<R>
+}
+
 /** A transcript's lines from [end] back, without the pictures in them. */
 internal class LinesBack(
     private val f: RandomAccessFile,
@@ -685,8 +700,10 @@ internal class LinesBack(
                 if (read[(start - 1 - at).toInt()] == NEWLINE) break
                 start--
             }
-            val line = String(read, (start - at).toInt(), (last - start).toInt(), Charsets.UTF_8)
             end = start
+            // What Claude Code sent, word for word: a fifth of a transcript, and nothing of it is shown.
+            if (last - start > REQUEST.size && REQUEST.indices.all { read[(start - at).toInt() + it] == REQUEST[it] }) continue
+            val line = String(read, (start - at).toInt(), (last - start).toInt(), Charsets.UTF_8)
             if (line.isNotEmpty()) return if (line.length > LONG) slim(line) else line
         }
         return null
@@ -707,6 +724,7 @@ internal class LinesBack(
         private const val NEWLINE = '\n'.code.toByte()
         private const val BLOCK = 256 * 1024
         private const val LONG = 20_000
+        private val REQUEST = "{\"type\":\"api-request".toByteArray()
 
         /** Pictures are written as text a megabyte long. */
         fun slim(line: String): String {

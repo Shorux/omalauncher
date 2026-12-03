@@ -21,6 +21,7 @@ import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.PosixFilePermission
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ForkJoinPool
 import java.util.concurrent.RecursiveTask
@@ -151,6 +152,7 @@ class ChatUndo(
         fun send() {
             if (sent.compareAndSet(false, true)) main.post(then)
         }
+        val asked = System.currentTimeMillis()
         // A message doesn't wait for long; going back to it is then left to Claude Code.
         val late = Runnable { if (sent.compareAndSet(false, true)) then() }
         main.postDelayed(late, WAIT_MS)
@@ -163,7 +165,7 @@ class ChatUndo(
                 main.removeCallbacks(late)
                 send()
             }
-            runCatching { look(now(others), uuid, { !sent.get() }, ::go) }.onFailure { Log.w(TAG, "can't look at the files", it) }
+            runCatching { look(now(others), uuid, { !sent.get() }, ::go, asked) }.onFailure { Log.w(TAG, "can't look at the files", it) }
             go()
             main.post { looks++ }
         }
@@ -367,8 +369,10 @@ class ChatUndo(
         begins: String?,
         inTime: () -> Boolean = { true },
         ready: () -> Unit = {},
+        /** Looks before it were to end first. */
+        asked: Long = System.currentTimeMillis(),
     ): Int {
-        val asked = System.currentTimeMillis()
+        val turn = System.currentTimeMillis()
         load()
         val first = index.isEmpty()
         // What's in a place it didn't look at before was there before.
@@ -403,14 +407,14 @@ class ChatUndo(
             index[path] = Entry(sure, held)
             touched = true
         }
-        for ((guest, host) in roots()) {
-            if (!host.isDirectory) {
+        val walks =
+            roots().mapNotNull { (guest, host) ->
                 // Not there now is not the same as emptied.
-                index.keys.filterTo(seen) { it.startsWith("$guest/") }
-                continue
+                if (!host.isDirectory) index.keys.filterTo(seen) { it.startsWith("$guest/") }
+                if (host.isDirectory) Walk(host.toPath(), guest, places.toSet(), top = true, inRepo = false).also(walkers::execute) else null
             }
-            for (it in walkers.invoke(Walk(host.toPath(), guest, places.toSet(), top = true, inRepo = false))) found(it.path, it.stamp, it.mtime, it.hold)
-        }
+        for (walk in walks) for (it in walk.join()) found(it.path, it.stamp, it.mtime, it.hold)
+        val slowest = walks.maxByOrNull { it.took }?.let { "${it.guest} ${it.took}" }
         for (path in index.keys.filter { it !in seen }) {
             val held = index.getValue(path).held
             if (held.kind != 'x' && !outside(path)) changes += Change(path, held, null)
@@ -432,7 +436,7 @@ class ChatUndo(
         val done = System.currentTimeMillis()
         if (done - asked >= ChatTimes.LONG_MS) {
             ChatTimes.keep(
-                "files ${done - asked} ms${if (begins != null) ", the message waited ${logged - asked}" else ""}: load ${began - asked}, walk ${walked - began - reading / 1_000_000}, " +
+                "files ${done - asked} ms${if (begins != null) ", the message waited ${logged - asked}" else ""}: queue ${turn - asked}, load ${began - turn}, walk ${walked - began - reading / 1_000_000} ($slowest), " +
                     "read ${reading / 1_000_000}, log ${logged - walked}, index ${done - logged}; ${changes.size} of ${index.size} changed",
             )
         }
@@ -454,27 +458,35 @@ class ChatUndo(
      */
     private inner class Walk(
         private val folder: Path,
-        private val guest: String,
+        val guest: String,
         private val mounts: Set<String>,
         private val top: Boolean,
         private val inRepo: Boolean,
     ) : RecursiveTask<List<Found>>() {
-        override fun compute(): List<Found> {
+        private val began = System.currentTimeMillis()
+
+        /** Of a place's, in ms. */
+        @Volatile var took = 0L
+            private set
+
+        override fun compute(): List<Found> = walk().also { took = System.currentTimeMillis() - began }
+
+        private fun walk(): List<Found> {
             val out = ArrayList<Found>()
             // Where another of them is mounted in Linux.
             if (!top && (ignored(guest) || guest in mounts)) return out
             if (!top && madeAgain(folder, guest)) return out.apply { add(Found(guest, "d", 0) { Held('d', 0, 0, "") }) }
-            val names = runCatching { Files.newDirectoryStream(folder).use { it.toList() } }.getOrNull() ?: return out
+            val names = runCatching { if (guest.startsWith(PHONE)) onPhone(folder) else inside(folder) }.getOrNull() ?: return out
             if (!top) out += Found(guest, "p", 0) { Held('p', 0, 0, "") }
             val repo = inRepo || !top && names.any { it.fileName.toString() == ".git" }
-            val inside = ArrayList<Walk>()
+            val deeper = ArrayList<Walk>()
             for (one in names) {
                 val path = guest + "/" + one.fileName
                 val attrs = runCatching { Files.readAttributes(one, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS) }.getOrNull() ?: continue
-                if (attrs.isDirectory) inside += Walk(one, path, mounts, false, repo) else file(one, path, attrs, repo)?.let(out::add)
+                if (attrs.isDirectory) deeper += Walk(one, path, mounts, false, repo) else file(one, path, attrs, repo)?.let(out::add)
             }
-            invokeAll(inside)
-            for (walk in inside) out += walk.rawResult
+            invokeAll(deeper)
+            for (walk in deeper) out += walk.rawResult
             return out
         }
 
@@ -501,6 +513,24 @@ class ChatUndo(
                 if (guest.startsWith(PHONE) && !Files.isWritable(file)) Held('x', 0, 0, "") else hold(file, about.size(), mtime, limit)
             }
         }
+    }
+
+    private fun inside(folder: Path): List<Path> = Files.newDirectoryStream(folder).use { it.toList() }
+
+    private class Listed(
+        val changed: Long,
+        val names: List<Path>,
+    )
+
+    private val listed = ConcurrentHashMap<Path, Listed>()
+
+    /** Android puts the list together anew each time, for longer than all else here takes: it's the same until the folder changes. */
+    private fun onPhone(folder: Path): List<Path> {
+        val changed = Files.getLastModifiedTime(folder).toMillis()
+        listed[folder]?.let { if (it.changed == changed) return it.names }
+        val names = inside(folder)
+        if (changed < System.currentTimeMillis() - SAME_MOMENT_MS) listed[folder] = Listed(changed, names) else listed.remove(folder)
+        return names
     }
 
     /** Its threads go when there's nothing to do for a while. */
@@ -648,7 +678,7 @@ class ChatUndo(
         private const val PHONE = "/sdcard"
 
         private const val WAIT_MS = 4_000L
-        private const val WALKERS = 6
+        private const val WALKERS = 8
         private const val AHEAD_MS = 15_000L
         private const val SAME_MOMENT_MS = 2_000L
         private const val DAY_MS = 24 * 3_600_000L
