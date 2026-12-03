@@ -41,7 +41,7 @@ import dev.omalauncher.ui.Palette
 @Composable
 internal fun Card(content: @Composable ColumnScope.() -> Unit) =
     Column(
-        Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(28.dp)).background(Container).padding(18.dp),
+        Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(28.dp)).background(Container).verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         content = content,
     )

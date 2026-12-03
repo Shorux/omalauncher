@@ -711,6 +711,8 @@ class ChatShots {
         val w = working()
         asks(w, "Bash", JSONObject().put("command", "rm -r ~/.cache/old-widgets").put("description", "Удалить старый кеш"), """[{"type":"addRules"}]""")
         shot("57-big-permission") { App() }
+        org.robolectric.RuntimeEnvironment.setQualifiers("+w320dp-h900dp")
+        shot("60-big-permission-taller") { App() }
         // The bottom of what's longer than the screen.
         org.robolectric.RuntimeEnvironment.setQualifiers("+w320dp-h1500dp")
         shot("58-big-plan-whole") { Over { PlanSheet(store, ChatPlan("morning", "Утренняя сводка", "Собери утреннюю сводку", days = emptySet())) {} } }
