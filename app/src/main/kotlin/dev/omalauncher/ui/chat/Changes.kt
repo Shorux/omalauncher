@@ -183,7 +183,7 @@ private fun ChangeRow(
                 ChatUndone.What.Deleted -> R.string.chat_made_deleted
                 else -> null
             }
-        if (what != null) BasicText(stringResource(what), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (change.what == ChatUndone.What.Created) Tone.good else Tone.bad))
+        if (what != null) BasicText(stringResource(what), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
     }
     Glyph(if (open) Mark.Up else Mark.Down, Faint, 14)
 }

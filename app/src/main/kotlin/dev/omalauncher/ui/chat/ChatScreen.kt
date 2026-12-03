@@ -125,6 +125,12 @@ fun ChatScreen(
                 }
             }
         }
+    val wanted = store.wanted
+    LaunchedEffect(wanted) {
+        wanted ?: return@LaunchedEffect
+        store.wanted = null
+        if (wanted.share) handOver(context, withContext(Dispatchers.IO) { store.file(wanted.path) }, share = true) else openFile(wanted.path)
+    }
     // Here, so the list is as it was left when a chat is closed.
     val search = rememberTextFieldState()
     val list = rememberLazyListState()

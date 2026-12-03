@@ -131,7 +131,7 @@ internal fun Composer(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 RoundButton(Mark.Plus, stringResource(R.string.chat_attach), Palette.foreground) { onAttach() }
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Option(stringResource(session.mode.label), toneOf(session.mode), onOptions)
+                    Option(stringResource(session.mode.label), if (session.mode == ChatMode.Plan) Tone.thought else Faint, onOptions)
                     Option(store.modelName(session.model), Faint, onOptions)
                 }
                 if (speech.available && (empty || speech.listening)) {
@@ -174,7 +174,7 @@ private fun Queued(
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         BasicText(
             buildAnnotatedString {
-                withStyle(SpanStyle(color = if (message.urgent) Tone.working else Tone.waiting)) { append(stringResource(if (message.urgent) R.string.chat_queued_now else R.string.chat_queued) + "  ") }
+                withStyle(SpanStyle(color = if (message.urgent) Tone.working else Faint)) { append(stringResource(if (message.urgent) R.string.chat_queued_now else R.string.chat_queued) + "  ") }
                 append(message.message.substringBefore(ChatThread.FILES_MARK))
             },
             Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { more = !more }.padding(vertical = 10.dp),
@@ -346,7 +346,7 @@ internal fun Options(
     onDismiss: () -> Unit,
 ) = Sheet(stringResource(R.string.chat_options), onDismiss) {
     SheetHeading(stringResource(R.string.chat_options_mode))
-    for (mode in ChatMode.entries) Choice(stringResource(mode.label), stringResource(mode.about), session.mode == mode, toneOf(mode)) { session.chooseMode(mode) }
+    for (mode in ChatMode.entries) Choice(stringResource(mode.label), stringResource(mode.about), session.mode == mode) { session.chooseMode(mode) }
     val current = store.models.firstOrNull { it.id == (session.model ?: "default") }
     val efforts = current?.efforts.orEmpty()
     if (efforts.isNotEmpty()) {

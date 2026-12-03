@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -18,18 +19,11 @@ import dev.omalauncher.R
 import dev.omalauncher.chat.ChatAsk
 import dev.omalauncher.chat.telegramAct
 import dev.omalauncher.chat.telegramFields
+import dev.omalauncher.chat.telegramWords
 import dev.omalauncher.ui.Palette
 
 @Composable
-internal fun telegramTitle(ask: ChatAsk): String? =
-    when (telegramAct(ask.tool)) {
-        "send_confirm" -> stringResource(R.string.chat_tg_send)
-        "press_confirm" -> stringResource(R.string.chat_tg_press)
-        "save_to_saved" -> stringResource(R.string.chat_tg_saved)
-        "save_draft" -> stringResource(R.string.chat_tg_draft)
-        "mark_read" -> stringResource(R.string.chat_tg_read)
-        else -> null
-    }
+internal fun telegramTitle(ask: ChatAsk): String? = telegramWords(LocalContext.current, ask)
 
 /** Fork: who gets what, each line wrapped, so that nothing is agreed to unseen. */
 @Composable

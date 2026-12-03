@@ -38,9 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import dev.omalauncher.R
-import dev.omalauncher.chat.ChatItem
-import dev.omalauncher.chat.ChatUndone
-import dev.omalauncher.chat.FileChange
 import dev.omalauncher.ui.files.isText
 import dev.omalauncher.ui.files.mimeOf
 import dev.omalauncher.voice.isImage
@@ -88,19 +85,6 @@ internal fun handOver(
     }
 }
 
-/** What Claude made for the user rather than for the work: what it sent, and what it put among the phone's files. */
-internal fun given(
-    turn: List<ChatItem>,
-): List<String> =
-    turn
-        .filterIsInstance<ChatItem.Tools>()
-        .flatMap { it.steps }
-        .filter { it.act?.what == SEND_FILE && !it.failed && it.result != null }
-        .flatMap { step -> step.detail.lines().filter { it.startsWith("/") } }
-
-internal fun createdFor(changes: List<FileChange>): List<String> = changes.filter { it.what == ChatUndone.What.Created && it.path.startsWith("/sdcard/") }.map { it.path }
-
-internal const val SEND_FILE = "SendUserFile"
 private const val MAX_CARDS = 6
 
 @Composable

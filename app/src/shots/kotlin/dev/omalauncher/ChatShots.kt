@@ -2,6 +2,9 @@ package dev.omalauncher
 
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
+import dev.omalauncher.chat.picked
+import dev.omalauncher.chat.labels
+import dev.omalauncher.chat.ChatQuestion
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.clip
@@ -137,6 +140,7 @@ class ChatShots {
             "branch" to ::branch,
             "compacted" to ::compacted,
             "notified" to ::notified,
+            "acted" to ::acted,
             "named" to ::named,
             "ready" to ::ready,
             "said" to ::said,
@@ -859,6 +863,118 @@ class ChatShots {
         answered(s)
         suggest(s, "Ещё раз")
         assertEquals(0, nm.activeNotifications.size)
+    }
+
+    /** What can be done in a notification, for each thing it can be of. */
+    private fun acted() {
+        val nm = context.getSystemService(android.app.NotificationManager::class.java)
+        nm.cancelAll()
+
+        fun now() = nm.activeNotifications.single().notification
+
+        fun messages() = android.app.Notification.MessagingStyle.Message.getMessagesFromBundleArray(now().extras.getParcelableArray(android.app.Notification.EXTRA_MESSAGES))
+
+        fun titles() = now().actions.map { it.title.toString() }
+
+        fun words(vararg parts: String) {
+            val text = messages().last().text.toString()
+            println("acted: " + text.replace("\n", " / ") + " " + titles())
+            for (part in parts) assertTrue(text, part in text)
+        }
+
+        fun type(text: String) {
+            val action = now().actions.last()
+            val filled = android.content.Intent()
+            android.app.RemoteInput.addResultsToIntent(action.remoteInputs, filled, android.os.Bundle().apply { putCharSequence(action.remoteInputs.single().resultKey, text) })
+            action.actionIntent.send(context, 0, filled)
+        }
+        val many = ChatQuestion("?", listOf("2" to "", "Два" to "", "Три" to ""), true)
+        assertEquals(listOf("2", "2, Три", "Два, Три", "5", "и то, и то"), listOf("2", "1 3", "2, 3", "5", "и то, и то").map { many.picked(it) })
+        assertEquals(listOf("Два", "Три"), many.labels("Два, Три"))
+        assertNull(many.labels("Своё"))
+        assertEquals("1 3", many.copy(many = false).picked("1 3"))
+
+        val s = working()
+        store.shown = false
+        val questions =
+            """{"questions":[{"question":"Какой размер?","options":[{"label":"4×2","description":"Шире"},{"label":"2×2","description":"Уже"}]},{"question":"Что показать?","multiSelect":true,"options":[{"label":"Ветер"},{"label":"Дождь"},{"label":"Влажность"}]},{"question":"Цвет?","options":[{"label":"Серый"},{"label":"Синий"},{"label":"Белый"}]}]}"""
+        asks(s, "AskUserQuestion", JSONObject(questions))
+        val ask = s.asks.single()
+        assertEquals(listOf("4×2", "2×2", "Свой ответ"), titles())
+        words("Вопрос 1 из 3", "Какой размер?", "1. 4×2 — Шире")
+        now().actions[1].actionIntent.send()
+        settle { ask.told.size == 1 }
+        assertEquals(listOf("Ответить"), titles())
+        words("Вопрос 2 из 3", "3. Влажность")
+        type("1, 3")
+        settle { ask.told.size == 2 }
+        assertEquals(listOf("2×2", "Ветер, Влажность"), ask.told.toList())
+        assertEquals(listOf("Серый", "Синий", "Белый"), now().actions.single().remoteInputs.single().choices.map { it.toString() })
+        // In the chat it goes on from there.
+        shot("87-question-told") { App() }
+        type("Синий")
+        settle { s.asks.isEmpty() && nm.activeNotifications.isEmpty() }
+
+        asks(s, "Bash", JSONObject().put("command", "rm -r ~/.cache/old-widgets").put("description", "Удалить старый кеш"))
+        assertEquals(listOf("Отклонить", "Разрешить", "Иначе"), titles())
+        words("Просит разрешения", "Удалить старый кеш", "rm -r")
+        val waits = now().color
+        type("Сначала покажи, что там")
+        settle { s.asks.isEmpty() && nm.activeNotifications.isEmpty() }
+        asks(s, "ExitPlanMode", JSONObject().put("plan", "## Что сделаю\n\n1. Увеличу температуру"))
+        assertEquals(listOf("Изменить"), titles())
+        words("Предлагает план", "Увеличу температуру")
+        s.asks.clear()
+
+        val until = this.now + 3 * 3_600_000L
+        s.read(JSONObject("""{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":${until / 1000},"rateLimitType":"five_hour"}}"""))
+        s.read(JSONObject("""{"type":"assistant","error":"rate_limit","message":{"content":[{"type":"text","text":"You've hit your session limit · resets 6pm (Asia/Tashkent)"}]}}"""))
+        s.read(JSONObject("""{"type":"result","is_error":true,"result":"You've hit your session limit · resets 6pm (Asia/Tashkent)"}"""))
+        assertEquals(1, titles().size)
+        words("закончился")
+        now().actions[0].actionIntent.send()
+        settle { store.schedule.goOnOf(WORK) != null }
+        assertEquals(listOf("Не продолжать"), titles())
+        words("закончился", "Продолжит сам")
+        now().actions[0].actionIntent.send()
+        settle { store.schedule.goOnOf(WORK) == null }
+        assertEquals(1, titles().size)
+
+        val w = working()
+        store.shown = false
+        w.ended(1, "broken pipe")
+        assertEquals(listOf("Продолжить", "Ответить"), titles())
+        words("Прервался", "broken pipe")
+        assertTrue(now().color != waits)
+
+        val home = File(context.filesDir, "arch/root/claude").apply { mkdirs() }
+        File(home, "Отчёт.pdf").writeBytes(ByteArray(10))
+        android.graphics.Bitmap.createBitmap(40, 30, android.graphics.Bitmap.Config.ARGB_8888).let { b -> File(home, "График.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+
+        fun gives(vararg names: String) {
+            stream(s, """{"type":"message_start"}""")
+            s.read(JSONObject().put("type", "assistant").put("message", JSONObject().put("content", JSONArray().put(JSONObject().put("type", "tool_use").put("id", "f" + names[0]).put("name", "SendUserFile").put("input", JSONObject().put("files", JSONArray(names.map { "/root/claude/$it" })))))))
+            s.read(JSONObject().put("type", "user").put("message", JSONObject().put("content", JSONArray().put(JSONObject().put("type", "tool_result").put("tool_use_id", "f" + names[0]).put("content", "ok")))))
+            s.read(JSONObject().put("type", "result").put("result", "Готово, посмотри."))
+        }
+        gives("Отчёт.pdf", "нет.pdf")
+        settle { titles().size == 3 }
+        assertEquals(listOf("Открыть", "Поделиться", "Ответить"), titles())
+        words("Готово, посмотри.", "📎 Отчёт.pdf")
+        assertEquals("/root/claude/Отчёт.pdf", shadowOf(now().actions[0].actionIntent).savedIntent.getStringExtra("file"))
+        assertTrue(shadowOf(now().actions[1].actionIntent).savedIntent.getBooleanExtra("share", false))
+        s.items.add(ChatItem.User(-20, "И график"))
+        gives("График.png")
+        settle { messages().size == 2 }
+        assertEquals("image/png", messages()[0].dataMimeType)
+        assertEquals("Ответить", titles().last())
+        s.items.add(ChatItem.User(-21, "И всё вместе"))
+        gives("График.png", "Отчёт.pdf")
+        settle { "📎" in messages().last().text }
+        assertEquals(listOf("Ответить"), titles())
+        words("График.png, Отчёт.pdf")
+        nm.cancelAll()
+        store.shown = true
     }
 
     /** Notifications from the little app (claude/), with its own code beside the launcher's. */

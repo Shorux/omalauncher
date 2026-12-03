@@ -214,11 +214,17 @@ class ChatSchedule(
     fun goOnAt(
         session: ChatSession,
         until: Long,
+    ) = goOnAt(session.id ?: return, session.title, session.cwd, until)
+
+    fun goOnAt(
+        id: String,
+        name: String,
+        cwd: String,
+        until: Long,
     ) {
-        val id = session.id ?: return
         val time = at(until + 60_000L)
-        val title = context.getString(R.string.chat_go_on_title, session.title.ifEmpty { context.getString(R.string.chat_new) })
-        put(ChatPlan(GO_ON + id.take(8), title, context.getString(R.string.chat_continue_message), session.cwd, ChatPlan.Repeat.Once, time.toLocalTime().withSecond(0).withNano(0), date = time.toLocalDate(), chat = id))
+        val title = context.getString(R.string.chat_go_on_title, name.ifEmpty { context.getString(R.string.chat_new) })
+        put(ChatPlan(GO_ON + id.take(8), title, context.getString(R.string.chat_continue_message), cwd, ChatPlan.Repeat.Once, time.toLocalTime().withSecond(0).withNano(0), date = time.toLocalDate(), chat = id))
     }
 
     /** It went on, or isn't to. */

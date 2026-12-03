@@ -374,4 +374,11 @@
     <string name="chat_does_send">отправляет</string>
     <string name="chat_quoted">«%1$s»</string>
     <string name="chat_does_save">сохраняет</string>
+    <string name="chat_notify_plan">предлагает план</string>
+    <string name="chat_notify_of">Вопрос %1$d из %2$d</string>
+    <string name="chat_notify_number">Номер или свой ответ</string>
+    <string name="chat_notify_numbers">Номера через запятую или свой ответ</string>
+    <string name="chat_notify_change">Изменить</string>
+    <string name="chat_notify_else">Иначе</string>
+    <string name="chat_notify_open">Открыть</string>
 </resources>

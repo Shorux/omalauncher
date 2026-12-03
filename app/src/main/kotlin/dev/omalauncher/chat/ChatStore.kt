@@ -4,16 +4,13 @@ import dev.omalauncher.linux.shellQuote
 import dev.omalauncher.linux.run
 import dev.omalauncher.upgrade.writeAtomically
 import dev.omalauncher.system.registerNotExported
-import android.os.Build
 import android.content.IntentFilter
 import android.content.Intent
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Context
-import android.graphics.drawable.Icon
 import android.os.Handler
 import android.os.Looper
 import android.system.Os
@@ -26,8 +23,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.FileProvider
 import androidx.core.content.edit
-import dev.omalauncher.ChatActivity
 import dev.omalauncher.R
 import dev.omalauncher.linux.Proot
 import dev.omalauncher.linux.statFields
@@ -692,7 +689,7 @@ class ChatStore(
         if (cut.isEmpty()) return
         files.execute {
             val chats = transcripts().filter { it.name.removeSuffix(".jsonl") in cut }.mapNotNull(::describe)
-            main.post { for (chat in chats) post(chat.id, chat.title, context.getString(R.string.chat_notify_cut), context.getString(R.string.chat_cut), null, goOn = true) }
+            main.post { for (chat in chats) post(ChatNotice(chat.id, chat.title, ChatNotice.What.Cut, context.getString(R.string.chat_cut), cwd = chat.cwd)) }
         }
     }
 
@@ -831,30 +828,74 @@ class ChatStore(
 
     internal fun tell(
         session: ChatSession,
-        what: String,
-        text: String?,
+        what: ChatNotice.What,
+        text: String? = null,
         ask: ChatAsk? = null,
-        answer: Boolean = false,
+        until: Long = 0,
     ) {
+        val id = session.id
+        told -= id
         if (shown && current === session) return
-        session.id?.let {
-            read(it, false)
-            if (answer) answers[it] = Triple(session.title, what, text) else answers -= it
+        val notice = ChatNotice(id, session.title, what, text, ask, until, cwd = session.cwd)
+        if (id != null) {
+            read(id, false)
+            told[id] = notice
         }
-        post(session.id, session.title, what, text, ask)
+        post(notice)
     }
 
-    /** Answers told of last, by chat. */
-    private val answers = HashMap<String, Triple<String, String, String?>>()
+    fun tells(id: String) = id in told
 
-    /** It comes a moment after the answer: added to its notification, if that's still there, without another sound. */
+    /** Told of last, by chat. */
+    private val told = HashMap<String?, ChatNotice>()
+
+    /** What comes a moment after an answer is added to its notification, if that's still there, without another sound. */
+    private fun add(
+        id: String,
+        change: (ChatNotice) -> ChatNotice,
+    ) {
+        val notice = told[id]?.takeIf { it.what == ChatNotice.What.Done } ?: return
+        change(notice).let {
+            told[id] = it
+            post(it, again = true)
+        }
+    }
+
     internal fun tellSuggested(
         id: String,
         words: String,
     ) {
-        val (title, what, text) = answers.remove(id) ?: return
-        if (suggests) post(id, title, what, text, null, suggested = words)
+        if (suggests) add(id) { it.copy(suggested = words) }
     }
+
+    internal fun tellFiles(
+        id: String,
+        paths: List<String>,
+    ) {
+        if (paths.isEmpty() || id !in told) return
+        files.execute {
+            val there = paths.distinct().filter { file(it) != null }
+            val picture =
+                there.singleOrNull()?.takeIf { isImage(it) }?.let { path ->
+                    runCatching { FileProvider.getUriForFile(context, context.packageName + ".files", file(path)!!) }.getOrNull()
+                }
+            if (there.isNotEmpty()) {
+                main.post {
+                    // Android lets it show the picture only if it may read it itself.
+                    if (picture != null) runCatching { context.grantUriPermission(ChatName.PACKAGE, picture, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                    add(id) { it.copy(files = there, picture = picture) }
+                }
+            }
+        }
+    }
+
+    /** A file to open or share, from a notification. */
+    internal class Wanted(
+        val path: String,
+        val share: Boolean,
+    )
+
+    internal var wanted by mutableStateOf<Wanted?>(null)
 
     internal val face = ChatFace(context)
 
@@ -863,77 +904,20 @@ class ChatStore(
 
     /** There's nothing left to tell of the chat [id]. */
     private fun hush(id: String) {
-        context.getSystemService(NotificationManager::class.java).cancel(CHANNEL, id.hashCode())
+        told -= id
+        context.getSystemService(NotificationManager::class.java).cancel(ChatNotice.CHANNEL, id.hashCode())
         name.cancel(id.hashCode())
     }
 
     private fun post(
-        id: String?,
-        title: String,
-        what: String,
-        text: String?,
-        ask: ChatAsk?,
-        goOn: Boolean = false,
-        suggested: String? = null,
+        notice: ChatNotice,
+        again: Boolean = false,
     ) {
-        val code = id.hashCode()
-        val open = PendingIntent.getActivity(context, code, ChatActivity.intent(context, id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        // Nothing is sent that wasn't there to read: what a button has no room for is in the text, which is shorter then.
-        val onButton = suggested != null && suggested.length <= BUTTON
-        val said = text?.let { if (ask != null) it.trim().take(NOTIFIED) else if (suggested == null || onButton) plainStart(it, NOTIFIED) else plainStart(it, NOTIFIED - suggested.length.coerceAtMost(NOTIFIED / 2)).lines().take(4).joinToString("\n") }
-        val body = listOfNotNull(said?.ifEmpty { null }, suggested?.takeUnless { onButton }?.let { context.getString(R.string.chat_notify_suggested, it) }).joinToString("\n\n").ifEmpty { null }
-        val name = title.ifEmpty { context.getString(R.string.chat_new) }
-        // An answer speaks for itself.
-        val first = what.replaceFirstChar { it.uppercase() }
-        val words = if (what == context.getString(R.string.chat_notify_done)) body ?: first else listOfNotNull(first, body).joinToString("\n")
-        val n =
-            Notification
-                .Builder(context, CHANNEL)
-                .setSmallIcon(Icon.createWithBitmap(face.mark))
-                .setColor(CLAUDE)
-                .setCategory(Notification.CATEGORY_MESSAGE)
-                .setStyle(Notification.MessagingStyle(face.user).setConversationTitle(name).setGroupConversation(false).addMessage(words, System.currentTimeMillis(), face.claude(face.avatar(id, name))))
-                .setContentIntent(open)
-                .setAutoCancel(true)
-                // Or Android counts the suggestion that comes after an answer as another message.
-                .setOnlyAlertOnce(true)
-                // It takes a version's number for a link to open.
-                .setAllowSystemGeneratedContextualActions(false)
-        if (id != null) n.setShortcutId(id)
-        if (ask != null && id != null) {
-            answerer
-            for (allow in listOf(false, true)) {
-                val intent = Intent(ANSWER).setPackage(context.packageName).putExtra("id", id).putExtra("ask", ask.id).putExtra("allow", allow)
-                val send = PendingIntent.getBroadcast(context, code * 2 + (if (allow) 1 else 0), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                val action = Notification.Action.Builder(null, context.getString(if (allow) R.string.chat_allow else R.string.chat_deny), send)
-                // Not for whoever picks up a locked phone.
-                if (allow && Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
-                n.addAction(action.build())
-            }
-        }
-        if (goOn && id != null) {
-            val go = PendingIntent.getActivity(context, code + 1, ChatActivity.intent(context, id, goOn = true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            n.addAction(Notification.Action.Builder(null, context.getString(R.string.chat_continue), go).build())
-        }
-        // An answer takes the next words right there; what it waits for leave with takes buttons.
-        if (ask == null && id != null && this.open.none { it.id == id && it.asks.isNotEmpty() }) {
-            answerer
-            if (suggested != null) {
-                val intent = Intent(SUGGESTION).setPackage(context.packageName).putExtra("id", id).putExtra(WORDS, suggested)
-                val send = PendingIntent.getBroadcast(context, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                val action = Notification.Action.Builder(null, if (onButton) suggested else context.getString(R.string.chat_notify_send), send)
-                if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
-                n.addAction(action.build())
-            }
-            val words = RemoteInput.Builder(WORDS).setLabel(context.getString(R.string.chat_message)).build()
-            val intent = Intent(REPLY).setPackage(context.packageName).putExtra("id", id)
-            val send = PendingIntent.getBroadcast(context, code, intent, (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0) or PendingIntent.FLAG_UPDATE_CURRENT)
-            val action = Notification.Action.Builder(null, context.getString(R.string.chat_reply), send).addRemoteInput(words)
-            if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
-            n.addAction(action.build())
-        }
-        val whole = n.build()
-        this.name.post(code, whole, id, name, again = suggested != null) { postHere(code, whole, id, name, again = suggested != null) }
+        answerer
+        val code = notice.id.hashCode()
+        val name = notice.title.ifEmpty { context.getString(R.string.chat_new) }
+        val n = notice.build(context, face)
+        this.name.post(code, n, notice.id, name, again) { postHere(code, n, notice.id, name, again) }
     }
 
     /** From the launcher itself. [again]: in place of the one before, if that's still there. */
@@ -945,30 +929,64 @@ class ChatStore(
         again: Boolean,
     ) {
         val nm = context.getSystemService(NotificationManager::class.java)
-        if (!nm.areNotificationsEnabled() || again && nm.activeNotifications.none { it.tag == CHANNEL && it.id == code }) return
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.chat_name), NotificationManager.IMPORTANCE_HIGH))
+        if (!nm.areNotificationsEnabled() || again && nm.activeNotifications.none { it.tag == ChatNotice.CHANNEL && it.id == code }) return
+        nm.createNotificationChannel(NotificationChannel(ChatNotice.CHANNEL, context.getString(R.string.chat_name), NotificationManager.IMPORTANCE_HIGH))
         if (id != null) face.publish(id, title)
         // A new answer is heard, in place of one not read yet too.
-        if (!again) nm.cancel(CHANNEL, code)
-        nm.notify(CHANNEL, code, n)
+        if (!again) nm.cancel(ChatNotice.CHANNEL, code)
+        nm.notify(ChatNotice.CHANNEL, code, n)
     }
 
     private val answerer by lazy {
-        context.registerNotExported(IntentFilter(ANSWER).apply { listOf(REPLY, SUGGESTION).forEach(::addAction) }) { intent ->
-            val id = intent.getStringExtra("id") ?: return@registerNotExported
-            hush(id)
-            if (intent.action != ANSWER) {
-                val suggested = intent.getStringExtra(WORDS).takeIf { intent.action == SUGGESTION }
-                // Something else was said meanwhile.
-                if (suggested != null && suggested != prefs.getString(SUGGESTED + id, null)?.substringAfter('\n')) return@registerNotExported
-                // The launcher may have begun anew since.
-                sayIn(id, suggested ?: RemoteInput.getResultsFromIntent(intent)?.getCharSequence(WORDS)?.toString().orEmpty(), hush = false)
-                read(id, true)
-                return@registerNotExported
+        context.registerNotExported(IntentFilter(ChatNotice.ACTION)) { intent ->
+            val id = intent.getStringExtra(ChatNotice.ID) ?: return@registerNotExported
+            val does = ChatNotice.Does.entries.firstOrNull { it.name == intent.getStringExtra(ChatNotice.DOES) } ?: return@registerNotExported
+            val words = intent.getStringExtra(ChatNotice.WORDS) ?: RemoteInput.getResultsFromIntent(intent)?.getCharSequence(ChatNotice.WORDS)?.toString().orEmpty()
+            act(id, does, words, intent)
+        }
+    }
+
+    /** A notification's button was touched; the launcher may have begun anew since. */
+    private fun act(
+        id: String,
+        does: ChatNotice.Does,
+        words: String,
+        intent: Intent,
+    ) {
+        if (does == ChatNotice.Does.Later || does == ChatNotice.Does.NotLater) {
+            val title = intent.getStringExtra(ChatNotice.TITLE).orEmpty()
+            val cwd = intent.getStringExtra(ChatNotice.CWD).orEmpty()
+            val until = intent.getLongExtra(ChatNotice.UNTIL, 0)
+            val later = does == ChatNotice.Does.Later
+            if (later) schedule.goOnAt(id, title, cwd, until) else schedule.dropGoOn(id)
+            val notice = (told[id]?.takeIf { it.what == ChatNotice.What.Limit } ?: ChatNotice(id, title, ChatNotice.What.Limit, until = until, cwd = cwd)).copy(planned = later)
+            told[id] = notice
+            return post(notice, again = true)
+        }
+        val session = open.firstOrNull { it.id == id }
+        val ask = session?.asks?.firstOrNull { it.id == intent.getStringExtra(ChatNotice.ASK) }
+        if (does == ChatNotice.Does.Say && session != null && ask != null && ask.questions.isNotEmpty() && words.isNotBlank()) {
+            // Answered in the chat meanwhile.
+            if (intent.getIntExtra(ChatNotice.AT, 0) != ask.told.size) return
+            ask.told += ask.questions[ask.told.size].picked(words)
+            if (ask.told.size < ask.questions.size) return post(ChatNotice(id, session.title, ChatNotice.What.Question, ask = ask, cwd = session.cwd), again = true)
+        }
+        hush(id)
+        read(id, true)
+        when (does) {
+            ChatNotice.Does.Reply -> sayIn(id, words, hush = false)
+            // Unless something else was said meanwhile.
+            ChatNotice.Does.Suggestion -> if (words == prefs.getString(SUGGESTED + id, null)?.substringAfter('\n')) sayIn(id, words, hush = false)
+            ChatNotice.Does.GoOn -> sayIn(id, context.getString(R.string.chat_continue_message), hush = false)
+            else -> {
+                if (session == null || ask == null) return
+                when {
+                    does == ChatNotice.Does.Allow -> session.allow(ask, always = false)
+                    does == ChatNotice.Does.Deny || words.isBlank() -> session.deny(ask)
+                    ask.questions.isEmpty() -> session.deny(ask, words)
+                    else -> session.answer(ask, ask.questions.mapIndexed { i, q -> q.question to ask.told[i] }.toMap())
+                }
             }
-            val session = open.firstOrNull { it.id == id } ?: return@registerNotExported
-            val ask = session.asks.firstOrNull { it.id == intent.getStringExtra("ask") } ?: return@registerNotExported
-            if (intent.getBooleanExtra("allow", false)) session.allow(ask, always = false) else session.deny(ask)
         }
     }
 
@@ -979,21 +997,11 @@ class ChatStore(
         const val PINS = "pins"
         const val DRAFT = "draft:"
         const val WORKING = "working"
-        const val WORDS = "words"
-        const val ANSWER = "dev.omalauncher.CHAT_ANSWER"
         const val OPTIONS = "options:"
         const val LIMITS = "limits"
         const val UNREAD = "unread"
         const val SCALE = "textScale"
         val SKIPPED = setOf("node_modules", "build", "target", "dist", "__pycache__", "venv")
-        const val SUGGESTION = "dev.omalauncher.CHAT_SUGGESTION"
-
-        /** So many letters fit on a notification's button beside another. */
-        const val BUTTON = 22
-
-        /** Its picture's color. */
-        const val CLAUDE = 0xFFD97757.toInt()
-        const val REPLY = "dev.omalauncher.CHAT_REPLY"
         const val THOUGHTS = "thoughts"
         const val SHOW_THOUGHTS = "showThoughts"
         const val MODELS = "models"
@@ -1002,7 +1010,6 @@ class ChatStore(
 
         /** For the terminal, or with a place of their own here. */
         val OTHERS = setOf("clear", "color", "config", "effort", "focus", "heapdump", "model", "output-style", "rename", "workflow-launch-exec", "design-consent", "design-revoke")
-        const val CHANNEL = "chat"
         const val WORK_DIR = "${Proot.GUEST_HOME}/claude"
         const val MAX_CHATS = 80
         const val HEAD_LINES = 60

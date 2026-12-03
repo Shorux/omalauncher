@@ -351,7 +351,6 @@ internal fun Choice(
     title: String,
     about: String?,
     on: Boolean,
-    tone: Color? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -359,10 +358,7 @@ internal fun Choice(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (tone != null) Spot(tone)
-                BasicText(title, style = Sans.copy(fontWeight = FontWeight.Medium))
-            }
+            BasicText(title, style = Sans.copy(fontWeight = FontWeight.Medium))
             if (!about.isNullOrEmpty()) BasicText(about, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
         }
         if (on) Glyph(Mark.Check, Palette.accent, 18)

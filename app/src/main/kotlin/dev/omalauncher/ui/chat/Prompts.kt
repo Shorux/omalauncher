@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
 import dev.omalauncher.chat.ChatAsk
 import dev.omalauncher.chat.ChatSession
+import dev.omalauncher.chat.labels
 import dev.omalauncher.chat.telegramAct
 import dev.omalauncher.ui.Palette
 
@@ -101,9 +102,11 @@ internal fun Questions(
     session: ChatSession,
     ask: ChatAsk,
 ) {
-    val picks = remember { mutableStateMapOf<Int, List<String>>() }
-    var at by remember { mutableStateOf(0) }
-    val others = ask.questions.map { rememberTextFieldState() }
+    // Some may have been answered in the notification.
+    val told = remember { ask.told.mapIndexed { i, said -> i to ask.questions[i].labels(said) } }
+    val picks = remember { mutableStateMapOf<Int, List<String>>().apply { for ((i, labels) in told) if (labels != null) put(i, labels) } }
+    var at by remember { mutableStateOf(told.size.coerceAtMost(ask.questions.lastIndex)) }
+    val others = ask.questions.mapIndexed { i, _ -> rememberTextFieldState(if (told.getOrNull(i)?.second == null) ask.told.getOrNull(i).orEmpty() else "") }
     val q = ask.questions[at]
     val picked = picks[at].orEmpty()
     val other = others[at]

@@ -64,6 +64,9 @@ class ChatAsk(
 
     /** A notification shows only so much: what's longer is agreed to in the chat. */
     internal val fitsNotification = telegramAct(tool) == null || detail.length <= NOTIFIED
+
+    /** Answers to the first of [questions], given in a notification. */
+    internal val told = ArrayList<String>()
 }
 
 enum class ChatMode(
@@ -1185,10 +1188,29 @@ class ChatSession(
         measure()
         val hushed = hush && !ev.optBoolean("is_error")
         hush = false
-        if (!wasStopped && !hushed && !said.trimStart().startsWith(ChatPlan.QUIET)) if (limit != null) store.tell(this, context.getString(R.string.chat_notify_limit), (items.lastOrNull() as? ChatItem.Note)?.text ?: limit) else store.tell(this, context.getString(R.string.chat_notify_done), said, answer = true)
+        if (!wasStopped && !hushed && !said.trimStart().startsWith(ChatPlan.QUIET)) {
+            val note = items.lastOrNull() as? ChatItem.Note
+            when {
+                limit != null -> store.tell(this, ChatNotice.What.Limit, note?.text ?: limit, until = note?.until ?: 0)
+                ev.optBoolean("is_error") -> store.tell(this, ChatNotice.What.Cut, said.ifEmpty { note?.text.orEmpty() })
+                else -> {
+                    store.tell(this, ChatNotice.What.Done, said)
+                    tellFiles()
+                }
+            }
+        }
         store.refresh()
         scheduleIdle()
         sayAfterStop()
+    }
+
+    /** What it made for the user is known once the files have been looked at. */
+    private fun tellFiles() {
+        val id = id?.takeIf(store::tells) ?: return
+        val turn = turns(items.toList()).lastOrNull() ?: return
+        val uuid = (turn.first() as? ChatItem.User)?.uuid.orEmpty()
+        val sent = given(turn)
+        store.undo.did(setOf(uuid), named(turn)) { found, known -> store.tellFiles(id, sent + if (uuid in known) createdFor(and(found, changes(turn))) else emptyList()) }
     }
 
     private fun ask(ev: JSONObject) {
@@ -1215,7 +1237,7 @@ class ChatSession(
             }
         val ask = ChatAsk(requestId, chatAct(tool, input), tool, toolDetail(tool, input), questions, input, req.optJSONArray("permission_suggestions") ?: JSONArray())
         asks += ask
-        store.tell(this, context.getString(if (questions.isEmpty()) R.string.chat_notify_permission else R.string.chat_notify_question), questions.firstOrNull()?.question ?: ask.detail, ask.takeIf { questions.isEmpty() && tool != "ExitPlanMode" && it.fitsNotification })
+        store.tell(this, if (questions.isNotEmpty()) ChatNotice.What.Question else if (tool == "ExitPlanMode") ChatNotice.What.Plan else ChatNotice.What.Permission, ask = ask)
     }
 
     private val idle = Runnable { if (!busy && asks.isEmpty() && tasks.isEmpty()) end() }
@@ -1288,7 +1310,7 @@ class ChatSession(
         val goesOn = code == KILLED && id != null && System.currentTimeMillis() - wentOnAt > GO_ON_EVERY
         val text = if (goesOn) context.getString(R.string.chat_killed_goes_on) else if (killed) context.getString(R.string.chat_killed) else why.takeLast(500)
         talk.note(if (crowded) text + "\n\n" + context.getString(R.string.chat_killed_crowded) else text, error = true, canContinue = !goesOn, crowded = crowded)
-        if (!goesOn) return store.tell(this, context.getString(R.string.chat_notify_cut), null)
+        if (!goesOn) return store.tell(this, ChatNotice.What.Cut, if (crowded) context.getString(R.string.chat_killed_crowded) else if (killed) null else why.takeLast(300))
         wentOnAt = System.currentTimeMillis()
         val before = said
         main.postDelayed({ if (said == before && !busy && !busyElsewhere && this in store.open) goOn() }, GO_ON_MS)

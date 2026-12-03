@@ -55,11 +55,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
-import dev.omalauncher.chat.ChatConnector
 import dev.omalauncher.chat.ChatItem
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStep
 import dev.omalauncher.chat.soon
+import dev.omalauncher.chat.stepWords
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.ui.decodeSampled
 import dev.omalauncher.voice.Act
@@ -215,50 +215,7 @@ private fun Small(
 ) = Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 12.dp)) { BasicText(text, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = color)) }
 
 @Composable
-internal fun stepLabel(act: Act): String {
-    ChatConnector.of(act.what)?.let { connector ->
-        val does =
-            when (connector.does) {
-                ChatConnector.Does.Find -> stringResource(R.string.chat_does_find)
-                ChatConnector.Does.Look -> stringResource(R.string.chat_does_look)
-                ChatConnector.Does.Create -> stringResource(R.string.chat_does_create)
-                ChatConnector.Does.Save -> stringResource(R.string.chat_does_save)
-                ChatConnector.Does.Edit -> stringResource(R.string.chat_does_edit)
-                ChatConnector.Does.Delete -> stringResource(R.string.chat_does_delete)
-                ChatConnector.Does.Send -> stringResource(R.string.chat_does_send)
-                null -> connector.tool
-            }
-        return connector.name + ": " + does + if (connector.about.isEmpty()) "" else " " + stringResource(R.string.chat_quoted, connector.about)
-    }
-    val own =
-        when (act.what) {
-            "AskUserQuestion" -> R.string.chat_step_question
-            "ExitPlanMode", "EnterPlanMode" -> R.string.chat_step_plan_ready
-            "ToolSearch" -> R.string.chat_step_tools
-            "Monitor", "TaskOutput" -> R.string.chat_step_watch
-            "TaskStop" -> R.string.chat_step_task_stop
-            "SendMessage" -> R.string.chat_step_message
-            SEND_FILE -> R.string.chat_step_file
-            else -> null
-        }.takeIf { act.verb == Act.Verb.Tool }
-    val verb =
-        stringResource(
-            when (act.verb) {
-                Act.Verb.Run -> R.string.chat_step_run
-                Act.Verb.Read -> R.string.chat_step_read
-                Act.Verb.Write -> R.string.chat_step_write
-                Act.Verb.Edit -> R.string.chat_step_edit
-                Act.Verb.Delete -> R.string.chat_step_delete
-                Act.Verb.Search -> R.string.chat_step_search
-                Act.Verb.SearchWeb -> R.string.chat_step_web
-                Act.Verb.Subtask -> R.string.chat_step_subtask
-                Act.Verb.Plan -> R.string.chat_step_plan
-                Act.Verb.Tool -> own ?: R.string.chat_step_tool
-            },
-        )
-    // What a command is run for says it all.
-    return if (act.what.isEmpty() || own != null) verb else if (act.verb == Act.Verb.Run) act.what.replaceFirstChar { it.uppercase() } else "$verb: ${act.what}"
-}
+internal fun stepLabel(act: Act): String = stepWords(LocalContext.current, act)
 
 /** Thoughts and tool calls, as they come while Claude works and folded to a line after. */
 @Composable

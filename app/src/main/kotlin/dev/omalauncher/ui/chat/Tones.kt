@@ -7,7 +7,6 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
-import dev.omalauncher.chat.ChatMode
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.ui.ThemePalette
 
@@ -76,17 +75,8 @@ internal object Tone {
     }
 }
 
-/** Of a limit, or the context. */
-internal fun fullness(percent: Int) = if (percent >= 85) Tone.bad else if (percent >= 60) Tone.waiting else Tone.good
-
-@Composable
-internal fun toneOf(mode: ChatMode) =
-    when (mode) {
-        ChatMode.Ask -> Faint
-        ChatMode.Edits -> Tone.working
-        ChatMode.Auto -> Tone.waiting
-        ChatMode.Plan -> Tone.thought
-    }
+/** Of a limit, or the context; with room left it says nothing, as all that is well: too many colors say nothing either. */
+internal fun fullness(percent: Int) = if (percent >= 85) Tone.bad else if (percent >= 60) Tone.waiting else Palette.accent
 
 /** What a file is shows before its name is read. */
 @Composable

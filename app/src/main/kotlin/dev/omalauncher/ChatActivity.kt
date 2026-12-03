@@ -3,6 +3,7 @@ package dev.omalauncher
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.ui.chat.ChatScreen
 import dev.omalauncher.ui.settings.SettingsPage
 
@@ -43,6 +44,7 @@ class ChatActivity : InstantActivity() {
         }
         val id = intent.getStringExtra(EXTRA_ID) ?: return
         if (id == NEW) runtime.chats.openNew() else runtime.chats.openId(id, intent.getBooleanExtra(EXTRA_GO_ON, false))
+        intent.getStringExtra(EXTRA_FILE)?.let { runtime.chats.wanted = ChatStore.Wanted(it, intent.getBooleanExtra(EXTRA_SHARE, false)) }
     }
 
     override fun onStart() {
@@ -58,20 +60,26 @@ class ChatActivity : InstantActivity() {
     companion object {
         private const val EXTRA_ID = "id"
         private const val EXTRA_GO_ON = "goOn"
+        private const val EXTRA_FILE = "file"
+        private const val EXTRA_SHARE = "share"
 
         const val NEW = "new"
 
-        /** [id]: a session's, [NEW], or none for where it was left. */
+        /** [id]: a session's, [NEW], or none for where it was left. [file]: opened or shared over it. */
         fun intent(
             context: Context,
             id: String? = null,
             goOn: Boolean = false,
+            file: String? = null,
+            share: Boolean = false,
         ): Intent =
             Intent(context, ChatActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 // Android tells pending intents apart by this, not by extras.
-                .setAction(if (goOn) "goOn" else null)
+                .setAction(if (goOn) "goOn" else if (file != null) (if (share) "share" else "file") else null)
                 .putExtra(EXTRA_ID, id)
                 .putExtra(EXTRA_GO_ON, goOn)
+                .putExtra(EXTRA_FILE, file)
+                .putExtra(EXTRA_SHARE, share)
     }
 }

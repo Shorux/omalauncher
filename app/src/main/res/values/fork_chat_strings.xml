@@ -360,4 +360,11 @@
     <string name="chat_does_send">sends</string>
     <string name="chat_quoted">“%1$s”</string>
     <string name="chat_does_save">saves</string>
+    <string name="chat_notify_plan">has a plan</string>
+    <string name="chat_notify_of">Question %1$d of %2$d</string>
+    <string name="chat_notify_number">A number, or your own answer</string>
+    <string name="chat_notify_numbers">Numbers with commas, or your own answer</string>
+    <string name="chat_notify_change">Change it</string>
+    <string name="chat_notify_else">Instead</string>
+    <string name="chat_notify_open">Open</string>
 </resources>

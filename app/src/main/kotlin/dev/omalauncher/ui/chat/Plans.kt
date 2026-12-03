@@ -277,7 +277,7 @@ internal fun PlanSheet(
         Choice(stringResource(R.string.chat_options), listOf(stringResource(plan.mode.label), store.modelName(plan.model), folderName(plan.folder)).joinToString(" · "), false) { how = !how }
         if (how) {
             SheetHeading(stringResource(R.string.chat_options_mode))
-            for (mode in ChatMode.entries) Choice(stringResource(mode.label), stringResource(mode.about), plan.mode == mode, toneOf(mode)) { plan = plan.copy(mode = mode) }
+            for (mode in ChatMode.entries) Choice(stringResource(mode.label), stringResource(mode.about), plan.mode == mode) { plan = plan.copy(mode = mode) }
             SheetHeading(stringResource(R.string.chat_options_model))
             Chips {
                 Chip(stringResource(R.string.chat_model_default), plan.model == null) { plan = plan.copy(model = null) }
