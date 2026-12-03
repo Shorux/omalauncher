@@ -158,6 +158,8 @@ class ChatShots {
             "telegramLong" to ::telegramLong,
             "listed" to ::listed,
             "plansKept" to ::plansKept,
+            "delivered" to ::delivered,
+            "asking" to ::asking,
             // The last: it changes the screen.
             "biggest" to ::biggest,
             "listedBig" to ::listedBig,
@@ -1145,7 +1147,9 @@ class ChatShots {
         s.send()
         settle { store.current !== s && !store.current!!.busy }
         val b = store.current!!
-        assertEquals(listOf(first.text, "А температуру сделай мельче"), b.items.filterIsInstance<ChatItem.User>().map { it.text })
+        // There's no Claude to read it, so it's in that chat's field.
+        assertEquals(listOf(first.text), b.items.filterIsInstance<ChatItem.User>().map { it.text })
+        assertEquals("А температуру сделай мельче", b.draft.text.toString())
         assertEquals(was, s.items.size)
         assertTrue(second.after in store.transcript(b.id!!)!!.readText())
     }
@@ -1244,9 +1248,10 @@ class ChatShots {
         assertEquals(listOf("Подними влажность", "Ответить"), now().actions.map { it.title })
         assertTrue(now().flags and android.app.Notification.FLAG_ONLY_ALERT_ONCE != 0)
         now().actions[0].actionIntent.send()
-        settle { (s.items.last { it is ChatItem.User } as ChatItem.User).text == "Подними влажность" }
+        // Said, and back in the field: there's no Claude here to read it.
+        settle { !s.busy && s.draft.text.toString() == "Подними влажность" }
         assertEquals(0, nm.activeNotifications.size)
-        settle { !s.busy }
+        s.draft.edit { replace(0, length, "") }
         // A long one is there to be read whole.
         val long = "Сделай, чтобы отступы сохранялись и после смены темы, и проверь на узкой плитке"
         answered(s)
@@ -1256,12 +1261,13 @@ class ChatShots {
         assertTrue(text(now()), long in text(now()) && text(now()).lines().size <= 6)
         // Too late once something else was said.
         val old = now().actions[0].actionIntent
-        val asked = s.items.count { it is ChatItem.User }
         s.sendWords("Другое")
-        settle { !s.busy }
+        settle { !s.busy && s.draft.text.toString() == "Другое" }
         old.send()
         repeat(5) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
-        assertEquals(asked + 1, s.items.count { it is ChatItem.User })
+        // Sent, it would be back in the field too.
+        assertEquals("Другое", s.draft.text.toString())
+        s.draft.edit { replace(0, length, "") }
         // Put away by the user, it doesn't come back.
         answered(s)
         nm.cancelAll()
@@ -1763,6 +1769,12 @@ class ChatShots {
         val w = working()
         asks(w, "Bash", JSONObject().put("command", "rm -r ~/.cache/old-widgets").put("description", "Удалить старый кеш"), """[{"type":"addRules"}]""")
         shot("57-big-permission") { App() }
+        w.asks.clear()
+        asks(w, "AskUserQuestion", JSONObject("""{"questions":[{"question":"Какой размер плитки сделать основным?","options":[{"label":"4×2","description":"Шире, влезает прогноз на три дня"},{"label":"2×2","description":"Только температура и значок"}]}]}"""))
+        w.asks.single().picks[0] = listOf("4×2")
+        shot("139-big-question") { App() }
+        w.asks.clear()
+        asks(w, "Bash", JSONObject().put("command", "rm -r ~/.cache/old-widgets").put("description", "Удалить старый кеш"), """[{"type":"addRules"}]""")
         org.robolectric.RuntimeEnvironment.setQualifiers("+w320dp-h900dp")
         shot("60-big-permission-taller") { App() }
         // The bottom of what's longer than the screen.
@@ -2017,8 +2029,7 @@ class ChatShots {
     private fun said() {
         val s = working()
         store.sayIn(WORK, "такси 25", hush = true)
-        settle { s.queued.isNotEmpty() }
-        assertEquals("такси 25", s.queued.last().message)
+        settle { s.queued.any { it.message == "такси 25" } || s.draft.text.toString() == "такси 25" }
         // Claude was at something of the user's, and that's told of.
         assertFalse(s.hush)
         store.sayIn(id(99), "в никуда", hush = true)
@@ -2058,6 +2069,219 @@ class ChatShots {
         assertNull(telegramAct("mcp__tg-user__tg_read_chat"))
         assertEquals("новое", telegramAct("mcp__tg-user__tg_новое"))
         shot("33-telegram-long") { App() }
+    }
+
+    /** What's said reaches Claude once, or is in the field again: with a program in Claude Code's place that talks as it does. */
+    private fun delivered() {
+        val log = File(context.filesDir, "claude.log").apply { delete() }
+        val claude = File(context.filesDir, "native/libproot.so")
+        claude.parentFile!!.mkdirs()
+        claude.writeText(CLAUDE.replace("LOG", log.path))
+        assertTrue(claude.setExecutable(true))
+
+        fun heard(words: String) = log.isFile && log.readLines().count { "\"user\"" in it && words in it } > 0
+
+        fun said(s: ChatSession) = s.items.filterIsInstance<ChatItem.User>().map { it.text }
+
+        fun say(
+            s: ChatSession,
+            words: String,
+        ) {
+            s.draft.edit { replace(0, length, words) }
+            s.send()
+        }
+
+        fun until(
+            what: String,
+            done: () -> Boolean,
+        ) = runCatching { settle(done) }.getOrElse { throw AssertionError("$what: ${log.takeIf { it.isFile }?.readText()}") }
+        try {
+            val s = opened()
+            // Stopped, Claude would begin with what waits.
+            say(s, "work on")
+            until("at work") { heard("work on") && s.unheardWords == null && s.busy }
+            say(s, "then this")
+            say(s, "and that")
+            assertEquals("", s.draft.text.toString())
+            until("queued") { heard("and that") }
+            s.files += "/root/a.txt"
+            s.draft.edit { append("besides") }
+            s.stop()
+            until("stopped") { !s.busy && s.queued.isEmpty() }
+            assertEquals("then this\n\nand that\n\nbesides", s.draft.text.toString())
+            repeat(10) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
+            assertFalse("then this" in said(s) || s.busy)
+            s.files.clear()
+
+            // Not every model has each mode.
+            val mode = s.mode
+            s.chooseMode(dev.omalauncher.chat.ChatMode.Auto)
+            until("refused") { s.mode == mode }
+            s.chooseMode(dev.omalauncher.chat.ChatMode.Plan)
+            until("chosen") { log.readText().contains("\"plan\"") }
+            assertEquals(dev.omalauncher.chat.ChatMode.Plan, s.mode)
+
+            // Stopped before it was read, it's as if it hadn't been said.
+            val was = s.items.size
+            say(s, "keep silent")
+            assertEquals(was + 1, s.items.size)
+            until("sent") { heard("keep silent") }
+            assertEquals("keep silent", s.unheardWords)
+            s.stop()
+            assertEquals(listOf("keep silent", was, false), listOf(s.draft.text.toString(), s.items.size, s.busy))
+
+            // Killed before it was read, the same is said again, not "go on".
+            say(s, "die once")
+            until("said again") { !s.busy && s.items.lastOrNull().let { it is ChatItem.Reply && "die once" in it.text } }
+            assertEquals(1, said(s).count { it == "die once" })
+            assertFalse(context.getString(R.string.chat_continue_message) in said(s))
+            assertEquals("", s.draft.text.toString())
+
+            // The second time it's the user who says when, with a word about where the message is.
+            say(s, "die again")
+            until("back") { !s.busy && s.draft.text.toString() == "die again" }
+            val note = s.items.last() as ChatItem.Note
+            assertTrue(note.canContinue && context.getString(R.string.chat_unheard) in note.text)
+            assertFalse("die again" in said(s))
+            shot("130-unheard") { App() }
+            s.draft.edit { append("\n\nunfinished") }
+            s.goOn()
+            until("gone on") { !s.busy && (s.items.lastOrNull() as? ChatItem.Reply)?.text?.contains("die again") == true }
+            assertEquals("unfinished", s.draft.text.toString())
+            s.draft.edit { replace(0, length, "") }
+
+            // No connection: said in words, and what came of the answer stays.
+            say(s, "no net")
+            until("trying") { s.retry == R.string.chat_retrying_net }
+            assertEquals(null, s.unheardWords)
+            shot("131-retrying") { App() }
+            File(log.path + ".go").writeText("")
+            until("given up") { !s.busy }
+            assertEquals(context.getString(R.string.chat_trouble_net), (s.items.last() as ChatItem.Note).text)
+            assertTrue((s.items.last() as ChatItem.Note).canContinue)
+            shot("132-no-net") { App() }
+            s.end()
+
+            // A new chat's first words, with nothing of it written down yet.
+            store.openNew()
+            val n = store.current!!
+            say(n, "keep silent, new one")
+            until("sent") { heard("new one") }
+            assertTrue(n.beginning)
+            val after = ChatStore(context, Proot(context))
+            // Another chat looked at first doesn't cost them.
+            after.refresh()
+            settle { after.saved.isNotEmpty() }
+            after.openSaved(after.saved.first { it.id == id(2) })
+            after.openNew()
+            assertEquals("keep silent, new one", after.current!!.draft.text.toString())
+            store.openNew()
+            assertEquals("", store.current!!.draft.text.toString())
+            n.stop()
+            assertTrue(n.unused && n.title.isEmpty())
+            assertEquals("keep silent, new one", n.draft.text.toString())
+            // One that was said in a chat before the launcher was closed.
+            val o = opened()
+            say(o, "keep silent here")
+            until("sent") { heard("silent here") }
+            val later = ChatStore(context, Proot(context))
+            later.refresh()
+            settle { later.saved.isNotEmpty() }
+            later.openSaved(later.saved.first { it.id == WORK })
+            assertEquals("keep silent here", later.current!!.draft.text.toString())
+            o.stop()
+
+            // What was being written is there again after a message is changed.
+            o.draft.edit { replace(0, length, "unfinished") }
+            settle { !o.loading }
+            o.edit(o.items.first { it is ChatItem.User } as ChatItem.User)
+            assertFalse("unfinished" in o.draft.text)
+            assertEquals("unfinished", o.unsaid.first)
+            o.stopEditing()
+            assertEquals("unfinished", o.draft.text.toString())
+
+            // A message waits for its files.
+            o.attach(listOf(android.net.Uri.fromFile(File(context.filesDir, "nothing.pdf"))))
+            assertEquals(1, o.copying.size)
+            o.send()
+            assertEquals("unfinished", o.draft.text.toString())
+            o.files += "/root/Downloads/chat/1796318590829-Отчёт.pdf"
+            until("not copied") { o.copying.isEmpty() }
+            o.copying.add("a big one")
+            shot("133-attaching") { App() }
+            o.copying.clear()
+            assertEquals(1, o.files.size)
+            o.end()
+        } finally {
+            store.open.toList().forEach { it.end() }
+            claude.delete()
+        }
+        for ((words, trouble) in listOf(
+            "API Error: 529 Overloaded. This is a server-side issue, usually temporary" to "Busy",
+            "API Error: 500 Internal server error" to "Busy",
+            "API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)" to "Net",
+            "API Error: Connection lost mid-response. The response above may be incomplete." to "Lost",
+            "Failed to authenticate. API Error: 401 OAuth token has expired" to "Login",
+            "Not logged in · Please run /login" to "Login",
+            "Prompt is too long · the request is ~210000 tokens" to "Full",
+            "API Error: Request rejected (429) · Something" to null,
+            "Failed to authenticate. API Error: 403 Request not allowed" to null,
+            "Your plan has a connection" to null,
+        )) assertEquals(words, trouble, dev.omalauncher.chat.ChatTrouble.of(words)?.name)
+    }
+
+    /** Leave and questions: long ones, several at once, and answers half given. */
+    private fun asking() {
+        val s = working()
+
+        fun ask(
+            id: String,
+            tool: String,
+            input: JSONObject,
+            agent: String = "",
+        ) = s.read(JSONObject().put("type", "control_request").put("request_id", id).put("request", JSONObject().put("subtype", "can_use_tool").put("tool_name", tool).put("input", input).put("agent_id", agent).put("permission_suggestions", JSONArray("""[{"type":"addRules"}]"""))))
+        val long = "cd ~/claude/widgets && for f in *.owl; do owl-check \"\$f\" --size 4x2 --theme light --out \"/tmp/shots/\$(basename \"\$f\" .owl).png\" || echo \"\$f\" >> /tmp/failed; done\n" + List(30) { "cp /tmp/shots/widget-$it.png ~/claude/widgets/preview/" }.joinToString("\n")
+        ask("p1", "Bash", JSONObject().put("command", long).put("description", "Проверить все виджеты и сохранить картинки"))
+        ask("p2", "Bash", JSONObject().put("command", "rm -r /tmp/shots"), agent = "behind1")
+        assertEquals(long, s.asks[0].detail)
+        shot("134-permission-long") { App() }
+        // Claude is done, and its agent in the background still waits.
+        s.read(JSONObject("""{"type":"result","result":"Готово."}"""))
+        assertEquals(listOf("p2"), s.asks.map { it.id })
+        shot("135-agent-waits") { App() }
+        s.read(JSONObject("""{"type":"control_cancel_request","request_id":"p2"}"""))
+        assertTrue(s.asks.isEmpty())
+        ask("p3", "Write", JSONObject().put("file_path", "/root/big.txt").put("content", "x".repeat(50_000)))
+        assertTrue(s.asks.single().more > 9_000)
+        s.read(JSONObject("""{"type":"control_cancel_request","request_id":"p3"}"""))
+
+        s.items.add(ChatItem.User(-40, "Доделай плитку", emptyList()))
+        stream(s, """{"type":"message_start"}""")
+        ask(
+            "q1",
+            "AskUserQuestion",
+            JSONObject("""{"questions":[{"question":"Что показать на плитке?","multiSelect":true,"options":[{"label":"Ветер","description":"Скорость и направление"},{"label":"Дождь","description":"Когда начнётся и закончится"},{"label":"Влажность","description":"Одним числом"}]},{"question":"Цвет?","options":[{"label":"Серый"},{"label":"Синий"}]}]}"""),
+        )
+        val q = s.asks.single()
+        q.picks[0] = listOf("Ветер", "Влажность")
+        q.own[0].edit { append("и давление") }
+        shot("136-question-many") { App() }
+        // It's there after a look at another chat.
+        store.show(null)
+        store.show(s)
+        Palette.apply(LIGHT)
+        shot("137-question-light") { App() }
+        q.tell("Дождь")
+        assertEquals(listOf(listOf("Дождь"), "", 1), listOf(q.picks[0], q.own[0].text.toString(), q.at))
+        s.read(JSONObject("""{"type":"control_cancel_request","request_id":"q1"}"""))
+
+        // Claude Code's words for an error come whole, not as an answer of Claude's.
+        stream(s, """{"type":"content_block_start","content_block":{"type":"text"}}""")
+        stream(s, """{"type":"content_block_delta","delta":{"type":"text_delta","text":"Плитка почти готова, осталось"}}""")
+        s.read(JSONObject("""{"type":"assistant","error":"authentication_failed","is_api_error_message":true,"message":{"content":[{"type":"text","text":"Failed to authenticate. API Error: 401 OAuth token has expired"}]}}"""))
+        s.read(JSONObject("""{"type":"result","is_error":true,"result":"Failed to authenticate. API Error: 401 OAuth token has expired"}"""))
+        assertEquals("Плитка почти готова, осталось", (s.items[s.items.lastIndex - 1] as ChatItem.Reply).text)
+        shot("138-signed-out") { App() }
     }
 
     @Composable
@@ -2261,6 +2485,62 @@ class ChatShots {
             "**Готово:** вокруг текста теперь 16, и он не прилипает к краю.\n\n### Что изменил\n\n- Отступ виджета: `padding: 16`\n- Углы остались прежними\n- [x] Проверил на узкой плитке\n\n" +
                 "| Где | Было | Стало |\n|---|---|---|\n| Края | 0 | 16 |\n| Между строк | 4 | 8 |\n\n```owl\nwidget \"weather\" {\n  padding: 16\n  size: 4x2\n}\n```\n\n" +
                 "> Виджет лежит в `~/.config/omalauncher/widgets/weather.owl`."
+
+        /** Claude Code's part of the talk, as far as messages go: in what order it says that it has one, and what it does with those that wait. */
+        val CLAUDE =
+            """
+            #!/usr/bin/python3
+            import sys, json, os, re, time
+            log = open("LOG", "a")
+            def out(**o): print(json.dumps(o), flush=True)
+            def event(**e): out(type="stream_event", event=e)
+            sid = (re.findall(r"--resume '?([0-9a-f-]{36})", " ".join(sys.argv)) or ["00000000-0000-0000-0000-0000000000aa"])[0]
+            queue, at_work = [], False
+            def once(name):
+                if os.path.exists("LOG." + name): return False
+                open("LOG." + name, "w").close()
+                return True
+            def begin(m):
+                global at_work
+                text, uuid = m["message"]["content"], m["uuid"]
+                if "silent" in text: return
+                for word in ("die once", "die again"):
+                    if word in text and once(word.replace(" ", "")): os.kill(os.getpid(), 9)
+                out(type="system", subtype="init", session_id=sid, permissionMode="default")
+                out(type="system", subtype="status", status="requesting", user_message_uuids=[uuid])
+                if "no net" in text:
+                    out(type="system", subtype="api_retry", attempt=1, max_retries=10, error_status=None, error="unknown")
+                    while not os.path.exists("LOG.go"): time.sleep(0.02)
+                    why = "API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)"
+                    out(type="assistant", parent_tool_use_id=None, error="server_error", is_api_error_message=True, message=dict(content=[dict(type="text", text=why)]))
+                    return out(type="result", is_error=True, result=why)
+                out(type="user", isReplay=True, uuid=uuid, message=m["message"])
+                event(type="message_start")
+                if "work on" in text:
+                    at_work = True
+                    return
+                event(type="content_block_start", content_block=dict(type="text"))
+                event(type="content_block_delta", delta=dict(type="text_delta", text="Answer to " + text))
+                out(type="result", is_error=False, result="Answer to " + text)
+            for line in sys.stdin:
+                log.write(line); log.flush()
+                m = json.loads(line)
+                if m["type"] == "user":
+                    if at_work: queue.append(m)
+                    else: begin(m)
+                elif m["type"] == "control_request":
+                    r = m["request"]; kind = r["subtype"]; answer = None
+                    if kind == "cancel_async_message":
+                        left = [q for q in queue if q["uuid"] != r["message_uuid"]]
+                        answer = dict(cancelled=len(left) < len(queue)); queue = left
+                    elif kind == "interrupt": answer = dict(still_queued=[q["uuid"] for q in queue])
+                    elif kind == "set_permission_mode" and r["mode"] != "auto": answer = dict(mode=r["mode"])
+                    out(type="control_response", response=dict(subtype="error" if answer is None else "success", request_id=m["request_id"], response=answer))
+                    if kind == "interrupt" and at_work:
+                        at_work = False
+                        out(type="result", is_error=False, result="")
+                        if queue: begin(queue.pop(0))
+            """.trimIndent()
 
         const val MODELS =
             """[{"value":"default","displayName":"Default","description":"Opus 5.5 · Best for everyday, complex tasks","supportedEffortLevels":["low","medium","high","xhigh","max"]},

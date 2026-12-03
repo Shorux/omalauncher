@@ -775,6 +775,7 @@ fun plainStart(
 fun toolDetail(
     name: String,
     input: JSONObject,
+    most: Int = ChatThread.MAX_DETAIL,
 ): String {
     val text =
         when (name) {
@@ -788,7 +789,7 @@ fun toolDetail(
             "Read", "Glob", "Grep", "WebFetch", "WebSearch" -> input.firstString("file_path", "pattern", "url", "query")
             else -> if (telegramAct(name) != null) telegramDetail(input) else if (input.length() == 0) "" else input.toString(2)
         }
-    return text.trim().take(ChatThread.MAX_DETAIL)
+    return text.trim().take(most)
 }
 
 private fun marked(

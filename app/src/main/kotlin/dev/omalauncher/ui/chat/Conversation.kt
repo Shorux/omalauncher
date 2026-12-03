@@ -466,7 +466,7 @@ internal fun doing(session: ChatSession): String {
     return when {
         session.stopping -> stringResource(R.string.chat_stopping)
         session.asks.isNotEmpty() -> stringResource(R.string.chat_waits)
-        session.retrying -> stringResource(R.string.chat_retrying)
+        session.retrying -> stringResource(session.retry ?: R.string.chat_retrying)
         session.doing == ChatDoing.Tool && last != null && last.ofAgents && last.steps.size > 1 -> agentsDone(session, last)
         session.doing == ChatDoing.Tool && act != null -> stepLabel(act)
         session.doing == ChatDoing.Thinking -> stringResource(R.string.chat_thinking)

@@ -434,4 +434,20 @@
     <string name="chat_day_other">Another day</string>
     <string name="chat_month_before">Previous month</string>
     <string name="chat_month_after">Next month</string>
+    <string name="chat_trouble_login">You\'re signed out of Claude. Sign in again, then go on from here.</string>
+    <string name="chat_trouble_lost">The connection was lost halfway: the answer above may not be all of it.</string>
+    <string name="chat_trouble_net">Claude can\'t be reached. Check the internet connection, then go on from here.</string>
+    <string name="chat_trouble_busy">Claude\'s servers are overloaded or down. It usually passes in a few minutes.</string>
+    <string name="chat_trouble_full">The chat no longer fits into Claude\'s context. Compact it (the ring with a number at the top), or begin a new one.</string>
+    <string name="chat_trouble_big">The files and pictures in this chat are too large for one request. Compact the chat or send fewer.</string>
+    <string name="chat_retrying_net">No connection, trying again</string>
+    <string name="chat_retrying_busy">Claude is overloaded, trying again</string>
+    <string name="chat_unheard">It hadn\'t read your last message: the words are back in the field.</string>
+    <string name="chat_mode_refused">This model can\'t work as “%1$s”</string>
+    <string name="chat_copying">Attaching: %1$d</string>
+    <string name="chat_detach">Remove</string>
+    <string name="chat_asks_more">Waiting after this: %1$d</string>
+    <string name="chat_ask_unseen">Not shown here, as it\'s too long. Letters: %1$d</string>
+    <string name="chat_question">Claude\'s question</string>
+    <string name="chat_question_many">You can pick several</string>
 </resources>

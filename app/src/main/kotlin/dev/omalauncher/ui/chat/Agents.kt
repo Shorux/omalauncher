@@ -74,7 +74,7 @@ internal fun AgentRun(
 }
 
 /** Its end goes out softly, so a line cut in half doesn't look like a fault. */
-private fun Modifier.fadeOut() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+internal fun Modifier.fadeOut() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
     drawContent()
     val from = size.height - 56.dp.toPx()
     drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), from, size.height), blendMode = BlendMode.DstIn)

@@ -448,4 +448,20 @@
     <string name="chat_day_other">Другой день</string>
     <string name="chat_month_before">Предыдущий месяц</string>
     <string name="chat_month_after">Следующий месяц</string>
+    <string name="chat_trouble_login">Вход в Claude больше не действует. Войди заново и продолжи отсюда.</string>
+    <string name="chat_trouble_lost">Связь оборвалась на полуслове: ответ выше может быть неполным.</string>
+    <string name="chat_trouble_net">Нет связи с Claude. Проверь интернет и продолжи отсюда.</string>
+    <string name="chat_trouble_busy">Серверы Claude перегружены или не работают. Обычно это проходит за несколько минут.</string>
+    <string name="chat_trouble_full">Чат больше не помещается в контекст Claude. Сожми его (кольцо с числом вверху) или начни новый.</string>
+    <string name="chat_trouble_big">Файлы и картинки этого чата слишком велики для одного запроса. Сожми чат или отправь меньше.</string>
+    <string name="chat_retrying_net">Нет связи, пробует снова</string>
+    <string name="chat_retrying_busy">Claude перегружен, пробует снова</string>
+    <string name="chat_unheard">Последнее сообщение он не прочёл: слова снова в поле.</string>
+    <string name="chat_mode_refused">С этой моделью режим «%1$s» недоступен</string>
+    <string name="chat_copying">Прикрепляется: %1$d</string>
+    <string name="chat_detach">Убрать</string>
+    <string name="chat_asks_more">После этого ждут ещё: %1$d</string>
+    <string name="chat_ask_unseen">Слишком длинно, здесь показано не всё. Осталось знаков: %1$d</string>
+    <string name="chat_question">Вопрос Claude</string>
+    <string name="chat_question_many">Можно выбрать несколько</string>
 </resources>

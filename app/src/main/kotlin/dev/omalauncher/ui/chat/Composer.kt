@@ -53,6 +53,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
@@ -65,6 +67,8 @@ import dev.omalauncher.chat.ChatThread
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.ui.rememberAskPermission
 import dev.omalauncher.voice.Speech
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
@@ -79,18 +83,30 @@ internal fun Composer(
 ) {
     val context = LocalContext.current
     val speech = remember { Speech(context) }
-    DisposableEffect(speech) { onDispose { speech.cancel() } }
-    val hear = {
-        store.reader.stop()
-        speech.start(hold = false, quietStop = 2500, waitStop = 8000) { said ->
-            if (said.isNotBlank()) session.draft.edit { append((if (length == 0 || asCharSequence().last().isWhitespace()) "" else " ") + said.trim()) }
+    val write = { said: String -> if (said.isNotBlank()) session.draft.edit { append((if (length == 0 || asCharSequence().last().isWhitespace()) "" else " ") + said.trim()) } }
+    DisposableEffect(speech, session) {
+        onDispose {
+            // Fork: a question of Claude's takes the field's place while the user speaks.
+            if (speech.listening) write(speech.text)
+            speech.cancel()
         }
     }
+    val hear = {
+        store.reader.stop()
+        speech.start(hold = false, quietStop = 2500, waitStop = 8000, onDone = write)
+    }
     val askMic = rememberAskPermission(android.Manifest.permission.RECORD_AUDIO) { if (it) hear() }
-    val empty = session.draft.text.isBlank() && session.files.isEmpty()
+    val empty = session.draft.text.isBlank() && session.files.isEmpty() && session.copying.isEmpty()
     LaunchedEffect(empty) { if (!empty && !session.busy) store.undo.ahead(store.elsewhere.isNotEmpty()) }
     // A draft kept from before isn't writing.
     LaunchedEffect(session) { snapshotFlow { session.draft.text.toString() }.drop(1).collect { if (it.isNotBlank()) session.warm() } }
+    // Fork: the launcher can go while one writes, too.
+    LaunchedEffect(session) {
+        snapshotFlow { session.draft.text.toString() to session.files.toList() }.drop(1).collectLatest {
+            delay(KEEP_MS)
+            store.keepDrafts()
+        }
+    }
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (session.tasks.isNotEmpty() || session.queued.isNotEmpty()) {
             // What's in the background is only a line of small text; a card is for what waits to be read.
@@ -106,16 +122,17 @@ internal fun Composer(
         ReadyRow(store, session, empty && !speech.listening, onReady)
         speech.error?.let { BasicText(it, Modifier.padding(horizontal = 14.dp), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Palette.red)) }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Container).padding(6.dp)) {
-            if (session.files.isNotEmpty()) {
+            if (session.files.isNotEmpty() || session.copying.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (file in session.files.toList()) {
-                        Row(
-                            Modifier.clip(RoundedCornerShape(16.dp)).background(Container).clickable { session.files.remove(file) }.padding(if (isImage(file)) 6.dp else 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
+                        Attached({ session.files.remove(file) }, if (isImage(file)) 6.dp else 12.dp) {
                             if (isImage(file)) SmallPicture(file) else BasicText(shownName(file), Modifier.widthIn(max = 180.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Glyph(Mark.Close, Faint, 12)
+                        }
+                    }
+                    if (session.copying.isNotEmpty()) {
+                        Attached({ session.copying.clear() }, 12.dp) {
+                            Spot(Tone.working)
+                            BasicText(stringResource(R.string.chat_copying, session.copying.size), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp), maxLines = 1)
                         }
                     }
                 }
@@ -149,11 +166,29 @@ internal fun Composer(
                 }
                 if (!session.busy || !empty) {
                     Spacer(Modifier.size(6.dp))
-                    RoundButton(Mark.Send, stringResource(R.string.chat_send), if (empty) Faint else Palette.background, background = if (empty) Container else Palette.accent, enabled = !empty) { session.send() }
+                    val ready = !empty && session.copying.isEmpty()
+                    RoundButton(Mark.Send, stringResource(R.string.chat_send), if (ready) Palette.background else Faint, background = if (ready) Palette.accent else Container, enabled = ready) { session.send() }
                 }
             }
         }
     }
+}
+
+private const val KEEP_MS = 800L
+
+/** What goes with the message; a tap takes it away. */
+@Composable
+private fun Attached(
+    onRemove: () -> Unit,
+    padding: Dp,
+    content: @Composable () -> Unit,
+) = Row(
+    Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(16.dp)).background(Container).clickable(onClickLabel = stringResource(R.string.chat_detach), role = Role.Button, onClick = onRemove).padding(padding),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    content()
+    Glyph(Mark.Close, Faint, 12)
 }
 
 @Composable
@@ -161,7 +196,7 @@ private fun Option(
     text: String,
     color: Color,
     onClick: () -> Unit,
-) = Box(Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 13.dp)) {
+) = Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
     BasicText(text, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = color), maxLines = 1)
 }
 
