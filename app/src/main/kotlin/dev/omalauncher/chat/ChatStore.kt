@@ -641,11 +641,11 @@ class ChatStore(
         session.files += parts.flatMap { it.getOrNull(1)?.lines()?.filter { line -> line.startsWith("/") }.orEmpty() }.distinct()
     }
 
-    private fun unreadIn(id: String): List<String> = runCatching { JSONArray(prefs.getString(UNREAD + id, null) ?: return emptyList()).let { a -> List(a.length(), a::getString) } }.getOrDefault(emptyList())
+    private fun unreadIn(id: String): List<String> = runCatching { JSONArray(prefs.getString(QUEUED + id, null) ?: return emptyList()).let { a -> List(a.length(), a::getString) } }.getOrDefault(emptyList())
 
     internal fun keepUnread(session: ChatSession) {
         val id = session.id ?: return
-        prefs.edit { if (session.queued.isEmpty()) remove(UNREAD + id) else putString(UNREAD + id, JSONArray(session.queued.map { it.message }).toString()) }
+        prefs.edit { if (session.queued.isEmpty()) remove(QUEUED + id) else putString(QUEUED + id, JSONArray(session.queued.map { it.message }).toString()) }
     }
 
     private fun home() = if (proot.guestFile(WORK_DIR)?.isDirectory == true) WORK_DIR else Proot.GUEST_HOME
@@ -682,7 +682,7 @@ class ChatStore(
             for (s in open) {
                 val id = s.id ?: if (s.unused) "" else continue
                 val text = s.draft.text.toString()
-                if (s.id != null) if (s.queued.isEmpty()) remove(UNREAD + id) else putString(UNREAD + id, JSONArray(s.queued.map { it.message }).toString())
+                if (s.id != null) if (s.queued.isEmpty()) remove(QUEUED + id) else putString(QUEUED + id, JSONArray(s.queued.map { it.message }).toString())
                 val all = if (s.files.isEmpty()) text else text + ChatThread.FILES_MARK + s.files.joinToString("\n")
                 if (all.isBlank()) remove(DRAFT + id) else putString(DRAFT + id, all)
             }
@@ -1145,7 +1145,7 @@ class ChatStore(
         const val READY = "ready"
         const val PINS = "pins"
         const val DRAFT = "draft:"
-        const val UNREAD = "unread:"
+        const val QUEUED = "queued:"
         const val BEHIND = "behind"
 
         /** An update from longer ago isn't why a chat was cut off. */

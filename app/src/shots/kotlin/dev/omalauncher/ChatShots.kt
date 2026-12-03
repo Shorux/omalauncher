@@ -479,7 +479,7 @@ class ChatShots {
                 .edit()
                 .putStringSet("working", setOf(id(2)))
                 .putString("behind", JSONObject().put(id(3), "Жду сборку").toString())
-                .putString("unread:" + id(2), JSONArray(listOf("И проверь размер")).toString())
+                .putString("queued:" + id(2), JSONArray(listOf("И проверь размер")).toString())
                 .putString("draft:" + id(2), "Черновик")
                 .commit()
             return ChatStore(context, Proot(context)).also { it.tellCut() }
