@@ -247,7 +247,7 @@ if (project.hasProperty("shots")) {
     }
     tasks.withType<Test>().configureEach {
         // ChatShots is in four parts, each in a process of its own.
-        maxHeapSize = "2560m"
+        maxHeapSize = "2g"
         maxParallelForks = 4
         setForkEvery(1)
         systemProperty("only", findProperty("only") ?: "")
