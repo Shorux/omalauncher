@@ -136,7 +136,7 @@ class ChatStore(
     val undo =
         ChatUndo(
             {
-                (listOf(Proot.GUEST_HOME, "/usr/local/bin", "/etc", "/sdcard/Download", "/sdcard/Documents") + listOf("omalauncher/widgets", "omalauncher/style", "omalauncher/home", "omarchy/themes").map { "${Proot.GUEST_HOME}/.config/$it" })
+                (listOf(Proot.GUEST_HOME, "/usr/local/bin", "/etc", "/sdcard/Download", "/sdcard/Documents", "/sdcard/Pictures") + listOf("omalauncher/widgets", "omalauncher/style", "omalauncher/home", "omarchy/themes").map { "${Proot.GUEST_HOME}/.config/$it" })
                     .map { it to proot.hostFile(it) }
             },
             File(context.noBackupFilesDir, "chat-undo"),

@@ -109,6 +109,7 @@ class ChatUndo(
     private var loaded = false
 
     private val indexFile = File(dir, "index")
+    private val placesFile = File(dir, "places")
     private val logFile = File(dir, "log")
     private val workingFile = File(dir, "working")
     private val blobs = File(dir, "blobs")
@@ -370,6 +371,10 @@ class ChatUndo(
         val asked = System.currentTimeMillis()
         load()
         val first = index.isEmpty()
+        // What's in a place it didn't look at before was there before.
+        val places = roots().map { it.first }
+        val watched = runCatching { placesFile.readLines().toSet() }.getOrDefault(emptySet())
+        val unknown = places.filter { place -> place !in watched && index.keys.none { it.startsWith("$place/") } }
         val began = System.currentTimeMillis()
         var reading = 0L
         // Were one thing, and what's in them wasn't known.
@@ -394,7 +399,7 @@ class ChatUndo(
             val kinds = old?.held?.kind to held.kind
             if (kinds == 'd' to 'p') opened += path
             val same = held.same(old?.held) || kinds == 'd' to 'p' || kinds == 'p' to 'd' || old == null && opened.any { path.startsWith("$it/") }
-            if (!first && !same) changes += Change(path, old?.held, held)
+            if (!first && !same && unknown.none { path.startsWith("$it/") }) changes += Change(path, old?.held, held)
             index[path] = Entry(sure, held)
             touched = true
         }
@@ -421,6 +426,8 @@ class ChatUndo(
         ready()
         val logged = System.currentTimeMillis()
         if (touched) writeAtomically(indexFile, index.entries.joinToString("\n") { (path, e) -> path + "\t" + e.stamp + "\t" + e.held }.toByteArray())
+        // After the index, or its old files would be new ones to the next launcher.
+        if (watched != places.toSet()) runCatching { placesFile.writeText(places.joinToString("\n")) }
         val done = System.currentTimeMillis()
         if (done - asked >= ChatTimes.LONG_MS) {
             ChatTimes.keep(
@@ -668,6 +675,8 @@ class ChatUndo(
                 val parts = path.removePrefix("/root/.claude/").split('/')
                 return parts[0] !in CLAUDE || parts[0] == "projects" && parts.size > 2 && parts[2] != "memory"
             }
+            // Android's and other apps' own.
+            if (path.startsWith("/sdcard/Pictures/.")) return true
             val git = path.substringAfter("/.git/", "")
             // What was pushed stays pushed, and git's own log is the way back from all this.
             return git.isNotEmpty() && (git == "logs" || git.startsWith("refs/remotes") || git.endsWith(".lock") || git == "FETCH_HEAD" || git == "lfs" || git.endsWith("/logs"))

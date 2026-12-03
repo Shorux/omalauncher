@@ -1180,7 +1180,7 @@ class ChatSession(
                 ev.optBoolean("is_error") -> store.tell(this, ChatNotice.What.Cut, said.ifEmpty { note?.text.orEmpty() })
                 else -> {
                     store.tell(this, ChatNotice.What.Done, said)
-                    tellFiles()
+                    tellFiles(said)
                 }
             }
         }
@@ -1190,11 +1190,11 @@ class ChatSession(
     }
 
     /** What it made for the user is known once the files have been looked at. */
-    private fun tellFiles() {
+    private fun tellFiles(said: String) {
         val id = id?.takeIf(store::tells) ?: return
         val turn = turns(items.toList()).lastOrNull() ?: return
         val uuid = (turn.first() as? ChatItem.User)?.uuid.orEmpty()
-        val sent = given(turn)
+        val sent = given(turn) + picturesIn(said)
         store.undo.did(setOf(uuid), named(turn)) { found, known -> store.tellFiles(id, sent + if (uuid in known) createdFor(and(found, changes(turn))) else emptyList()) }
     }
 

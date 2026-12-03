@@ -81,3 +81,14 @@ internal fun given(
 internal fun createdFor(changes: List<FileChange>): List<String> = changes.filter { it.what == ChatUndone.What.Created && it.path.startsWith("/sdcard/") }.map { it.path }
 
 internal const val SEND_FILE = "SendUserFile"
+
+private val SHOWN_PICTURE = Regex("!\\[[^\\]\\n]*]\\((/[^)\\n]+)\\)")
+
+/** Pictures of its own in the answer [text]. */
+internal fun picturesIn(text: String): List<String> = SHOWN_PICTURE.findAll(text).map { it.groupValues[1].trim() }.toList()
+
+/** [text] without those of [files] it shows: the notification shows them itself. */
+internal fun withoutPictures(
+    text: String,
+    files: List<String>,
+) = SHOWN_PICTURE.replace(text) { if (it.groupValues[1].trim() in files) "" else it.value }.trim()

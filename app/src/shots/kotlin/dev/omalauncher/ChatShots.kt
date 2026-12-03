@@ -710,6 +710,25 @@ class ChatShots {
         File(home, "py/pyvenv.cfg").delete()
         assertEquals(listOf("py/lib/x.py"), ask("m6"))
         assertEquals("3", File(home, "py/lib/y.py").readText())
+        // What was in a place it looks at from now on isn't made by Claude.
+        val pictures = File(context.filesDir, "undo-pictures").apply { mkdirs() }
+        File(pictures, "old.png").writeText("old")
+        val wider = ChatUndo({ listOf("/root" to home, "/sdcard/Pictures" to pictures) }, kept)
+
+        fun made(id: String): List<String> {
+            var list: List<ChatUndone>? = null
+            wider.since(setOf(id), false) { l, _ -> list = l }
+            settle { list != null }
+            return list!!.map { it.path }
+        }
+        var begun = false
+        wider.begin(this, "m7", false) { begun = true }
+        settle { begun }
+        assertEquals(emptyList<String>(), made("m7"))
+        File(pictures, "new.png").writeText("new")
+        File(pictures, ".thumbnails").mkdirs()
+        File(pictures, ".thumbnails/1.jpg").writeText("small")
+        assertEquals(listOf("/sdcard/Pictures/new.png"), made("m7"))
     }
 
     private fun branch() {
@@ -998,11 +1017,26 @@ class ChatShots {
         settle { messages().size == 2 }
         assertEquals("image/png", messages()[0].dataMimeType)
         assertEquals("Ответить", titles().last())
+        // Or only shown in the answer.
+        s.items.add(ChatItem.User(-22, "Ещё раз", emptyList()))
+        stream(s, """{"type":"message_start"}""")
+        s.read(JSONObject().put("type", "result").put("result", "![Кот на луне](/root/claude/График.png)\n\nТеперь это кот."))
+        settle { messages().size == 2 }
+        assertEquals(listOf("Открыть", "Поделиться", "Ответить"), titles())
+        assertEquals("Теперь это кот.", messages().last().text.toString().substringBefore("\n"))
         s.items.add(ChatItem.User(-21, "И всё вместе", emptyList()))
         gives("График.png", "Отчёт.pdf")
         settle { "📎" in messages().last().text }
         assertEquals(listOf("Ответить"), titles())
         words("График.png, Отчёт.pdf")
+        // A suggestion too long for a button is there whole, however long the answer.
+        val long = "Сделай вертикальный вариант по размеру экрана телефона и поставь его на обои"
+        s.items.add(ChatItem.User(-23, "Подробнее", emptyList()))
+        stream(s, """{"type":"message_start"}""")
+        s.read(JSONObject().put("type", "result").put("result", List(12) { "- Пункт номер ${it + 1}, в котором довольно много слов" }.joinToString("\n")))
+        store.tellSuggested(WORK, long)
+        words("Пункт номер 1", "Подсказка: $long")
+        assertTrue(messages().last().text.toString().lines().sumOf { it.length / 30 + 1 } <= 9)
         nm.cancelAll()
         store.shown = true
     }

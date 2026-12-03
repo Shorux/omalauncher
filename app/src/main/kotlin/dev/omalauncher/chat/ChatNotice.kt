@@ -55,7 +55,9 @@ internal data class ChatNotice(
         return when {
             what == What.Done -> {
                 val suggestion = suggested?.takeUnless { onButton || files.size == 1 }
-                val said = text?.let { if (suggestion == null) plainStart(it, NOTIFIED) else plainStart(it, NOTIFIED - suggestion.length.coerceAtMost(NOTIFIED / 2)).lines().take(4).joinToString("\n") }
+                // Android cuts off what's under its last line, so there's room for the suggestion first.
+                val whole = text?.let { plainStart(withoutPictures(it, files), NOTIFIED) }
+                val said = if (suggestion == null) whole else whole?.let { fit(it, LINES - lines(context.getString(R.string.chat_notify_suggested, suggestion))) }
                 val names = files.map { it.substringAfterLast('/') }.filter { it !in said.orEmpty() }
                 val attached = names.take(FILES).joinToString(", ").ifEmpty { null }?.let { "📎 " + it + if (names.size > FILES) "…" else "" }
                 // An answer speaks for itself.
@@ -76,6 +78,22 @@ internal data class ChatNotice(
             what == What.Limit -> listOfNotNull(text ?: first, if (planned) context.getString(R.string.chat_go_on_planned, soon(context, until + LATER_MS)) else null).joinToString("\n")
             else -> listOfNotNull(first, text?.let { plainStart(it, NOTIFIED) }?.ifEmpty { null }).joinToString("\n")
         }
+    }
+
+    private fun lines(text: String) = text.lines().sumOf { it.length / LINE + 1 }
+
+    private fun fit(
+        text: String,
+        most: Int,
+    ): String {
+        var left = most.coerceAtLeast(2)
+        val out = ArrayList<String>()
+        for (line in text.lines()) {
+            if (left <= 0) break
+            out += if (lines(line) <= left) line else line.take(left * LINE).substringBeforeLast(' ') + "…"
+            left -= lines(line)
+        }
+        return out.joinToString("\n")
     }
 
     /** Three at most: Android shows no more. */
@@ -207,6 +225,10 @@ internal data class ChatNotice(
         /** So many letters fit on a notification's button beside another. */
         private const val BUTTON = 22
         private const val FILES = 3
+
+        /** A notification's, with the empty one before a suggestion, and the letters that surely fit on one. */
+        private const val LINES = 8
+        private const val LINE = 30
         private const val LATER_MS = 60_000L
 
         /** Where the codes of those with a field begin. */
