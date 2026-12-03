@@ -3230,12 +3230,20 @@ open class ChatShots {
                 .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (24 * density).toInt()))
                 .build()
 
+        // One for all frames: see LiveScreen.
+        var frame: Bitmap? = null
+
         fun pass(times: Int) =
             repeat(times) {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(32))
                 Thread.sleep(3)
                 // Where things are is only told when they're drawn.
-                if (long) view.draw(Canvas(Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)))
+                if (long) {
+                    val w = view.width.coerceAtLeast(1)
+                    val h = view.height.coerceAtLeast(1)
+                    val to = frame?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { frame = it }
+                    view.draw(Canvas(to))
+                }
             }
         // The window says it has none at first.
         repeat(3) {
@@ -3284,6 +3292,8 @@ open class ChatShots {
         val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(picture))
         File(out, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        picture.recycle()
+        frame?.recycle()
         screen.pause().stop().destroy()
         println("shot $name")
     }

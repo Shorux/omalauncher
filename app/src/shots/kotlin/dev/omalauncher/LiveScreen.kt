@@ -64,7 +64,19 @@ internal class LiveScreen(
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(32))
             Thread.sleep(3)
             // Where things are is only told when they're drawn.
-            draw()
+            view.draw(Canvas(frame()))
+        }
+    }
+
+    private var drawn: Bitmap? = null
+
+    /** The same for each frame: pictures aren't in Java's memory, so it lets them pile up till the server has none left. */
+    private fun frame(): Bitmap {
+        val w = view.width.coerceAtLeast(1)
+        val h = view.height.coerceAtLeast(1)
+        return drawn?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+            drawn?.recycle()
+            drawn = it
         }
     }
 
@@ -141,12 +153,15 @@ internal class LiveScreen(
     fun picture(name: String) {
         val picture = draw()
         File(out, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        picture.recycle()
         println("shot $name")
     }
 
     override fun close() {
         runCatching { last = Last(draw(), nodes().filter { it.boundsInWindow.height > 0 }.flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }) }
         screen.pause().stop().destroy()
+        drawn?.recycle()
+        drawn = null
     }
 
     /** What was on a screen as it went: when a check fails, that's mostly enough to see why. */
