@@ -474,7 +474,7 @@
     <string name="chat_step_picture">картинка</string>
     <string name="chat_step_schedule">Меняет расписание</string>
     <!-- Fork: без связи -->
-    <string name="chat_net_none">Нет интернета</string>
+    <string name="chat_net_none">Нет сети</string>
     <string name="chat_net_gone">Нет связи с Claude.</string>
     <string name="chat_net_held">Нет связи. Отправится само, когда она появится.</string>
     <string name="chat_net_sends">Отправится, когда появится связь</string>

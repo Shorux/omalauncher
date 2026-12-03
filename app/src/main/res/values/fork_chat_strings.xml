@@ -460,7 +460,7 @@
     <string name="chat_step_picture">picture</string>
     <string name="chat_step_schedule">Changes the schedule</string>
     <!-- Fork: without a connection -->
-    <string name="chat_net_none">No internet</string>
+    <string name="chat_net_none">No network</string>
     <string name="chat_net_gone">Claude can’t be reached.</string>
     <string name="chat_net_held">No connection. It’s sent by itself once there is one.</string>
     <string name="chat_net_sends">Sent once there’s a connection</string>

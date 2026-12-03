@@ -82,6 +82,14 @@ internal class ChatNet(
                 valid = now
             }
 
+            // Asleep, Android may keep the network from the launcher, and then it looks as if there were none.
+            override fun onBlockedStatusChanged(
+                network: Network,
+                blocked: Boolean,
+            ) {
+                if (!blocked && absent) found()
+            }
+
             override fun onLost(network: Network) = lost()
         }
 
@@ -107,6 +115,11 @@ internal class ChatNet(
         // The callback may be late with it.
         if (!there()) absent = true
         return absent
+    }
+
+    /** The user looks: what's shown of it is to be so. */
+    fun check() {
+        if (there() && absent) found()
     }
 
     private var ready = false

@@ -2607,6 +2607,8 @@ class ChatShots {
             net.found()
             until("said") { !s.busy && heard("сохрани снимок") == 1 && (s.items.lastOrNull() as? ChatItem.Reply)?.text?.contains("снимок") == true }
             assertEquals(1, heard("Проверь плитку"))
+            // In the order they were said in.
+            assertTrue(log.readText().let { it.indexOf("Проверь плитку") < it.indexOf("сохрани снимок") })
             assertEquals(1, said(s).count { it == "Проверь плитку на узком экране" })
             assertTrue(net.waits.isEmpty() && s.held.isEmpty() && s.items.none { it is ChatItem.Note })
 

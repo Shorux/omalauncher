@@ -890,14 +890,28 @@ class ChatSession(
         return true
     }
 
+    /** Said while the one before them is still held up; null when none is. */
+    private var behindFirst: ArrayList<ChatQueued>? = null
+
     private fun tell(message: ChatQueued) {
         val p = process
 
-        fun send() {
-            if (process === p) write(json("type" to "user", "uuid" to message.uuid, "message" to json("role" to "user", "content" to message.message)))
+        fun send(one: ChatQueued) {
+            if (process === p) write(json("type" to "user", "uuid" to one.uuid, "message" to json("role" to "user", "content" to one.message)))
         }
         // What's read later is looked at when it's read.
-        if (queued.any { it.uuid == message.uuid }) send() else store.undo.begin(this, message.uuid, store.elsewhere.isNotEmpty(), ::send)
+        if (queued.any { it.uuid == message.uuid }) {
+            // Fork: or Claude would read the second one first.
+            behindFirst?.add(message) ?: send(message)
+            return
+        }
+        val later = ArrayList<ChatQueued>()
+        behindFirst = later
+        store.undo.begin(this, message.uuid, store.elsewhere.isNotEmpty()) {
+            send(message)
+            if (behindFirst === later) behindFirst = null
+            later.forEach(::send)
+        }
     }
 
     /** Claude has read it. */
@@ -1174,7 +1188,7 @@ class ChatSession(
     /** Back to the field, if Claude hasn't read it yet. */
     fun takeBack(message: ChatQueued) {
         // Claude isn't there yet.
-        if (waiting?.removeAll { it.uuid == message.uuid } == true) return tookBack(message)
+        if (waiting?.removeAll { it.uuid == message.uuid } == true || behindFirst?.removeAll { it.uuid == message.uuid } == true) return tookBack(message)
         request(json("subtype" to "cancel_async_message", "message_uuid" to message.uuid)) { answer ->
             if (answer?.optBoolean("cancelled") == true) tookBack(message)
         }
@@ -1283,6 +1297,7 @@ class ChatSession(
         answers.clear()
         tasks.clear()
         begun.clear()
+        behindFirst = null
         ended.clear()
         thread(name = "chat-read", isDaemon = true) {
             runCatching {

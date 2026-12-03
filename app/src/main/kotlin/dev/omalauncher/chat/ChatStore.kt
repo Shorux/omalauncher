@@ -711,6 +711,7 @@ class ChatStore(
                 return keepDrafts()
             }
             undo.prepare()
+            net.check()
             refresh()
             current?.let(::seen)
         }
