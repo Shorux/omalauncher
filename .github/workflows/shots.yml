@@ -46,8 +46,26 @@ jobs:
           path: app/src/main/jniLibs
           key: proot-${{ runner.os }}-${{ hashFiles('scripts/fetch-proot.sh', 'patches/proot/**') }}
 
+      # What the run before compiled, so that only what changed since is compiled again.
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            .gradle
+            app/build
+            owl/build
+          key: built-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: built-${{ github.ref_name }}-
+
       - name: Draw
-        run: ./gradlew :claude:assembleRelease :app:testFossDebugUnitTest --tests '*ChatShots*' --tests '*IconShapeTest*' -Pshots
+        env:
+          SAID: ${{ github.event.head_commit.message }}
+        run: |
+          rm -rf app/build/shots app/build/reports/tests app/build/test-results
+          # "[only offline undo]" in what the commit says: just those checks.
+          only=$(printf '%s' "$SAID" | sed -n 's/.*\[only \([A-Za-z ,]*\)\].*/\1/p' | head -1)
+          ./gradlew :app:testFossDebugUnitTest --tests '*ChatShots*' --tests '*IconShapeTest*' -Pshots -Ponly="$only" --no-configuration-cache
+          # The little app has no pictures: that it compiles is enough.
+          git fetch -q --depth 1 origin custom && git diff --quiet FETCH_HEAD HEAD -- claude || ./gradlew :claude:assembleRelease --no-configuration-cache
 
       - uses: actions/upload-artifact@v7
         if: always()
@@ -56,5 +74,14 @@ jobs:
           path: |
             app/build/shots/
             app/build/reports/tests/
-            claude/build/outputs/apk/release/
           if-no-files-found: ignore
+
+      # After the pictures, which are waited for; also when a check failed.
+      - uses: actions/cache/save@v6
+        if: always()
+        with:
+          path: |
+            .gradle
+            app/build
+            owl/build
+          key: built-${{ github.ref_name }}-${{ github.run_id }}

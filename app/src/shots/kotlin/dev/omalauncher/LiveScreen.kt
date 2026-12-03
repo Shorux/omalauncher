@@ -115,6 +115,25 @@ internal class LiveScreen(
     }
 
     override fun close() {
+        runCatching { last = Last(draw(), nodes().filter { it.boundsInWindow.height > 0 }.flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }) }
         screen.pause().stop().destroy()
+    }
+
+    /** What was on a screen as it went: when a check fails, that's mostly enough to see why. */
+    class Last(
+        private val picture: Bitmap,
+        private val words: List<String>,
+    ) {
+        fun keep(
+            out: File,
+            name: String,
+        ): String {
+            File(out, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            return "\n  in sight ($name.png): " + words.joinToString(" | ") { it.take(60).replace('\n', ' ') }
+        }
+    }
+
+    companion object {
+        var last: Last? = null
     }
 }

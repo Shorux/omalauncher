@@ -87,17 +87,43 @@ import java.time.Instant
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "ru-w384dp-h857dp-night-400dpi")
-class ChatShots {
+open class ChatShots {
+    /** Which of the [PARTS] it is. */
+    protected open val part = 0
+
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val out = File("build/shots").absoluteFile.apply { mkdirs() }
     private lateinit var store: ChatStore
     private val now = System.currentTimeMillis()
 
-    /** In one test: Compose keeps the first one's clock, and in those after it nothing moves or answers a touch. */
+    /**
+     * In one test: Compose keeps the first one's clock, and in those after it nothing moves or answers a touch. The parts
+     * are in processes of their own, side by side. With -Ponly="offline undo" only those are done.
+     */
     @Test
     fun all() {
         val failed = ArrayList<String>()
-        for ((name, draw) in listOf<Pair<String, () -> Unit>>(
+        val all = checks()
+        val only = System.getProperty("only").orEmpty().split(' ', ',').filter { it.isNotEmpty() }
+        assertTrue("there's no ${only - all.map { it.first }.toSet()}", all.map { it.first }.containsAll(only))
+        val ours = all.filter { only.isEmpty() || it.first in only }.filterIndexed { i, _ -> i % PARTS == part }
+        for ((name, draw) in ours) {
+            val began = System.currentTimeMillis()
+            LiveScreen.last = null
+            runCatching {
+                chats()
+                draw()
+            }.onFailure {
+                it.printStackTrace()
+                failed += "$name: $it" + LiveScreen.last?.keep(out, "failed-$name").orEmpty()
+            }
+            println("took ${System.currentTimeMillis() - began} $name")
+        }
+        assertTrue(failed.joinToString("\n"), failed.isEmpty())
+    }
+
+    private fun checks() =
+        listOf<Pair<String, () -> Unit>>(
             "list" to ::list,
             "listLight" to ::listLight,
             "tones" to ::tones,
@@ -170,17 +196,7 @@ class ChatShots {
             // The last: it changes the screen.
             "biggest" to ::biggest,
             "listedBig" to ::listedBig,
-        )) {
-            runCatching {
-                chats()
-                draw()
-            }.onFailure {
-                it.printStackTrace()
-                failed += "$name: $it"
-            }
-        }
-        assertTrue(failed.joinToString("\n"), failed.isEmpty())
-    }
+        )
 
     private fun chats() {
         // Those of the stores before would answer a notification's button too.
@@ -3177,4 +3193,18 @@ class ChatShots {
         val LIGHT =
             mapOf("mode" to "light", "accent" to "#b94a2a", "muted" to "#c9b6ac", "background" to "#fffaf7", "lighter_background" to "#f3e8e1", "foreground" to "#2c2525", "dark_foreground" to "#796a64", "red" to "#c22f4a", "green" to "#4a761c")
     }
+}
+
+private const val PARTS = 4
+
+class ChatShots1 : ChatShots() {
+    override val part = 1
+}
+
+class ChatShots2 : ChatShots() {
+    override val part = 2
+}
+
+class ChatShots3 : ChatShots() {
+    override val part = 3
 }

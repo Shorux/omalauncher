@@ -246,7 +246,11 @@ if (project.hasProperty("shots")) {
         "testImplementation"("androidx.test:core:1.7.0")
     }
     tasks.withType<Test>().configureEach {
-        maxHeapSize = "4g"
+        // ChatShots is in four parts, each in a process of its own.
+        maxHeapSize = "2560m"
+        maxParallelForks = 4
+        setForkEvery(1)
+        systemProperty("only", findProperty("only") ?: "")
         outputs.upToDateWhen { false }
     }
 }
