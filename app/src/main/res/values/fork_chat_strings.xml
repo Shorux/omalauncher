@@ -283,8 +283,6 @@
     <string name="chat_branch_message_about">This chat stays as it is</string>
     <string name="chat_branch_of">Branch: %1$s</string>
     <string name="chat_branched">A new chat begins here. The one before stays as it was, and they share their files.</string>
-    <string name="chat_ready">Ready requests</string>
-    <string name="chat_ready_about">Buttons over the empty message field. A tap sends a request, holding it opens its settings.</string>
     <string name="chat_ready_new">New request</string>
     <string name="chat_ready_one">Ready request</string>
     <string name="chat_ready_from">Make it a ready request</string>
@@ -293,8 +291,11 @@
     <string name="chat_ready_sends">Sent at once</string>
     <string name="chat_ready_fills">Goes into the field</string>
     <string name="chat_ready_front">Put first</string>
-    <string name="chat_ready_go_on">Go on</string>
-    <string name="chat_ready_next">What\'s next?</string>
-    <string name="chat_ready_check">Check that everything works</string>
     <string name="chat_editing_elsewhere">A new chat begins, and this one stays as it is</string>
+    <string name="chat_ready">Suggestions and requests</string>
+    <string name="chat_ready_about">Always there over the empty field. A tap sends a request, holding it opens its settings.</string>
+    <string name="chat_ready_own">Your own requests</string>
+    <string name="chat_suggest">Suggest what to say</string>
+    <string name="chat_suggest_about">After its answer Claude offers the next message, from what the chat is about. A tap sends it, holding it puts it in the field to be changed.</string>
+    <string name="chat_suggested_change">Change before sending</string>
 </resources>

@@ -297,8 +297,6 @@
     <string name="chat_branch_message_about">Этот чат останется как есть</string>
     <string name="chat_branch_of">Ветка: %1$s</string>
     <string name="chat_branched">Отсюда начинается новый чат. Прежний остался как был, файлы у них общие.</string>
-    <string name="chat_ready">Готовые просьбы</string>
-    <string name="chat_ready_about">Кнопки над пустым полем сообщения. Нажатие отправляет просьбу, удержание открывает её настройки.</string>
     <string name="chat_ready_new">Новая просьба</string>
     <string name="chat_ready_one">Готовая просьба</string>
     <string name="chat_ready_from">Сделать готовой просьбой</string>
@@ -307,8 +305,11 @@
     <string name="chat_ready_sends">Отправляется сразу</string>
     <string name="chat_ready_fills">Встаёт в поле</string>
     <string name="chat_ready_front">Поставить первой</string>
-    <string name="chat_ready_go_on">Продолжай</string>
-    <string name="chat_ready_next">Что дальше?</string>
-    <string name="chat_ready_check">Проверь, что всё работает</string>
     <string name="chat_editing_elsewhere">Начнётся новый чат, этот останется как есть</string>
+    <string name="chat_ready">Подсказки и просьбы</string>
+    <string name="chat_ready_about">Видны над пустым полем всегда. Нажатие отправляет просьбу, удержание открывает её настройки.</string>
+    <string name="chat_ready_own">Свои просьбы</string>
+    <string name="chat_suggest">Подсказывать, что ответить</string>
+    <string name="chat_suggest_about">После ответа Claude предлагает следующее сообщение по смыслу разговора. Нажатие отправляет его, удержание ставит в поле, чтобы поправить.</string>
+    <string name="chat_suggested_change">Поправить перед отправкой</string>
 </resources>

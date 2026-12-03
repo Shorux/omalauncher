@@ -639,18 +639,38 @@ class ChatShots {
     }
 
     private fun ready() {
-        opened()
-        shot("64-ready") { App() }
+        val s = opened()
+
+        fun suggest(words: String) = s.read(JSONObject().put("type", "prompt_suggestion").put("suggestion", words))
+        assertTrue("--prompt-suggestions" in s.command())
+        suggest("Теперь подними влажность")
+        shot("64-suggested") { App() }
+        // There again when the chat is opened anew, and not once something else was said in it.
+        store.show(null)
+        val again = opened()
+        assertTrue(again !== s)
+        assertEquals("Теперь подними влажность", again.suggested)
+        assertEquals(null, store.suggestedIn(WORK, "another"))
+        store.keepReady(null, ChatReady("Проверь на узкой плитке", true))
+        store.keepReady(null, ChatReady("Собери сводку по почте и задачам", false))
+        store.keepReady(null, ChatReady("Сохрани в Git", true))
+        val (git, mail, check) = store.ready
+        store.keepReady(mail, null)
+        store.keepReady(check, check.copy(send = false), toFront = true)
+        assertEquals(listOf("Проверь на узкой плитке", "Сохрани в Git"), store.ready.map { it.text })
+        assertEquals(git, store.ready[1])
+        assertEquals(store.ready, ChatStore(context, Proot(context)).ready)
+        again.read(JSONObject().put("type", "prompt_suggestion").put("suggestion", "Сделай, чтобы отступы сохранялись и после смены темы, и проверь на узкой плитке"))
+        shot("67-suggested-long") { App() }
         shot("65-ready-all") { Over { ReadySheet(store, ReadyScreen.All, {}) {} } }
         shot("66-ready-one") { Over { ReadySheet(store, ReadyScreen.One(store.ready[1]), {}) {} } }
-        val old = store.ready
-        store.keepReady(null, ChatReady("Собери сводку по почте и задачам", false))
-        store.keepReady(old[1], null)
-        store.keepReady(old[2], old[2].copy(send = false), toFront = true)
-        assertEquals(listOf(old[2].text, "Собери сводку по почте и задачам", old[0].text), store.ready.map { it.text })
-        assertEquals(store.ready, ChatStore(context, Proot(context)).ready)
-        store.openNew()
-        shot("67-ready-new") { App() }
+        again.draft.edit { append("Другое") }
+        again.send()
+        assertEquals(null, again.suggested)
+        assertEquals(null, store.suggestedIn(WORK, (again.items.last { it is ChatItem.User } as ChatItem.User).after))
+        settle { !again.busy }
+        store.suggests = false
+        assertTrue("--prompt-suggestions" !in again.command())
     }
 
     private fun filesBack() {

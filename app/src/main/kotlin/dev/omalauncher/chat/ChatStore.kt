@@ -407,11 +407,31 @@ class ChatStore(
         session.files += words.files.filter { it !in session.files }
     }
 
-    /** What the user asks for often, a tap away; the first ones are the launcher's. */
-    var ready by mutableStateOf(prefs.getString(READY, null)?.let(::parseReady) ?: READY_FIRST.map { ChatReady(context.getString(it), true) })
-        private set
+    private var savedSuggests by mutableStateOf(prefs.getBoolean(SUGGESTS, true))
 
-    fun isFirst(ready: ChatReady) = READY_FIRST.any { context.getString(it) == ready.text }
+    /** Whether Claude says after its answers what the user may want to say next. */
+    var suggests: Boolean
+        get() = savedSuggests
+        set(value) {
+            savedSuggests = value
+            prefs.edit { putBoolean(SUGGESTS, value) }
+        }
+
+    /** Claude Code doesn't write it down. [after]: Claude's message it was for. */
+    internal fun keepSuggested(
+        id: String,
+        words: String?,
+        after: String?,
+    ) = prefs.edit { if (words == null) remove(SUGGESTED + id) else putString(SUGGESTED + id, after.orEmpty() + "\n" + words) }
+
+    internal fun suggestedIn(
+        id: String,
+        after: String?,
+    ) = prefs.getString(SUGGESTED + id, null)?.takeIf { it.substringBefore('\n') == after }?.substringAfter('\n')
+
+    /** What the user asks for often, a tap away. */
+    var ready by mutableStateOf(prefs.getString(READY, null)?.let(::parseReady) .orEmpty())
+        private set
 
     /** [old] becomes [new]; without either it's one more, or one less. */
     fun keepReady(
@@ -857,7 +877,8 @@ class ChatStore(
     }
 
     private companion object {
-        val READY_FIRST = listOf(R.string.chat_ready_go_on, R.string.chat_ready_next, R.string.chat_ready_check)
+        const val SUGGESTS = "suggests"
+        const val SUGGESTED = "suggested:"
         const val READY = "ready"
         const val PINS = "pins"
         const val DRAFT = "draft:"

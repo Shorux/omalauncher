@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,7 +48,7 @@ internal sealed interface ReadyScreen {
     ) : ReadyScreen
 }
 
-/** Fork: what the user asks for often. Only while there's nothing in the field and Claude does nothing: then it's the next thing to say. */
+/** Fork: what's likely said next, by Claude, and what the user asks for often. Only while there's nothing in the field and Claude does nothing. */
 @Composable
 internal fun ReadyRow(
     store: ChatStore,
@@ -54,23 +57,48 @@ internal fun ReadyRow(
     onScreen: (ReadyScreen) -> Unit,
 ) {
     if (!empty || session.busy || session.busyElsewhere || session.loading || session.editing != null) return
-    // "Go on" is for a chat that has begun.
-    val shown = if (session.items.isEmpty()) store.ready.filterNot(store::isFirst) else store.ready
-    if (shown.isEmpty()) return
+
+    fun say(
+        text: String,
+        send: Boolean,
+    ) {
+        session.draft.edit {
+            replace(0, length, text)
+            placeCursorAtEnd()
+        }
+        if (send) session.send()
+    }
+    // All of it is to be read: a tap sends it.
+    session.suggested?.takeIf { store.suggests }?.let { words ->
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(Palette.accent.copy(alpha = 0.2f))
+                .combinedClickable(
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.chat_send),
+                    onLongClickLabel = stringResource(R.string.chat_suggested_change),
+                    onLongClick = { say(words, send = false) },
+                ) { say(words, send = true) }
+                .heightIn(min = 48.dp)
+                .padding(start = 14.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Image(ChatIcons.Ready, null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(Palette.accent))
+            BasicText(words, style = Sans.copy(fontSize = 15.sp, lineHeight = 20.sp, color = Palette.foreground))
+        }
+    }
+    if (store.ready.isEmpty()) return
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (ready in shown) {
+        for (ready in store.ready) {
             key(ready.text) {
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(20.dp))
                         .background(Container)
-                        .combinedClickable(role = Role.Button, onLongClickLabel = stringResource(R.string.chat_ready_one), onLongClick = { onScreen(ReadyScreen.One(ready)) }) {
-                            session.draft.edit {
-                                replace(0, length, ready.text)
-                                placeCursorAtEnd()
-                            }
-                            if (ready.send) session.send()
-                        }.heightIn(min = 40.dp)
+                        .combinedClickable(role = Role.Button, onLongClickLabel = stringResource(R.string.chat_ready_one), onLongClick = { onScreen(ReadyScreen.One(ready)) }) { say(ready.text, ready.send) }
+                        .heightIn(min = 40.dp)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -91,6 +119,9 @@ internal fun ReadySheet(
     when (screen) {
         ReadyScreen.All ->
             Sheet(stringResource(R.string.chat_ready), onDismiss) {
+                Switch(stringResource(R.string.chat_suggest), store.suggests) { store.suggests = it }
+                BasicText(stringResource(R.string.chat_suggest_about), Modifier.padding(start = 14.dp, end = 14.dp, bottom = 6.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
+                SheetHeading(stringResource(R.string.chat_ready_own))
                 BasicText(stringResource(R.string.chat_ready_about), Modifier.padding(start = 14.dp, end = 14.dp, bottom = 6.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
                 for (ready in store.ready) Choice(ready.text.lineSequence().first(), stringResource(if (ready.send) R.string.chat_ready_sends else R.string.chat_ready_fills), false) { onScreen(ReadyScreen.One(ready)) }
                 Pills(Modifier.padding(top = 10.dp)) { Pill(stringResource(R.string.chat_ready_new), filled = true) { onScreen(ReadyScreen.One(null)) } }

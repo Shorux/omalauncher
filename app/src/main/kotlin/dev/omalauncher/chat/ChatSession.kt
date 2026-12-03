@@ -261,6 +261,15 @@ class ChatSession(
     var busyElsewhere by mutableStateOf(false)
         private set
 
+    /** What the user may want to say next, as Claude sees it; kept as long as nothing else is said. */
+    var suggested by mutableStateOf<String?>(null)
+        private set
+
+    private fun suggest(words: String?) {
+        suggested = words
+        id?.let { store.keepSuggested(it, words, talk.lastAssistant) }
+    }
+
     /** Counts what was said, for the screen to go to it. */
     var said by mutableIntStateOf(0)
         private set
@@ -288,6 +297,7 @@ class ChatSession(
                     follows = page.follows
                     hasEarlier = start > 0
                     if (!first || talk.lastAssistant == null) talk.lastAssistant = page.last
+                    if (!busy && process == null && id != null) suggested = store.suggestedIn(id, page.last)
                 }
                 if (first) {
                     items.addAll(0, saved)
@@ -596,6 +606,7 @@ class ChatSession(
         }
         busy = true
         busyElsewhere = false
+        suggest(null)
         said++
         store.working(this, true)
         main.removeCallbacks(idle)
@@ -865,7 +876,8 @@ class ChatSession(
             "--include-partial-messages --replay-user-messages --thinking-display summarized " +
             "--permission-prompt-tool stdio --permission-mode ${mode.flag} " +
             (model?.let { "--model ${shellQuote(it)} " } ?: "") + (effort?.let { "--effort ${shellQuote(it)} " } ?: "") +
-            "--append-system-prompt ${shellQuote(PROMPT + (if (plan == null) "" else ChatPlan.PROMPT + (if (plan.quiet) ChatPlan.QUIET_PROMPT else "")))} --allowedTools Read,Glob,Grep,WebSearch$resume"
+            "--append-system-prompt ${shellQuote(PROMPT + (if (plan == null) "" else ChatPlan.PROMPT + (if (plan.quiet) ChatPlan.QUIET_PROMPT else "")))} --allowedTools Read,Glob,Grep,WebSearch" +
+            (if (plan == null && store.suggests) " --prompt-suggestions true" else "") + resume
     }
 
     private fun start(): Boolean {
@@ -960,6 +972,7 @@ class ChatSession(
                     }
                 }
             "result" -> done(ev)
+            "prompt_suggestion" -> ev.optString("suggestion").trim().takeIf { it.isNotEmpty() && !busy }?.let(::suggest)
             "control_request" -> ask(ev)
             "control_response" ->
                 ev.optJSONObject("response")?.let { r ->
