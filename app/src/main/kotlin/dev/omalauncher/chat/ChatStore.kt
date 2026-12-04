@@ -233,6 +233,11 @@ class ChatStore(
         if (now != there) main.post { there = now }
     }
 
+    /** A chat that hasn't begun waits for nobody who isn't there. */
+    fun withWhoIsThere(session: ChatSession) {
+        if (session.who !in there) there.firstOrNull()?.let(session::chooseWho)
+    }
+
     private val askedAt = HashMap<ChatWho, Long>()
 
     /** Its models and limits, for a chat that hasn't begun: a running one says them itself, and Claude's are known from the last. */
@@ -1026,11 +1031,10 @@ class ChatStore(
                     // Once the launcher has begun, those words are another new chat's, as long as that's here.
                     val free = !tookNew || open.none(::unwritten)
                     open += it
-                    if (!hasClaude) there.firstOrNull()?.let(it::chooseWho)
                     if (free) restoreDraft(it)
                     tookNew = true
                 }
-        if (who != null) session.chooseWho(who)
+        if (who != null) session.chooseWho(who) else withWhoIsThere(session)
         show(session)
         return session
     }

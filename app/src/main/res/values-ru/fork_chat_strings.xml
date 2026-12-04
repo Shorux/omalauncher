@@ -675,6 +675,6 @@
     <string name="chat_another_go">Перенести</string>
     <string name="chat_another_close">Не предлагать в этом чате</string>
     <string name="chat_install">Установить</string>
-    <string name="chat_no_claude">Чтобы чат отвечал, нужен Claude Code. Он ставится один раз, потом попросит войти в аккаунт Claude.</string>
+    <string name="chat_no_claude">Чтобы чат отвечал, нужен помощник. Claude Code работает с платной подпиской Claude, у OpenCode есть бесплатные модели, и входить не нужно.</string>
     <string name="chat_trouble_missing">Claude Code не установлен. Установи его и продолжи отсюда.</string>
 </resources>

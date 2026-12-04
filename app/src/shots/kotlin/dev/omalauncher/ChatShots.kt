@@ -4208,6 +4208,12 @@ open class ChatShots {
             store.refresh()
             until("alone") { store.there == listOf(ChatWho.OpenCode) }
             assertEquals(ChatWho.OpenCode, store.openNew().who)
+            store.current!!.chooseWho(ChatWho.Claude)
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                screen.pass()
+                assertEquals("installed while it was open", ChatWho.OpenCode, store.current!!.who)
+            }
         } finally {
             store.open.toList().forEach { it.end() }
             proot.delete()

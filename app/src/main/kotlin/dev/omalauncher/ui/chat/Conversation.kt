@@ -507,6 +507,8 @@ private fun Welcome(
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         val topic = session.topic
+        // Installed just now, too.
+        LaunchedEffect(store.there) { store.withWhoIsThere(session) }
         BasicText(if (topic?.title != null) stringResource(topic.title, topic.name) else stringResource(R.string.chat_hello), style = Sans.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold))
         // Nothing can be said before that.
         if (!store.hasClaude && session.who == ChatWho.Claude) {
