@@ -2704,7 +2704,7 @@ open class ChatShots {
         both("252-over-light")
         store.keepReady(null, ChatReady("Проверь на узкой плитке", true))
         store.keepReady(null, ChatReady("Собери сводку по почте и задачам", false))
-        s.suggested = "Сделай и для узкой плитки"
+        s.read(JSONObject().put("type", "prompt_suggestion").put("suggestion", "Сделай и для узкой плитки"))
         both("253-over-light-ready")
         Palette.apply(DARK)
         both("254-over-ready")
