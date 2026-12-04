@@ -3162,8 +3162,17 @@ open class ChatShots {
                 assertTrue("$room: $side", side in 52f..80f)
             }
             assertEquals(80f, dev.omalauncher.ui.chat.ownSide(3, 260f))
-            screen.shows("Файла уже нет")
             screen.picture("269-own-pictures")
+        }
+        val gone = openedAs("Файла нет") { say("Посмотрел.", 3) }
+        gone.items.add(ChatItem.User(-50, "", listOf("/root/claude/нет.png", "/root/claude/нет.pdf", "/root/claude/big.log")))
+        assertNull(store.file("/root/claude/нет.png"))
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.pass(60)
+            screen.picture("271-gone")
+            screen.shows("Файла уже нет")
+            screen.shows("МБ")
         }
     }
 
