@@ -3449,8 +3449,15 @@ open class ChatShots {
             assertEquals("what's there stays", "dark", JSONObject(settings.readText()).getString("theme"))
             assertEquals("https://*.bad.example/*", JSONObject(settings.readText()).getJSONArray("deniedMcpServers").getJSONObject(0).getString("serverUrl"))
             screen.picture("195-link-off")
+            // More than the screen holds.
+            File(claude, "links.json").let { file -> file.writeText(JSONObject(file.readText()).apply { for (name in listOf("Docs", "Drive", "Sheets", "Slides")) put("claude.ai Google $name", server("connected", "https://$name.example.com/mcp", "read_file", "update_file")) }.put("claude.ai Obsidian", server("connected", "https://notes.example.com/mcp", "search_notes")).toString()) }
             links.lookAgain()
-            until("looked again") { !links.looking && links.ready }
+            screen.pass()
+            screen.shows("Проверяю…")
+            screen.picture("195-links-looking")
+            val seen = HashSet<ChatLink.State?>()
+            until("looked again") { seen += state("Railway"); !links.looking && links.ready }
+            assertEquals("what works isn't in motion each time", setOf<ChatLink.State?>(ChatLink.State.On), seen)
             assertEquals("still there to be turned on", ChatLink.State.Off, state("Gmail"))
             screen.pass()
             screen.press("Использовать")
@@ -3465,6 +3472,10 @@ open class ChatShots {
             assertEquals(listOf("linear", "linear-2", "notes"), listOf(ChatLink.nameFor("https://mcp.linear.app/mcp", emptyList()), ChatLink.nameFor("https://mcp.linear.app/mcp", listOf("linear")), ChatLink.nameFor("https://api.notes.example.com/sse", emptyList())))
             screen.press("Добавить подключение")
             screen.picture("197-link-add")
+            screen.back()
+            screen.scroll(-60f)
+            screen.picture("197-links-scrolled")
+            screen.press("Добавить подключение")
             screen.press("По адресу")
             screen.picture("198-link-address")
             screen.back()

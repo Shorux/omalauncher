@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -67,6 +68,16 @@ internal sealed interface LinkScreen {
     data object Add : LinkScreen
 
     data object ByAddress : LinkScreen
+}
+
+/** Beside the page's title, so that nothing below moves. */
+@Composable
+internal fun LinksLooking(store: ChatStore) {
+    if (!store.links.looking) return
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Pulse(Tone.working, 8)
+        BasicText(stringResource(R.string.chat_links_checking), style = Small.copy(color = Tone.working))
+    }
 }
 
 /** Those that need the user, or what it's about. */
@@ -169,7 +180,7 @@ private fun LinkMark(
     val icon by produceState(icons[link.title], link.title) { if (value == null) value = withContext(Dispatchers.IO) { iconOf(context, link.title)?.also { icons[link.title] = it } } }
     icon?.let { return Image(it, null, off.size(size.dp).clip(shape)) }
     Box(off.size(size.dp).clip(shape).background(Color(ChatFace.COLORS[Math.floorMod(link.title.hashCode(), ChatFace.COLORS.size)])), contentAlignment = Alignment.Center) {
-        BasicText(link.title.take(1).uppercase(), style = Sans.copy(fontSize = (size * 0.45f).sp, fontWeight = FontWeight.SemiBold, color = Color.White))
+        BasicText(link.title.take(1).uppercase(), style = Sans.copy(fontSize = (size * 0.55f).sp, fontWeight = FontWeight.SemiBold, color = Color.White))
     }
 }
 
@@ -200,8 +211,14 @@ private fun iconOf(
         val drawn = known ?: pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_ALL).firstOrNull { it.loadLabel(pm).toString().equals(title, ignoreCase = true) }?.loadIcon(pm)
         drawn?.let { icon ->
             val bitmap = Bitmap.createBitmap(ICON, ICON, Bitmap.Config.ARGB_8888)
-            icon.setBounds(0, 0, ICON, ICON)
-            icon.draw(Canvas(bitmap))
+            val canvas = Canvas(bitmap)
+            // To its edges rather than in the phone's shape: here all have the same.
+            val layers = (icon as? AdaptiveIconDrawable)?.let { listOfNotNull(it.background, it.foreground) }.orEmpty()
+            val more = if (layers.isEmpty()) 0 else ICON / 4
+            for (layer in layers.ifEmpty { listOf(icon) }) {
+                layer.setBounds(-more, -more, ICON + more, ICON + more)
+                layer.draw(canvas)
+            }
             bitmap.asImageBitmap()
         }
     }.getOrNull()

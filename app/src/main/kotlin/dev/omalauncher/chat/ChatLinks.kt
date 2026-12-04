@@ -292,7 +292,8 @@ class ChatLinks internal constructor(
         // What the user agreed to may be on its way yet.
         val hopes = tries > TRIES - HOPES
         links = links.map { if (it.name in connecting && it.state != ChatLink.State.On || it.name == hoped && hopes && it.state == ChatLink.State.Login) it.copy(state = ChatLink.State.Connecting) else it }
-        show(links)
+        // One that worked is taken to work until it's known not to: the page isn't all in motion each time it's opened.
+        show(links.map { link -> if (link.state == ChatLink.State.Connecting && all.any { it.name == link.name && it.state == ChatLink.State.On }) link.copy(state = ChatLink.State.On) else link })
         if (tries > 0 && links.any { it.state == ChatLink.State.Connecting }) {
             main.postDelayed({ look(p, tries - 1, run) }, LOOK_MS)
         } else {

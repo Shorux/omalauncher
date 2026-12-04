@@ -602,6 +602,7 @@
     <string name="chat_links_about">Почта, заметки и другие сервисы</string>
     <string name="chat_links_login_to">Нужно войти: %1$s</string>
     <string name="chat_links_looking">Смотрю, что подключено…</string>
+    <string name="chat_links_checking">Проверяю…</string>
     <string name="chat_links_silent">Claude Code не ответил. Здесь то, что было в прошлый раз.</string>
     <string name="chat_links_none">Здесь будут сервисы, в которых Claude может смотреть и делать что-то по твоей просьбе.</string>
     <string name="chat_links_again">Ещё раз</string>
