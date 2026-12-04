@@ -110,7 +110,8 @@ class LauncherState {
             if (opening) {
                 androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
             } else {
-                androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+                // Off at once from under the finger, and down without a long crawl at the end.
+                androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.2f, 0.2f, 1f)
             }
         drawer.animateTo(target, androidx.compose.animation.core.tween((full * left).toInt().coerceAtLeast(120), easing = easing))
     } ?: scope.launch { drawer.snapTo(target) }

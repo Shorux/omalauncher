@@ -340,10 +340,9 @@ private fun DesktopScreen(
                         .onSizeChanged { barHeight = it.height }
                         .graphicsLayer {
                             if (!panelShown) translationX = state.barShift() * size.width
-                            // The holder that reads the swipe moves only while nothing slides (closed: above the
-                            // keyboard; open: at the top), so a bar moving under the finger can't eat the drag.
-                            val p = state.drawer.value.coerceIn(0f, 1f)
-                            translationY = if (drawerOpen) -rise else if (p <= 0.001f) -keyboardLift(imeBottom, navBottom) else 0f
+                            // The holder that reads the swipe moves only once the drawer is open, so a bar moving under
+                            // the finger can't eat the drag.
+                            translationY = if (drawerOpen) -rise else 0f
                         }
                         .closesFolder(state)
                         .homeSwipe(runtime, state, enabled = !locked)
@@ -353,12 +352,12 @@ private fun DesktopScreen(
                         Modifier.graphicsLayer {
                             alpha = state.besideFolder()
                             blurBy(FOLDER_BLUR * state.folderShown().coerceIn(0f, 1f) * (1f - state.drawer.value.coerceIn(0f, 1f)))
-                            // Where the bar shows, continuously: from above the keyboard (or its resting place) to the
-                            // top in step with the drawer, less wherever the holder already is.
+                            // Where the bar shows: from its resting place to the top in step with the drawer, less wherever
+                            // the holder already is. Not with the keyboard: it comes and goes at its own time, and its
+                            // height on top of the drawer's progress made the bar lurch halfway.
                             val p = state.drawer.value.coerceIn(0f, 1f)
-                            val lift = keyboardLift(imeBottom, navBottom)
-                            val shown = -rise * p - lift * (1f - p)
-                            val holder = if (drawerOpen) -rise else if (p <= 0.001f) -lift else 0f
+                            val shown = -rise * p
+                            val holder = if (drawerOpen) -rise else 0f
                             translationY = shown - holder
                         },
                     ) {

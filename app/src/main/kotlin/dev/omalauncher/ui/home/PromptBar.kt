@@ -44,6 +44,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
@@ -122,9 +124,9 @@ internal fun PromptBar(
     val text = state.query
     var focused by remember { mutableStateOf(false) }
     val panelShown by remember(state) { derivedStateOf { state.drawer.value > 0.01f } }
-    // Fork: the focus ring and the cursor show only with the drawer in place. The field keeps its focus until the drawer is
-    // gone, for the keyboard's sake, and the ring travelled down with it.
-    val inPlace by remember(state) { derivedStateOf { state.drawer.value >= 0.97f } }
+    // Fork: the focus ring and the cursor come as the drawer sets off up, not once it's there, and go as it's pulled or
+    // sent down. The field keeps its focus until the drawer is gone, for the keyboard's sake.
+    val inPlace by remember(state) { derivedStateOf { state.drawer.targetValue >= 0.97f } }
     val agent = runtime.agents.default
     val linux = linuxPhase(runtime) == LinuxPhase.Installed
     val opensVoice = rememberOpensVoice(runtime, agent, linux)
@@ -262,14 +264,14 @@ internal fun PromptBar(
                 style = Mono.copy(color = Palette.red, fontSize = TextSize.Small),
             )
         }
-        val ring by androidx.compose.animation.core.animateFloatAsState(if (speech.listening || focused && inPlace) 1f else 0f, androidx.compose.animation.core.tween(90), label = "ring")
+        val ring by androidx.compose.animation.core.animateFloatAsState(if (speech.listening || focused && inPlace) 1f else 0f, androidx.compose.animation.core.tween(if (inPlace) 160 else 90), label = "ring")
         Box(Modifier.onSizeChanged { frame = it.height }) {
             Row(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = PromptBarHeight)
                     .tile()
-                    .then(if (ring > 0f) Modifier.border(LauncherStyle.focusWidth, LauncherStyle.focusBorder.copy(alpha = ring), LauncherStyle.shape()) else Modifier)
+                    .then(if (ring > 0f) Modifier.border(1.dp, LauncherStyle.focusBorder.copy(alpha = ring), LauncherStyle.shape()) else Modifier)
                     .padding(start = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -334,15 +336,20 @@ internal fun PromptBar(
                         }
                     },
                 )
+                // Fork: the settings button's place is kept on home too, the mic lying over it, and the two part with the
+                // drawer's own progress: the mic used to hop aside as the button came and went.
+                val gearRoom = with(LocalDensity.current) { PromptBarHeight.toPx() }
+                val besideGear = Modifier.graphicsLayer { translationX = gearRoom * (1f - state.drawer.value.coerceIn(0f, 1f)) }
                 val enter = drawer()?.enterHint() ?: stringResource(R.string.prompt_enter_ask)
                 if (text.isNotBlank() && !listening && enter.isNotEmpty()) {
                     // Fork: in words it's under the bar; here they would leave half a line for what's written.
                     Box(
-                        Modifier.size(PromptBarHeight).clickable(role = Role.Button, onClick = ::submit).semantics { contentDescription = enter },
+                        besideGear.size(PromptBarHeight).clickable(role = Role.Button, onClick = ::submit).semantics { contentDescription = enter },
                         contentAlignment = Alignment.Center,
                     ) { BasicText(enter.substringBefore(' '), Modifier.clearAndSetSemantics {}, style = Mono.copy(color = Palette.accent, fontSize = 22.sp)) }
                 }
                 MicButton(
+                    modifier = besideGear,
                     listening = listening,
                     voice = opensVoice,
                     onTap = { if (speech.listening) speech.stop() else tapMic() },
@@ -354,13 +361,16 @@ internal fun PromptBar(
                     },
                 )
                 // Fork: with the drawer open its settings button lives in the bar, right of the mic.
-                if (panelShown) {
-                    Box(
-                        Modifier
-                            .size(PromptBarHeight)
-                            .clickable { state.show() },
-                        contentAlignment = Alignment.Center,
-                    ) { GearIcon(Palette.accent) }
+                Box(Modifier.size(PromptBarHeight)) {
+                    if (panelShown) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = ((state.drawer.value - 0.3f) / 0.5f).coerceIn(0f, 1f) }
+                                .clickable { state.show() },
+                            contentAlignment = Alignment.Center,
+                        ) { GearIcon(Palette.accent) }
+                    }
                 }
             }
             if (agentsOpen) AgentsMenu(runtime, onDismiss = { agentsOpen = false }, onManage = ::manageAgents)
@@ -381,6 +391,7 @@ private const val HOLD_MILLIS = 250L
 
 @Composable
 private fun MicButton(
+    modifier: Modifier,
     listening: Boolean,
     voice: Boolean,
     onTap: () -> Unit,
@@ -393,7 +404,7 @@ private fun MicButton(
     val release by rememberUpdatedState(onRelease)
     val cancel by rememberUpdatedState(onCancel)
     Box(
-        Modifier
+        modifier
             .size(PromptBarHeight)
             .background(if (listening) Palette.red else Color.Transparent)
             .keyActivated({ tap() }, null, ring = true)
