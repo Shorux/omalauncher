@@ -321,7 +321,8 @@ internal fun styled(
 ): AnnotatedString = buildAnnotatedString { spans(text, accent, codeBackground, onFile) }
 
 /** A file's path, with the lines Claude names after it. */
-private val FILE = Regex("^(~|/root|/tmp|/sdcard|/etc|/usr|/var|/opt|/home)/[^\\s:*{}<>$|…]+(:\\d+(-\\d+)?)?$")
+/** With a space in it only a file of the phone's: elsewhere that's a command and what's given to it. */
+private val FILE = Regex("^(~|/root|/tmp|/sdcard|/etc|/usr|/var|/opt|/home)/[^\\s:*{}<>$|…]+(:\\d+(-\\d+)?)?$|^/sdcard/[^:*{}<>$|…\\n]+\\.[\\p{L}\\d]{1,8}$")
 private val LINE_OF = Regex("(:\\d+(-\\d+)?|#L\\d+(-L?\\d+)?)$")
 private val WEB = Regex("^(https?://|mailto:|tel:|sms:|tg:|geo:|market:)\\S+$")
 private val OTHER = Regex("^(#|\\w+:)")
