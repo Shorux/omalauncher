@@ -1,0 +1,86 @@
+strip "dock" {
+  // Док над строкой ввода: только закреплённые приложения (на любой странице главного экрана). Добавить/убрать — попроси Claude.
+  // Закрепить/открепить: долгое нажатие на иконку → «закрепить в доке». Стоковая полоска: .stock-strip.owl
+  meta { description: "Dock: pinned apps first, then recent ones"; version: "1.0"; license: "MIT"; category: "system"; owl: 24 }
+  source s = android.strip
+  source d = android.drawer
+  // Закреплённые: пакет или ключ приложения, по порядку.
+  state kept = ["com.google.android.dialer", "com.samsung.android.dialer", "com.google.android.apps.messaging", "org.telegram.messenger", "com.whatsapp", "com.android.chrome"] persist
+  state menu = ""
+  let labels = {pin: "добавить на главный экран", info: "о приложении", uninstall: "удалить", remove: "убрать", edit: "изменить", voice: "изменить голосом", share: "поделиться"}
+
+  let keptApps = filter(map(kept, k => find(d.apps ?? [], a => (a.key == k || startsWith(a.key, "a:" + k + "/")))), a => a != null)
+  
+
+  component Cell(a, size, isKept, idx) {
+    Box {
+      size: size
+      align: center
+      radius: 12 * corners
+      opacity: a.paused ? 0.4 : 1
+      onTap: open(a.key)
+      onLongPress: {
+        haptic()
+        menu = a.key
+      }
+      if a.hasIcon {
+        Image { src: a.icon; size: size - 8; tint: s.monochrome ? accent : null; label: a.label }
+      } else {
+        Text { text: a.initials; color: accent }
+      }
+      Popup {
+        visible: menu == a.key
+        position: above
+        onDismiss: menu = ""
+        width: 220
+        gap: 0
+        Text {
+          text: isKept ? "открепить из дока" : "закрепить в доке"
+          fontSize: 15
+          fill: width
+          padding: [12, 12]
+          onTap: {
+            menu = ""
+            kept = isKept ? filter(kept, k => !(a.key == k || startsWith(a.key, "a:" + k + "/"))) : flatten([kept, [a.key]])
+          }
+        }
+        if isKept && idx > 0 {
+          Text { text: "← левее"; fontSize: 15; fill: width; padding: [12, 12]; onTap: { menu = ""; kept = map(range(len(keptApps)), j => j == idx - 1 ? a.key : j == idx ? keptApps[idx - 1].key : keptApps[j].key) } }
+        }
+        if isKept && idx < len(keptApps) - 1 {
+          Text { text: "правее →"; fontSize: 15; fill: width; padding: [12, 12]; onTap: { menu = ""; kept = map(range(len(keptApps)), j => j == idx + 1 ? a.key : j == idx ? keptApps[idx + 1].key : keptApps[j].key) } }
+        }
+        for w in a.actions {
+          Text { text: get(labels, w, w); fontSize: 15; fill: width; padding: [12, 12]; onTap: { menu = ""; appAction(w, a.key) } }
+        }
+      }
+    }
+  }
+
+  if s.vertical {
+    Column {
+      width: 64; fill: height; gap: 0; align: center; padding: [0, 4]
+      background: s.bare ? transparent : alpha(background, tileOpacity)
+      frost: s.bare ? 0 : tileFrost
+      border: s.bare ? 0 : borderWidth
+      borderColor: s.border
+      radius: 16 * corners
+      for a, i in keptApps key a.key { Cell { a: a; size: 56; isKept: true; idx: i } }
+    }
+  } else {
+    Row {
+      fill: width; height: 84; gap: 12; padding: 0; align: center
+      background: s.bare ? transparent : alpha(background, tileOpacity)
+      frost: s.bare ? 0 : tileFrost
+      border: s.bare ? 0 : borderWidth
+      borderColor: s.border
+      radius: 16 * corners
+      // Сетка рабочего стола: 4 равные колонки с промежутком widgets.gaps-in (12); отступ от края экрана (gaps-out, 14)
+      // полоса уже получает от лаунчера — так центр каждой иконки дока стоит на центре колонки главного экрана.
+      for a, i in keptApps key a.key {
+        Box { weight: 1; align: center; Cell { a: a; size: 68; isKept: true; idx: i } }
+      }
+      for j in range(max(4 - len(keptApps), 0)) { Spacer { weight: 1 } }
+    }
+  }
+}

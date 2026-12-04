@@ -1,0 +1,355 @@
+widget "шапка манга" {
+  // Шапка главного экрана в стиле манги: город полутоном на обычной подложке плитки, дата, погода и строка с музыкой.
+  // Небо рисуется по погоде (Open-Meteo, код WMO): солнце/луна, облака, дождь, снег, туман, гроза.
+  // Под датой — ближайшее событие или будильник на сутки вперёд, под погодой — когда начнётся или кончится дождь,
+  // а без дождя максимум и минимум за день. Линия земли заполняется по ходу трека.
+  // Тап по дате — календарь, по событию — событие, по будильнику — Alarmy, по погоде — прогноз, по музыке — плеер.
+  size: 4x3
+  minSize: 4x2
+  padding: 0
+  meta { owl: 23 }
+  fps: 16
+
+  source now = clock every 1m
+  source tick = clock every 10s
+  source here = android.location
+  source m = android.media
+  source cal = android.calendar
+  source alarm = android.alarm
+  // без геолокации — центр Ташкента; впиши свой город
+  let lat = here != null && here.available ? here.lat : 41.31
+  let lon = here != null && here.available ? here.lon : 69.28
+  source wx = http("https://api.open-meteo.com/v1/forecast?latitude=${fixed(lat, 2)}&longitude=${fixed(lon, 2)}&current=temperature_2m,weather_code,is_day,precipitation_probability&hourly=weather_code,precipitation_probability&daily=temperature_2m_max,temperature_2m_min,sunset&forecast_hours=24&forecast_days=2&timeformat=unixtime&timezone=auto") json every 20m timeout 10s
+
+  // данные старше трёх часов (нет сети) не показываем: погода уже могла смениться
+  let cur = wx == null || wx.current == null || now - wx.current.time > 10800 ? null : wx.current
+  let code = cur == null ? -1 : cur.weather_code
+  let temp = cur == null ? "" : fixed(cur.temperature_2m, 0) + "°"
+  let cond = get({"0": "ясно", "1": "малооблачно", "2": "облачно", "3": "пасмурно", "45": "туман", "48": "туман",
+    "51": "морось", "53": "морось", "55": "морось", "56": "ледяная морось", "57": "ледяная морось",
+    "61": "слабый дождь", "63": "дождь", "65": "ливень", "66": "ледяной дождь", "67": "ледяной дождь",
+    "71": "небольшой снег", "73": "снег", "75": "снегопад", "77": "снежная крупа",
+    "80": "ливень", "81": "ливень", "82": "сильный ливень", "85": "снегопад", "86": "снегопад",
+    "95": "гроза", "96": "гроза с градом", "99": "гроза с градом"}, "" + code, "")
+  let hour = num(fmtTime(now, "H"), 12)
+  let night = cur == null ? (hour < 7 || hour >= 19) : cur.is_day == 0
+  // что рисовать на небе
+  let clear = code >= 0 && code <= 1
+  let partly = code == 2
+  let cloudy = code >= 3 && code != 45 && code != 48
+  let foggy = code == 45 || code == 48
+  let snowy = (code >= 71 && code <= 77) || code == 85 || code == 86
+  let rainy = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95
+  let storm = code >= 95
+  // сила осадков 0..1 — по вероятности осадков в процентах; нет данных — средняя
+  let power = clamp((cur == null ? 50 : (cur.precipitation_probability ?? 50)) / 100, 0, 1)
+  let has = m != null && m.title != null
+  // светлая ли тема: старшая цифра зелёного в цвете фона (#aarrggbb) от 8 и выше
+  let light = contains("89abcdef", sub(str(mix(background, background, 0)), 5, 6))
+  // светлый и тёмный цвета темы, какой бы она ни была: для облаков
+  let pale = light ? background : foreground
+  let ink = light ? foreground : background
+  // название, которому мало одной строки (около 7 dp на букву), занимает и строку исполнителя
+  let longTitle = has && len(m.title) * 7 > (tileWidth ?? 356) - 232
+
+  // прогноз на сутки: часы, в которые ждём осадки (код осадков и вероятность от 50%)
+  let hours = wx == null || wx.hourly == null ? [] : range(len(wx.hourly.time)).map(i => {t: wx.hourly.time[i], c: wx.hourly.weather_code[i], p: wx.hourly.precipitation_probability[i] ?? 0}).filter(h => h.t > now)
+  let wetHours = hours.filter(h => h.c >= 51 && h.p >= 50)
+  let dryHours = hours.filter(h => h.c < 51 || h.p < 50)
+  let soon = first(wetHours)
+  let dry = first(dryHours)
+  let today = wx == null || wx.daily == null ? -1 : (now >= (wx.daily.time[1] ?? now + 1) ? 1 : 0)
+  let outlook = len(hours) == 0 ? "" : snowy || rainy ? (dry == null ? "весь день" : "до " + fmtTime(dry.t, "HH:mm"))
+    : soon != null ? ((soon.c >= 71 && soon.c <= 77) || soon.c == 85 || soon.c == 86 ? "снег с " : "дождь с ") + fmtTime(soon.t, "HH:mm")
+    : fixed(wx.daily.temperature_2m_max[today], 0) + "° / " + fixed(wx.daily.temperature_2m_min[today], 0) + "°"
+  // закат: 1 в минуту захода солнца, тает за 45 минут до и после; сквозь тучи слабее
+  let glow = today < 0 ? 0 : clamp(1 - abs(now - wx.daily.sunset[today]) / 2700, 0, 1) * (cloudy || foggy ? 0.5 : 1)
+
+  // что раньше в ближайшие сутки: событие календаря или будильник
+  let ev = cal == null || cal.granted != true ? null : first(cal.events.filter(e => !e.allDay && e.start > now && e.start < now + 86400))
+  // только из Alarmy: другие программы ставят системный будильник для себя, чтобы проснуться вовремя (у него app == null)
+  let alarmy = "droom.sleepIfUCan"
+  let bell = alarm != null && alarm.set == true && alarm.app == alarmy && alarm.time > now && alarm.time < now + 86400 ? alarm.time : null
+  let evFirst = ev != null && (bell == null || ev.start <= bell)
+  let next = evFirst ? fmtTime(ev.start, "HH:mm") + " " + (ev.title == "" ? "событие" : ev.title) : bell != null ? "будильник " + fmtTime(bell, "HH:mm") : "+ будильник"
+  // без них строка остаётся входом в Alarmy; «нет будильника» не пишем: Android называет только ближайший, и он может быть чужим
+  // третьей строке нужно место над городом
+  let roomy = (tileHeight ?? 213) >= 180
+
+  Box {
+    fill: true
+    // Слоями, чтобы каждый кадр перерисовывались только осадки: небо, осадки, город, ход трека.
+    Canvas {
+      fill: true
+      let W = width
+      let H = height
+      let ground = H * 0.72
+      let step = 8
+      // полутоновое небо: тает к краям и не лезет под дату; в пасмурную погоду гуще
+      for gy in range(0, floor(ground / step)) {
+        for gx in range(0, floor(W / step) + 1) {
+          let x = gx * step + (gy % 2) * step / 2
+          let y = gy * step
+          let t = y / ground
+          let edge = min(min(x, W - x) / (W * 0.18), 1)
+          let fade = clamp((t - 0.42) * 3.5, 0, 1) * edge
+          let r = (night ? 1.2 + 1.8 * (1 - t) : 0.4 + 2.8 * t * t) * fade * (cloudy ? 1.15 : 1)
+          if r > 0.35 { circle(x, y, r, fill: alpha(foreground, night ? 0.4 : 0.5)) }
+        }
+      }
+      // закатное зарево у горизонта
+      if glow > 0 {
+        rect(0, H * 0.3, W, ground - H * 0.3, fill: linear(0, H * 0.3, 0, ground, [alpha(accent, 0), alpha(accent, 0.6 * glow)]))
+      }
+      // солнце или луна — только когда небо не затянуто
+      if clear || partly {
+        if night {
+          // месяц одной фигурой: внешняя дуга радиуса 16 и вырез радиуса 14, сдвинутый на 7 и -4
+          let outer = range(25).map(k => [W * 0.62 + 16 * cos(rad(31.3 + k * 238 / 24)), H * 0.3 + 16 * sin(rad(31.3 + k * 238 / 24))])
+          let inner = range(25).map(k => [W * 0.62 + 7 + 14 * cos(rad(239 - k * 177.4 / 24)), H * 0.3 - 4 + 14 * sin(rad(239 - k * 177.4 / 24))])
+          path(flatten([outer, inner]), closed: true, fill: foreground)
+        } else {
+          circle(W * 0.62, H * 0.3, 20, fill: accent)
+        }
+      }
+    }
+    if rainy || snowy {
+      Canvas {
+        fill: true
+        let W = width
+        let H = height
+        let ground = H * 0.72
+        // осадки — за облаками и домами; ниже самой низкой крыши их не видно, там и не рисуем
+        let top = H * 0.33
+        let span = ground * 0.84 - top
+        // дождь: чем выше вероятность, тем больше капель, они длиннее, толще и быстрее
+        if rainy {
+          let len = 5 + 8 * power
+          for k in range(round(8 + 62 * power)) {
+            let x = hash(k, 1) * (W + 4)
+            let y = top + (hash(k, 2) * span + time * (50 + 90 * power)) % span
+            line(x, y, x - len / 3, y + len, stroke: alpha(foreground, 0.45 + 0.3 * power), width: 1.2 + 0.8 * power)
+          }
+        }
+        // снег: точки медленно падают и покачиваются
+        if snowy {
+          for k in range(40) {
+            let y = top + (hash(k, 2) * span + time * 18) % span
+            let x = hash(k, 1) * W + sin(time * 1.5 + k) * 4
+            circle(x, y, 1.6 + hash(k, 3), fill: alpha(foreground, 0.85))
+          }
+        }
+        // гроза: молния из среднего облака, двойная вспышка раз в 5 секунд
+        if storm {
+          let flash = time % 5
+          if flash < 0.25 || (flash > 0.45 && flash < 0.8) {
+            let lx = W * 0.6
+            let ly = H * 0.36
+            line(lx, ly, lx - 7, ly + 16, stroke: accent, width: 3)
+            line(lx - 7, ly + 16, lx + 2, ly + 16, stroke: accent, width: 3)
+            line(lx + 2, ly + 16, lx - 6, ly + 34, stroke: accent, width: 3)
+          }
+        }
+      }
+    }
+    Canvas {
+      fill: true
+      let W = width
+      let H = height
+      let ground = H * 0.72
+      // облака: контур и заливка, как в комиксе; днём светлые, ночью тёмные
+      let clouds = partly ? [{x: W * 0.69, y: H * 0.39, s: 15}] : cloudy ? [{x: W * 0.43, y: H * 0.34, s: 12}, {x: W * 0.6, y: H * 0.29, s: 15}, {x: W * 0.84, y: H * 0.4, s: 12}] : []
+      for c in clouds {
+        for p in [[-1, 0.15, 0.72], [0, -0.3, 1], [1, 0.15, 0.78], [-0.5, 0.35, 0.7], [0.5, 0.35, 0.7]] {
+          circle(c.x + p[0] * c.s, c.y + p[1] * c.s, p[2] * c.s + 2, fill: night ? alpha(pale, 0.85) : ink)
+        }
+        for p in [[-1, 0.15, 0.72], [0, -0.3, 1], [1, 0.15, 0.78], [-0.5, 0.35, 0.7], [0.5, 0.35, 0.7]] {
+          circle(c.x + p[0] * c.s, c.y + p[1] * c.s, p[2] * c.s, fill: night ? ink : pale)
+        }
+      }
+      // дома
+      let nb = 11
+      let bw = W / nb
+      for i in range(nb) {
+        let bh = ground * (0.16 + 0.26 * hash(i, 11))
+        let x = i * bw + 1
+        let y = ground - bh
+        rect(x, y, bw - 3, bh, fill: background)
+        rect(x, y, bw - 3, bh, stroke: alpha(foreground, 0.85), width: 2)
+        if hash(i, 3) > 0.55 {
+          for hy in range(0, floor(bh / 6)) {
+            for hx in range(0, floor((bw - 8) / 6)) {
+              circle(x + 4 + hx * 6 + (hy % 2) * 3, y + 4 + hy * 6, 1, fill: alpha(foreground, 0.3))
+            }
+          }
+        }
+        for wy in range(0, floor((bh - 10) / 10)) {
+          for wx in range(0, 2) {
+            // ночью каждое окно раз в 4 минуты решает заново, гореть ли ему; у всех свой сдвиг
+            if (night ? hash(i, wy, wx, floor(tick / 240 + hash(i, wy, wx))) > 0.45 : hash(i, wy, wx) > 0.82) {
+              rect(x + 4 + wx * ((bw - 9) / 2), y + 6 + wy * 10, max((bw - 9) / 2 - 3, 2), 5, fill: night ? accent : alpha(foreground, 0.7))
+            }
+          }
+        }
+      }
+      // туман: пунктирные полосы над городом
+      if foggy {
+        for k in range(4) {
+          let y = ground - 12 - k * 14
+          for sx in range(0, floor(W / 26) + 1) {
+            let x = sx * 26 + (k % 2) * 13
+            line(x, y, x + 16, y, stroke: alpha(foreground, 0.45), width: 3)
+          }
+        }
+      }
+      line(0, ground, W, ground, stroke: alpha(foreground, 0.85), width: 2)
+    }
+    if has && num(m.duration, 0) > 0 {
+      Canvas {
+        fill: true
+        line(0, height * 0.72, width * clamp(num(m.position, 0) / m.duration, 0, 1), height * 0.72, stroke: m.playing == true ? accent : mix(accent, light ? background : foreground, 0.5), width: 3)
+      }
+    }
+
+    Column {
+      fill: true
+      padding: [0, 12, 0, 6]
+      // дата и погода
+      Row {
+        align: start
+        padding: [14, 0, 14, 0]
+        Column {
+          gap: 0
+          Column {
+            gap: 2
+            radius: 12 * corners
+            // первый тап спросит доступ к календарю, если его нет
+            onTap: if cal.granted == false { calendar("request") } else { androidApp("com.google.android.calendar") }
+            Text { font: mono; text: upper(fmtTime(now, "EEEE")); fontSize: 26; fontWeight: 800; letterSpacing: -1 }
+            // в светлой теме оранжевый темнее, чтобы мелкий текст читался (4,5:1)
+            Text { font: mono; text: upper(fmtTime(now, "d MMMM")); fontSize: 12; fontWeight: 700; letterSpacing: 2; color: light ? mix(accent, foreground, 0.2) : accent }
+          }
+          if roomy {
+            // зона нажатия 48 dp: заходит вниз, на небо
+            Column {
+              height: 48
+              padding: [0, 3, 0, 0]
+              onTap: if evFirst { calendar("open", ev) } else { androidApp(alarmy) }
+              Text { font: mono; text: next; width: 120; fontSize: 11; fontWeight: 600; color: alpha(foreground, 0.85); maxLines: 1 }
+            }
+          }
+        }
+        Spacer { weight: 1 }
+        if temp != "" {
+          Column {
+            gap: 0
+            align: end
+            radius: 12 * corners
+            onTap: androidApp("com.google.android.apps.weather")
+            Text { font: mono; text: temp; fontSize: 26; fontWeight: 800; align: end }
+            Text { font: mono; text: upper(cond); fontSize: 11; fontWeight: 700; letterSpacing: 1; color: alpha(foreground, 0.85); maxLines: 1; align: end }
+            if outlook != "" && roomy {
+              Text { font: mono; text: outlook; fontSize: 11; fontWeight: 600; color: alpha(foreground, 0.85); maxLines: 1; align: end }
+            }
+          }
+        } else {
+          // нет сети или данные устарели
+          Column {
+            gap: 0
+            align: end
+            height: 48
+            onTap: { haptic("light"); refresh() }
+            Text { font: mono; text: "нет данных о погоде"; fontSize: 11; fontWeight: 600; color: alpha(foreground, 0.85); maxLines: 1; align: end }
+            Text { font: mono; text: "обновить"; fontSize: 12; fontWeight: 700; maxLines: 1; align: end }
+          }
+        }
+      }
+      Spacer { weight: 1 }
+      // строка с музыкой под линией земли; справа поле меньше, потому что у кнопки есть своё пустое место
+      Row {
+        height: 48
+        gap: 0
+        align: center
+        padding: [14, 0, 4, 0]
+        Row {
+          weight: 1
+          height: 48
+          gap: 10
+          align: center
+          radius: 10 * corners
+          onTap: if has { media("open") } else { androidApp("com.spotify.music") }
+          // пластинка: обложка трека, крутится, пока играет; без обложки — рисованный диск
+          if has && m.art != null {
+            Box {
+              size: 34
+              radius: 17
+              clip: true
+              align: center
+              rotation: m.playing == true ? time * 30 : 0
+              Image { src: m.art; size: 34 }
+            }
+          } else {
+            Canvas {
+              size: 34
+              rotation: m.playing == true ? time * 45 : 0
+              let c = 17
+              circle(c, c, 16, fill: foreground)
+              for r in [12.5, 9] { circle(c, c, r, stroke: alpha(background, 0.5), width: 1) }
+              circle(c, c, 5.5, fill: accent)
+            }
+          }
+          Column {
+            weight: 1
+            gap: 0
+            Text { font: mono; text: has ? m.title : "Тишина"; fontSize: 12; fontWeight: 800; maxLines: longTitle ? 2 : 1 }
+            if !longTitle {
+              Text { font: mono; text: has ? (m.artist ?? "") : "включить музыку"; fontSize: 11; color: alpha(foreground, 0.75); maxLines: 1 }
+            }
+          }
+        }
+        // Управление в духе M3 Expressive: значки нарисованы, чтобы стоять точно по центру; play — «таблетка»
+        // со скруглённым квадратом на паузе и полным скруглением во время игры. Зоны нажатия 48 dp, между ними 8.
+        Row {
+          gap: 8
+          align: center
+          Box {
+            size: 48; radius: 24 * corners; align: center; onTap: { haptic("light"); media("previous") }
+            Canvas {
+              size: 20
+              rect(4, 5, 2.5, 10, fill: foreground, radius: 1)
+              path([[16, 5], [7.5, 10], [16, 15]], closed: true, fill: foreground)
+            }
+          }
+          Box {
+            width: 56; height: 48; align: center
+            onTap: {
+              haptic()
+              if m.playing == true { media("pause") } else { media("play", "com.spotify.music") }
+            }
+            Box {
+              width: 56; height: 40; radius: m.playing == true ? 20 * corners : 12 * corners; align: center; background: accent
+              Canvas {
+                size: 20
+                if m.playing == true {
+                  rect(5, 4, 3.5, 12, fill: background, radius: 1.2)
+                  rect(11.5, 4, 3.5, 12, fill: background, radius: 1.2)
+                } else {
+                  // треугольник сдвинут вправо: его визуальный центр — центр тяжести, а не середина рамки
+                  path([[6.5, 4], [16.5, 10], [6.5, 16]], closed: true, fill: background)
+                }
+              }
+            }
+          }
+          Box {
+            size: 48; radius: 24 * corners; align: center; onTap: { haptic("light"); media("next") }
+            Canvas {
+              size: 20
+              path([[4, 5], [12.5, 10], [4, 15]], closed: true, fill: foreground)
+              rect(13.5, 5, 2.5, 10, fill: foreground, radius: 1)
+            }
+          }
+        }
+      }
+    }
+  }
+}

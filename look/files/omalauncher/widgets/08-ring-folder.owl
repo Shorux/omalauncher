@@ -1,0 +1,98 @@
+widget "круговая папка" {
+  // Круговая папка, как большая папка Pixel: тёмный круг, приложения по окружности, в центре точки.
+  // Тап по иконке — открыть приложение. Тап по точкам в центре — экран настройки:
+  // порядок (↑ ↓), удаление (✕), добавление из списка всех приложений (до 12).
+  size: 2x2
+  minSize: 2x2
+  padding: 0
+  background: transparent
+  meta { owl: 23 }
+
+  source apps = android.apps
+  state ring = ["com.google.android.youtube", "com.google.android.apps.photos", "com.google.android.apps.maps", "com.android.chrome", "com.google.android.gm", "com.android.vending"] persist
+  state q = ""
+
+  let maxApps = 12
+  let all = (apps ?? []).sortBy(a => lower(a.name))
+  let found = trim(q) == "" ? all : all.filter(a => contains(lower(a.name), lower(trim(q))))
+  let n = max(len(ring), 1)
+  let D = min(tileWidth ?? 180, tileHeight ?? 180) - 6
+  // иконки уменьшаются, когда приложений больше, чтобы не налезали друг на друга
+  let k = 5.3 / n
+  let icon = clamp(min(D * 0.27, k * (D / 2 - 8) / (1 + k / 2)), 20, 52)
+  let R = D / 2 - icon / 2 - 8
+
+  Box {
+    fill: true
+    align: center
+    // чуть больше своих двух колонок: круг выходит в пустые клетки по бокам (рисуется, раскладку не трогает)
+    scale: 1.15
+    // круг
+    // тот же фон, что у подложек плиток (шапки): стекло темы
+    Box { size: D; radius: D / 2; background: alpha(background, tileOpacity); frost: tileFrost }
+    // точки в центре — открывают настройку
+    Box {
+      size: 40
+      radius: 20
+      align: center
+      onTap: screen()
+      Canvas {
+        size: 22
+        for p in [[6, 6], [16, 6], [6, 16], [16, 16]] { circle(p[0], p[1], 3, fill: alpha(accent, 0.9)) }
+      }
+    }
+    // приложения по окружности
+    for p, i in ring {
+      Box {
+        size: icon
+        radius: icon / 2
+        align: center
+        offset: [R * cos(rad(-90 + i * 360 / n)), R * sin(rad(-90 + i * 360 / n))]
+        onTap: androidApp(p)
+        Image { src: "app:" + p; size: icon }
+      }
+    }
+  }
+
+  screen {
+    title: "круговая папка"
+    Column {
+      fill: true
+      padding: 12
+      gap: 8
+      Text { text: "В папке: ${len(ring)} из ${maxApps}"; style: muted }
+      if len(ring) == 0 {
+        Text { text: "Пусто — добавьте приложения из списка ниже" }
+      }
+      for p, i in ring key p {
+        Row {
+          align: center
+          gap: 6
+          Image { src: "app:" + p; size: 32 }
+          Text { text: (all.find(a => a.package == p)).name ?? p; weight: 1 }
+          Button { text: "↑"; color: i == 0 ? muted : foreground; onTap: if i > 0 { ring = set(set(ring, i, ring[i - 1]), i - 1, p) } }
+          Button { text: "↓"; color: i == len(ring) - 1 ? muted : foreground; onTap: if i < len(ring) - 1 { ring = set(set(ring, i, ring[i + 1]), i + 1, p) } }
+          Button { text: "✕"; color: red; onTap: ring = remove(ring, i) }
+        }
+      }
+      Input { placeholder: "Поиск приложения…"; onChange: q = value }
+      Column {
+        lazy: true
+        weight: 1
+        gap: 2
+        for a in found.filter(a => a.profile == null) key a.key {
+          Row {
+            align: center
+            gap: 10
+            padding: 6
+            radius: 8
+            onTap: if contains(ring, a.package) { ring = ring.filter(x => x != a.package) } else { if len(ring) < maxApps { ring = flatten([ring, [a.package]]) } }
+            Image { src: a.icon; size: 32 }
+            Text { text: a.name; weight: 1 }
+            Text { text: contains(ring, a.package) ? "✓" : (len(ring) < maxApps ? "+" : ""); color: accent; style: title }
+          }
+        }
+      }
+    }
+  }
+}

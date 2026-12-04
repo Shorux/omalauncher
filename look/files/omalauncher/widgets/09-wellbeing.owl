@@ -1,0 +1,111 @@
+widget "экран и шаги" {
+  // Экранное время за сегодня (статистика Android) и шаги (Health Connect) в манга-стиле шапки: полутон, рисованные значки.
+  // Тап по времени — StayFree, по шагам — Google Fit; без разрешения — просит его. Нужен Omalauncher+ 1.14.0.44.
+  size: 2x1
+  minSize: 2x1
+  padding: 0
+  background: transparent
+  meta { owl: 23 }
+
+  source w = android.wellbeing
+
+  let t = w.screenTime
+  let timeText = t == null ? "—" : t >= 3600 ? "${floor(t / 3600)}ч ${floor((t % 3600) / 60)}м" : "${floor(t / 60)}м"
+  let stepsText = w.steps == null ? "—" : fmtNum(w.steps)
+  let wide = (tileWidth ?? 180) > 280
+
+  // Полутон из правого нижнего угла, как небо в шапке; под подписи не заходит
+  component Dots() {
+    Canvas {
+      fill: true
+      let W = width
+      let H = height
+      for gy in range(0, floor(H / 7) + 1) {
+        for gx in range(0, floor(W / 7) + 1) {
+          let x = gx * 7 + (gy % 2) * 3.5
+          let y = gy * 7
+          let r = 2.6 * clamp((x / W + y / H - 1.3) * 1.6, 0, 1)
+          if r > 0.4 { circle(x, y, r, fill: alpha(foreground, 0.28)) }
+        }
+      }
+    }
+  }
+
+  // Значок 22×22, увеличенный в k раз
+  component Pic(kind, k) {
+    Canvas {
+      size: 22 * k
+      let shoe = map([[2, 5], [8, 5], [10, 8.5], [15, 11], [19.5, 12.5], [20.5, 16], [2, 16]], p => [p[0] * k, p[1] * k])
+      if kind == "phone" {
+        rect(5 * k, 1.5 * k, 12 * k, 19 * k, fill: background, radius: 3 * k)
+        rect(7 * k, 4.5 * k, 8 * k, 11 * k, fill: accent)
+        rect(5 * k, 1.5 * k, 12 * k, 19 * k, stroke: foreground, width: 2, radius: 3 * k)
+        circle(11 * k, 18 * k, k, fill: foreground)
+      } else {
+        path(shoe, closed: true, fill: background)
+        path(shoe, closed: true, stroke: foreground, width: 2)
+        line(9 * k, 11.5 * k, 11.5 * k, 8.8 * k, stroke: foreground, width: 2)
+        line(12 * k, 13 * k, 14.5 * k, 10.3 * k, stroke: foreground, width: 2)
+        rect(1 * k, 16 * k, 20.5 * k, 3.5 * k, fill: accent, radius: k)
+      }
+    }
+  }
+
+  component Info(kind, title, value) {
+    if wide {
+      Row {
+        fill: true
+        justify: center
+        align: center
+        gap: 12
+        Pic { kind: kind; k: 2 }
+        Column {
+          gap: 0
+          Text { font: mono; text: value; fontSize: 21; fontWeight: 800; letterSpacing: -0.5; maxLines: 1 }
+          Text { font: mono; text: title; fontSize: 10; fontWeight: 700; letterSpacing: 2; color: accent; maxLines: 1 }
+        }
+      }
+    } else {
+      Column {
+        fill: true
+        justify: center
+        align: center
+        gap: 1
+        Row {
+          gap: 5
+          align: center
+          Pic { kind: kind; k: 1 }
+          Text { font: mono; text: title; fontSize: 10; fontWeight: 700; letterSpacing: 1; color: accent; maxLines: 1 }
+        }
+        Text { font: mono; text: value; fontSize: 17; fontWeight: 800; maxLines: 1; align: center }
+      }
+    }
+  }
+
+  Row {
+    fill: true
+    gap: 8
+    Box {
+      weight: 1
+      fill: height
+      radius: 20 * corners
+      clip: true
+      background: alpha(background, tileOpacity)
+      frost: tileFrost
+      onTap: if w.usage == true { androidApp("com.burockgames.timeclocker") } else { wellbeing("usage") }
+      Dots { }
+      Info { kind: "phone"; title: "ЭКРАН"; value: w.usage == true ? timeText : "доступ" }
+    }
+    Box {
+      weight: 1
+      fill: height
+      radius: 20 * corners
+      clip: true
+      background: alpha(background, tileOpacity)
+      frost: tileFrost
+      onTap: if w.stepsGranted == true { androidApp("com.google.android.apps.fitness") } else { wellbeing("steps") }
+      Dots { }
+      Info { kind: "shoe"; title: "ШАГИ"; value: w.stepsGranted == true ? stepsText : "доступ" }
+    }
+  }
+}

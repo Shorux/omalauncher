@@ -1,0 +1,184 @@
+widget "чаты Claude" {
+  // История чатов Claude Code (список готовит ~/.local/bin/claude-chats) в манга-стиле шапки: робот, пузыри реплик, полутон.
+  // Тап по чату — продолжить его в чате лаунчера (omalauncher-chat), булавка — закрепить сверху, «+» — новый чат,
+  // «ОТКРЫТЬ» — список чатов, робот — приложение Claude.
+  page: 2
+  order: 5
+  size: 4x6
+  minSize: 2x2
+  padding: 0
+  meta { owl: 23 }
+  requires { pacman: ["jq", "curl"] }
+
+  source now = clock every 1m
+  source raw = cmd("~/.local/bin/claude-chats") every 30s json timeout 25s
+
+  let list = raw ?? []
+
+  // Закреплённые общие с чатом лаунчера: ~/.local/state/claude-chats/pins
+  let pinned = list.filter(c => c.pinned)
+  let recent = list.filter(c => !c.pinned)
+  let newest = list.sortBy(c => -c.last)[0].id
+
+  // Есть ли сеть до Claude: без неё робот с крестиками вместо глаз.
+  source net = cmd("curl -s -o /dev/null -m 6 https://api.anthropic.com/ && echo on || echo off") every 30s timeout 10s
+  let on = trim(net ?? "on") == "on"
+
+  // Робот: на связи — улыбается, без связи — глаза крестиками; вокруг штрихи, как у удивлённого героя
+  component Robot() {
+    Canvas {
+      size: 60
+      for k in range(14) {
+        let a = rad(k * 360 / 14 + 8)
+        let r0 = 25 + 2 * hash(k, 5)
+        let r1 = 28 + 2 * hash(k, 9)
+        line(30 + cos(a) * r0, 31 + sin(a) * r0, 30 + cos(a) * r1, 31 + sin(a) * r1, stroke: alpha(foreground, on ? 0.6 : 0.2), width: 2)
+      }
+      line(30, 12, 30, 18, stroke: foreground, width: 2)
+      circle(30, 11, 3, fill: on ? accent : muted)
+      rect(10.5, 26, 4, 9, fill: foreground, radius: 2)
+      rect(45.5, 26, 4, 9, fill: foreground, radius: 2)
+      rect(14, 18, 32, 26, fill: background, radius: 8)
+      rect(14, 18, 32, 26, stroke: foreground, width: 2, radius: 8)
+      if on {
+        rect(21, 25, 4, 7, fill: accent, radius: 2)
+        rect(35, 25, 4, 7, fill: accent, radius: 2)
+        path([[25, 36], [27.5, 38], [32.5, 38], [35, 36]], stroke: foreground, width: 2)
+      } else {
+        for x in [20, 34] {
+          line(x, 26, x + 6, 32, stroke: foreground, width: 2)
+          line(x + 6, 26, x, 32, stroke: foreground, width: 2)
+        }
+        line(26, 38, 34, 38, stroke: foreground, width: 2)
+      }
+    }
+  }
+
+  component Heading(label) {
+    Text { font: mono; text: label; fontSize: 11; fontWeight: 800; letterSpacing: 1; color: foreground; maxLines: 1 }
+  }
+
+  // Реплика: самый свежий чат — белый пузырь, остальные тёмные
+  component Chat(c) {
+    let fresh = c.id == newest
+    let ink = fresh ? background : foreground
+    let paper = fresh ? foreground : background  // светлее полупрозрачной плитки в светлой теме, темнее в тёмной (на превью плитка непрозрачная, там не видно)
+    let held = c.pinned
+    Row {
+      fill: width
+      gap: 0
+      align: top
+      Canvas { width: 9; height: 34; path([[0, 18], [11, 20], [11, 32]], closed: true, fill: paper) }
+      Row {
+        weight: 1
+        gap: 0
+        align: center
+        radius: 13 * corners
+        background: paper
+        Column {
+          weight: 1
+          gap: 2
+          padding: [14, 10, 0, 10]
+          onTap: run("omalauncher-chat " + sh(c.id))
+          Row {
+            align: center
+            gap: 8
+            Text { font: mono; text: c.title; fontSize: 14; fontWeight: 800; color: ink; maxLines: 1; weight: 1 }
+            Text { font: mono; text: fmtAgo(c.last, now); fontSize: 11; fontWeight: 800; color: fresh ? ink : accent }
+          }
+          if c.lastMsg != c.title {
+            Text { font: mono; text: c.lastMsg; fontSize: 12; color: alpha(ink, 0.8); maxLines: 1 }
+          }
+          Text { font: mono; text: replace(c.project, "/root", "~"); fontSize: 11; color: alpha(ink, 0.65); maxLines: 1 }
+        }
+        // Булавка: закрашена — закреплён, контур — нет
+        Box {
+          width: 44
+          height: 48
+          align: center
+          onTap: run("~/.local/bin/claude-chats pin " + sh(c.id))
+          Canvas {
+            size: 20
+            let tint = held ? (fresh ? ink : accent) : alpha(ink, 0.45)
+            let pin = [[6, 2], [14, 2], [13, 4], [13, 8], [16, 12], [4, 12], [7, 8], [7, 4]]
+            if held { path(pin, closed: true, fill: tint) }
+            path(pin, closed: true, stroke: tint, width: 1.5)
+            line(10, 12, 10, 18, stroke: tint, width: 1.5)
+          }
+        }
+      }
+    }
+  }
+
+  Column {
+    fill: true
+    gap: 0
+    Box {
+      fill: width
+      height: 88
+      align: center
+      Canvas {
+        fill: true
+        for gy in range(0, floor(height / 7) + 1) {
+          for gx in range(0, floor(width / 7) + 1) {
+            let x = gx * 7 + (gy % 2) * 3.5
+            let y = gy * 7
+            let r = 2.8 * clamp((x / width * 0.7 + y / height - 1) * 1.4, 0, 1)
+            if r > 0.4 { circle(x, y, r, fill: alpha(foreground, 0.28)) }
+          }
+        }
+        line(0, height - 1, width, height - 1, stroke: alpha(foreground, 0.85), width: 2)
+      }
+      Row {
+        fill: width
+        align: center
+        gap: 8
+        padding: [12, 0]
+        Box { size: 60; radius: 20 * corners; onTap: androidApp("com.anthropic.claude"); Robot { } }
+        Column {
+          weight: 1
+          gap: 1
+          Text { font: mono; text: "ЧАТЫ"; fontSize: 24; fontWeight: 800; letterSpacing: -1; maxLines: 1 }
+          Text { font: mono; text: on ? "НА СВЯЗИ · ${len(list)}" : "НЕТ СЕТИ"; fontSize: 11; fontWeight: 700; letterSpacing: 1; color: accent; maxLines: 1 }
+        }
+        Row {
+          height: 44
+          padding: [14, 0]
+          radius: 22 * corners
+          align: center
+          background: foreground
+          onTap: run("omalauncher-chat")
+          Text { font: mono; text: "ОТКРЫТЬ"; fontSize: 12; fontWeight: 800; color: background; align: center }
+        }
+        Box {
+          size: 44
+          align: center
+          radius: 22 * corners
+          background: accent
+          onTap: run("omalauncher-chat new")
+          Canvas {
+            size: 20
+            rect(3, 8.5, 14, 3, fill: background, radius: 1.5)
+            rect(8.5, 3, 3, 14, fill: background, radius: 1.5)
+          }
+        }
+      }
+    }
+    Column {
+      weight: 1
+      fill: width
+      scroll: true
+      gap: 10
+      padding: [12, 12, 14, 16]
+      if len(list) == 0 && len(pinned) == 0 {
+        Text { font: mono; text: "ПОКА ТИХО…"; fontSize: 14; fontWeight: 800; color: muted }
+      }
+      if len(pinned) > 0 {
+        Heading { label: "ЗАКРЕПЛЁННЫЕ" }
+        for c in pinned key c.id { Chat { c: c } }
+        if len(recent) > 0 { Heading { label: "НЕДАВНИЕ" } }
+      }
+      for c in recent key c.id { Chat { c: c } }
+    }
+  }
+}

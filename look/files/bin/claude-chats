@@ -1,0 +1,37 @@
+#!/bin/bash
+# Последние 40 чатов Claude Code как JSON для виджета 40-claude-history.owl: терминал и чат лаунчера.
+#   claude-chats pin ID — закрепить или открепить. Закреплённые общие с чатом лаунчера: ~/.local/state/claude-chats/pins
+# history.jsonl пишет только терминал, поэтому читаются сами чаты, и заново только изменившиеся.
+pins=~/.local/state/claude-chats/pins; mkdir -p "${pins%/*}"; touch "$pins"
+if [ "$1" = pin ]; then
+  [[ $2 =~ ^[0-9a-f-]{36}$ ]] || exit 1
+  if grep -qxF "$2" "$pins"; then grep -vxF "$2" "$pins" > "$pins.new"; else { cat "$pins"; echo "$2"; } > "$pins.new"; fi
+  mv "$pins.new" "$pins"; exit 0
+fi
+cache=~/.cache/claude-chats/2; mkdir -p "$cache"; shopt -s nullglob
+files=(); declare -A seen
+while IFS= read -r f; do
+  id=${f##*/}; id=${id%.jsonl}
+  [ -n "${seen[$id]}" ] && continue
+  seen[$id]=1; c=$cache/$id.json
+  if [ ! -e "$c" ] || [ "$f" -nt "$c" ]; then
+    at=$(stat -c %Y "$f")
+    end=$(tail -c 400000 "$f" | grep -aE '"type":"(ai-title|custom-title|last-prompt)"')
+    head -n 80 "$f" | grep -aE '"type":"user"|"cwd"' | cut -c1-20000 | jq -Rc 'fromjson? // empty' |
+      jq -sc --arg id "$id" --argjson at "$at" --arg end "$end" '
+        def clean: gsub("\\s+"; " ") | sub("^\\(The user switched to [^)]*\\) ?"; "") | sub("\\[The user attached a picture: [^\\]]*\\] ?"; "")
+          | sub(" ?Вложения \\(открой и посмотри их\\):.*"; "") | .[0:140];
+        ($end | split("\n") | map(fromjson? // empty)) as $e
+        | (map(select(.type == "user" and .isMeta != true) | .message.content
+            | if type == "string" then . else (map(select(.type == "text") | .text) | join(" ")) end
+            | select(length > 0 and (startswith("<") | not))) | first // "" | clean) as $first
+        | (($e | map(.lastPrompt // empty) | last) // $first | clean) as $last
+        | {id: $id, project: (map(.cwd // empty) | first // "/root"), last: $at,
+           title: (($e | map(.customTitle // empty) | last) // ($e | map(.aiTitle // empty) | last) // $first),
+           lastMsg: (if ($last | (startswith("(The user switched") or startswith("[The user attac"))) then $first else $last end)}' > "$c.tmp" 2>/dev/null && mv "$c.tmp" "$c"
+  fi
+  [ -s "$c" ] && files+=("$c")
+done < <({ ls -t ~/.claude/projects/*/*.jsonl | grep -v '/projects/-tmp' | head -n 50; while read -r p; do ls -t ~/.claude/projects/*/"$p".jsonl; done < "$pins"; } 2>/dev/null)
+[ ${#files[@]} -gt 0 ] || { echo '[]'; exit 0; }
+jq -sc --rawfile pins "$pins" '($pins | split("\n")) as $p | map(select(.title != "" and .title != null) | .pinned = (.id as $i | $p | index($i) != null))
+  | sort_by(-.last) | (map(select(.pinned)) + (map(select(.pinned | not)) | .[0:40]))' "${files[@]}"
