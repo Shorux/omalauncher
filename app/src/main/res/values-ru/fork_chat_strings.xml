@@ -88,7 +88,7 @@
     <string name="chat_idea_files">Разбери мои последние загрузки</string>
     <string name="chat_context_short">контекст %1$d%%</string>
     <string name="chat_context">Контекст</string>
-    <string name="chat_context_value">%2$d%%, %1$d тыс. токенов</string>
+    <string name="chat_context_value">%2$d%%, %1$s из %3$s токенов</string>
     <string name="chat_context_later">Заполнение этого чата появится, когда Claude запустится.</string>
     <string name="chat_limit_5h">Лимит на 5 часов</string>
     <string name="chat_limit_7d">Лимит на неделю</string>
@@ -302,7 +302,7 @@
     <string name="chat_ready">Готовые просьбы</string>
     <string name="chat_ready_about">Всегда над пустым полем. Удержание открывает настройки просьбы.</string>
     <string name="chat_suggest">Подсказывать, что ответить</string>
-    <string name="chat_suggest_about">Следующее сообщение по смыслу разговора. Нажатие отправит его, удержание поставит в поле.</string>
+    <string name="chat_suggest_about">Следующее сообщение по смыслу разговора. Нажатие отправит его, удержание поставит в поле. Немного тратит лимит, поэтому с 95 % не появляется.</string>
     <string name="chat_suggested_change">Поправить перед отправкой</string>
     <string name="chat_notify_suggested">Подсказка: %1$s</string>
     <string name="chat_notify_send">Отправить подсказку</string>
@@ -677,4 +677,19 @@
     <string name="chat_install">Установить</string>
     <string name="chat_no_claude">Чтобы чат отвечал, нужен помощник. Claude Code работает с платной подпиской Claude, у OpenCode есть бесплатные модели, и входить не нужно.</string>
     <string name="chat_trouble_missing">Claude Code не установлен. Установи его и продолжи отсюда.</string>
+    <string name="chat_tokens_thousands">%1$d тыс.</string>
+    <string name="chat_tokens_millions">%1$s млн</string>
+    <string name="chat_fill">Чем занят</string>
+    <string name="chat_fill_talk">Переписка</string>
+    <string name="chat_fill_talk_about">Сообщения, ответы и всё, что Claude прочитал по ходу дела. Сжатие уменьшает только её.</string>
+    <string name="chat_fill_skills">Скиллы</string>
+    <string name="chat_fill_skills_about">Их названия и описания. Сам скилл читается, только когда нужен.</string>
+    <string name="chat_fill_rules">Правила и память</string>
+    <string name="chat_fill_rules_about">Эти файлы читаются в каждом чате. Нажми, чтобы открыть.</string>
+    <string name="chat_fill_connectors">Подключения</string>
+    <string name="chat_fill_connectors_about">Как пользоваться почтой, заметками и другими сервисами. Ненужное отключается в настройках, в «Подключениях».</string>
+    <string name="chat_fill_itself">Сам Claude Code</string>
+    <string name="chat_fill_itself_about">Его указания и инструменты. Они есть в любом чате.</string>
+    <string name="chat_fill_rest">Остальное</string>
+    <string name="chat_fill_rest_about">То, что Claude Code добавляет сам.</string>
 </resources>

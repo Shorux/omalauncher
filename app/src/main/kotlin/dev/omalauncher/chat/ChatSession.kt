@@ -276,6 +276,14 @@ class ChatSession(
     var contextTokens by mutableIntStateOf(0)
         private set
 
+    /** What [context100] is of: where it compacts by itself, often less than the model has room for. */
+    var contextRoom by mutableIntStateOf(0)
+        private set
+
+    /** What it's filled with; empty before Claude tells. */
+    var fill by mutableStateOf<List<ChatFill>>(emptyList())
+        internal set
+
     private val main = Handler(Looper.getMainLooper())
     private val talk = ChatThread(items)
     private val writer = Executors.newSingleThreadExecutor { Thread(it, "chat-write").apply { isDaemon = true } }
@@ -530,6 +538,7 @@ class ChatSession(
                     val room = store.roomOf(filled?.second ?: model)
                     if (process == null && filled != null && room > 0) {
                         contextTokens = filled.first
+                        contextRoom = room
                         context100 = (filled.first * 100L / room).toInt().coerceIn(1, 100)
                     }
                 }
@@ -1315,6 +1324,8 @@ class ChatSession(
             it ?: return@request
             context100 = it.optInt("percentage", -1)
             contextTokens = it.optInt("totalTokens")
+            contextRoom = it.optInt("maxTokens")
+            fill = ChatFill.of(it)
             store.learnRoom(it.optString("model"), it.optInt("maxTokens"), who)
         }
         request(json("subtype" to "get_usage")) { it?.optJSONObject("rate_limits")?.let { limits -> store.limited(limits, who) } }
@@ -1352,12 +1363,17 @@ class ChatSession(
         val resume = id?.let { " --resume ${shellQuote(it)}" }.orEmpty() + resumeAt?.let { " --resume-session-at ${shellQuote(it)}" }.orEmpty()
         // Connectors that come after the first message are told of anew at each start, some 15,000 tokens of them: it waits for
         // them, a few seconds that go by as the user writes (warm), and not long for one that doesn't answer.
-        return "export CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1 MCP_CONNECTION_NONBLOCKING=false MCP_TIMEOUT=\${MCP_TIMEOUT:-$CONNECT_MS}; cd ${shellQuote(cwd)} 2>/dev/null || cd; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
+        val suggests = plan == null && store.suggests
+        // Fork: Claude Code stops suggesting once a limit warns; we keep them on until SUGGEST_UNTIL.
+        val now = System.currentTimeMillis()
+        val roomy = store.limits.none { it.percent >= SUGGEST_UNTIL && (it.resetsAt == 0L || it.resetsAt > now) }
+        return "export CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1 MCP_CONNECTION_NONBLOCKING=false MCP_TIMEOUT=\${MCP_TIMEOUT:-$CONNECT_MS}" +
+            (if (suggests && roomy) " CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=1" else "") + "; cd ${shellQuote(cwd)} 2>/dev/null || cd; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
             "--include-partial-messages --replay-user-messages --thinking-display summarized " +
             "--permission-prompt-tool stdio --permission-mode ${mode.flag} " +
             (model?.let { "--model ${shellQuote(it)} " } ?: "") + (effort?.let { "--effort ${shellQuote(it)} " } ?: "") +
             "--append-system-prompt ${shellQuote(prompt)} --allowedTools Read,Glob,Grep${if (topic?.readOnly == true) "" else ",WebSearch"}" +
-            (if (plan == null && store.suggests) " --prompt-suggestions true" else "") + resume
+            (if (suggests) " --prompt-suggestions true" else "") + resume
     }
 
     private var warming = false
@@ -1969,13 +1985,18 @@ class ChatSession(
         /** Letters of what Claude asks leave for. */
         const val ASKED = 40_000
 
+        /** Percent of a limit from which suggestions stop, to leave the rest for replies. */
+        const val SUGGEST_UNTIL = 95
+
         const val PROMPT =
             "The user reads your replies in a chat app on their phone, not in a terminal. It renders markdown, but the screen is " +
                 "narrow: keep tables to two or three short columns and code lines short where you can. It also shows the description of each " +
                 "command and task you run: write those in the user's language. A picture on a line of its own, ![what it is](/full/path.png), is shown " +
                 "in the reply, and a full path in backticks opens when it's tapped. What you make for the user to keep goes to /sdcard/Download, " +
                 "/sdcard/Documents or /sdcard/Pictures. When something you left in the background ends and the user needs to know or do nothing because of it, begin that " +
-                "message with ${ChatPlan.QUIET}: they then get no notification. " + ChatPlan.HOW
+                "message with ${ChatPlan.QUIET}: they then get no notification. When you need the user to pick between a few clear choices, " +
+                "ask with the AskUserQuestion tool where you have it, your recommendation first: they tap an answer instead of typing it. " +
+                "Ask open questions in plain text. " + ChatPlan.HOW
     }
 }
 

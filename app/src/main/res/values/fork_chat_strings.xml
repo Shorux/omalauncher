@@ -88,7 +88,7 @@
     <string name="chat_idea_files">Look through my latest downloads and sort them</string>
     <string name="chat_context_short">context %1$d%%</string>
     <string name="chat_context">Context</string>
-    <string name="chat_context_value">%2$d%%, %1$dk tokens</string>
+    <string name="chat_context_value">%2$d%%, %1$s of %3$s tokens</string>
     <string name="chat_context_later">How full this chat is shows once Claude runs.</string>
     <string name="chat_limit_5h">Limit for 5 hours</string>
     <string name="chat_limit_7d">Limit for the week</string>
@@ -288,7 +288,7 @@
     <string name="chat_ready">Ready requests</string>
     <string name="chat_ready_about">Always over the empty field. Holding one opens its settings.</string>
     <string name="chat_suggest">Suggest what to say</string>
-    <string name="chat_suggest_about">The next message, from what the chat is about. A tap sends it, holding it puts it in the field.</string>
+    <string name="chat_suggest_about">The next message, from what the chat is about. A tap sends it, holding it puts it in the field. It uses a little of the limit, so from 95 % it stops.</string>
     <string name="chat_suggested_change">Change before sending</string>
     <string name="chat_notify_suggested">Suggestion: %1$s</string>
     <string name="chat_notify_send">Send suggestion</string>
@@ -661,4 +661,19 @@
     <string name="chat_install">Install</string>
     <string name="chat_no_claude">The chat needs an agent to answer. Claude Code works with a paid Claude plan; OpenCode has free models and needs no account.</string>
     <string name="chat_trouble_missing">Claude Code isn\'t installed. Install it, then go on from here.</string>
+    <string name="chat_tokens_thousands">%1$dk</string>
+    <string name="chat_tokens_millions">%1$sM</string>
+    <string name="chat_fill">What it\'s filled with</string>
+    <string name="chat_fill_talk">The conversation</string>
+    <string name="chat_fill_talk_about">Messages, replies and all that Claude read on the way. Compacting makes only this smaller.</string>
+    <string name="chat_fill_skills">Skills</string>
+    <string name="chat_fill_skills_about">Their names and descriptions. A skill itself is only read when it\'s needed.</string>
+    <string name="chat_fill_rules">Rules and memory</string>
+    <string name="chat_fill_rules_about">These files are read in every chat. Tap one to open it.</string>
+    <string name="chat_fill_connectors">Connections</string>
+    <string name="chat_fill_connectors_about">How to use mail, notes and other services. One you don\'t need can be turned off in the settings, in “Connections”.</string>
+    <string name="chat_fill_itself">Claude Code itself</string>
+    <string name="chat_fill_itself_about">Its instructions and tools. They\'re in any chat.</string>
+    <string name="chat_fill_rest">The rest</string>
+    <string name="chat_fill_rest_about">What Claude Code adds by itself.</string>
 </resources>
