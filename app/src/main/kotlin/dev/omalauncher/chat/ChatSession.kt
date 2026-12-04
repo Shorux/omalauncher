@@ -735,10 +735,7 @@ class ChatSession(
     /** Names of files this chat spoke of in its work, to tell its own from another's. */
     private fun named(item: ChatItem.User) = named(items.dropWhile { it.key != item.key })
 
-    private fun named(items: List<ChatItem>): (String) -> Boolean {
-        val steps = items.filterIsInstance<ChatItem.Tools>().flatMap { it.steps }.map { it.detail }
-        return { path -> path.substringAfterLast('/').let { name -> steps.any { name in it } } }
-    }
+    private fun named(items: List<ChatItem>): (String) -> Boolean = namedIn(items)
 
     /** Sees to [made] for one message. */
     fun lookAtMade(uuid: String) {
@@ -1686,7 +1683,7 @@ class ChatSession(
         if (waitsOn) waitForNet(left)
         talk.dropEmpty()
         talk.dropWoke()
-        if (tasks.isEmpty()) store.undo.end(this, store.elsewhere.isNotEmpty())
+        if (tasks.isEmpty()) store.undo.end(this, store.elsewhere.isNotEmpty()) else store.undo.pause(this, store.elsewhere.isNotEmpty())
         measure()
         val hushed = hush && !ev.optBoolean("is_error")
         hush = false

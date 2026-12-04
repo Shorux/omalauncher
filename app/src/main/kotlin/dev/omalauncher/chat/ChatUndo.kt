@@ -38,7 +38,7 @@ data class ChatUndone(
     val what: What,
     /** Somebody changed it after Claude did: going back loses that too. */
     val later: Boolean = false,
-    /** Another chat worked at the same time, so it may be that one's. */
+    /** Another chat worked at the same time, or this one only waited for something, so it may be somebody else's. */
     val shared: Boolean = false,
     /** Too big to have been kept. */
     val lost: Boolean = false,
@@ -105,6 +105,9 @@ class ChatUndo(
     private val log = ArrayList<Look>()
     private val working = HashMap<Any, String>()
 
+    /** Of those, the ones whose Claude only waits for something in the background. */
+    private val waiting = HashSet<Any>()
+
     /** Worked on when the launcher went away. */
     private var left = emptySet<String>()
     private var loaded = false
@@ -158,6 +161,7 @@ class ChatUndo(
         main.postDelayed(late, WAIT_MS)
         worker.execute {
             fun go() {
+                waiting -= who
                 if (working[who] != uuid) {
                     working[who] = uuid
                     saveWorking()
@@ -171,6 +175,17 @@ class ChatUndo(
         }
     }
 
+    /** [who] is done for now and goes on when something in the background is over. What's changed until then may be anybody's. */
+    @MainThread
+    fun pause(
+        who: Any,
+        others: Boolean,
+    ) = worker.execute {
+        if (who !in working || who in waiting) return@execute
+        runCatching { look(now(others), null) }.onFailure { Log.w(TAG, "can't look at the files", it) }
+        waiting += who
+    }
+
     @MainThread
     fun end(
         who: Any,
@@ -179,6 +194,7 @@ class ChatUndo(
         if (who !in working) return@execute
         runCatching { look(now(others), null) }.onFailure { Log.w(TAG, "can't look at the files", it) }
         working -= who
+        waiting -= who
         saveWorking()
         main.post { looks++ }
     }
@@ -188,7 +204,8 @@ class ChatUndo(
 
     /**
      * What was done to files for [messages], and which of them that's known for: those being worked on aren't yet. What
-     * another chat at work then may have done is only there if it's [named]. A repository's copy isn't Claude's writing:
+     * another chat at work then may have done is only there if it's [named], and so are the phone's files, where other
+     * programs put theirs, too. A repository's copy isn't Claude's writing:
      * its files are only there once they change, and [then] gets what came with it last.
      */
     @MainThread
@@ -220,7 +237,7 @@ class ChatUndo(
                 val shared = look.tags.any { it !in messages }
                 val copies = copies(look)
                 for (c in look.changes) {
-                    if (".git/" in c.path || outside(c.path) || listOfNotNull(c.before, c.after).none { it.kind in "flb" } || shared && !named(c.path) || foreign(c.path)) continue
+                    if (".git/" in c.path || outside(c.path) || listOfNotNull(c.before, c.after).none { it.kind in "flb" } || (shared || c.path.startsWith(PHONE)) && !named(c.path) || foreign(c.path)) continue
                     if ((c.before == null || c.after == null) && copies.any { c.path.startsWith(it) }) {
                         brought += c.path
                         continue
@@ -333,7 +350,7 @@ class ChatUndo(
         }
     }
 
-    private fun now(others: Boolean): Set<String> = working.values.toSet() + left + (if (others) setOf(OTHERS) else emptySet())
+    private fun now(others: Boolean): Set<String> = working.values.toSet() + left + (if (others || waiting.isNotEmpty()) setOf(OTHERS) else emptySet())
 
     private fun saveWorking() {
         left = emptySet()

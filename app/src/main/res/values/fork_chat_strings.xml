@@ -184,7 +184,7 @@
     <string name="chat_back_deleted">comes back</string>
     <string name="chat_back_lost">Too big, there\'s no copy</string>
     <string name="chat_back_later">Changed after Claude too</string>
-    <string name="chat_back_shared">Another chat worked then too</string>
+    <string name="chat_back_shared">May not be of this chat</string>
     <string name="chat_plans">Schedule</string>
     <string name="chat_plans_about">Claude begins a chat by itself at the time you set and sends its answer as a notification. You can also ask for it in any chat: “Every morning, send me…”.</string>
     <string name="chat_plans_held">While the phone sleeps, Android may hold tasks up or leave them without a connection. Let the launcher run in the background.</string>

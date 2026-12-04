@@ -84,6 +84,15 @@ internal fun given(
 
 internal fun createdFor(changes: List<FileChange>): List<String> = changes.filter { it.what == ChatUndone.What.Created && it.path.startsWith("/sdcard/") }.map { it.path }
 
+/** Whether a file is spoken of in [items], in Claude's work or words; on the phone by a folder of its own, too, as scripts fill them. */
+internal fun namedIn(items: List<ChatItem>): (String) -> Boolean {
+    val words = items.filterIsInstance<ChatItem.Tools>().flatMap { it.steps }.map { it.detail } + items.filterIsInstance<ChatItem.Reply>().map { it.text }
+    return { path ->
+        val folders = if (path.startsWith("/sdcard/")) generateSequence(path.substringBeforeLast('/')) { it.substringBeforeLast('/') }.takeWhile { it.count { c -> c == '/' } > 2 }.toList() else emptyList()
+        (folders + path.substringAfterLast('/')).any { name -> words.any { name in it } }
+    }
+}
+
 /** Phone's files have brackets in their names. */
 private const val PATH = "<?(/(?:[^()<>\\n]++|\\([^()\\n]*+\\))+)>?"
 

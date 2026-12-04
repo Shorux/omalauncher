@@ -184,7 +184,7 @@
     <string name="chat_back_deleted">вернётся</string>
     <string name="chat_back_lost">Слишком большой, копии нет</string>
     <string name="chat_back_later">Менялся и после Claude</string>
-    <string name="chat_back_shared">В это время работал и другой чат</string>
+    <string name="chat_back_shared">Мог изменить не этот чат</string>
     <string name="chat_plans">Расписание</string>
     <string name="chat_plans_about">Claude сам начнёт чат в нужное время и пришлёт уведомление с ответом. Можно и просто попросить в любом чате: «Каждое утро присылай…».</string>
     <string name="chat_plans_held">Пока телефон спит, Android может задержать задачи или оставить их без интернета. Разреши лаунчеру работать в фоне.</string>
