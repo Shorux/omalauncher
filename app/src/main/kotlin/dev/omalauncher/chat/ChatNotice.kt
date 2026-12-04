@@ -84,7 +84,7 @@ internal data class ChatNotice(
             ask != null -> {
                 val step = telegramWords(context, ask) ?: stepWords(context, ask.act)
                 val detail = ask.detail.trim().let { if (readable(context)) it else fit(it, room(scale(context)) - lines(first) - lines(step)) }
-                listOfNotNull(first, step, detail.takeUnless { it.isEmpty() || it.equals(step, ignoreCase = true) }).joinToString("\n")
+                listOfNotNull(first, step.takeUnless { ask.act.what.startsWith(RAW) && detail.isNotEmpty() }, detail.takeUnless { it.isEmpty() || it.equals(step, ignoreCase = true) }).joinToString("\n")
             }
             what == What.Limit -> listOfNotNull(text ?: first, if (planned) context.getString(R.string.chat_go_on_planned, soon(context, until + LATER_MS)) else null).joinToString("\n")
             planned -> listOf(first, (if (trouble(context) == ChatTrouble.Net) (if (ChatWho.Codex.title in text.orEmpty()) ChatWho.Codex else ChatWho.Claude).words(context, R.string.chat_net_gone) else plainStart(text.orEmpty(), NOTIFIED)), context.getString(R.string.chat_net_planned)).filter { it.isNotEmpty() }.joinToString("\n")

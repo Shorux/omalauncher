@@ -53,7 +53,7 @@ internal fun stepWords(
             },
         )
     // What a command is run for says it all.
-    return if (act.what.isEmpty() || own != null) verb else if (act.verb == Act.Verb.Run) act.what.replaceFirstChar { it.uppercase() } else "$verb: " + if (act.verb == Act.Verb.Tool) toolName(act.what) else act.what
+    return if (act.what.isEmpty() || own != null) verb else if (act.verb == Act.Verb.Run && act.what.startsWith(RAW)) "$verb: " + act.what.removePrefix(RAW) else if (act.verb == Act.Verb.Run) act.what.replaceFirstChar { it.uppercase() } else "$verb: " + if (act.verb == Act.Verb.Tool) toolName(act.what) else act.what
 }
 
 /** Of one that's new here: ReadMcpResource is three words. */

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
 import dev.omalauncher.chat.ChatAsk
+import dev.omalauncher.chat.RAW
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.telegramAct
 import dev.omalauncher.ui.Palette
@@ -138,7 +139,7 @@ internal fun Permission(
         if (ask.agent != null) BasicText(stringResource(R.string.chat_agent_one, ask.agent), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
         val what = telegramTitle(ask) ?: stepLabel(ask.act)
         // A command Claude said nothing about is its own title: once is enough.
-        if (!plan && !ask.detail.startsWith(what.removeSuffix("…"), ignoreCase = true)) BasicText(what, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint))
+        if (!plan && !ask.act.what.startsWith(RAW) && !ask.detail.startsWith(what.removeSuffix("…"), ignoreCase = true)) BasicText(what, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint))
         if (ask.detail.isNotEmpty()) {
             when {
                 plan -> Whole(ask.detail, 380.dp) { Markdown(it, Sans) }

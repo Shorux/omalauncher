@@ -814,12 +814,17 @@ fun changes(items: List<ChatItem>): List<FileChange> =
         .map { (path, steps) -> FileChange(path, steps.map { it.detail }) }
 
 /** [Steps.label] with the names newer Claude Codes and connectors use. */
+/** Before a command that's its own name. */
+internal const val RAW = "$ "
+
 fun chatAct(
     name: String,
     input: JSONObject,
 ): Act =
     when {
         name == "Agent" || name == "Task" -> Act(Act.Verb.Subtask, input.optString("description").take(60))
+        // Nothing is said of it, as Codex never does.
+        name == "Bash" && input.optString("description").isBlank() -> Act(Act.Verb.Run, RAW + input.optString("command").trim().replace(Regex("\\s+"), " ").take(60))
         name == "Skill" -> Act(Act.Verb.Tool, input.optString("skill"))
         name == "TaskCreate" || name == "TaskUpdate" || name == "TaskList" || name == "TaskGet" -> Act(Act.Verb.Plan, input.optString("subject").take(60))
         name.startsWith("mcp__") -> Act(Act.Verb.Tool, ChatConnector.pack(name, input))

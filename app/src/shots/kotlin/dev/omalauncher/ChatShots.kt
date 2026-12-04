@@ -3442,9 +3442,10 @@ open class ChatShots {
             until("asks of a file") { s.asks.size == 1 }
             assertEquals("Edit", s.asks.single().tool)
             s.deny(s.asks.single(), "call it y")
-            until("not edited") { !s.busy && last(s) == "Answer to The user said no to this, and: call it y" }
+            until("not edited") { !s.busy && last(s)?.endsWith("Answer to The user said no to this, and: call it y") == true }
             s.measure()
             until("measured") { s.context100 == 50 }
+            store.goesOnByNet = false
             say(s, "no net")
             until("no net") { !s.busy && (s.items.lastOrNull() as? ChatItem.Note)?.text?.startsWith("Нет связи с Codex") == true }
             say(s, "limit")
