@@ -947,6 +947,7 @@ open class ChatShots {
             assertEquals(written, s.draft.text.toString())
 
             // Some words of it.
+            println("CHOOSE note " + screen.choose("Claude не запускается"))
             val menu = screen.choose("Сделал: было 28")
             screen.picture("202-quote-chosen")
             assertEquals(menu.toString(), "Ответить", menu.firstOrNull())

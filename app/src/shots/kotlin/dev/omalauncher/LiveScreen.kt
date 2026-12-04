@@ -163,7 +163,13 @@ internal class LiveScreen(
             }
         send(MotionEvent.ACTION_DOWN)
         println("CHOOSE at $text, ${view.width}")
-        pass(30)
+        repeat(30) { n ->
+            pass(1)
+            val now = frame()
+            val x = (text.left + 4 * density).toInt()
+            val y = (text.top + 3 * density).toInt()
+            println("CHOOSE $n ${Integer.toHexString(now.getPixel(x, y))} ${SystemClock.uptimeMillis() - down} focus ${view.findFocus()} touch ${view.isInTouchMode} " + nodes().filter { it.config.getOrNull(SemanticsProperties.Focused) == true }.map { it.config.getOrNull(SemanticsProperties.EditableText) ?: it.boundsInWindow })
+        }
         picture("202a-down")
         send(MotionEvent.ACTION_UP)
         pass(1)
