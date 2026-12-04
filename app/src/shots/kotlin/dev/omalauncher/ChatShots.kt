@@ -235,16 +235,16 @@ open class ChatShots {
             "codex" to ::codex,
             "opencode" to ::opencode,
             "first" to ::first,
-            "firstBig" to ::firstBig,
             "toldRight" to ::toldRight,
             "behindLong" to ::behindLong,
             "settings" to ::settings,
             "spent" to ::spent,
             "links" to ::links,
             "topics" to ::topics,
-            // The last: it changes the screen.
+            // The last ones: they change the screen.
             "biggest" to ::biggest,
             "listedBig" to ::listedBig,
+            "firstBig" to ::firstBig,
         )
 
     private fun chats() {
