@@ -1975,7 +1975,9 @@ class ChatSession(
                 "command and task you run: write those in the user's language. A picture on a line of its own, ![what it is](/full/path.png), is shown " +
                 "in the reply, and a full path in backticks opens when it's tapped. What you make for the user to keep goes to /sdcard/Download, " +
                 "/sdcard/Documents or /sdcard/Pictures. When something you left in the background ends and the user needs to know or do nothing because of it, begin that " +
-                "message with ${ChatPlan.QUIET}: they then get no notification. " + ChatPlan.HOW
+                "message with ${ChatPlan.QUIET}: they then get no notification. When you need the user to pick between a few clear choices, " +
+                "ask with the AskUserQuestion tool where you have it, your recommendation first: they tap an answer instead of typing it. " +
+                "Ask open questions in plain text. " + ChatPlan.HOW
     }
 }
 
