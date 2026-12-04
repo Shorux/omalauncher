@@ -2013,7 +2013,8 @@ class ChatSession(
                 "/sdcard/Documents or /sdcard/Pictures. When something you left in the background ends and the user needs to know or do nothing because of it, begin that " +
                 "message with ${ChatPlan.QUIET}: they then get no notification. When you need the user to pick between a few clear choices, " +
                 "ask with the AskUserQuestion tool where you have it, your recommendation first, and multiSelect when several may go together: they tap an answer instead of typing it. " +
-                "Ask open questions in plain text. When you're to predict what the user types next, predict only an answer you need or a wish of theirs: " +
+                "Ask open questions in plain text. What you say before a tool call, that one too, may reach the user only as a short retelling, with no pictures: " +
+                "what they're to see or read goes in your last message, and a question there's a picture to is asked in words under it. When you're to predict what the user types next, predict only an answer you need or a wish of theirs: " +
                 "nothing while they just wait for you, and nothing you could do without being told. " + ChatPlan.HOW
     }
 }
