@@ -26,6 +26,8 @@ sealed interface ChatItem {
         val uuid: String = "",
         /** Claude's last message before it, where the chat goes on from when this one is written anew. Null for the first. */
         val after: String? = null,
+        /** What it answers. */
+        val quote: ChatQuote? = null,
     ) : ChatItem
 
     data class Reply(
@@ -172,8 +174,8 @@ class ChatThread(
         val parts = text.split(FILES_MARK, limit = 2)
         val files = parts.getOrNull(1)?.lines()?.filter { it.startsWith("/") }.orEmpty() + VOICE_PICTURE.findAll(parts[0]).map { it.groupValues[1] }
         dropWoke()
-        val words = parts[0].replace(VOICE_NOTE, "").replace(VOICE_PICTURE, "").trim()
-        items += ChatItem.User(key(), if (words.isEmpty() && files.isEmpty()) parts[0].trim() else words, files, now(), uuid, lastAssistant)
+        val (quote, words) = ChatQuote.split(parts[0].replace(VOICE_NOTE, "").replace(VOICE_PICTURE, "").trim())
+        items += ChatItem.User(key(), if (words.isEmpty() && files.isEmpty() && quote == null) parts[0].trim() else words, files, now(), uuid, lastAssistant, quote)
     }
 
     /** What was said before, elsewhere: it goes on from there. */
@@ -468,7 +470,7 @@ class ChatThread(
 
         /** What the user said, without the voice screen's notes to Claude; empty when there's only part of one. */
         fun ownWords(prompt: String) =
-            prompt.substringBefore(FILES_MARK.trim()).replace(VOICE_NOTE, "").replace(VOICE_PICTURE, "").trim().takeUnless { it.startsWith("(The user switched to") || it.startsWith("[The user attac") }.orEmpty()
+            ChatQuote.split(prompt.substringBefore(FILES_MARK.trim()).replace(VOICE_NOTE, "").replace(VOICE_PICTURE, "").trim()).second.takeUnless { it.startsWith("(The user switched to") || it.startsWith("[The user attac") }.orEmpty()
 
         fun resultText(content: Any?): String =
             when (content) {

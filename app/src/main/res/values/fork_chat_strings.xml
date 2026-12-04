@@ -629,4 +629,7 @@
     <string name="chat_link_trust">Add only what you trust: Claude will read all that the service answers.</string>
     <string name="chat_link_add">Add</string>
     <string name="chat_link_not_added">Not added: %1$s</string>
+    <string name="chat_quote_open">Go to these words</string>
+    <string name="chat_quote_drop">Don\'t answer these words</string>
+    <string name="chat_quote_gone">That message isn\'t here anymore</string>
 </resources>

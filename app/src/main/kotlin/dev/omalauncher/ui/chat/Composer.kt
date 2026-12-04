@@ -21,7 +21,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.runtime.withFrameNanos
+import dev.omalauncher.chat.ChatQuote
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -74,7 +79,6 @@ import dev.omalauncher.chat.ChatQueued
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.ChatTask
-import dev.omalauncher.chat.ChatThread
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.ui.rememberAskPermission
 import dev.omalauncher.voice.Speech
@@ -147,9 +151,19 @@ internal fun Composer(
     }
     // Fork: the launcher can go while one writes, too.
     LaunchedEffect(session) {
-        snapshotFlow { session.draft.text.toString() to session.files.toList() }.drop(1).collectLatest {
+        snapshotFlow { Triple(session.draft.text.toString(), session.files.toList(), session.quote) }.drop(1).collectLatest {
             delay(KEEP_MS)
             store.keepDrafts()
+        }
+    }
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(session) {
+        snapshotFlow { session.replies }.drop(1).collect {
+            // After the sheet it was chosen in, which takes the keyboard away.
+            repeat(2) { withFrameNanos {} }
+            runCatching { focus.requestFocus() }
+            keyboard?.show()
         }
     }
     BackHandler(whole) { onWhole(false) }
@@ -170,7 +184,7 @@ internal fun Composer(
         if (session.who == ChatWho.Claude) Commands(store, session.draft, offers)
         Paths(store, session, offers)
         session.editing?.let { Editing(session) }
-        val idle = empty && !speech.listening
+        val idle = empty && session.quote == null && !speech.listening
         if (idle) NearlyFull(session, onContext)
         ReadyRow(store, session, idle, onReady)
         speech.error?.let { BasicText(it.replaceFirstChar(Char::uppercase), Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Tone.bad)) }
@@ -180,6 +194,7 @@ internal fun Composer(
             // Its button has room of its own under it.
             val around = Modifier.padding(start = 14.dp, end = 14.dp, top = if (growing) 2.dp else 12.dp, bottom = 12.dp)
             if (growing) Box(Modifier.align(Alignment.End)) { Words(stringResource(if (whole) R.string.chat_less else R.string.chat_field_whole), Faint, if (whole) Mark.Down else Mark.Up) { onWhole(!whole) } }
+            session.quote?.let { Answering(session, it) }
             Attachments(session)
             Box(Modifier.weight(1f, fill = whole).fillMaxWidth()) {
                 val paste = remember(session) { longPaste { text -> context.mainExecutor.execute { attachPaste(context, session, text) } } }
@@ -191,6 +206,7 @@ internal fun Composer(
                         .fillMaxWidth()
                         .then(if (whole) Modifier.fillMaxHeight() else Modifier)
                         .alpha(if (speech.listening) 0f else 1f)
+                        .focusRequester(focus)
                         .onFocusChanged { if (it.isFocused) touched = true }
                         .contentReceiver { content ->
                             // A picture or a file, from the keyboard or the clipboard.
@@ -286,7 +302,7 @@ private fun Queued(
         BasicText(
             buildAnnotatedString {
                 withStyle(SpanStyle(color = if (message.urgent) Tone.working else Faint)) { append(stringResource(if (message.urgent) R.string.chat_queued_now else R.string.chat_queued) + "  ") }
-                append(message.message.substringBefore(ChatThread.FILES_MARK))
+                append(ChatQuote.without(message.message))
             },
             Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { more = !more }.padding(vertical = 10.dp),
             style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp),

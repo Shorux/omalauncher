@@ -645,6 +645,7 @@ class ChatStore(
                 branchOf(old, at)
             }
         if (words == null) return
+        if (session.quote == null && session.draft.text.isEmpty()) session.quote = words.quote
         session.draft.edit {
             // A new chat may have been begun and left.
             replace(0, length, if (length == 0 || words.after != null) words.text else asCharSequence().toString() + "\n\n" + words.text)
@@ -967,20 +968,20 @@ class ChatStore(
     ) {
         val there = open.firstOrNull { it.id == chat.id }
         if (there != null && there.stays) {
-            there.find = find
+            there.find = find?.let { ChatFind(it) }
             return show(there)
         }
         // It may have gone on in another window since.
         val session = ChatSession(context, proot, chat.id, chat.title, chat.cwd, this)
         if (there != null) {
             val (words, with) = there.unsaid
-            session.draft.edit { replace(0, length, words) }
+            session.rewrite(words)
             session.files += with
             open -= there
         }
         if (there == null) restoreDraft(session)
         cut -= chat.id
-        session.find = find
+        session.find = find?.let { ChatFind(it) }
         session.load(chat.file)
         open += session
         show(session)
@@ -999,7 +1000,7 @@ class ChatStore(
             text: String,
             files: List<String>,
         ) {
-            if (text.isBlank() && files.isEmpty()) now -= id else now[id] = withFiles(text, files)
+            if (ChatQuote.split(text).second.isBlank() && files.isEmpty()) now -= id else now[id] = withFiles(text, files)
         }
         prefs.edit {
             val new = open.filter(::unwritten)

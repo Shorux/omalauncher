@@ -28,6 +28,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import dev.omalauncher.chat.ChatQuote
 import androidx.compose.foundation.layout.heightIn
 import dev.omalauncher.chat.ChatUndone
 import dev.omalauncher.chat.ChatBack
@@ -41,7 +44,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -469,7 +471,15 @@ internal fun MessageMenu(
 ) = Sheet(stringResource(R.string.chat_your_message), onDismiss) {
     val context = LocalContext.current
     if (item.text.isNotEmpty()) {
-        SelectionContainer(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { BasicText(item.text, style = Sans.copy(color = Faint), maxLines = 8, overflow = TextOverflow.Ellipsis) }
+        val answer = { to: ChatQuote? ->
+            onDismiss()
+            to?.let(session::reply)
+        }
+        val scroll = rememberScrollState()
+        Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp).heightIn(max = 184.dp).then(if (scroll.canScrollForward) Modifier.fadeOut() else Modifier).verticalScroll(scroll)) {
+            Selectable({ answer(ChatQuote.of(it, own = true, part = true)) }) { BasicText(item.text, style = Sans.copy(color = Faint)) }
+        }
+        Action(stringResource(R.string.chat_reply), icon = ChatIcons.Reply) { answer(quoteOf(item)) }
         Action(stringResource(R.string.chat_copy), icon = ChatIcons.Copy) {
             copyText(context, item.text)
             onDismiss()

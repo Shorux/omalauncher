@@ -645,4 +645,7 @@
     <string name="chat_link_trust">Добавляй только то, чему доверяешь: Claude будет читать всё, что ответит сервис.</string>
     <string name="chat_link_add">Добавить</string>
     <string name="chat_link_not_added">Не добавилось: %1$s</string>
+    <string name="chat_quote_open">Перейти к этим словам</string>
+    <string name="chat_quote_drop">Убрать цитату</string>
+    <string name="chat_quote_gone">Этого сообщения здесь уже нет</string>
 </resources>

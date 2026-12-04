@@ -37,7 +37,9 @@ import dev.omalauncher.ui.chat.MessageMenu
 import dev.omalauncher.ui.chat.Changes
 import dev.omalauncher.chat.LineDiff
 import dev.omalauncher.chat.FileChange
+import dev.omalauncher.ui.chat.chosenWords
 import dev.omalauncher.ui.chat.find
+import dev.omalauncher.ui.chat.quoteOf
 import dev.omalauncher.ui.chat.Details
 import dev.omalauncher.ui.chat.Limits
 import dev.omalauncher.ui.chat.TurnRows
@@ -45,6 +47,7 @@ import dev.omalauncher.chat.changes
 import dev.omalauncher.chat.namedIn
 import dev.omalauncher.chat.ChatThread
 import dev.omalauncher.chat.ChatItem
+import dev.omalauncher.chat.ChatQuote
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
@@ -166,6 +169,7 @@ open class ChatShots {
             "changed" to ::changed,
             "message" to ::message,
             "editing" to ::editing,
+            "quotes" to ::quotes,
             "mention" to ::mention,
             "large" to ::large,
             "rewritten" to ::rewritten,
@@ -891,6 +895,127 @@ open class ChatShots {
         val s = opened()
         s.edit(s.items.filterIsInstance<ChatItem.User>().first())
         shot("22-editing") { App() }
+    }
+
+    /** A message that answers another, or some words of it, on its whole way. */
+    private fun quotes() {
+        val part = ChatQuote.of("было 28, стало 36", own = false, part = true)!!
+        val said = part.before("А на узкой?")
+        assertEquals("В ответ на слова из твоего сообщения:\n> было 28, стало 36\n\nА на узкой?", said)
+        assertEquals(part to "А на узкой?", ChatQuote.split(said))
+        val lines = ChatQuote.of("- раз  \n\n\n\n> два\n\n", own = true)!!
+        assertEquals("- раз\n\n> два", lines.text)
+        assertEquals(lines to "", ChatQuote.split(lines.before("")))
+        assertEquals(lines to "> своё", ChatQuote.split(lines.before("> своё")))
+        assertEquals(null to "> просто цитата", ChatQuote.split("> просто цитата"))
+        assertEquals("А на узкой?", ChatQuote.without(said + ChatThread.FILES_MARK + "/root/a.png"))
+        assertEquals("А на узкой?", ChatThread.ownWords(said))
+        assertEquals("", ChatThread.ownWords(said.take(50)))
+        assertNull(ChatQuote.of(" \n ", own = true))
+        val long = ChatQuote.of("слово ".repeat(200), own = false)!!
+        assertTrue(long.text, long.text.length <= 301 && long.text.endsWith("слово…"))
+        assertEquals("стало крупнее", ChatQuote.of("- да\n2. стало крупнее", own = false)!!.mark)
+        assertEquals("/compact\n\n" + part.before(""), ChatQuote.said(part, "/compact"))
+        assertEquals(part.before("/root/a.txt посмотри"), ChatQuote.said(part, "/root/a.txt посмотри"))
+        assertEquals("Вступление\n- раз\n- два\n3. три", chosenWords(listOf("Вступление", "•", "раз", "•", "два", "", "3.", "три")))
+
+        val answer = "Сделал: было 28, стало 36. Виджет уже обновился на главном экране."
+        val written = "А на узкой плитке поместится?"
+        val own = ChatQuote("Отлично, а температуру сделай крупнее", own = true)
+        val nameless = ArrayList<String>()
+        val s = opened()
+        assertEquals(ChatQuote(answer, own = false), quoteOf(s.items.last()))
+        LiveScreen(context, out).use { screen ->
+            screen.show(keyboard = 290) { App() }
+            // The whole answer.
+            screen.press("Ответить")
+            assertEquals(ChatQuote(answer, own = false), s.quote)
+            screen.type(written)
+            screen.shows("Убрать цитату")
+            nameless += screen.nameless()
+            screen.picture("201-quote-answer")
+            // There's no Claude here to take it: all of it is in the field again.
+            val sent = s.said
+            screen.press("Отправить")
+            assertEquals(sent + 1, s.said)
+            settle { !s.busy }
+            screen.pass()
+            assertEquals(written, s.draft.text.toString())
+            assertEquals(ChatQuote(answer, own = false), s.quote)
+            screen.press("Убрать цитату")
+            assertNull(s.quote)
+            assertEquals(written, s.draft.text.toString())
+
+            // Some words of it.
+            val menu = screen.choose("Сделал: было 28")
+            screen.picture("202-quote-chosen")
+            assertEquals(menu.toString(), "Ответить", menu.firstOrNull())
+            assertEquals("and the usual ones: $menu", 3, menu.size)
+            screen.pick("Ответить")
+            assertEquals(ChatQuote("Сделал", own = false, part = true), s.quote)
+
+            // Pulled a little it's only looked at.
+            s.quote = null
+            screen.pull("Отлично, а температуру", 0.1f)
+            assertNull(s.quote)
+            screen.pull("Отлично, а температуру", 0.4f)
+            assertEquals(own, s.quote)
+            screen.picture("203-quote-own")
+        }
+        // Kept while the chat is closed, and in the list it's the draft's own words that are seen.
+        store.show(null)
+        assertEquals(written, dev.omalauncher.ui.chat.draftWords(store.drafts[WORK]))
+        store.open.clear()
+        val again = opened()
+        assertEquals(written, again.draft.text.toString())
+        assertEquals(own, again.quote)
+        again.rewrite("")
+        assertNull(again.quote)
+        store.show(null)
+
+        val marks = "2. Значки в «Подключениях» одной формы."
+        chat(id(8), "Ответы на части", 1) {
+            user("Что проверить после обновления?", 30)
+            say("Проверь два места:\n\n1. Картинка под ответом должна **пропасть**.\n$marks\n\n" + "Остальное я уже посмотрел на снимках, там всё ровно.\n\n".repeat(12), 29)
+            for (n in 1..8) {
+                user("Вопрос $n", 28 - n)
+                say("Ответ $n", 28 - n)
+            }
+            user(ChatQuote(marks, own = false, part = true).before("Да, теперь ровные"), 3)
+            say("Хорошо.", 3)
+            user(ChatQuote("Что проверить после обновления?", own = true).before("Напомни ещё раз"), 2)
+            say("Картинку и значки.", 2)
+        }
+        store.refresh()
+        settle { store.saved.size == 6 }
+        store.openSaved(store.saved.first { it.id == id(8) })
+        val quoted = store.current!!
+        settle { quoted.items.isNotEmpty() }
+        val last = quoted.items.filterIsInstance<ChatItem.User>().takeLast(2)
+        assertEquals(listOf("Да, теперь ровные", "Напомни ещё раз"), last.map { it.text })
+        assertEquals(listOf(false, true), last.map { it.quote!!.own })
+        Palette.apply(LIGHT)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.picture("204-quoted-light")
+        }
+        Palette.apply(DARK)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.picture("205-quoted")
+            nameless += screen.nameless()
+            // To where it was said.
+            screen.press("2. Значки")
+            screen.pass(60)
+            screen.shows("должна пропасть")
+            screen.picture("206-quote-place")
+        }
+        // Changed, it still answers the same.
+        quoted.edit(last[0])
+        assertEquals(last[0].quote, quoted.quote)
+        quoted.stopEditing()
+        assertNull(quoted.quote)
+        assertEquals(emptyList<String>(), nameless)
     }
 
     private fun mention() {

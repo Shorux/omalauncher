@@ -95,6 +95,7 @@ import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.omalauncher.chat.ChatName
+import dev.omalauncher.chat.ChatQuote
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.SavedChat
@@ -487,7 +488,7 @@ internal fun draftWords(
 ) = text.replace('\n', ' ').trim().take(120).ifEmpty { files.joinToString { shownName(it) } }
 
 /** As [ChatStore.drafts] keeps it. */
-internal fun draftWords(kept: String?) = kept?.split(ChatThread.FILES_MARK, limit = 2)?.let { draftWords(it[0], it.getOrNull(1)?.lines().orEmpty()) }.orEmpty()
+internal fun draftWords(kept: String?) = kept?.split(ChatThread.FILES_MARK, limit = 2)?.let { draftWords(ChatQuote.split(it[0]).second, it.getOrNull(1)?.lines().orEmpty()) }.orEmpty()
 
 @Composable
 private fun Heading(text: String) = BasicText(text, Modifier.semantics { heading() }.padding(start = 12.dp, top = 14.dp, bottom = 6.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))

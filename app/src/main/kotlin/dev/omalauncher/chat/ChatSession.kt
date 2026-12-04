@@ -218,6 +218,27 @@ class ChatSession(
     val tasks = mutableStateListOf<ChatTask>()
     val draft = TextFieldState()
 
+    /** What's written there answers. */
+    var quote by mutableStateOf<ChatQuote?>(null)
+
+    /** How often something was chosen to be answered: the field is to be ready for it. */
+    var replies by mutableIntStateOf(0)
+        private set
+
+    fun reply(to: ChatQuote) {
+        quote = to
+        replies++
+    }
+
+    /** The field's words as they're kept, and said. */
+    private fun written() = quote.with(draft.text.toString())
+
+    internal fun rewrite(words: String) {
+        val (to, own) = ChatQuote.split(words)
+        quote = to
+        draft.edit { replace(0, length, own) }
+    }
+
     var loading by mutableStateOf(false)
         private set
 
@@ -321,7 +342,7 @@ class ChatSession(
         if (held.isNotEmpty() || wait.words.isEmpty()) return
         if (wait.fresh) ownKey = wait.key
         for (words in wait.words) hold(ChatQueued(UUID.randomUUID().toString(), words))
-        nameBy(wait.words.first().substringBefore(ChatThread.FILES_MARK))
+        nameBy(wait.words.first())
     }
 
     private fun takeHeld(): List<String> {
@@ -444,7 +465,7 @@ class ChatSession(
     private val forAll = ArrayList<() -> Unit>()
 
     /** What's looked for in it; null when nothing is. */
-    var find by mutableStateOf<String?>(null)
+    var find by mutableStateOf<ChatFind?>(null)
 
     /** Files changed for a message, by commands too, as far as that's known. */
     val made = mutableStateMapOf<String, List<FileChange>>()
@@ -583,7 +604,7 @@ class ChatSession(
         val text = draft.text.toString().trim()
         // It would go without what's being attached.
         if (text.isEmpty() && files.isEmpty() || copying.isNotEmpty()) return
-        val message = withFiles(text, files)
+        val message = withFiles(ChatQuote.said(quote, text), files)
         val old = editing
         if (old != null) {
             writeAnew(old, message)
@@ -592,13 +613,14 @@ class ChatSession(
         if (!say(message)) return
         nameBy(text)
         draft.clearText()
+        quote = null
         files.clear()
         // Or it would be there again, sent already, after the launcher was closed.
         store.keepDrafts()
     }
 
     private fun nameBy(words: String) {
-        if (title.isEmpty()) title = words.lineSequence().firstOrNull().orEmpty().take(80)
+        if (title.isEmpty()) title = ChatQuote.without(words).lineSequence().firstOrNull().orEmpty().take(80)
     }
 
     /** A message of the user's being written anew, in the field. */
@@ -623,19 +645,20 @@ class ChatSession(
     private var aside: Pair<String, List<String>>? = null
 
     /** The user's own words that aren't sent, whatever is in the field meanwhile. */
-    internal val unsaid get() = aside ?: (draft.text.toString() to files.toList())
+    internal val unsaid get() = aside ?: (written() to files.toList())
 
     fun edit(item: ChatItem.User) {
         if (busy || item.uuid.isEmpty()) return
         // Not said yet.
         if (held.any { it.uuid == item.uuid }) return stopWaiting()
-        if (editing == null) aside = draft.text.toString() to files.toList()
+        if (editing == null) aside = written() to files.toList()
         editing = item
         editingBack = null
         editingElsewhere = item.after == null
         if (item.after != null) compactedSince(item.after) { if (editing === item) editingElsewhere = it }
         editingFiles = true
         filesSince(item, ask = changes(items.dropWhile { it.key != item.key }).isNotEmpty()) { if (editing === item) editingBack = it }
+        quote = item.quote
         draft.edit {
             replace(0, length, item.text)
             placeCursorAtEnd()
@@ -649,7 +672,7 @@ class ChatSession(
         editingBack = null
         val (words, with) = aside ?: ("" to emptyList())
         aside = null
-        draft.edit { replace(0, length, words) }
+        rewrite(words)
         files.clear()
         files += with
     }
@@ -833,7 +856,7 @@ class ChatSession(
             // In a new one there's nothing to go on with.
             if (id != null || from != null) say(goOnWords(context, R.string.chat_continue_message, behindLost), own = false)
         } else {
-            if (say(back)) nameBy(back.substringBefore(ChatThread.FILES_MARK)) else putBack(emptyList(), back)
+            if (say(back)) nameBy(back) else putBack(emptyList(), back)
             store.keepDrafts()
         }
     }
@@ -845,23 +868,23 @@ class ChatSession(
     private fun takeReturned(): String? {
         val back = returned ?: return null
         val text = back.substringBefore(ChatThread.FILES_MARK)
-        val now = draft.text.toString()
+        val now = written()
         returned = null
         // The user has changed it since.
         if (!now.startsWith(text)) {
-            if (now.isBlank() && files.isEmpty()) return null
+            if (draft.text.isBlank() && files.isEmpty()) return null
             return withFiles(now.trim(), files).also {
-                draft.clearText()
+                rewrite("")
                 files.clear()
             }
         }
-        draft.edit { replace(0, length, now.removePrefix(text).trimStart()) }
+        rewrite(now.removePrefix(text).trimStart())
         files.removeAll(filesOf(back).toSet())
         return back
     }
 
     private fun sayHeld() {
-        for (words in takeHeld()) if (say(words)) nameBy(words.substringBefore(ChatThread.FILES_MARK)) else putBack(emptyList(), words)
+        for (words in takeHeld()) if (say(words)) nameBy(words) else putBack(emptyList(), words)
         store.keepDrafts()
     }
 
@@ -1834,7 +1857,9 @@ class ChatSession(
         if (unread.isEmpty()) return
         files += unread.flatMap(::filesOf).distinct().filter { it !in files }
         val back = unread.map { it.substringBefore(ChatThread.FILES_MARK) }.filter { it.isNotBlank() }.joinToString("\n\n")
-        if (back.isNotEmpty()) draft.edit { replace(0, length, if (length == 0) back else back + "\n\n" + asCharSequence()) }
+        if (back.isEmpty()) return
+        val now = written()
+        rewrite(if (now.isEmpty()) back else back + "\n\n" + now)
     }
 
     private fun exited(

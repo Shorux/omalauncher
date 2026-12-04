@@ -75,6 +75,7 @@ import dev.omalauncher.chat.parts
 import dev.omalauncher.chat.shownIn
 import dev.omalauncher.chat.createdFor
 import dev.omalauncher.chat.ChatDoing
+import dev.omalauncher.chat.ChatFind
 import dev.omalauncher.chat.ChatItem
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
@@ -408,10 +409,10 @@ private fun Transcript(
                     return@Placed
                 }
                 when (val item = (row as TurnRow.One).item) {
-                    is ChatItem.User -> UserBubble(item) { onHold(item) }
+                    is ChatItem.User -> Pulled({ quoteOf(item)?.let(session::reply) }) { UserBubble(item, session.who, { session.find = ChatFind(it.mark, it.own, item.key) }) { onHold(item) } }
                     is ChatItem.Reply -> {
                         val made = made(store, session, row)
-                        Reply(item, row.answer, live = i == 0 && session.busy, made, row.given + createdFor(made).filter { it !in row.seen }, { onChanges(row.asked) }) { onMore(item) }
+                        if (shownWords(item).isNotEmpty()) Pulled({ quoteOf(item)?.let(session::reply) }) { Reply(item, row.answer, live = i == 0 && session.busy, made, row.given + createdFor(made).filter { it !in row.seen }, { onChanges(row.asked) }, session::reply) { onMore(item) } }
                     }
                     is ChatItem.Woke -> WokeLine(item, onTask)
                     is ChatItem.Tools -> if (item.ofAgents) AgentRun(session, item, onAgent) else WorkRun(item, live = i == 0 && session.busy && !session.retrying, showThoughts = store.thoughts)

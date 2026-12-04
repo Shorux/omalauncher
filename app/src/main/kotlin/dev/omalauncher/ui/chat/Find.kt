@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.chat
 
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -12,8 +13,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import dev.omalauncher.R
+import dev.omalauncher.chat.ChatFind
 import dev.omalauncher.chat.ChatItem
 import dev.omalauncher.chat.ChatPlan
 import dev.omalauncher.chat.ChatSession
@@ -34,8 +38,10 @@ internal data class FoundAt(
 /** Fork: what a chat was found by in the list is come to and marked for a while, in folded work and long answers too. */
 @Stable
 internal class Finding(
-    val words: String,
+    val what: ChatFind,
 ) {
+    val words get() = what.words
+
     var at by mutableStateOf<FoundAt?>(null)
 
     /** Where the paragraph at [at] is, once it's drawn. */
@@ -66,7 +72,7 @@ internal const val FIND_FROM = 2
 /** A reply without what's for the launcher. */
 internal fun shownWords(item: ChatItem.Reply) = item.text.trim().removePrefix(ChatPlan.QUIET).trim()
 
-private fun plain(text: String) = styled(text, Color.Unspecified, Color.Unspecified) {}.text
+internal fun plain(text: String) = styled(text, Color.Unspecified, Color.Unspecified) {}.text
 
 /** What's seen of it, a text for each paragraph. */
 private fun texts(item: ChatItem): List<String> =
@@ -143,12 +149,18 @@ internal fun Find(
     session: ChatSession,
     finding: Finding,
 ) {
-    LaunchedEffect(finding) { session.loadAll() }
+    val context = LocalContext.current
     LaunchedEffect(finding, session.items.size, session.hasEarlier, session.loading) {
         if (finding.at != null) return@LaunchedEffect
-        val items = session.items.toList()
+        val what = finding.what
+        val items = session.items.toList().let { all -> if (what.before == null) all else all.takeWhile { it.key != what.before } }.filter { what.own == null || (it is ChatItem.User) == what.own }
         finding.at = withContext(Dispatchers.Default) { find(items, finding.words, finding.texts) }.firstOrNull()
-        if (finding.at == null && !session.hasEarlier && !session.loading) session.find = null
+        if (finding.at != null) return@LaunchedEffect
+        if (session.hasEarlier) return@LaunchedEffect session.loadAll()
+        if (session.loading) return@LaunchedEffect
+        session.find = null
+        // Of a quote one knows that it was there.
+        if (what.own != null) Toast.makeText(context, R.string.chat_quote_gone, Toast.LENGTH_SHORT).show()
     }
     LaunchedEffect(finding.at) {
         if (finding.at == null) return@LaunchedEffect

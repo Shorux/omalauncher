@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
 import dev.omalauncher.chat.ChatItem
+import dev.omalauncher.chat.ChatQuote
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStep
 import dev.omalauncher.chat.ChatThread
@@ -64,6 +66,8 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun UserBubble(
     item: ChatItem.User,
+    who: ChatWho,
+    onQuote: (ChatQuote) -> Unit,
     onHold: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(start = 40.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -71,6 +75,10 @@ internal fun UserBubble(
             Modifier.clip(RoundedCornerShape(24.dp, 24.dp, 8.dp, 24.dp)).background(Palette.accent.copy(alpha = 0.2f)).combinedClickable(interactionSource = null, indication = null, onLongClick = onHold) {}.padding(horizontal = 16.dp, vertical = 11.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            item.quote?.let { quote ->
+                val open = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = stringResource(R.string.chat_quote_open), role = Role.Button) { onQuote(quote) }
+                Quoted(quote, who, 3, open.padding(vertical = 2.dp))
+            }
             if (item.text.isNotEmpty()) {
                 val long = item.text.length > 700 || item.text.count { it == '\n' } > 12
                 var whole by remember { mutableStateOf(!long) }
@@ -150,6 +158,7 @@ internal fun Reply(
     /** Files for the user. */
     given: List<String>,
     onChanges: () -> Unit,
+    onReply: (ChatQuote) -> Unit,
     onMore: () -> Unit,
 ) {
     val words = shownWords(item)
@@ -158,13 +167,14 @@ internal fun Reply(
     Column(Modifier.fillMaxWidth()) {
         val pictures = remember(words, given) { ((if ("![" in words) blocks(words).mapNotNull { (it as? Block.Picture)?.path } else emptyList()) + given.filter(::isImage)).distinct() }
         CompositionLocalProvider(LocalPictures provides pictures) {
-            SelectionContainer { Markdown(if (live) remember(words) { settled(words) } else words, Sans, item.key) }
+            Selectable({ words -> ChatQuote.of(words, own = false, part = true)?.let(onReply) }) { Markdown(if (live) remember(words) { settled(words) } else words, Sans, item.key) }
             Given(given, words)
         }
         if (changes.isNotEmpty()) Changed(changes, onChanges)
         if (answer) {
             FlowRow(Modifier.padding(top = 2.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 Small(stringResource(R.string.chat_copy)) { copyText(context, words) }
+                Small(stringResource(R.string.chat_reply)) { quoteOf(item)?.let(onReply) }
                 Small(stringResource(R.string.chat_more), onClick = onMore)
                 val reader = LocalStore.current.reader
                 if (reader.reading == words) Small(stringResource(R.string.chat_aloud_stop), Palette.accent, reader::stop)

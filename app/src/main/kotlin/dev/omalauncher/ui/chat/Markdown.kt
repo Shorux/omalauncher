@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -517,8 +518,9 @@ internal fun CodeCard(
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Palette.foreground.copy(alpha = 0.07f))) {
         if (title != null) {
             FlowRow(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-                BasicText(title, Modifier.padding(end = 8.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint), maxLines = 1)
-                Row {
+                DisableSelection { BasicText(title, Modifier.padding(end = 8.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint), maxLines = 1) }
+                // Its buttons' names aren't words of the text.
+                DisableSelection { Row {
                     if (if (wrapped) folds else scroll.maxValue in 1 until Int.MAX_VALUE) {
                         CodeAction(stringResource(if (wrapped) R.string.chat_code_lines else R.string.chat_code_wrap)) {
                             tap()
@@ -526,7 +528,7 @@ internal fun CodeCard(
                         }
                     }
                     CodeAction(stringResource(R.string.chat_copy)) { copyText(context, text) }
-                }
+                } }
             }
         }
         Box((if (wrapped) Modifier else Modifier.sideways(scroll)).padding(start = 14.dp, end = 14.dp, top = if (title == null) 14.dp else 0.dp, bottom = 14.dp)) {
