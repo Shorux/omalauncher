@@ -75,12 +75,20 @@ internal fun Limits(
 ) = Sheet(stringResource(R.string.chat_limits), onDismiss) {
     LaunchedEffect(session) { session.measure() }
     PlanLimits(store)
+}
+
+/** How full this chat is, and what to do about it. The plan's limits are all chats' and have their own sheet. */
+@Composable
+internal fun ContextSheet(
+    session: ChatSession,
+    onDismiss: () -> Unit,
+) = Sheet(stringResource(R.string.chat_context), onDismiss) {
+    LaunchedEffect(session) { session.measure() }
     val full = session.context100
-    SheetHeading(stringResource(R.string.chat_limits_here))
     if (full < 0) {
         Meaning(stringResource(R.string.chat_context_later))
     } else {
-        Meter(stringResource(R.string.chat_context), stringResource(R.string.chat_context_value, session.contextTokens / 1000, full), full)
+        Meter(stringResource(R.string.chat_limits_here), stringResource(R.string.chat_context_value, session.contextTokens / 1000, full), full)
         Meaning(stringResource(R.string.chat_context_is) + " " + stringResource(if (full >= FULL) R.string.chat_context_full else if (full >= FILLING) R.string.chat_context_filling else R.string.chat_context_free))
     }
     if (session.id == null) return@Sheet
@@ -113,11 +121,11 @@ private const val FULL = 85
 @Composable
 internal fun NearlyFull(
     session: ChatSession,
-    onLimits: () -> Unit,
+    onContext: () -> Unit,
 ) {
     if (session.context100 < FULL || session.id == null || session.busy || session.busyElsewhere || session.loading || session.editing != null) return
     Row(
-        Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onLimits).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onContext).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

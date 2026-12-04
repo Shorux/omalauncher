@@ -227,8 +227,8 @@
     <string name="chat_file_back_same">Сейчас файл такой же, каким был до этого.</string>
     <string name="chat_file_back_unknown">Вернуть нельзя: копии из того времени нет.</string>
     <string name="chat_file_back_done">Файл снова такой, каким был до этого.</string>
-    <string name="chat_limits">Лимиты и контекст</string>
-    <string name="chat_limits_here">Этот чат</string>
+    <string name="chat_limits">Лимиты</string>
+    <string name="chat_limits_here">Заполнено</string>
     <plurals name="chat_steps">
         <item quantity="one">%1$d действие</item>
         <item quantity="few">%1$d действия</item>
@@ -299,9 +299,8 @@
     <string name="chat_ready_fills">Встаёт в поле</string>
     <string name="chat_ready_front">Поставить первой</string>
     <string name="chat_editing_elsewhere">Начнётся новый чат, этот останется как есть</string>
-    <string name="chat_ready">Подсказки и просьбы</string>
+    <string name="chat_ready">Готовые просьбы</string>
     <string name="chat_ready_about">Всегда над пустым полем. Удержание открывает настройки просьбы.</string>
-    <string name="chat_ready_own">Свои просьбы</string>
     <string name="chat_suggest">Подсказывать, что ответить</string>
     <string name="chat_suggest_about">Следующее сообщение по смыслу разговора. Нажатие отправит его, удержание поставит в поле.</string>
     <string name="chat_suggested_change">Поправить перед отправкой</string>
@@ -543,8 +542,7 @@
     <string name="chat_set_look">Вид</string>
     <string name="chat_set_wraps">Переносить строки команд</string>
     <string name="chat_set_wraps_about">Иначе длинная команда листается вбок</string>
-    <string name="chat_set_writing">Сообщения</string>
-    <string name="chat_set_suggest_about">Одна подсказка над полем после ответа</string>
+    <string name="chat_set_writing">Подсказки и диктовка</string>
     <string name="chat_set_pause">Пауза в диктовке</string>
     <string name="chat_set_pause_about">Сколько молчать, чтобы запись закончилась</string>
     <string name="chat_set_seconds">%1$d с</string>
@@ -571,10 +569,10 @@
     <string name="chat_set_look_about">Размер текста, мысли, команды</string>
     <string name="chat_set_sample">Так это выглядит</string>
     <string name="chat_set_sample_words">**Готово.** Отступ теперь 16, и текст не прилипает к краю.</string>
-    <string name="chat_set_writing_about">Подсказки, обрывы сети, диктовка</string>
+    <string name="chat_set_writing_about">Что ответить, готовые просьбы, пауза</string>
     <string name="chat_set_notices_about">О чём сообщать, звук</string>
     <string name="chat_set_claude">Claude</string>
-    <string name="chat_set_claude_about">Лимиты, общие правила, аккаунт</string>
+    <string name="chat_set_claude_about">Лимиты, обрывы сети, правила, аккаунт</string>
     <string name="chat_set_kept_about">Сколько хранить чаты, сколько занято</string>
     <string name="chat_set_room_chats">Занимают чаты</string>
     <string name="chat_set_room_files">Вложения</string>
@@ -586,4 +584,5 @@
     <string name="chat_lost_message">В фоне прервалось: %1$s. Посмотри, что успело сделаться, и продолжи это тоже: помощников с их места, а команды запусти снова, если они ещё нужны.</string>
     <string name="chat_set_net">Продолжать после обрыва сети</string>
     <string name="chat_set_net_about">Чат сам продолжит работу, когда связь появится</string>
+    <string name="chat_set_ready_about">Кнопки над пустым полем в каждом чате</string>
 </resources>

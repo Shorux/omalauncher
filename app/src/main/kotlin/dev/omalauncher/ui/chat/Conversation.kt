@@ -93,6 +93,7 @@ internal fun Conversation(
     var details by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var limits by remember { mutableStateOf(false) }
+    var context by remember { mutableStateOf(false) }
     var attaching by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<ChatItem.User?>(null) }
     var answered by remember { mutableStateOf<ChatItem.Reply?>(null) }
@@ -132,15 +133,16 @@ internal fun Conversation(
                     )
                 }
                 LimitsButton(store) { limits = true }
-                if (!session.unused) RoundButton(Mark.More, stringResource(R.string.chat_menu), Palette.foreground) { menu = true }
+                if (store.saved.any { it.id == session.id }) RoundButton(Mark.More, stringResource(R.string.chat_menu), Palette.foreground) { menu = true }
             }
             Box(Modifier.weight(1f).fillMaxWidth().steady(writing && session.asks.isEmpty())) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }) } }
             val ask = session.asks.firstOrNull()
-            if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, writing, { writing = it }, onOptions = { options = it }, onAttach = { attaching = true }, onLimits = { limits = true }, onReady = { ready = it }, onTask = onTask)
+            if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, writing, { writing = it }, onOptions = { options = it }, onAttach = { attaching = true }, onContext = { context = true }, onReady = { ready = it }, onTask = onTask)
         }
         task?.let { TaskSheet(store, session, it) { task = null } }
         agent?.let { AgentSheet(store, session, it, { one -> agent = one }) { agent = null } }
         if (limits) Limits(store, session) { limits = false }
+        if (context) ContextSheet(session) { context = false }
         options?.let { Options(store, session, it) { options = null } }
         if (attaching) Attach(session) { attaching = false }
         changed?.let { Changes(store, session, it) { changed = null } }
@@ -184,9 +186,9 @@ internal fun Conversation(
                     details = false
                     options = it
                 },
-                onLimits = {
+                onContext = {
                     details = false
-                    limits = true
+                    context = true
                 },
                 onChanges = {
                     details = false
@@ -194,16 +196,7 @@ internal fun Conversation(
                 },
             ) { details = false }
         }
-        if (menu) {
-            ChatMenu(
-                store,
-                session,
-                onReady = {
-                    menu = false
-                    ready = ReadyScreen.All
-                },
-            ) { menu = false }
-        }
+        if (menu) ChatMenu(store, session) { menu = false }
     }
 }
 
@@ -557,7 +550,7 @@ internal fun Details(
     store: ChatStore,
     session: ChatSession,
     onOptions: (OptionsOf) -> Unit,
-    onLimits: () -> Unit,
+    onContext: () -> Unit,
     onChanges: () -> Unit,
     onDismiss: () -> Unit,
 ) = Sheet(session.title.ifEmpty { stringResource(R.string.chat_new) }, onDismiss) {
@@ -566,41 +559,32 @@ internal fun Details(
     Action(stringResource(R.string.chat_options_mode), icon = ChatIcons.Shield, about = stringResource(session.mode.label)) { onOptions(OptionsOf.Mode) }
     if (session.id != null) {
         val full = session.context100
-        Action(stringResource(R.string.chat_context), icon = ChatIcons.Compress, about = if (full < 0) stringResource(R.string.chat_context_unknown) else stringResource(R.string.chat_context_value, session.contextTokens / 1000, full), onClick = onLimits)
+        Action(stringResource(R.string.chat_context), icon = ChatIcons.Compress, about = if (full < 0) stringResource(R.string.chat_context_unknown) else stringResource(R.string.chat_context_value, session.contextTokens / 1000, full), onClick = onContext)
         Action(stringResource(R.string.chat_changes), icon = ChatIcons.Changes, about = stringResource(R.string.chat_changes_about), onClick = onChanges)
     }
     Action(stringResource(R.string.chat_folder), icon = ChatIcons.Folder, about = folderName(session.cwd)) { openFolder(session.cwd) }
 }
 
-/** What can be done with this chat, and the way to what holds for all of them. */
+/** What can be done with this chat, and nothing that holds for all of them: that's in the settings, from the list. */
 @Composable
 internal fun ChatMenu(
     store: ChatStore,
     session: ChatSession,
-    onReady: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    val chat = store.saved.firstOrNull { it.id == session.id }
-    if (renaming && chat != null) return Rename(store, chat, onDismiss)
-    if (deleting && chat != null) return Delete(store, chat, onDismiss)
-    val settings = LocalOpenSettings.current
+    val chat = store.saved.firstOrNull { it.id == session.id } ?: return
+    if (renaming) return Rename(store, chat, onDismiss)
+    if (deleting) return Delete(store, chat, onDismiss)
     DropMenu(stringResource(R.string.chat_menu), onDismiss) {
-        if (chat != null) {
-            val pinned = chat.id in store.pins
-            Action(stringResource(if (pinned) R.string.chat_unpin else R.string.chat_pin), icon = ChatIcons.Pin) {
-                store.pin(chat.id, !pinned)
-                onDismiss()
-            }
-            Action(stringResource(R.string.chat_rename), icon = ChatIcons.Edit) { renaming = true }
-        }
-        Action(stringResource(R.string.chat_ready), icon = ChatIcons.Ready, onClick = onReady)
-        Action(stringResource(R.string.chat_set), icon = ChatIcons.Gear) {
+        val pinned = chat.id in store.pins
+        Action(stringResource(if (pinned) R.string.chat_unpin else R.string.chat_pin), icon = ChatIcons.Pin) {
+            store.pin(chat.id, !pinned)
             onDismiss()
-            settings()
         }
-        if (chat != null) Action(stringResource(R.string.chat_delete), Palette.red, ChatIcons.Delete) { deleting = true }
+        Action(stringResource(R.string.chat_rename), icon = ChatIcons.Edit) { renaming = true }
+        Action(stringResource(R.string.chat_delete), Palette.red, ChatIcons.Delete) { deleting = true }
     }
 }
 

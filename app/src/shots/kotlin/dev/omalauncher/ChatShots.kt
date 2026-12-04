@@ -1158,15 +1158,15 @@ open class ChatShots {
         next("m11")
         File(home, "second").deleteRecursively()
         wider.end(this, false)
-        var did: List<FileChange>? = null
+        var written: List<FileChange>? = null
         var came = emptySet<String>()
         wider.did(setOf("m9", "m10", "m11"), { true }) { list, _, brought ->
-            did = list
+            written = list
             came = brought
         }
-        settle { did != null }
-        println("copies: " + did!!.map { it.path + " " + it.what + " " + it.at } + " / " + came)
-        assertEquals(listOf("clone/a.kt Changed", "mine/a.kt Created", "second/a.kt Changed"), did!!.map { it.path.removePrefix("/root/") + " " + it.what })
+        settle { written != null }
+        println("copies: " + written!!.map { it.path + " " + it.what + " " + it.at } + " / " + came)
+        assertEquals(listOf("clone/a.kt Changed", "mine/a.kt Created", "second/a.kt Changed"), written!!.map { it.path.removePrefix("/root/") + " " + it.what })
         assertTrue("/root/clone/b.kt" in came)
         // All of it would go back all the same.
         assertTrue(made("m9").containsAll(listOf("/root/clone/a.kt", "/root/clone/b.kt", "/root/mine/a.kt")))
@@ -1912,17 +1912,23 @@ open class ChatShots {
             screen.press("Переносить строки команд")
             screen.picture("177-settings-look-wrapped")
             screen.back()
-            screen.press("Подсказки, обрывы сети")
+            screen.press("Что ответить, готовые просьбы")
             screen.press("10 с")
             assertEquals(listOf(true, 10), listOf(store.wraps, store.pause))
             screen.picture("178-settings-writing")
+            screen.press("Готовые просьбы")
+            screen.press("Новая просьба")
+            screen.back()
+            screen.shows("Новая просьба")
+            screen.back()
+            screen.shows("Пауза в диктовке")
             screen.back()
             screen.press("О чём сообщать")
             screen.press("Об ответах")
             assertFalse(store.tellsAnswers)
             screen.picture("178-settings-notices")
             screen.back()
-            screen.press("Лимиты, общие правила")
+            screen.press("Лимиты, обрывы сети")
             settle { screen.pass(2); screen.has("name@example.com") }
             screen.picture("178-settings-claude")
             screen.back()
@@ -1943,7 +1949,7 @@ open class ChatShots {
             screen.picture("179-settings-light")
             Palette.apply(DARK)
             screen.back()
-            assertFalse("back at the list", screen.has("Подсказки, обрывы сети"))
+            assertFalse("back at the list", screen.has("Что ответить, готовые просьбы"))
             // From a chat, which is there after it.
             store.openSaved(store.saved.first { it.id == WORK })
             screen.pass()
@@ -1953,10 +1959,15 @@ open class ChatShots {
             assertFalse("nothing is left of the menu", screen.has("Закрепить") || screen.has("Открепить"))
             screen.press("Действия с чатом")
             assertEquals(emptyList<String>(), screen.nameless())
-            screen.press("Настройки")
-            screen.shows("Новые чаты")
+            assertFalse("what holds for all chats isn't there", screen.has("Настройки") || screen.has("Готовые просьбы"))
             screen.back()
             assertEquals(WORK, store.current?.id)
+            // What this chat holds is one thing, and the plan's limits another.
+            screen.press("Отступы в виджете погоды")
+            screen.press("Контекст")
+            screen.shows("Сжать контекст")
+            screen.picture("182-context")
+            screen.back()
         }
         // Of an answer there's no word, and of a question there is.
         val nm = context.getSystemService(android.app.NotificationManager::class.java)

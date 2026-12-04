@@ -93,7 +93,7 @@ internal fun Composer(
     onWhole: (Boolean) -> Unit,
     onOptions: (OptionsOf) -> Unit,
     onAttach: () -> Unit,
-    onLimits: () -> Unit,
+    onContext: () -> Unit,
     onReady: (ReadyScreen) -> Unit,
     onTask: (ChatTask) -> Unit,
 ) {
@@ -168,7 +168,7 @@ internal fun Composer(
         Paths(store, session, offers)
         session.editing?.let { Editing(session) }
         val idle = empty && !speech.listening
-        if (idle) NearlyFull(session, onLimits)
+        if (idle) NearlyFull(session, onContext)
         ReadyRow(store, session, idle, onReady)
         speech.error?.let { BasicText(it.replaceFirstChar(Char::uppercase), Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Tone.bad)) }
         Column((if (whole) Modifier.weight(1f) else Modifier).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Container).padding(6.dp)) {

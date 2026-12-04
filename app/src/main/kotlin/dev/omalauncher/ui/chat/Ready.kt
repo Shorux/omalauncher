@@ -119,9 +119,6 @@ internal fun ReadySheet(
     when (screen) {
         ReadyScreen.All ->
             Sheet(stringResource(R.string.chat_ready), onDismiss) {
-                Switch(stringResource(R.string.chat_suggest), store.suggests) { store.suggests = it }
-                Meaning(stringResource(R.string.chat_suggest_about))
-                SheetHeading(stringResource(R.string.chat_ready_own))
                 Meaning(stringResource(R.string.chat_ready_about))
                 for (ready in store.ready) Choice(ready.text.lineSequence().first(), stringResource(if (ready.send) R.string.chat_ready_sends else R.string.chat_ready_fills), false) { onScreen(ReadyScreen.One(ready)) }
                 Pills(Modifier.padding(top = 10.dp)) { Pill(stringResource(R.string.chat_ready_new), filled = true) { onScreen(ReadyScreen.One(null)) } }

@@ -227,8 +227,8 @@
     <string name="chat_file_back_same">It\'s the same now as it was before that.</string>
     <string name="chat_file_back_unknown">It can\'t go back: there\'s no copy from before that.</string>
     <string name="chat_file_back_done">It\'s as it was before that.</string>
-    <string name="chat_limits">Limits and context</string>
-    <string name="chat_limits_here">This chat</string>
+    <string name="chat_limits">Limits</string>
+    <string name="chat_limits_here">Filled</string>
     <plurals name="chat_steps">
         <item quantity="one">%1$d step</item>
         <item quantity="other">%1$d steps</item>
@@ -285,9 +285,8 @@
     <string name="chat_ready_fills">Goes into the field</string>
     <string name="chat_ready_front">Put first</string>
     <string name="chat_editing_elsewhere">A new chat begins, and this one stays as it is</string>
-    <string name="chat_ready">Suggestions and requests</string>
+    <string name="chat_ready">Ready requests</string>
     <string name="chat_ready_about">Always over the empty field. Holding one opens its settings.</string>
-    <string name="chat_ready_own">Your own requests</string>
     <string name="chat_suggest">Suggest what to say</string>
     <string name="chat_suggest_about">The next message, from what the chat is about. A tap sends it, holding it puts it in the field.</string>
     <string name="chat_suggested_change">Change before sending</string>
@@ -527,8 +526,7 @@
     <string name="chat_set_look">Look</string>
     <string name="chat_set_wraps">Wrap commands</string>
     <string name="chat_set_wraps_about">Otherwise a long one scrolls sideways</string>
-    <string name="chat_set_writing">Messages</string>
-    <string name="chat_set_suggest_about">One suggestion over the field after an answer</string>
+    <string name="chat_set_writing">Suggestions and dictation</string>
     <string name="chat_set_pause">Pause in dictation</string>
     <string name="chat_set_pause_about">How long a silence ends the recording</string>
     <string name="chat_set_seconds">%1$d s</string>
@@ -555,10 +553,10 @@
     <string name="chat_set_look_about">Text size, thoughts, commands</string>
     <string name="chat_set_sample">What it looks like</string>
     <string name="chat_set_sample_words">**Done.** The padding is 16 now, and the text no longer sticks to the edge.</string>
-    <string name="chat_set_writing_about">Suggestions, lost connection, dictation</string>
+    <string name="chat_set_writing_about">What to say, ready requests, pause</string>
     <string name="chat_set_notices_about">What to tell of, sound</string>
     <string name="chat_set_claude">Claude</string>
-    <string name="chat_set_claude_about">Limits, rules for all chats, account</string>
+    <string name="chat_set_claude_about">Limits, lost connection, rules, account</string>
     <string name="chat_set_kept_about">How long chats are kept, space used</string>
     <string name="chat_set_room_chats">Chats take</string>
     <string name="chat_set_room_files">Attachments</string>
@@ -570,4 +568,5 @@
     <string name="chat_lost_message">Cut off in the background: %1$s. See how far it got and go on with that too: agents from where they were, and commands begun again if still needed.</string>
     <string name="chat_set_net">Go on after a lost connection</string>
     <string name="chat_set_net_about">The chat goes on by itself once there is one</string>
+    <string name="chat_set_ready_about">Buttons over the empty field in each chat</string>
 </resources>

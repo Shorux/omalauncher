@@ -79,7 +79,7 @@ private enum class Page(
 ) {
     New(R.string.chat_set_new, R.string.chat_set_new_about, { ChatIcons.Chat }),
     Look(R.string.chat_set_look, R.string.chat_set_look_about, { ChatIcons.Letters }),
-    Writing(R.string.chat_set_writing, R.string.chat_set_writing_about, { ChatIcons.Edit }),
+    Writing(R.string.chat_set_writing, R.string.chat_set_writing_about, { ChatIcons.Ready }),
     Notices(R.string.chat_set_notices, R.string.chat_set_notices_about, { ChatIcons.Bell }),
     Claude(R.string.chat_set_claude, R.string.chat_set_claude_about, { ChatIcons.Person }),
     Kept(R.string.chat_set_kept, R.string.chat_set_kept_about, { ChatIcons.Storage }),
@@ -90,7 +90,7 @@ private enum class Page(
 
 private const val SAMPLE = "cd ~/.config/omalauncher/widgets && owl-check weather.owl --width 320 --theme light"
 
-/** Fork: what holds for all chats. It lies over the list or the chat it's opened from, which stays as it was. */
+/** Fork: what holds for all chats. It lies over the list, which stays as it was; chats have no way to it, only to what is theirs. */
 @Composable
 internal fun SettingsScreen(
     store: ChatStore,
@@ -103,6 +103,7 @@ internal fun SettingsScreen(
     val title = stringResource(R.string.chat_set)
     var page by remember { mutableStateOf<Page?>(null) }
     var asked by remember { mutableStateOf<Asked?>(null) }
+    var ready by remember { mutableStateOf<ReadyScreen?>(null) }
     var account by remember { mutableStateOf<String?>(null) }
     var days by remember { mutableIntStateOf(0) }
     var room by remember { mutableStateOf<ChatHeld.Room?>(null) }
@@ -166,8 +167,8 @@ internal fun SettingsScreen(
                         }
                         Page.Writing ->
                             Group {
-                                Switch(stringResource(R.string.chat_suggest), store.suggests, stringResource(R.string.chat_set_suggest_about)) { store.suggests = it }
-                                Switch(stringResource(R.string.chat_set_net), store.goesOnByNet, stringResource(R.string.chat_set_net_about)) { store.goesOnByNet = it }
+                                Switch(stringResource(R.string.chat_suggest), store.suggests, stringResource(R.string.chat_suggest_about)) { store.suggests = it }
+                                Action(stringResource(R.string.chat_ready), about = stringResource(R.string.chat_set_ready_about)) { ready = ReadyScreen.All }
                                 Picks(stringResource(R.string.chat_set_pause), listOf(3, 5, 10).map { it to stringResource(R.string.chat_set_seconds, it) }, store.pause, stringResource(R.string.chat_set_pause_about)) { store.pause = it }
                             }
                         Page.Notices ->
@@ -183,6 +184,7 @@ internal fun SettingsScreen(
                             SheetHeading(stringResource(R.string.chat_set_limits))
                             Group { PlanLimits(store) }
                             Group {
+                                Switch(stringResource(R.string.chat_set_net), store.goesOnByNet, stringResource(R.string.chat_set_net_about)) { store.goesOnByNet = it }
                                 Action(stringResource(R.string.chat_set_rules), about = stringResource(R.string.chat_set_rules_about)) { scope.launch { openFile(withContext(Dispatchers.IO) { store.claudeHas.rules() }) } }
                                 Action(stringResource(R.string.chat_set_account), about = account?.let { stringResource(R.string.chat_set_account_again, it) } ?: stringResource(R.string.chat_login), onClick = login)
                             }
@@ -211,6 +213,7 @@ internal fun SettingsScreen(
             }
         }
         if (page != null) BackHandler { page = null }
+        ready?.let { ReadySheet(store, it, { to -> ready = to }) { ready = if (it is ReadyScreen.One) ReadyScreen.All else null } }
         val done = { asked = null }
         when (asked) {
             Asked.Mode ->
