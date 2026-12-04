@@ -246,11 +246,11 @@ private fun order(change: FileChange) = NUMBER.replace(change.path.lowercase()) 
 
 private val NUMBER = Regex("\\d+")
 
-/** By the folders they're in, none too long and few of one or two files. */
+/** By the folders they're in, none too long and few of one or two files. What changed last is first. */
 internal fun groups(changes: List<FileChange>): List<ChangeGroup> {
     val all = split(changes.sortedBy(::order))
     val (wide, named) = all.partition { it.folder in WIDE }
-    return named.sortedBy { it.folder } + if (wide.isEmpty()) emptyList() else listOf(ChangeGroup("", wide.flatMap { it.files }))
+    return named.sortedWith(compareByDescending<ChangeGroup> { g -> g.files.maxOf { it.at } }.thenBy { it.folder }) + if (wide.isEmpty()) emptyList() else listOf(ChangeGroup("", wide.flatMap { it.files }))
 }
 
 private fun split(files: List<FileChange>): List<ChangeGroup> {

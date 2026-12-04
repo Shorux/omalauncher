@@ -786,6 +786,8 @@ data class FileChange(
     val what: ChatUndone.What = ChatUndone.What.Changed,
     val added: Int = edits.sumOf { e -> e.lineSequence().drop(1).count { it.startsWith("+") } },
     val removed: Int = edits.sumOf { e -> e.lineSequence().drop(1).count { it.startsWith("-") } },
+    /** When last, as far as it's known. */
+    val at: Long = 0,
 )
 
 /** Each question with all that came of it. */

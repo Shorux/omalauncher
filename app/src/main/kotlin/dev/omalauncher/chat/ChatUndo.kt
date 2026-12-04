@@ -188,15 +188,18 @@ class ChatUndo(
 
     /**
      * What was done to files for [messages], and which of them that's known for: those being worked on aren't yet. What
-     * another chat at work then may have done is only there if it's [named].
+     * another chat at work then may have done is only there if it's [named]. A repository's copy isn't Claude's writing:
+     * its files are only there once they change, and [then] gets what came with it last.
      */
     @MainThread
     fun did(
         messages: Set<String>,
         named: (String) -> Boolean,
-        then: (List<FileChange>, Set<String>) -> Unit,
+        then: (List<FileChange>, Set<String>, Set<String>) -> Unit,
     ) = worker.execute {
         val known = HashSet<String>()
+        val brought = HashSet<String>()
+        val times = HashMap<String, Long>()
         val runs = LinkedHashMap<String, ArrayList<Change>>()
         runCatching {
             load()
@@ -205,8 +208,14 @@ class ChatUndo(
             for (look in log) {
                 if (look.tags.none { it in known }) continue
                 val shared = look.tags.any { it !in messages }
+                val copies = copies(look)
                 for (c in look.changes) {
-                    if ("/.git/" in c.path || listOfNotNull(c.before, c.after).none { it.kind in "flb" } || shared && !named(c.path) || foreign(c.path)) continue
+                    if (".git/" in c.path || outside(c.path) || listOfNotNull(c.before, c.after).none { it.kind in "flb" } || shared && !named(c.path) || foreign(c.path)) continue
+                    if ((c.before == null || c.after == null) && copies.any { c.path.startsWith(it) }) {
+                        brought += c.path
+                        continue
+                    }
+                    times[c.path] = look.at
                     val run = runs.getOrPut(c.path) { ArrayList() }
                     val last = run.lastOrNull()
                     // What somebody else did in between isn't Claude's.
@@ -224,9 +233,22 @@ class ChatUndo(
                     val after = run.last().after
                     if (before == null && after == null) return@mapNotNull null
                     val what = if (before == null) ChatUndone.What.Created else if (after == null) ChatUndone.What.Deleted else ChatUndone.What.Changed
-                    FileChange(path, parts.filter { it.numbered.isNotEmpty() }.map { path + "\n" + it.numbered }, what, parts.sumOf { it.added }, parts.sumOf { it.removed })
+                    FileChange(path, parts.filter { it.numbered.isNotEmpty() }.map { path + "\n" + it.numbered }, what, parts.sumOf { it.added }, parts.sumOf { it.removed }, times[path] ?: 0)
                 }
-            main.post { then(list, known) }
+            main.post { then(list, known, brought) }
+        }
+    }
+
+    /** Folders that came as a copy of a repository, or went as one that others are left of: a clone, or git's own second folder of it. */
+    private fun copies(look: Look): List<String> {
+        val made = look.changes.filter { it.before == null }.mapTo(HashSet()) { it.path }
+        return look.changes.mapNotNull { c ->
+            when {
+                c.path.endsWith("/.git") && (c.before ?: c.after)?.kind == 'f' && (c.before == null || c.after == null) -> c.path.removeSuffix(".git")
+                // "git init" makes no such file, and what's in there is Claude's.
+                c.path.endsWith("/.git/packed-refs") && c.path in made && c.path.replaceAfterLast('/', "HEAD") in made -> c.path.removeSuffix(".git/packed-refs")
+                else -> null
+            }
         }
     }
 
@@ -697,6 +719,8 @@ class ChatUndo(
             setOf(
                 "/root/.cache", "/root/.local/state", "/root/.local/share/mise", "/root/.local/share/uv", "/root/.local/share/omarchy", "/root/.local/share/Trash", "/root/.claude.json",
                 "/root/.bash_history", "/root/.codex", "/root/.npm", "/root/.gradle", "/root/Downloads/chat", "/etc/ld.so.cache", "/etc/resolv.conf", "/etc/pacman.d/gnupg", "/etc/ssl", "/etc/ca-certificates",
+                // Pictures of widgets, drawn anew each time.
+                "/root/.config/omalauncher/widgets/.check", "/root/.config/omalauncher/widgets/.preview",
             )
 
         /** Of ~/.claude. */

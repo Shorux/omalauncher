@@ -1143,6 +1143,33 @@ open class ChatShots {
         val many = made("m8")
         assertEquals(many.size, many.toSet().size)
         assertEquals((0 until 1200).filter { it % 100 == 0 || it % 40 == 5 }.mapTo(HashSet()) { "/root/many/${it % 40}/${it % 7}/$it.txt" } + "/root/many/new/one/two/three.txt", many.toSet())
+
+        // A repository's copy isn't what Claude wrote: a clone, and git's own second folder of one.
+        fun next(id: String) {
+            var on = false
+            wider.begin(this, id, false) { on = true }
+            settle { on }
+        }
+        next("m9")
+        for ((path, text) in listOf("clone/.git/HEAD" to "ref", "clone/.git/packed-refs" to "c1", "clone/a.kt" to "a", "clone/b.kt" to "b", "second/.git" to "gitdir: x", "second/a.kt" to "a", "mine/.git/HEAD" to "ref", "mine/a.kt" to "a", "bare.git/HEAD" to "ref")) put(path, text)
+        next("m10")
+        put("clone/a.kt", "changed")
+        put("second/a.kt", "changed too")
+        next("m11")
+        File(home, "second").deleteRecursively()
+        wider.end(this, false)
+        var did: List<FileChange>? = null
+        var came = emptySet<String>()
+        wider.did(setOf("m9", "m10", "m11"), { true }) { list, _, brought ->
+            did = list
+            came = brought
+        }
+        settle { did != null }
+        println("copies: " + did!!.map { it.path + " " + it.what + " " + it.at } + " / " + came)
+        assertEquals(listOf("clone/a.kt Changed", "mine/a.kt Created", "second/a.kt Changed"), did!!.map { it.path.removePrefix("/root/") + " " + it.what })
+        assertTrue("/root/clone/b.kt" in came)
+        // All of it would go back all the same.
+        assertTrue(made("m9").containsAll(listOf("/root/clone/a.kt", "/root/clone/b.kt", "/root/mine/a.kt")))
     }
 
     private fun branch() {
@@ -2327,6 +2354,8 @@ open class ChatShots {
         fun one(path: String) = FileChange(path, emptyList(), added = 1, removed = 0)
         val groups = dev.omalauncher.ui.chat.groups(List(20) { one("/root/a/src/ui/F$it.kt") } + List(5) { one("/root/a/src/data/D$it.kt") } + one("/root/a/README.md") + one("/etc/hosts") + one("/root/b/x.sh"))
         assertEquals(listOf("/root/a" to 1, "/root/a/src/data" to 5, "/root/a/src/ui" to 20, "" to 2), groups.map { it.folder to it.files.size })
+        // What changed last is first.
+        assertEquals(listOf("/root/b", "/root/a"), dev.omalauncher.ui.chat.groups(List(13) { one("/root/a/F$it.kt") } + List(13) { one("/root/b/F$it.kt").copy(at = 5) }).map { it.folder })
         assertEquals(listOf("/root/a/src/ui"), dev.omalauncher.ui.chat.groups(List(3) { one("/root/a/src/ui/F$it.kt") }).map { it.folder })
 
         val s = opened()

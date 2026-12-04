@@ -724,7 +724,7 @@ class ChatSession(
     /** Sees to [made] for one message. */
     fun lookAtMade(uuid: String) {
         val turn = turns(items.toList()).firstOrNull { (it.first() as? ChatItem.User)?.uuid == uuid } ?: return
-        store.undo.did(setOf(uuid), named(turn)) { found, known -> if (uuid in known) made[uuid] = and(found, changes(turn)) else made -= uuid }
+        store.undo.did(setOf(uuid), named(turn)) { found, known, brought -> if (uuid in known) made[uuid] = and(found, changes(turn), brought) else made -= uuid }
     }
 
     /** Files changed in all of the chat, and the messages they were changed for. */
@@ -732,21 +732,22 @@ class ChatSession(
         loadAll {
             val turns = turns(items.toList())
             val messages = turns.mapNotNullTo(HashSet()) { (it.first() as? ChatItem.User)?.uuid?.ifEmpty { null } }
-            store.undo.did(messages, named(turns.flatten())) { found, known ->
+            store.undo.did(messages, named(turns.flatten())) { found, known, brought ->
                 val (seen, unseen) = turns.partition { (it.first() as? ChatItem.User)?.uuid in known }
-                val here = and(found, changes(seen.flatten()))
+                val here = and(found, changes(seen.flatten()), brought)
                 // Before the launcher kept files, or in another window.
                 val older = changes(unseen.flatten())
-                val both = older.map { old -> here.firstOrNull { it.path == old.path }?.let { it.copy(edits = old.edits + it.edits, added = old.added + it.added, removed = old.removed + it.removed) } ?: old }
+                val both = older.map { old -> here.firstOrNull { it.path == old.path }?.let { it.copy(edits = old.edits + it.edits, added = old.added + it.added, removed = old.removed + it.removed, at = it.at) } ?: old }
                 then(both + here.filter { h -> older.none { it.path == h.path } }, messages)
             }
         }
 
-    /** With what Claude's tools did where [ChatUndo] doesn't look. */
+    /** With what Claude's tools did where [ChatUndo] doesn't look, or to what had only just been [brought]. */
     private fun and(
         found: List<FileChange>,
         byTools: List<FileChange>,
-    ) = found + byTools.filter { t -> !store.undo.holds(t.path) && found.none { it.path == t.path } }
+        brought: Set<String>,
+    ) = found + byTools.filter { t -> (t.path in brought || !store.undo.holds(t.path)) && found.none { it.path == t.path } }
 
     /** One file as it was before [messages]. [then] gets what takes that back, or null when it didn't work. */
     fun fileBack(
@@ -1677,8 +1678,8 @@ class ChatSession(
         val sent = given(parts.last()) + picturesIn(said)
         // It was told of them with an answer before this one.
         val before = shownIn(parts.dropLast(1).flatten())
-        store.undo.did(setOf(uuid), named(turn)) { found, known ->
-            val made = if (uuid in known) createdFor(and(found, changes(turn))).filter { it !in before && uuid to it !in toldFiles } else emptyList()
+        store.undo.did(setOf(uuid), named(turn)) { found, known, brought ->
+            val made = if (uuid in known) createdFor(and(found, changes(turn), brought)).filter { it !in before && uuid to it !in toldFiles } else emptyList()
             toldFiles += made.map { uuid to it }
             store.tellFiles(id, sent + made)
         }
