@@ -47,8 +47,9 @@ AGENTS = {
     },
 }
 
-LEARNS = "Бесплатно. Написанное могут хранить и использовать для обучения: без личного"
-KEEPS_NOT = "Бесплатно. Написанное не хранят"
+# Said by the launcher in its own words (ChatModel.learns).
+LEARNS = "free, learns"
+KEEPS_NOT = "free, keeps nothing"
 
 NOT_LOGGED_IN = -32000
 

@@ -565,7 +565,7 @@ internal fun WhoMark(
     said: String? = who.title,
 ) {
     val context = LocalContext.current
-    val picture = remember(who) { context.assets.open("icons/agent-${who.name.lowercase()}.png").use(BitmapFactory::decodeStream).asImageBitmap() }
+    val picture = remember(who) { context.assets.open("icons/agent-${who.bin}.png").use(BitmapFactory::decodeStream).asImageBitmap() }
     Image(picture, said, Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.28f).dp)), filterQuality = FilterQuality.High)
 }
 

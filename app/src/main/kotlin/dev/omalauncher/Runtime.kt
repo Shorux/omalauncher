@@ -723,11 +723,7 @@ class Runtime(
 
     /** Fork: who answers for [agent] in the chat; null for one the chat can't speak to, or that has yet to be signed in. */
     fun chatWho(agent: Agent?): ChatWho? =
-        when (agent?.bin) {
-            "claude" -> ChatWho.Claude
-            "codex" -> ChatWho.Codex.takeIf { chats.codexThere() }
-            else -> null
-        }
+        ChatWho.entries.firstOrNull { it.bin == agent?.bin }?.takeIf { it == ChatWho.Claude || chats.isThere(it) }
 
     /** Fork: every question of the launcher's to an agent goes through here: to the chat, or to a terminal for one the chat can't speak to. */
     fun ask(

@@ -221,6 +221,7 @@ open class ChatShots {
             "writing" to ::writing,
             "offline" to ::offline,
             "codex" to ::codex,
+            "opencode" to ::opencode,
             "toldRight" to ::toldRight,
             "behindLong" to ::behindLong,
             "settings" to ::settings,
@@ -3959,7 +3960,7 @@ open class ChatShots {
         val log = File(context.filesDir, "codex.log").apply { delete() }
         val proot = File(context.filesDir, "native/libproot.so")
         proot.parentFile!!.mkdirs()
-        proot.writeText(PROOT_OF_CODEX.replace("@ROOT", root.path).replace("@LOG", log.path).replace("@BRIDGE", File("src/main/assets/codex-chat.py").absolutePath).replace("@FAKE", File("src/shots/python/codex-fake.py").absolutePath))
+        proot.writeText(PROOT_OF_CODEX.replace("@ROOT", root.path).replace("@LOG", log.path).replace("@BRIDGE", File("src/main/assets").absolutePath + "/").replace("@FAKE", File("src/shots/python/codex-fake.py").absolutePath))
         assertTrue(proot.setExecutable(true))
         assertTrue(File("src/shots/python/codex-fake.py").setExecutable(true))
 
@@ -3980,13 +3981,13 @@ open class ChatShots {
 
         fun last(s: ChatSession) = (s.items.lastOrNull() as? ChatItem.Reply)?.text
         // Without Codex there's nothing of it to see.
-        assertFalse(store.hasCodex)
+        assertFalse(ChatWho.Codex in store.there)
         File(root, ".codex").mkdirs()
         File(root, ".codex/auth.json").writeText("{}")
         File(root.parentFile, "usr/bin").mkdirs()
         File(root.parentFile, "usr/bin/python3").writeText("")
         store.refresh()
-        until("there") { store.hasCodex }
+        until("there") { ChatWho.Codex in store.there }
         try {
             store.show(null)
             LiveScreen(context, out).use { screen ->
@@ -4092,6 +4093,117 @@ open class ChatShots {
         } finally {
             store.open.toList().forEach { it.end() }
             proot.delete()
+        }
+    }
+
+    /** With the bridge as it is (assets/acp-chat.py) and a made-up OpenCode under it, on a phone without Claude Code. */
+    private fun opencode() {
+        val root = File(context.filesDir, "arch/root")
+        val log = File(context.filesDir, "acp.log").apply { delete() }
+        val proot = File(context.filesDir, "native/libproot.so")
+        proot.parentFile!!.mkdirs()
+        val fake = File("src/shots/python/acp-fake.py")
+        proot.writeText(PROOT_OF_CODEX.replace("@ROOT", root.path).replace("@LOG", log.path).replace("@BRIDGE", File("src/main/assets").absolutePath + "/").replace("@FAKE", fake.absolutePath))
+        assertTrue(proot.setExecutable(true) && fake.setExecutable(true))
+
+        fun sent(method: String) = if (log.isFile) log.readLines().map(::JSONObject).filter { it.optString("method") == method }.map { it.getJSONObject("params") } else emptyList()
+
+        fun until(
+            what: String,
+            done: () -> Boolean,
+        ) = runCatching { settle(done) }.getOrElse { throw AssertionError("$what: ${store.current?.items?.lastOrNull()} ${log.takeIf { it.isFile }?.readText()?.takeLast(1500)}") }
+
+        fun say(
+            s: ChatSession,
+            words: String,
+        ) {
+            s.draft.edit { replace(0, length, words) }
+            s.send()
+        }
+
+        fun last(s: ChatSession) = (s.items.lastOrNull() as? ChatItem.Reply)?.text?.trim()
+
+        val signs = listOf("root/.local/share/mise/shims/opencode", "usr/bin/python3").map { File(root.parentFile, it) }
+        for (one in signs) {
+            one.parentFile!!.mkdirs()
+            one.writeText("")
+        }
+        store.refresh()
+        until("there") { ChatWho.OpenCode in store.there }
+        try {
+            store.show(null)
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                screen.hold("Новый чат")
+                screen.press("OpenCode")
+                assertEquals(ChatWho.OpenCode, store.current!!.who)
+                until("models") { store.modelsOf(ChatWho.OpenCode).isNotEmpty() }
+                screen.pass()
+                // Before anything is said, what becomes of it.
+                screen.shows("DeepSeek V4.1 Flash Free: бесплатная модель. Написанное не хранят")
+                screen.picture("219-opencode-welcome")
+                screen.press("DeepSeek V4.1 Flash Free")
+                screen.shows("но может учиться на написанном")
+                screen.picture("220-opencode-models")
+                screen.press("Big Pickle")
+                screen.back()
+                screen.shows("личного лучше не писать")
+                screen.picture("221-opencode-learns")
+            }
+            val s = store.current!!
+            assertEquals("opencode/big-pickle", s.model)
+            s.chooseModel(null)
+            say(s, "hello")
+            until("answered") { !s.busy && last(s) == "You said: hello" }
+            assertEquals("opencode/deepseek-v4.1-flash-free", sent("session/set_config_option").first().getString("value"))
+            assertEquals(ChatWho.OpenCode, store.whoOf(s.id))
+            say(s, "run touch b")
+            until("asks") { s.asks.size == 1 }
+            shot("222-opencode-asks") { App() }
+            s.allow(s.asks.single(), always = false)
+            until("ran") { !s.busy && last(s) == "Ran it." }
+            say(s, "out")
+            until("signed out") { !s.busy && (s.items.lastOrNull() as? ChatItem.Note)?.text?.startsWith("Вход в OpenCode") == true }
+            store.goesOnByNet = false
+            say(s, "no net")
+            until("no net") { !s.busy && (s.items.lastOrNull() as? ChatItem.Note)?.text?.startsWith("Нет связи с OpenCode") == true }
+            store.refresh()
+            until("listed") { store.saved.any { it.id == s.id } }
+
+            // A chat with Claude goes on with it, and it's told all of it.
+            val old = opened()
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                screen.press(store.modelName(null))
+                screen.press("OpenCode")
+                screen.shows("Написанное не хранят")
+                screen.picture("223-go-on-with-opencode")
+                screen.press("Продолжить в OpenCode")
+                screen.shows("продолжает OpenCode")
+            }
+            val on = store.current!!
+            assertTrue(on !== old && on.who == ChatWho.OpenCode)
+            say(on, "hello")
+            until("answered there") { !on.busy && last(on) == "You said: hello" }
+            assertTrue("текст прилипает к краю" in sent("session/prompt").last().toString())
+            // Changed by the user, a message goes on from before it.
+            on.edit(on.items.last { it is ChatItem.User } as ChatItem.User)
+            on.draft.edit { replace(0, length, "hello instead") }
+            on.send()
+            until("instead") { !on.busy && last(on) == "You said: hello instead" }
+            assertEquals(1, on.items.count { it is ChatItem.User && it.text.startsWith("hello") })
+            val told = sent("session/prompt").last().toString()
+            assertTrue(told, "текст прилипает к краю" in told && "You said: hello" !in told)
+            on.end()
+            val deleted = sent("session/delete").size
+            store.refresh()
+            until("there again") { store.saved.any { it.id == on.id } }
+            store.delete(store.saved.first { it.id == on.id })
+            until("deleted") { sent("session/delete").size > deleted }
+        } finally {
+            store.open.toList().forEach { it.end() }
+            proot.delete()
+            signs.first().delete()
         }
     }
 
@@ -4558,9 +4670,9 @@ open class ChatShots {
             """
             #!/usr/bin/python3
             import os, shlex, sys
-            said = next(a for a in sys.argv if "codex-chat.py " in a)
-            os.environ.update(HOME="@ROOT", PATH="/usr/bin:/bin", FAKE_LOG="@LOG", CODEX_CHAT_PROGRAM="@FAKE", CODEX_CHAT_CWD="/root", PYTHONDONTWRITEBYTECODE="1")
-            os.execv("/usr/bin/python3", ["python3", "@BRIDGE"] + shlex.split(said.split("codex-chat.py ", 1)[1]))
+            bridge, said = next((b, a) for a in sys.argv for b in ("codex-chat.py ", "acp-chat.py ") if b in a)
+            os.environ.update(HOME="@ROOT", PATH="/usr/bin:/bin", FAKE_LOG="@LOG", CODEX_CHAT_PROGRAM="@FAKE", ACP_CHAT_PROGRAM="@FAKE", CODEX_CHAT_CWD="/root", PYTHONDONTWRITEBYTECODE="1")
+            os.execv("/usr/bin/python3", ["python3", "@BRIDGE" + bridge.strip()] + shlex.split(said.split(bridge, 1)[1]))
             """.trimIndent()
 
         val CLAUDE =

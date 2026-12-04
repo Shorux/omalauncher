@@ -1210,7 +1210,7 @@ class ChatSession(
     fun chooseWho(who: ChatWho) {
         if (who == this.who || id != null || from != null || busy || process != null || items.isNotEmpty()) return
         beginAs(store.optionsOf(null, who), cwd)
-        if (who == ChatWho.Codex) store.askCodex()
+        store.ask(who)
     }
 
     fun chooseMode(mode: ChatMode) {
@@ -1343,10 +1343,7 @@ class ChatSession(
 
     internal fun command(): String {
         val prompt = PROMPT + (if (about == null) "" else "\n\n" + about) + (if (plan == null) "" else ChatPlan.PROMPT + (if (plan.quiet) ChatPlan.QUIET_PROMPT else ""))
-        if (who == ChatWho.Codex) {
-            val how = json("id" to id, "at" to resumeAt, "cwd" to cwd, "mode" to mode.flag, "model" to model, "effort" to effort, "prompt" to prompt)
-            return "cd ${shellQuote(cwd)} 2>/dev/null || cd; exec python3 ${ChatWho.BRIDGE} run ${shellQuote(how.toString())}"
-        }
+        who.run(json("id" to id, "at" to resumeAt, "cwd" to cwd, "mode" to mode.flag, "model" to model, "effort" to effort, "prompt" to prompt))?.let { return "cd ${shellQuote(cwd)} 2>/dev/null || cd; $it" }
         val resume = id?.let { " --resume ${shellQuote(it)}" }.orEmpty() + resumeAt?.let { " --resume-session-at ${shellQuote(it)}" }.orEmpty()
         // Connectors that come after the first message are told of anew at each start, some 15,000 tokens of them: it waits for
         // them, a few seconds that go by as the user writes (warm), and not long for one that doesn't answer.

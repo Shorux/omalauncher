@@ -111,7 +111,7 @@ internal fun Links(
         }
         if (links.silent) Pills(Modifier.padding(horizontal = 4.dp)) { Pill(stringResource(R.string.chat_links_again)) { links.lookAgain() } }
         Group { Action(stringResource(R.string.chat_links_add), about = stringResource(R.string.chat_links_add_about)) { onScreen(LinkScreen.Add) } }
-        if (store.hasCodex) Meaning(stringResource(R.string.chat_links_codex))
+        if (ChatWho.Codex in store.there) Meaning(stringResource(R.string.chat_links_codex))
     }
 }
 

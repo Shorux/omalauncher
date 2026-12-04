@@ -595,6 +595,10 @@
     <string name="chat_model_sol">Для повседневной работы, быстрая</string>
     <string name="chat_model_terra">Хорошо разбирает картинки и экраны</string>
     <string name="chat_model_luna">Лёгкая, для простых задач</string>
+    <string name="chat_free_keeps_nothing">%1$s: бесплатная модель. Написанное не хранят и не используют для обучения.</string>
+    <string name="chat_free_learns">%1$s: бесплатная модель. Написанное могут хранить и использовать для обучения, поэтому личного лучше не писать.</string>
+    <string name="chat_model_free_keeps_nothing">бесплатно, написанное не хранят</string>
+    <string name="chat_model_free_learns">бесплатно, но может учиться на написанном</string>
     <string name="chat_effort_ultra">Ультра</string>
     <string name="chat_limits_of">Лимиты %1$s</string>
     <string name="chat_links">Подключения</string>

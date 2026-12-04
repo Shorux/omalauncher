@@ -28,7 +28,7 @@ class ChatActivity : InstantActivity() {
         // Android brings it back from Recents with the intent it was first opened with.
         val again = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!again) open(intent)
-        setInstantContent { ChatScreen(runtime.chats, onEdit = { runtime.edit(it) }, onFolder = { runtime.openFiles(it) }, onLogin = { if (it == ChatWho.Codex) runtime.terminal("codex login", "Codex") else runtime.terminal("claude /login", "Claude") }, onExit = ::backInstantly, onInstall = { runtime.openSettings(SettingsPage.Agents) }) }
+        setInstantContent { ChatScreen(runtime.chats, onEdit = { runtime.edit(it) }, onFolder = { runtime.openFiles(it) }, onLogin = { runtime.terminal(it.login, it.title) }, onExit = ::backInstantly, onInstall = { runtime.openSettings(SettingsPage.Agents) }) }
     }
 
     override fun onNewIntent(intent: Intent) {

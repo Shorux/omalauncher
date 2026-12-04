@@ -86,7 +86,7 @@ internal fun Limits(
     session: ChatSession,
     onDismiss: () -> Unit,
 ) = Sheet(if (session.who == ChatWho.Claude) stringResource(R.string.chat_limits) else stringResource(R.string.chat_limits_of, session.who.title), onDismiss) {
-    LaunchedEffect(session) { if (session.who == ChatWho.Codex && !session.running) store.askCodex() else session.measure() }
+    LaunchedEffect(session) { if (session.who != ChatWho.Claude && !session.running) store.ask(session.who) else session.measure() }
     val limits = limitsNow(store, session)
     for (limit in limits) {
         val reset = if (limit.resetsAt > 0) DateUtils.getRelativeTimeSpanString(limit.resetsAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString().replaceFirstChar { it.lowercase() } else ""

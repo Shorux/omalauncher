@@ -480,15 +480,39 @@ internal fun Options(
         return@Sheet
     }
     // Fork: in a chat that has begun the other is a way to go on.
-    var other by remember { mutableStateOf(false) }
+    var other by remember { mutableStateOf<ChatWho?>(null) }
     val begun = session.id != null || session.items.isNotEmpty()
-    if (store.hasCodex || session.who != ChatWho.Claude) {
-        FlowRow(Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (who in ChatWho.entries) Chip(who.title, (if (other) session.who.other else session.who) == who) { if (begun) other = who != session.who else session.chooseWho(who) }
-        }
-    }
-    if (other) return@Sheet GoOnWith(store, session, onDismiss = onDismiss)
+    Whos(store, session, other ?: session.who, Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp)) { who -> if (begun) other = who.takeIf { it != session.who } else session.chooseWho(who) }
+    other?.let { return@Sheet GoOnWith(store, session, it, onDismiss = onDismiss) }
     Models(store, session.model, true, session.effort, session::chooseModel, session.who, session::chooseEffort)
+}
+
+/** Who answers, where there's more than one to choose from. */
+@Composable
+internal fun Whos(
+    store: ChatStore,
+    session: ChatSession,
+    chosen: ChatWho,
+    modifier: Modifier = Modifier,
+    onChoose: (ChatWho) -> Unit,
+) {
+    val all = ChatWho.entries.filter { it in store.there || it == session.who }
+    if (all.size < 2) return
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (who in all) Chip(who.title, chosen == who) { onChoose(who) }
+    }
+}
+
+/** What becomes of what's said to a free model: before it's said. */
+@Composable
+internal fun Privacy(
+    store: ChatStore,
+    model: String?,
+    who: ChatWho,
+    modifier: Modifier = Modifier,
+) {
+    val learns = store.modelOf(model, who)?.learns ?: return
+    BasicText(stringResource(if (learns) R.string.chat_free_learns else R.string.chat_free_keeps_nothing, store.modelName(model, who)), modifier, style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = if (learns) Palette.foreground else Faint))
 }
 
 /** [on]: what it was at goes on at once. */
@@ -496,11 +520,13 @@ internal fun Options(
 internal fun GoOnWith(
     store: ChatStore,
     session: ChatSession,
+    who: ChatWho,
     on: Boolean = false,
     onDismiss: () -> Unit,
 ) {
-    val who = session.who.other
+    LaunchedEffect(who) { store.ask(who) }
     Meaning(stringResource(R.string.chat_go_on_with_about, who.title, who.server))
+    Privacy(store, store.optionsOf(null, who).model, who, Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
     if (session.busy || session.busyElsewhere) return Meaning(stringResource(R.string.chat_go_on_with_busy, session.who.title))
     Pill(stringResource(R.string.chat_go_on_with, who.title), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), filled = true) {
         onDismiss()
@@ -526,21 +552,21 @@ internal fun Models(
     onEffort: (String?) -> Unit,
 ) {
     val models = store.modelsOf(who)
-    if (who == ChatWho.Codex) LaunchedEffect(Unit) { store.askCodex() }
-    if (models.isEmpty()) Meaning(stringResource(if (who == ChatWho.Codex) R.string.chat_models_coming else R.string.chat_models_later))
-    // The newest go by short names; older ones by their whole. Codex's come the newest first.
-    val (older, newest) = if (who == ChatWho.Claude) models.partition { it.id.startsWith("claude-") } else models.drop(CODEX_NEWEST) to models.take(CODEX_NEWEST)
+    LaunchedEffect(who) { store.ask(who) }
+    if (models.isEmpty()) Meaning(stringResource(if (who != ChatWho.Claude) R.string.chat_models_coming else R.string.chat_models_later))
+    // The newest go by short names; older ones by their whole. The others' come the newest first.
+    val (older, newest) = if (who == ChatWho.Claude) models.partition { it.id.startsWith("claude-") } else models.drop(who.newest) to models.take(who.newest)
     var all by remember { mutableStateOf(older.any { it.id == model }) }
     for (one in if (all) newest + older else newest) {
         val id = one.id.takeIf { it != "default" }
         val about =
             when (one.id) {
-                "default" -> store.modelName(null, who) + " · " + wordsOf(who, R.string.chat_model_default_about)
+                "default" -> store.modelName(null, who) + " · " + (freeAbout(one) ?: wordsOf(who, R.string.chat_model_default_about))
                 "opus" -> stringResource(R.string.chat_model_opus)
                 "fable" -> stringResource(R.string.chat_model_fable)
                 "sonnet" -> stringResource(R.string.chat_model_sonnet)
                 "haiku" -> stringResource(R.string.chat_model_haiku)
-                else -> codexModelAbout(one) ?: one.about
+                else -> freeAbout(one) ?: codexModelAbout(one) ?: one.about
             }
         Choice(if (id == null) stringResource(R.string.chat_model_default) else one.name, about, chosen && model == id, one = true) { onModel(id) }
     }
@@ -556,8 +582,8 @@ internal fun Models(
     }
 }
 
-/** With what it's chosen by first: its own choice, and those three. */
-private const val CODEX_NEWEST = 4
+@Composable
+private fun freeAbout(model: ChatModel): String? = model.learns?.let { stringResource(if (it) R.string.chat_model_free_learns else R.string.chat_model_free_keeps_nothing) }
 
 /** By its family: Codex says it in English. */
 @Composable

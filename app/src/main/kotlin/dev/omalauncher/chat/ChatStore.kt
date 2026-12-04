@@ -27,6 +27,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
@@ -45,7 +46,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.LinkOption
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -70,7 +70,10 @@ data class ChatModel(
     val name: String,
     val about: String,
     val efforts: List<String>,
-)
+) {
+    /** Free: whether those it belongs to may keep what's said and teach it with that; null for what's paid, or not known. */
+    val learns get() = if (about.endsWith("free, learns")) true else if (about.endsWith("free, keeps nothing")) false else null
+}
 
 /** [send]: goes at once, rather than into the field. */
 @Immutable
@@ -213,49 +216,42 @@ class ChatStore(
     /** Who answers in the chat [id]. */
     fun whoOf(id: String?): ChatWho = if (id == null) ChatWho.Claude else open.firstOrNull { it.id == id }?.who ?: whoIn(prefs.getString(OPTIONS + id, null))
 
-    /** It's there, and signed in. */
-    var hasCodex by mutableStateOf(false)
+    /** Those that can answer, as far as it's known. */
+    var there by mutableStateOf(listOf(ChatWho.Claude))
         private set
 
-    /** As far as it's known: installed by the launcher, or by its own installer or npm. */
-    var hasClaude by mutableStateOf(true)
-        private set
+    val hasClaude get() = ChatWho.Claude in there
 
-    /** Their files are links to places in Linux, which aren't there as Android sees it. */
-    private fun claudeThere() = CLAUDE.any { Files.exists(File(proot.rootfs, it).toPath(), LinkOption.NOFOLLOW_LINKS) }
+    /** Who can go on with what [who] was at. */
+    fun othersThan(who: ChatWho) = there - who
 
-    internal fun codexThere() = File(proot.rootfs, "root/.codex/auth.json").isFile && File(proot.rootfs, "usr/bin/python3").exists()
+    internal fun isThere(who: ChatWho) = who.isThere(proot)
 
     @WorkerThread
     private fun lookForAgents() {
-        val codex = codexThere()
-        val claude = claudeThere()
-        if (codex != hasCodex || claude != hasClaude) {
-            main.post {
-                hasCodex = codex
-                hasClaude = claude
-            }
-        }
+        val now = ChatWho.entries.filter(::isThere)
+        if (now != there) main.post { there = now }
     }
 
-    private var askedCodexAt = 0L
+    private val askedAt = HashMap<ChatWho, Long>()
 
-    /** Its models and limits, for a chat that hasn't begun: a running one says them itself. */
-    fun askCodex() {
-        if (!hasCodex || System.currentTimeMillis() - askedCodexAt < ASK_CODEX_MS) return
-        askedCodexAt = System.currentTimeMillis()
-        thread(name = "chat-codex", isDaemon = true) {
+    /** Its models and limits, for a chat that hasn't begun: a running one says them itself, and Claude's are known from the last. */
+    fun ask(who: ChatWho) {
+        val command = who.about ?: return
+        if (who !in there || System.currentTimeMillis() - (askedAt[who] ?: 0) < ASK_MS) return
+        askedAt[who] = System.currentTimeMillis()
+        thread(name = "chat-about", isDaemon = true) {
             runCatching {
-                val p = proot.process("exec python3 ${ChatWho.BRIDGE} about").redirectErrorStream(false).start()
+                val p = proot.process(command).redirectErrorStream(false).start()
                 val said = p.inputStream.bufferedReader().readText()
                 p.waitFor()
                 JSONObject(said)
             }.onSuccess {
                 main.post {
-                    learned(it, ChatWho.Codex)
-                    it.optJSONObject("rate_limits")?.let { limits -> limited(limits, ChatWho.Codex) }
+                    learned(it, who)
+                    it.optJSONObject("rate_limits")?.let { limits -> limited(limits, who) }
                 }
-            }.onFailure { Log.w(TAG, "can't ask Codex", it) }
+            }.onFailure { Log.w(TAG, "can't ask ${who.title}", it) }
         }
     }
 
@@ -397,7 +393,7 @@ class ChatStore(
     fun modelName(
         model: String?,
         who: ChatWho = ChatWho.Claude,
-    ) = modelsOf(who).firstOrNull { it.id == (model ?: "default") }?.let { if (model == null) it.about.substringBefore(" · ") else it.name } ?: model ?: who.title
+    ) = modelOf(model, who)?.let { if (model == null) it.about.substringBefore(" · ") else it.name } ?: model ?: who.title
 
     /** A folder, too. */
     @WorkerThread
@@ -424,20 +420,28 @@ class ChatStore(
     var commands by mutableStateOf(prefs.getString(COMMANDS, null)?.let(::parseCommands).orEmpty())
         private set
 
-    private var codexModels by mutableStateOf(prefs.getString(CODEX + MODELS, null)?.let(::parseModels).orEmpty())
+    private val modelsOfOthers = mutableStateMapOf<ChatWho, List<ChatModel>>().apply { for (who in OTHERS_THAN_CLAUDE) put(who, prefs.getString(of(who) + MODELS, null)?.let(::parseModels).orEmpty()) }
 
-    fun modelsOf(who: ChatWho) = if (who == ChatWho.Claude) models else codexModels
+    fun modelsOf(who: ChatWho) = if (who == ChatWho.Claude) models else modelsOfOthers[who].orEmpty()
+
+    /** Null is its own choice. */
+    fun modelOf(
+        model: String?,
+        who: ChatWho,
+    ) = modelsOf(who).firstOrNull { it.id == (model ?: "default") }
+
+    private fun of(who: ChatWho) = if (who == ChatWho.Claude) "" else who.name.lowercase() + ":"
 
     /** As last said; one that has begun anew since says nothing. */
     var limits by mutableStateOf(keptLimits(LIMITS))
         private set
 
-    private var codexLimits by mutableStateOf(keptLimits(CODEX + LIMITS))
+    private val limitsOfOthers = mutableStateMapOf<ChatWho, List<ChatLimit>>().apply { for (who in OTHERS_THAN_CLAUDE) put(who, keptLimits(of(who) + LIMITS)) }
 
     private fun keptLimits(key: String) = prefs.getString(key, null)?.let(::parseLimits).orEmpty().filter { it.resetsAt > System.currentTimeMillis() }
 
     /** Each has a plan of its own. */
-    fun limitsOf(who: ChatWho) = if (who == ChatWho.Claude) limits else codexLimits
+    fun limitsOf(who: ChatWho) = if (who == ChatWho.Claude) limits else limitsOfOthers[who].orEmpty()
 
     /** Chats with an answer the user hasn't seen. */
     var unread by mutableStateOf(prefs.getStringSet(UNREAD, null)?.toSet().orEmpty())
@@ -469,10 +473,11 @@ class ChatStore(
         init: JSONObject,
         who: ChatWho,
     ) {
-        if (who == ChatWho.Codex) {
-            val said = init.optJSONArray("models")?.toString() ?: return
-            codexModels = parseModels(said)
-            return prefs.edit { putString(CODEX + MODELS, said) }
+        if (who != ChatWho.Claude) {
+            // None are known to one that couldn't begin.
+            val said = init.optJSONArray("models")?.takeIf { it.length() > 0 }?.toString() ?: return
+            modelsOfOthers[who] = parseModels(said)
+            return prefs.edit { putString(of(who) + MODELS, said) }
         }
         init.optJSONArray("models")?.toString()?.let {
             models = parseModels(it)
@@ -576,8 +581,8 @@ class ChatStore(
         o: JSONObject,
         who: ChatWho,
     ) {
-        if (who == ChatWho.Claude) limits = parseLimits(o.toString()) else codexLimits = parseLimits(o.toString())
-        prefs.edit { putString(if (who == ChatWho.Claude) LIMITS else CODEX + LIMITS, o.toString()) }
+        if (who == ChatWho.Claude) limits = parseLimits(o.toString()) else limitsOfOthers[who] = parseLimits(o.toString())
+        prefs.edit { putString(of(who) + LIMITS, o.toString()) }
     }
 
     private fun parseLimits(json: String): List<ChatLimit> =
@@ -629,8 +634,8 @@ class ChatStore(
         files.execute {
             closeElsewhere(id)
             runCatching { erase(id) }.onFailure { Log.w(TAG, "can't delete the chat", it) }
-            // Codex keeps one of its own.
-            if (who == ChatWho.Codex) thread(name = "chat-codex", isDaemon = true) { runCatching { proot.process("exec python3 ${ChatWho.BRIDGE} delete ${shellQuote(id)}").start().also { it.inputStream.bufferedReader().readText() }.waitFor() } }
+            // The others keep one of their own.
+            who.delete(id)?.let { command -> thread(name = "chat-delete", isDaemon = true) { runCatching { proot.process(command).start().also { it.inputStream.bufferedReader().readText() }.waitFor() } } }
             main.post { moving-- }
             refresh()
         }
@@ -684,7 +689,7 @@ class ChatStore(
         session.goOnFrom(old, null, who)
         open += session
         show(session)
-        if (who == ChatWho.Codex) askCodex()
+        ask(who)
         if (on) session.goOn()
     }
 
@@ -1021,6 +1026,7 @@ class ChatStore(
                     // Once the launcher has begun, those words are another new chat's, as long as that's here.
                     val free = !tookNew || open.none(::unwritten)
                     open += it
+                    if (!hasClaude) there.firstOrNull()?.let(it::chooseWho)
                     if (free) restoreDraft(it)
                     tookNew = true
                 }
@@ -1729,9 +1735,9 @@ class ChatStore(
         const val LIMITS = "limits"
 
         /** Before a name of the same kept for Claude. */
-        const val CODEX = "codex:"
+        val OTHERS_THAN_CLAUDE = ChatWho.entries - ChatWho.Claude
         const val OPTIONS_WITH = "optionsWith:"
-        const val ASK_CODEX_MS = 5 * 60_000L
+        const val ASK_MS = 5 * 60_000L
         const val UNREAD = "unread"
         const val SCALE = "textScale"
         const val WRAPS = "wraps"
@@ -1759,8 +1765,6 @@ class ChatStore(
 
         /** Chats Android's share sheet is told of. */
         const val SHARED = 5
-        val CLAUDE = listOf("root/.local/share/mise/shims/claude", "root/.local/bin/claude", "usr/local/bin/claude", "usr/bin/claude")
-
         const val WORK_DIR = "${Proot.GUEST_HOME}/claude"
         const val MAX_CHATS = 80
 

@@ -349,8 +349,8 @@ internal fun Note(
     /** Goes on by itself once the limit begins anew; null when it isn't to. */
     later: ChatLater?,
     /** Who isn't out of its limit. */
-    other: ChatWho? = null,
-    onOther: () -> Unit = {},
+    others: List<ChatWho> = emptyList(),
+    onOther: (ChatWho) -> Unit = {},
     onUndo: () -> Unit,
 ) {
     if (!item.error) {
@@ -367,11 +367,11 @@ internal fun Note(
         val login = LocalLogin.current
         // Fork: signed in again, it goes on from here.
         val out = ChatTrouble.told(LocalContext.current, item.text) == ChatTrouble.Login
-        val who = if (item.text.startsWith(ChatWho.Codex.said(stringResource(R.string.chat_trouble_login)))) ChatWho.Codex else ChatWho.Claude
+        val who = ChatWho.of(item.text, stringResource(R.string.chat_trouble_login)) ?: ChatWho.Claude
         if (out) Pill(stringResource(R.string.chat_login), filled = true) { login(who) }
         if (ChatTrouble.told(LocalContext.current, item.text) == ChatTrouble.Missing) Pill(stringResource(R.string.chat_install), filled = true, onClick = LocalInstall.current)
         if ((out || ChatTrouble.told(LocalContext.current, item.text) == ChatTrouble.Missing) && onContinue != null) Pill(stringResource(R.string.chat_continue), onClick = onContinue) else if ("/login" in item.text) Pill(stringResource(R.string.chat_login), filled = true) { login(who) } else if (later != null) Later(item.until, later) else if (onContinue != null) Pill(stringResource(R.string.chat_continue), filled = true, onClick = onContinue)
-        if (other != null) Pill(stringResource(R.string.chat_go_on_with, other.title), onClick = onOther)
+        for (other in others) Pill(stringResource(R.string.chat_go_on_with, other.title)) { onOther(other) }
         if (item.crowded) {
             val context = LocalContext.current
             Pill(stringResource(R.string.chat_developer)) { runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }.onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) } } }

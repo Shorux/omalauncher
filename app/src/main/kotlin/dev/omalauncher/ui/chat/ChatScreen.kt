@@ -329,7 +329,7 @@ internal fun ChatList(
                 .clip(RoundedCornerShape(20.dp))
                 .background(Palette.accent)
                 // Fork: held, it asks with whom.
-                .combinedClickable(role = Role.Button, onLongClickLabel = stringResource(R.string.chat_who), onLongClick = if (store.hasCodex) ({ asksWho = true }) else null) { store.openNew() }
+                .combinedClickable(role = Role.Button, onLongClickLabel = stringResource(R.string.chat_who), onLongClick = if (store.there.size > 1) ({ asksWho = true }) else null) { store.openNew() }
                 // Its words go away as the list is scrolled.
                 .semantics { contentDescription = begin }
                 .padding(20.dp),
@@ -344,7 +344,7 @@ internal fun ChatList(
         }
         if (asksWho) {
             Sheet(begin, { asksWho = false }) {
-                for (who in ChatWho.entries) {
+                for (who in store.there) {
                     WhoAction(who) {
                         asksWho = false
                         store.openNew(who)
@@ -570,7 +570,7 @@ private fun ChatRow(
                 }
             }
             // Fork: most are with Claude, and need no sign of it.
-            if ((session?.who ?: store.whoOf(id)) == ChatWho.Codex) WhoMark(ChatWho.Codex, 18)
+            (session?.who ?: store.whoOf(id)).let { if (it != ChatWho.Claude) WhoMark(it, 18) }
             BasicText(
                 lit(found ?: state?.first ?: last, if (found == null && state != null) "" else word),
                 style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (found == null) state?.second ?: Faint else Faint),

@@ -579,6 +579,10 @@
     <string name="chat_model_sol">Fast, for everyday work</string>
     <string name="chat_model_terra">Good with pictures and screens</string>
     <string name="chat_model_luna">Light, for simple tasks</string>
+    <string name="chat_free_keeps_nothing">%1$s is a free model. What you write isn\'t kept or used to train it.</string>
+    <string name="chat_free_learns">%1$s is a free model. What you write may be kept and used to train it, so leave out what\'s personal.</string>
+    <string name="chat_model_free_keeps_nothing">free, keeps nothing you write</string>
+    <string name="chat_model_free_learns">free, but may learn from what you write</string>
     <string name="chat_effort_ultra">Ultra</string>
     <string name="chat_limits_of">%1$s limits</string>
     <string name="chat_links">Connections</string>

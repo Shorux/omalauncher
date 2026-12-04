@@ -101,7 +101,7 @@ internal fun Conversation(
     var limits by remember { mutableStateOf(false) }
     var context by remember { mutableStateOf(false) }
     var attaching by remember { mutableStateOf(false) }
-    var other by remember { mutableStateOf(false) }
+    var other by remember { mutableStateOf<ChatWho?>(null) }
     var held by remember { mutableStateOf<ChatItem.User?>(null) }
     var answered by remember { mutableStateOf<ChatItem.Reply?>(null) }
     var filesBack by remember { mutableStateOf<ChatItem.User?>(null) }
@@ -139,10 +139,10 @@ internal fun Conversation(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                LimitsButton(store, session) { limits = true }
+                if (session.who.tellsLimits) LimitsButton(store, session) { limits = true }
                 if (store.saved.any { it.id == session.id }) RoundButton(Mark.More, stringResource(R.string.chat_menu), Palette.foreground) { menu = true }
             }
-            Box(Modifier.weight(1f).fillMaxWidth().steady(writing && session.asks.isEmpty())) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }, onOther = { other = true }) } }
+            Box(Modifier.weight(1f).fillMaxWidth().steady(writing && session.asks.isEmpty())) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }, onOther = { other = it }) } }
             val ask = session.asks.firstOrNull()
             if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, writing, { writing = it }, onOptions = { options = it }, onAttach = { attaching = true }, onContext = { context = true }, onReady = { ready = it }, onTask = onTask)
         }
@@ -151,7 +151,7 @@ internal fun Conversation(
         if (limits) Limits(store, session) { limits = false }
         if (context) ContextSheet(session) { context = false }
         options?.let { Options(store, session, it) { options = null } }
-        if (other) Sheet(stringResource(R.string.chat_go_on_with, session.who.other.title), { other = false }) { GoOnWith(store, session, on = true) { other = false } }
+        other?.let { who -> Sheet(stringResource(R.string.chat_go_on_with, who.title), { other = null }) { GoOnWith(store, session, who, on = true) { other = null } } }
         if (attaching) Attach(session) { attaching = false }
         changed?.let { Changes(store, session, it) { changed = null } }
         if (allChanged) Changes(store, session, null) { allChanged = false }
@@ -318,7 +318,7 @@ private fun Transcript(
     onChanges: (String) -> Unit,
     onTask: (ChatTask) -> Unit,
     onAgent: (String) -> Unit,
-    onOther: () -> Unit,
+    onOther: (ChatWho) -> Unit,
 ) {
     val opened = remember { mutableStateMapOf<String, Boolean>() }
     val turnRows = remember { TurnRows() }
@@ -427,8 +427,8 @@ private fun Transcript(
                             return@Placed
                         }
                         val later = if (goesOn && session.id != null && limited(item.until)) ChatLater(store.schedule.goOnOf(session.id) != null, { store.schedule.goOnAt(session, item.until) }, { session.id?.let(store.schedule::dropGoOn) }) else null
-                        val other = if (goesOn && item.until > 0 && store.hasCodex && !session.busyElsewhere) session.who.other else null
-                        Note(item, if (goesOn) session::goOn else null, later, other, onOther) { session.undoBack(item) }
+                        val others = if (goesOn && item.until > 0 && !session.busyElsewhere) store.othersThan(session.who) else emptyList()
+                        Note(item, if (goesOn) session::goOn else null, later, others, onOther) { session.undoBack(item) }
                     }
                 }
             } }
@@ -514,7 +514,7 @@ private fun Welcome(
                 BasicText(stringResource(R.string.chat_no_claude), style = Sans)
                 Pill(stringResource(R.string.chat_install), filled = true, onClick = LocalInstall.current)
             }
-            if (!store.hasCodex) return@Column
+            if (store.there.isEmpty()) return@Column
         }
         if (topic?.title != null) {
             topic.note?.let { BasicText(stringResource(it), style = Sans.copy(color = Faint)) }
@@ -539,12 +539,11 @@ private fun Welcome(
             )
         }
         if (session.id == null) {
-            if (store.hasCodex) {
+            if ((store.there + session.who).distinct().size > 1) {
                 BasicText(stringResource(R.string.chat_who), Modifier.padding(top = 8.dp), style = Sans.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (who in ChatWho.entries) Chip(who.title, session.who == who) { session.chooseWho(who) }
-                }
+                Whos(store, session, session.who, onChoose = session::chooseWho)
             }
+            Privacy(store, session.model, session.who)
             BasicText(stringResource(R.string.chat_folder), Modifier.padding(top = 8.dp), style = Sans.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (folder in store.folders.take(8)) Chip(if (folder == "/root") stringResource(R.string.chat_home) else folderName(folder), session.cwd == folder) { session.cwd = folder }
