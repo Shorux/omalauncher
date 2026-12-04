@@ -13,7 +13,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -165,7 +166,8 @@ internal fun Steady(
 ) {
     val held = remember { Held() }
     val scope = rememberCoroutineScope()
-    Box(Modifier.clipToBounds().steady(held, reading, key, newest, scope)) { content() }
+    // Not at its sides: pulled to be answered, it goes as far as the screen does.
+    Box(Modifier.drawWithContent { clipRect(left = -size.width, right = size.width * 2) { this@drawWithContent.drawContent() } }.steady(held, reading, key, newest, scope)) { content() }
 }
 
 private fun Modifier.steady(
