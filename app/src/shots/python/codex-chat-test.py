@@ -184,7 +184,9 @@ is_((len(calls("thread/resume")), calls("thread/inject_items")), (1, []))
 old = json.load(open(f"{top}/state/{s.id}.json"))["thread"]
 path = next(os.path.join(d, s.id + ".jsonl") for d, _, files in os.walk(top + "/projects") if s.id + ".jsonl" in files)
 with open(path, "a") as f:
-    f.write(json.dumps({"parentUuid": written(s.id)[-1]["uuid"], "isSidechain": False, "type": "user", "uuid": "by-claude", "message": {"role": "user", "content": "said to Claude"}}) + "\n")
+    # Claude Code has lines of its own between, which lead from one to the next.
+    f.write(json.dumps({"parentUuid": written(s.id)[-1]["uuid"], "isSidechain": False, "type": "system", "subtype": "turn_duration", "uuid": "between"}) + "\n")
+    f.write(json.dumps({"parentUuid": "between", "isSidechain": False, "type": "user", "uuid": "by-claude", "message": {"role": "user", "content": "said to Claude"}}) + "\n")
 s3 = Run(id=s.id)
 s3.say("and now")
 s3.until()

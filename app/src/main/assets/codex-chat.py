@@ -35,6 +35,7 @@ MODES = ("default", "acceptEdits", "plan")
 # How much of a chat that Codex hasn't seen goes to it, in letters.
 TOLD = 240_000
 TOLD_RESULT = 1_500
+TOLD_WORK = 10_000
 
 
 def compact(o):
@@ -234,8 +235,11 @@ def find(chat):
     return None
 
 
-def said_lines(path):
-    """What was said and done; the rest is Claude Code's own notes."""
+SAID = ("user", "assistant", "attachment")
+
+
+def lines_of(path):
+    """Those that follow one another; the rest is Claude Code's own notes."""
     if not path or not os.path.isfile(path):
         return
     with open(path, encoding="utf-8", errors="replace") as f:
@@ -246,21 +250,21 @@ def said_lines(path):
                 o = json.loads(line)
             except ValueError:
                 continue
-            if o.get("type") in ("user", "assistant", "attachment"):
+            if o.get("uuid"):
                 yield o
 
 
 def last_uuid(path):
     last = None
-    for o in said_lines(path):
-        last = o.get("uuid") or last
+    for o in lines_of(path):
+        last = o["uuid"]
     return last
 
 
 def chain(path, last):
     """What leads up to [last]: a message changed by the user leaves what came of it before in the file."""
-    all_ = list(said_lines(path))
-    by = {o.get("uuid"): o for o in all_}
+    all_ = list(lines_of(path))
+    by = {o["uuid"]: o for o in all_}
     kept, at = set(), last
     while at in by and at not in kept:
         kept.add(at)
@@ -268,7 +272,7 @@ def chain(path, last):
     blocks = lambda o: [b for b in (o.get("message") or {}).get("content") or [] if isinstance(b, dict)] if isinstance((o.get("message") or {}).get("content"), list) else []
     # Of steps taken at once, only one has its result in the line.
     steps = {b.get("id") for o in all_ if o.get("uuid") in kept for b in blocks(o) if b.get("type") == "tool_use"}
-    return [o for o in all_ if o.get("uuid") in kept or any(b.get("tool_use_id") in steps for b in blocks(o))]
+    return [o for o in all_ if o.get("type") in SAID and (o["uuid"] in kept or any(b.get("tool_use_id") in steps for b in blocks(o)))]
 
 
 def history(path, last):
@@ -296,6 +300,7 @@ def history(path, last):
             # What was before is told in it.
             all_.clear()
             add("user", result_text(content))
+            all_[0][0] = "summary"
             continue
         if o.get("isMeta") or o.get("isApiErrorMessage"):
             continue
@@ -312,15 +317,22 @@ def history(path, last):
             elif kind == "tool_result":
                 got = result_text(block.get("content")).strip()
                 add("work", "  " + (got if len(got) <= TOLD_RESULT else got[:TOLD_RESULT] + " …").replace("\n", "\n  "))
-    left, kept = TOLD, []
+    summary = [("user", text) for role, text in all_[:1] if role == "summary"]
+    all_ = all_[len(summary) :]
+    left, kept = TOLD - sum(len(text) for _, text in summary), []
     for role, text in reversed(all_):
+        if role == "work" and len(text) > TOLD_WORK:
+            # What came of it last is what matters.
+            text = "…" + text[-TOLD_WORK:]
         if len(text) > left:
             break
         left -= len(text)
         kept.append((role, text))
     kept.reverse()
-    if kept and len(kept) < len(all_):
-        kept.insert(0, ("user", "(What was said before this in the chat is left out: it's too long.)"))
+    cut = len(kept) < len(all_)
+    kept = summary + kept
+    if cut:
+        kept.insert(len(summary), ("user", "(What was said before this in the chat is left out: it's too long.)"))
     items = []
     for role, text in kept:
         if role == "work":
