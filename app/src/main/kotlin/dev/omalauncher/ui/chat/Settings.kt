@@ -83,6 +83,7 @@ private enum class Page(
     Writing(R.string.chat_set_writing, R.string.chat_set_writing_about, { ChatIcons.Ready }),
     Notices(R.string.chat_set_notices, R.string.chat_set_notices_about, { ChatIcons.Bell }),
     Links(R.string.chat_links, R.string.chat_links_about, { ChatIcons.Links }),
+    Spent(R.string.chat_spent, R.string.chat_spent_page, { ChatIcons.Bars }),
     Claude(R.string.chat_set_claude, R.string.chat_set_claude_about, { ChatIcons.Person }),
     Kept(R.string.chat_set_kept, R.string.chat_set_kept_about, { ChatIcons.Storage }),
     ;
@@ -185,6 +186,11 @@ internal fun SettingsScreen(
                                 }
                             }
                         Page.Links -> Links(store) { link = it }
+                        Page.Spent ->
+                            Spent(store) {
+                                store.openSaved(it)
+                                onBack()
+                            }
                         Page.Claude ->
                             Group {
                                 Switch(stringResource(R.string.chat_set_net), store.goesOnByNet, stringResource(R.string.chat_set_net_about)) { store.goesOnByNet = it }
@@ -254,7 +260,7 @@ internal fun Group(rows: @Composable ColumnScope.() -> Unit) = Column(Modifier.f
 
 /** A few short ones, all in sight. */
 @Composable
-private fun <T> Picks(
+internal fun <T> Picks(
     title: String,
     of: List<Pair<T, String>>,
     now: T,

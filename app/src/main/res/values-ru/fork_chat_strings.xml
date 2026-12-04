@@ -347,7 +347,6 @@
     <string name="chat_cmd_insights">Отчёт о том, как ты работаешь с Claude</string>
     <string name="chat_cmd_mcp">Подключения</string>
     <string name="chat_cmd_fast">Быстрый режим</string>
-    <string name="chat_cmd_autocompact">Когда сжимать разговор самому</string>
     <string name="chat_cmd_docx">Документы Word</string>
     <string name="chat_cmd_xlsx">Таблицы Excel</string>
     <string name="chat_cmd_pptx">Презентации PowerPoint</string>
@@ -648,4 +647,27 @@
     <string name="chat_quote_open">Перейти к этим словам</string>
     <string name="chat_quote_drop">Убрать цитату</string>
     <string name="chat_quote_gone">Этого сообщения здесь уже нет</string>
+    <string name="chat_spent">Расход</string>
+    <string name="chat_spent_page">Что съедает лимит, когда сжимать разговор</string>
+    <string name="chat_spent_by">Какие чаты тратят больше</string>
+    <string name="chat_spent_about">Доля каждого во всём расходе Claude на этом телефоне, примерно</string>
+    <string name="chat_spent_today">Сегодня</string>
+    <string name="chat_set_days_7">7 дней</string>
+    <string name="chat_spent_counting">Считаю по записям чатов…</string>
+    <string name="chat_spent_none">За это время Claude не работал.</string>
+    <string name="chat_spent_rest">Остальные</string>
+    <string name="chat_percent">%1$d%%</string>
+    <string name="chat_spent_why">Длинный чат тратит больше: на каждом шаге Claude перечитывает его целиком. Новое дело выгоднее начинать в новом чате.</string>
+    <string name="chat_window">Когда Claude сжимает разговор</string>
+    <string name="chat_window_sooner">Раньше</string>
+    <string name="chat_window_sooner_about">Тратит немного меньше, но чаще забывает подробности</string>
+    <string name="chat_window_usual">Обычно</string>
+    <string name="chat_window_usual_about">Claude Code сам выбирает размер для модели. Подходит почти всегда</string>
+    <string name="chat_window_later">Как можно позже</string>
+    <string name="chat_window_later_about">Дольше помнит подробности, но длинный чат тратит намного больше</string>
+    <string name="chat_window_own">Около %1$d тыс. токенов</string>
+    <string name="chat_window_own_about">Задано вручную в настройках Claude Code</string>
+    <string name="chat_another">Для нового дела выгоднее новый чат</string>
+    <string name="chat_another_go">Перенести</string>
+    <string name="chat_another_close">Не предлагать в этом чате</string>
 </resources>

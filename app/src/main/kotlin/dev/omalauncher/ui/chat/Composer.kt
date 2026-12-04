@@ -186,6 +186,7 @@ internal fun Composer(
         session.editing?.let { Editing(session) }
         val idle = empty && session.quote == null && !speech.listening
         if (idle) NearlyFull(session, onContext)
+        if (!whole && !speech.listening) Another(store, session, empty)
         ReadyRow(store, session, idle, onReady)
         speech.error?.let { BasicText(it.replaceFirstChar(Char::uppercase), Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Tone.bad)) }
         Column((if (whole) Modifier.weight(1f) else Modifier).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Container).padding(6.dp)) {
@@ -381,7 +382,6 @@ private val ABOUT =
         "insights" to R.string.chat_cmd_insights,
         "mcp" to R.string.chat_cmd_mcp,
         "fast" to R.string.chat_cmd_fast,
-        "autocompact" to R.string.chat_cmd_autocompact,
         "docx" to R.string.chat_cmd_docx,
         "xlsx" to R.string.chat_cmd_xlsx,
         "pptx" to R.string.chat_cmd_pptx,

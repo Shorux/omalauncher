@@ -2,6 +2,12 @@ package dev.omalauncher.ui.chat
 
 import dev.omalauncher.chat.ChatWho
 import android.text.format.DateUtils
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
+import dev.omalauncher.chat.ChatItem
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.ui.Palette
@@ -116,6 +124,45 @@ internal fun ContextSheet(
 
 private const val FILLING = 60
 private const val FULL = 85
+
+private const val LONG = 150_000
+
+/** Claude's server forgets a chat in an hour: the next words have it all read anew, at some twenty times the usual price. */
+private const val COLD_MS = 3600_000L
+
+/**
+ * Written in a long chat after a pause it may well be another thing, and that's much cheaper in a new one. Once closed
+ * it isn't told there again. What answers a message is of this chat.
+ */
+@Composable
+internal fun Another(
+    store: ChatStore,
+    session: ChatSession,
+    empty: Boolean,
+) {
+    val id = session.id
+    val fits =
+        !empty && id != null && id !in store.stayed && session.contextTokens >= LONG && session.quote == null && session.copying.isEmpty() && session.editing == null &&
+            session.plan == null && session.held.isEmpty() && !session.busy && !session.busyElsewhere && !session.loading && !session.draft.text.startsWith("/")
+    val cold = remember(session, session.items.size, fits) { fits && session.items.lastSaid().let { it > 0 && System.currentTimeMillis() - it > COLD_MS } }
+    AnimatedVisibility(fits && cold, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(stringResource(R.string.chat_another), Modifier.weight(1f).padding(vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp))
+            Words(stringResource(R.string.chat_another_go)) { store.writeAnew(session) }
+            RoundButton(Mark.Close, stringResource(R.string.chat_another_close), Faint, glyph = 14) { store.stay(session) }
+        }
+    }
+}
+
+private fun List<ChatItem>.lastSaid() =
+    asReversed().firstNotNullOfOrNull { item ->
+        when (item) {
+            is ChatItem.User -> item.at
+            is ChatItem.Reply -> item.at
+            is ChatItem.Woke -> item.at
+            else -> 0L
+        }.takeIf { it > 0 }
+    } ?: 0L
 
 /** Said over the field only when it's time to do something about it. */
 @Composable

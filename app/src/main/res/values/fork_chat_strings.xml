@@ -333,7 +333,6 @@
     <string name="chat_cmd_insights">A report on how you work with Claude</string>
     <string name="chat_cmd_mcp">Connectors</string>
     <string name="chat_cmd_fast">Fast mode</string>
-    <string name="chat_cmd_autocompact">When to compact by itself</string>
     <string name="chat_cmd_docx">Word documents</string>
     <string name="chat_cmd_xlsx">Excel spreadsheets</string>
     <string name="chat_cmd_pptx">PowerPoint slides</string>
@@ -632,4 +631,27 @@
     <string name="chat_quote_open">Go to these words</string>
     <string name="chat_quote_drop">Don\'t answer these words</string>
     <string name="chat_quote_gone">That message isn\'t here anymore</string>
+    <string name="chat_spent">Usage</string>
+    <string name="chat_spent_page">What uses up the limit, when to compact</string>
+    <string name="chat_spent_by">Chats that use most</string>
+    <string name="chat_spent_about">Each one\'s share of all Claude used on this phone, roughly</string>
+    <string name="chat_spent_today">Today</string>
+    <string name="chat_set_days_7">7 days</string>
+    <string name="chat_spent_counting">Counting from the chats\' records…</string>
+    <string name="chat_spent_none">Claude did nothing in that time.</string>
+    <string name="chat_spent_rest">The others</string>
+    <string name="chat_percent">%1$d%%</string>
+    <string name="chat_spent_why">A long chat uses more: Claude reads all of it again at each step. Something new is cheaper in a new chat.</string>
+    <string name="chat_window">When Claude compacts a chat</string>
+    <string name="chat_window_sooner">Sooner</string>
+    <string name="chat_window_sooner_about">Uses a little less, but forgets details more often</string>
+    <string name="chat_window_usual">As usual</string>
+    <string name="chat_window_usual_about">Claude Code picks the size for the model. Right nearly always</string>
+    <string name="chat_window_later">As late as possible</string>
+    <string name="chat_window_later_about">Remembers details longer, but a long chat uses much more</string>
+    <string name="chat_window_own">At about %1$d thousand tokens</string>
+    <string name="chat_window_own_about">Set by hand in Claude Code\'s settings</string>
+    <string name="chat_another">Something new is cheaper in a new chat</string>
+    <string name="chat_another_go">Move it</string>
+    <string name="chat_another_close">Don\'t suggest it in this chat</string>
 </resources>

@@ -90,5 +90,6 @@ internal object ChatIcons {
     val Save by lazy { icon("save", "M19,9h-4V3H9v6H5l7,7 7,-7zM5,18v2h14v-2H5z") }
     val Play by lazy { icon("play", "M8,5v14l11,-7z") }
     val Delete by lazy { icon("delete", "M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z") }
+    val Bars by lazy { icon("bars", "M5,9h3.5v11H5zM10.25,4h3.5v16h-3.5zM15.5,13H19v7h-3.5z") }
     val Compress by lazy { icon("compress", "M8,19h3v3h2v-3h3l-4,-4 -4,4zM16,5h-3V2h-2v3H8l4,4 4,-4zM4,11v2h16v-2H4z") }
 }
