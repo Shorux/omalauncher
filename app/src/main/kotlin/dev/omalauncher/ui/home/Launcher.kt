@@ -371,7 +371,9 @@ private fun DesktopScreen(
         }
     }
 
-    HomeMenu(runtime, state)
+    // Fork: menus as on Pixel, for a tile and for home itself, in place of the author's HomeMenu.
+    HoldMenu(runtime, state)
+    HoldHomeMenu(runtime, state)
     AndroidWidgetPicker(runtime)
     PulledPanel(runtime, state)
     ThemesOverlay(runtime, state)

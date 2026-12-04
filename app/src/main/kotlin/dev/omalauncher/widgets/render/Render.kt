@@ -129,7 +129,8 @@ import dev.omalauncher.ui.Palette
 import dev.omalauncher.ui.frame
 import dev.omalauncher.ui.holdsKeys
 import dev.omalauncher.ui.keyActivated
-import dev.omalauncher.ui.menuFrame
+import dev.omalauncher.ui.HoldPopup
+import dev.omalauncher.ui.holdCard
 import dev.omalauncher.ui.home.TerminalView
 import dev.omalauncher.ui.BrowserView
 import dev.omalauncher.widgets.lang.Action
@@ -1241,6 +1242,26 @@ private fun PopupNode(
     val framed = p.has("background") || p.has("border")
     val opened = LocalMenuOpened.current
     LaunchedEffect(Unit) { opened() }
+    // Fork: the launcher's own menus are raised cards, grown from what opened them (HoldCard.kt).
+    if (!framed) {
+        val gap = (p.observe("gap")?.num() ?: 4.0).dp
+        val align =
+            when (p.observe("align")?.toString()) {
+                "center" -> Alignment.CenterHorizontally
+                "end" -> Alignment.End
+                else -> Alignment.Start
+            }
+        HoldPopup(above, onDismiss = { el.handlers["onDismiss"]?.run(env, emptyList()) }) {
+            OwnDirection(inst.program.rtl) {
+                Column(
+                    Modifier.holdCard().then(mod).then(if (p.has("padding")) Modifier else Modifier.padding(4.dp)).holdsKeys(),
+                    verticalArrangement = Arrangement.spacedBy(gap),
+                    horizontalAlignment = align,
+                ) { Nodes(el.children, env, inst, this) }
+            }
+        }
+        return
+    }
     Popup(
         popupPositionProvider = position,
         onDismissRequest = { el.handlers["onDismiss"]?.run(env, emptyList()) },
@@ -1256,7 +1277,7 @@ private fun PopupNode(
         // Android lays out a popup's window left to right whatever the widget runs.
         OwnDirection(inst.program.rtl) {
             Column(
-                (if (framed) mod else Modifier.menuFrame().then(mod).then(if (p.has("padding")) Modifier else Modifier.padding(4.dp))).holdsKeys(),
+                mod.holdsKeys(),
                 verticalArrangement = Arrangement.spacedBy(gap),
                 horizontalAlignment = align,
             ) { Nodes(el.children, env, inst, this) }

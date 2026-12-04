@@ -22,11 +22,9 @@ import dev.omalauncher.widgets.HomeItem
 import dev.omalauncher.widgets.Screen
 import dev.omalauncher.widgets.Shortcut
 import dev.omalauncher.widgets.WidgetItem
-import dev.omalauncher.widgets.WidgetSpec
 import dev.omalauncher.widgets.app
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -90,7 +88,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
 import dev.omalauncher.widgets.render.LocalHomeTiles
-import dev.omalauncher.widgets.editWidgetCommand
 import dev.omalauncher.widgets.fixDependenciesCommand
 import dev.omalauncher.widgets.newOwlCommand
 import dev.omalauncher.ui.LauncherDirection
@@ -102,7 +99,6 @@ import dev.omalauncher.ui.ExtraKeysHeight
 import dev.omalauncher.ui.HomeGap
 import dev.omalauncher.ui.KeyboardSink
 import dev.omalauncher.ui.LauncherStyle
-import dev.omalauncher.ui.MenuItems
 import dev.omalauncher.ui.Mono
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.ui.TextSize
@@ -268,9 +264,16 @@ fun HomeScreen(
     val typing = terminals.active != null
     LaunchedEffect(typing) { if (!typing) terminals.keyboard?.hide() }
     DisposableEffect(state) {
-        state.onHomeAgain = { if (arrange.folder != null) arrange.folder = null else state.requestedPage = homePage() }
+        state.onHomeAgain = {
+            state.editing = null
+            if (arrange.folder != null) arrange.folder = null else state.requestedPage = homePage()
+        }
         state.folderShown = { arrange.folderShown }
         state.closeFolder = { arrange.folder = null }
+        state.nameFolder = { key ->
+            arrange.folder = key
+            arrange.naming = true
+        }
         onDispose {
             state.onHomeAgain = {}
             state.folderShown = { 0f }
@@ -280,26 +283,6 @@ fun HomeScreen(
     LaunchedEffect(state.requestedPage) {
         state.requestedPage?.let { slotOf(it).takeIf { i -> i >= 0 }?.let { i -> pager.animateScrollToPage(i) } }
         state.requestedPage = null
-    }
-
-    fun remove(item: HomeItem) {
-        state.editing = null
-        when (item) {
-            is WidgetItem -> engine.removeWidget(item.spec)
-            is Shortcut, is Folder -> engine.shortcuts.remove(item.key)
-            is dev.omalauncher.widgets.AndroidWidget -> engine.appWidgets.remove(item.key)
-        }
-        engine.layout.remove(item.key)
-    }
-
-    fun edit(spec: WidgetSpec) {
-        state.editing = null
-        state.withAgent(runtime, "Edit ${spec.name}") { editWidgetCommand(it, spec) }
-    }
-
-    fun editByVoice(spec: WidgetSpec) {
-        state.editing = null
-        runtime.editByVoice(spec)
     }
 
     val density = LocalDensity.current
@@ -330,7 +313,11 @@ fun HomeScreen(
         modifier
             .onGloballyPositioned { origin = it.positionInWindow() }
             .pointerInput(terminals) {
-                awaitEachGesture { terminals.pressAt(origin + awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position) }
+                awaitEachGesture {
+                    val at = origin + awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position
+                    state.pressedAt = at
+                    terminals.pressAt(at)
+                }
             },
     ) {
         AndroidView(
@@ -418,48 +405,8 @@ fun HomeScreen(
             selected = state.editing,
             locked = terminals.locked,
             onSelect = { state.editing = it },
-            actions = { item ->
-                val app = (item as? Shortcut)?.component?.let { runtime.androidApps.pinned(it, item.profile) }
-                val (menu, offered) =
-                    offeredShortcuts(item.key) {
-                        app?.let { shortcutMenu(runtime, it, page = { item.page }, onOpen = { arrange.folder = null }) }
-                    }
-                if (offered != null) LauncherDirection { Column {
-                    if (menu != null && offered.isNotEmpty()) {
-                        MenuItems(emptyList(), { state.editing = null }, minWidth = 160.dp, itemPadding = 12.dp) {
-                            ShortcutRows(offered, menu, { state.editing = null }, TextSize.Item, rule = false)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                    }
-                    EditBar {
-                        val spec = if (item is WidgetItem) item.spec else (item as? Shortcut)?.owl?.let(engine.specs::app)
-                        if (spec != null) EditAction(stringResource(R.string.home_edit)) { edit(spec) }
-                        if (spec != null && runtime.voice.canTalk) VoiceEditAction { editByVoice(spec) }
-                        if (spec != null && !engine.isAgentWidget(spec)) {
-                            EditAction(stringResource(R.string.home_share)) {
-                                state.editing = null
-                                state.sharing = spec
-                            }
-                        }
-                        EditAction(stringResource(R.string.home_remove), Palette.red) { remove(item) }
-                        // Fork: the app's own Android widgets, in the picker.
-                        if (app != null && dev.omalauncher.widgets.AppWidgets.offers(app.component.packageName)) {
-                            EditAction(stringResource(R.string.fork_widgets_title).lowercase()) {
-                                state.editing = null
-                                engine.appWidgets.only = app.component.packageName
-                                engine.appWidgets.picking = item.page
-                            }
-                        }
-                        // Fork: uninstall right from home, as Pixel's launcher offers; Android asks to confirm.
-                        if (app != null && !app.system) {
-                            EditAction(stringResource(R.string.store_uninstall), Palette.red) {
-                                state.editing = null
-                                runtime.androidApps.uninstall(app)
-                            }
-                        }
-                    }
-                } }
-            },
+            // Fork: the menu itself is drawn over the dock and the bar too (HoldMenu).
+            actions = { item, placed -> HoldAnchor(item, placed, state) },
             // Compose skips a function of its own when its tile didn't change; a lambda's body here would run for every tile.
             render = { item, placed, selected -> HomeTile(item, placed, selected, runtime, state, arrange, turned, linuxState) },
             room = if (LauncherStyle.recentApps && side == null) stripRoom(runtime, vertical = false) else 0.dp,
@@ -660,6 +607,8 @@ private fun HomeTile(
     val keyOpen: () -> Unit = if (item is WidgetItem && item.spec.program?.onTap == null) { { inside.requestFocus() } } else open
     val tile = placed.passesKeys(state.homeEntry).keyActivated(keyOpen, { state.editing = item.key }, inside) { keyed = it.hasFocus }
     val highlighted = selected || keyed
+    // Fork: the menu's tail points at the pressed icon, so it needs no ring.
+    val ringed = keyed || (selected && state.editing != item.key) || (selected && !LauncherStyle.bareAppIcons)
     when (item) {
         is WidgetItem -> {
             val instance = engine.instance(item.spec)
@@ -695,7 +644,7 @@ private fun HomeTile(
                 shortcut = item,
                 label = runtime.shortcutLabel(item),
                 icon = runtime.shortcutIcon(item, LauncherStyle.monochromeIcons),
-                focused = highlighted,
+                focused = ringed,
                 modifier = tile.onGloballyPositioned { iconBounds[0] = it.boundsInWindow() },
                 onTap = open,
                 paused = runtime.androidApps.paused(item.profile),
@@ -707,7 +656,7 @@ private fun HomeTile(
                 folder = item,
                 icons = item.apps.take(4).map { runtime.shortcutIcon(it, LauncherStyle.monochromeIcons) },
                 labels = item.apps.take(4).map { runtime.shortcutLabel(it) },
-                focused = highlighted,
+                focused = ringed,
                 modifier = tile,
                 onTap = open,
                 dot = item.apps.any(runtime::hasDot),

@@ -25,4 +25,23 @@
     <string name="fork_topic_publish">Опубликуй «%s» в магазине виджетов.</string>
     <string name="fork_topic_check">Проверь «%s», прежде чем я им поделюсь: нет ли внутри личного.</string>
     <string name="fork_topic_review">Мне прислали виджет. Проверь, можно ли его добавлять.</string>
+    <string name="fork_hold_pin">вынести «%s» на главный экран</string>
+    <string name="fork_hold_info">О приложении</string>
+    <string name="fork_hold_edit">Изменить</string>
+    <string name="fork_hold_voice">Изменить голосом</string>
+    <string name="fork_hold_share">Поделиться</string>
+    <string name="fork_hold_widget_settings">Настройки виджета</string>
+    <string name="fork_hold_rename">Переименовать</string>
+    <string name="fork_hold_remove">Убрать с экрана</string>
+    <string name="fork_hold_remove_folder">Убрать папку</string>
+    <string name="fork_hold_uninstall">Удалить с телефона</string>
+    <string name="fork_hold_create">Создать</string>
+    <string name="fork_hold_create_with">Создать с %s</string>
+    <string name="fork_hold_widget">Виджет</string>
+    <string name="fork_hold_app">Приложение</string>
+    <string name="fork_hold_panel">Панель</string>
+    <string name="fork_hold_android_widgets">Виджеты Android</string>
+    <string name="fork_hold_store">Магазин виджетов</string>
+    <string name="fork_hold_theme">Тема и фон</string>
+    <string name="fork_hold_settings">Настройки лаунчера</string>
 </resources>

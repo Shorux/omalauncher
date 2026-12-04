@@ -1,5 +1,6 @@
 package dev.omalauncher.widgets
 
+import android.app.Activity
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -96,6 +97,17 @@ class AppWidgets(
         return Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).setComponent(configure).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
     }
 
+    /** Whether the widget's setup can be opened again, as Pixel's launcher offers. */
+    fun reconfigurable(id: Int): Boolean {
+        val info = manager.getAppWidgetInfo(id) ?: return false
+        return Build.VERSION.SDK_INT >= 28 && info.configure != null && info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE != 0
+    }
+
+    fun reconfigure(
+        activity: Activity,
+        id: Int,
+    ) = runCatching { host.startAppWidgetConfigureActivityForResult(activity, id, 0, RECONFIGURE, null) }
+
     fun add(
         id: Int,
         page: Int,
@@ -191,6 +203,7 @@ class AppWidgets(
         fun offers(pkg: String) = pkg in withWidgets
 
         const val PREFIX = "appwidget:"
+        private const val RECONFIGURE = 0x6f6d
         private const val HOST_ID = 0x6f6d61
         private const val ITEMS = "items"
     }

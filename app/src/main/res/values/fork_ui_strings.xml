@@ -25,4 +25,23 @@
     <string name="fork_topic_publish">Publish “%s” in the widget store.</string>
     <string name="fork_topic_check">Check “%s” before I share it: is there anything personal in it?</string>
     <string name="fork_topic_review">Someone sent me a widget. Check whether it\'s safe to add.</string>
+    <string name="fork_hold_pin">put “%s” on home</string>
+    <string name="fork_hold_info">App info</string>
+    <string name="fork_hold_edit">Edit</string>
+    <string name="fork_hold_voice">Edit by voice</string>
+    <string name="fork_hold_share">Share</string>
+    <string name="fork_hold_widget_settings">Widget settings</string>
+    <string name="fork_hold_rename">Rename</string>
+    <string name="fork_hold_remove">Remove from home</string>
+    <string name="fork_hold_remove_folder">Remove folder</string>
+    <string name="fork_hold_uninstall">Uninstall</string>
+    <string name="fork_hold_create">Create</string>
+    <string name="fork_hold_create_with">Create with %s</string>
+    <string name="fork_hold_widget">Widget</string>
+    <string name="fork_hold_app">App</string>
+    <string name="fork_hold_panel">Panel</string>
+    <string name="fork_hold_android_widgets">Android widgets</string>
+    <string name="fork_hold_store">Widget store</string>
+    <string name="fork_hold_theme">Theme and background</string>
+    <string name="fork_hold_settings">Launcher settings</string>
 </resources>

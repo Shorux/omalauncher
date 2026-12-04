@@ -18,14 +18,15 @@ import androidx.compose.ui.unit.dp
  */
 internal fun LauncherState.besideFolder(): Float = 1f - FOLDER_DIM * folderShown().coerceIn(0f, 1f) * (1f - drawer.value.coerceIn(0f, 1f))
 
-/** Fork: while a folder is open, a touch on what's dimmed beside it only closes the folder, as one on home does. */
+/** Fork: while a folder or a tile's menu is open, a touch on the dock or the bar only closes it, as one on home does. */
 internal fun Modifier.closesFolder(state: LauncherState): Modifier =
     pointerInput(state) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            if (state.folderShown() <= 0.01f || state.drawer.value > 0.01f) return@awaitEachGesture
+            val menu = state.hold != null
+            if (!menu && state.folderShown() <= 0.01f || state.drawer.value > 0.01f) return@awaitEachGesture
             down.consume()
-            state.closeFolder()
+            if (menu) state.editing = null else state.closeFolder()
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 event.changes.forEach { it.consume() }

@@ -38,7 +38,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -53,7 +52,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import dev.omalauncher.R
@@ -181,8 +179,7 @@ internal fun FolderPanel(
     render: @Composable (HomeItem, Modifier, Boolean) -> Unit,
     carried: String? = null,
     selected: String? = null,
-    actions: @Composable (HomeItem) -> Unit = {},
-    onBar: (IntRect?) -> Unit = {},
+    actions: @Composable (HomeItem, Modifier) -> Unit = { _, _ -> },
     naming: Boolean = false,
     onName: (String) -> Unit = {},
     onNamed: () -> Unit = {},
@@ -283,22 +280,12 @@ internal fun FolderPanel(
         val sel = folder.apps.indexOfFirst { it.key == selected }
         if (sel >= 0) {
             val r = geometry.app(sel)
-            val barGap = with(density) { 8.dp.roundToPx() }
-            fun at(size: IntSize) =
-                IntOffset(
-                    r.left.coerceAtMost(p.right - size.width).coerceAtLeast(0),
-                    (p.top - size.height - barGap).takeIf { it >= 0 } ?: (p.bottom + barGap),
-                )
-            DisposableEffect(Unit) { onDispose { onBar(null) } }
-            Box(
+            actions(
+                folder.apps[sel],
                 Modifier
-                    .zIndex(1f)
-                    .layout { measurable, constraints ->
-                        val bar = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-                        layout(bar.width, bar.height) { bar.place(at(IntSize(bar.width, bar.height))) }
-                    }
-                    .onSizeChanged { onBar(IntRect(at(it), it)) },
-            ) { actions(folder.apps[sel]) }
+                    .offset { IntOffset(r.left, r.top) }
+                    .size(with(density) { r.width.toDp() }, with(density) { r.height.toDp() }),
+            )
         }
     }
     }

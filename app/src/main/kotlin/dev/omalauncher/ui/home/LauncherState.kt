@@ -78,6 +78,15 @@ class LauncherState {
 
     var closeFolder: () -> Unit = {}
 
+    /** Fork: opens a folder with its name being typed. */
+    var nameFolder: (String) -> Unit = {}
+
+    /** Fork: the tile whose long-press menu shows, and where it is (HoldMenu). */
+    internal var hold by mutableStateOf<Hold?>(null)
+
+    /** Fork: where home was last pressed, in the window; its own menu opens there. */
+    var pressedAt = androidx.compose.ui.geometry.Offset.Zero
+
     /** Compose animations need a composition's frame clock. */
     private var composeScope: CoroutineScope? = null
     private val scope get() = composeScope ?: CoroutineScope(Dispatchers.Main)

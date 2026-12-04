@@ -114,7 +114,7 @@ internal fun ShortcutRows(
 }
 
 @Composable
-private fun ShortcutIcon(s: OfferedShortcut) {
+internal fun ShortcutIcon(s: OfferedShortcut) {
     val size = 24.dp
     val mono = LauncherStyle.monochromeIcons
     val bmp = if (mono) s.mask else s.icon

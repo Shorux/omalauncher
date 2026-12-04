@@ -43,7 +43,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -61,12 +60,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
@@ -240,9 +237,13 @@ internal class Arrange {
 
     var naming by mutableStateOf(false)
 
-    var bar by mutableStateOf<IntRect?>(null)
-
     var holding by mutableStateOf(false)
+
+    /** Fork: held, but not moved yet: the menu shows right away, as on Pixel, and goes as the finger drags. */
+    var pressing by mutableStateOf(false)
+
+    /** Fork: the widget just resized keeps its frame without the menu over it, until it's tapped. */
+    var resized by mutableStateOf<String?>(null)
 
     fun drop() {
         carry = null
@@ -265,7 +266,7 @@ internal fun HomeGrid(
     locked: Boolean,
     onSelect: (String?) -> Unit,
     render: @Composable (HomeItem, Modifier, Boolean) -> Unit,
-    actions: @Composable (HomeItem) -> Unit,
+    actions: @Composable (HomeItem, Modifier) -> Unit,
     onLongPressEmpty: () -> Unit,
     onDoubleTap: (() -> Unit)?,
     feed: @Composable (Int) -> Unit,
@@ -403,6 +404,7 @@ internal fun HomeGrid(
                             }
                             if (!moved && (position - start).getDistance() > viewConfiguration.touchSlop) {
                                 moved = true
+                                arrange.pressing = false
                                 arrange.carry = Carry(item, from, cell, hold)
                             }
                             if (!moved) continue
@@ -635,7 +637,6 @@ internal fun HomeGrid(
                             val fg = FolderGeometry(size.width, g.height, g.cellW, g.cellH, g.gap, open.apps.size, this)
                             val hit = open.apps.indices.firstOrNull { fg.app(it).has(start) }
                             if (open.apps.any { it.key == sel }) {
-                                if (arrange.bar?.has(start) == true) return@awaitEachGesture
                                 down.consume()
                                 if (hit != null && open.apps[hit].key == sel) {
                                     arrange.holding = true
@@ -660,21 +661,23 @@ internal fun HomeGrid(
                             }
                             if (!awaitLongPress(down.id, start)) return@awaitEachGesture
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onSelect(open.apps[hit].key)
                             arrange.holding = true
+                            arrange.pressing = true
                             val moved =
                                 try {
                                     moveDrag(down.id, start, open.apps[hit], Cell(0, 0, 1, 1), folderPage, fg.app(hit), fg)
                                 } finally {
                                     arrange.holding = false
+                                    arrange.pressing = false
                                 }
-                            if (!moved) onSelect(open.apps[hit].key)
+                            if (moved) onSelect(null)
                             return@awaitEachGesture
                         }
 
                         val selSide = sideOf(sel, shown)
                         val selectedItem = shown.getOrNull(selSide)?.let { p -> placedOn(p, g).firstOrNull { it.first.key == sel } }
                         val selAt = g.local(start, selSide.coerceAtLeast(0))
-                        if (selectedItem != null && arrange.bar?.has(selAt) == true) return@awaitEachGesture
                         if (selectedItem != null) {
                             doubleTaps.reset()
                             down.consume()
@@ -686,6 +689,7 @@ internal fun HomeGrid(
                                 when {
                                     edges.any -> {
                                         val others = placed.filter { it.first.key != item.key }.map { it.second }
+                                        arrange.resized = item.key
                                         trackUntilUp(down.id) { position ->
                                             val minW = item.minSize.first.coerceAtMost(g.cols)
                                             val minH = item.minSize.second
@@ -699,7 +703,12 @@ internal fun HomeGrid(
                                         }
                                         layout.save()
                                     }
-                                    rect.has(selAt) -> moveDrag(down.id, start, item, cell, shown[selSide], g.screen(rect, selSide))
+                                    rect.has(selAt) ->
+                                        if (moveDrag(down.id, start, item, cell, shown[selSide], g.screen(rect, selSide)) || arrange.resized != item.key) {
+                                            onSelect(null)
+                                        } else {
+                                            arrange.resized = null
+                                        }
                                     else -> {
                                         onSelect(null)
                                         trackUntilUp(down.id)
@@ -740,13 +749,16 @@ internal fun HomeGrid(
                         doubleTaps.reset()
                         if (!awaitLongPress(down.id, start)) return@awaitEachGesture
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        arrange.resized = null
                         onSelect(hit.first.key)
                         arrange.holding = true
+                        arrange.pressing = true
                         val moved =
                             try {
                                 moveDrag(down.id, start, hit.first, hit.second, page, g.screen(g.rect(hit.first, hit.second), side))
                             } finally {
                                 arrange.holding = false
+                                arrange.pressing = false
                             }
                         if (moved) onSelect(null)
                     }
@@ -791,9 +803,8 @@ internal fun HomeGrid(
                     fg,
                     tile,
                     arrange.carry?.item?.key,
-                    selected = selected.takeIf { !arrange.holding },
+                    selected = selected.takeIf { !arrange.holding || arrange.pressing },
                     actions = actions,
-                    onBar = { arrange.bar = it },
                     naming = arrange.naming,
                     onName = { onRenameFolder(drawnFolder, it) },
                     onNamed = { arrange.naming = false },
@@ -878,7 +889,7 @@ private fun TiledPage(
     arrange: Arrange,
     selected: String?,
     render: @Composable (HomeItem, Modifier, Boolean) -> Unit,
-    actions: @Composable (HomeItem) -> Unit,
+    actions: @Composable (HomeItem, Modifier) -> Unit,
     onNoRoom: (HomeItem) -> Unit,
     feed: @Composable (Int) -> Unit,
     invite: @Composable () -> Unit,
@@ -889,8 +900,7 @@ private fun TiledPage(
     LaunchedEffect(items.map { it.key }, unplaced, grid.cols, grid.rows) {
         layout.place(items, grid.cols, grid.rows).forEach(onNoRoom)
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val pageWidth = constraints.maxWidth
+    Box(Modifier.fillMaxSize()) {
         // Fork: no outlined grid of cells while arranging, as on Pixel; the drop preview shows where a tile lands.
         if (isFacePage(page) && carried == null && items.isEmpty()) {
             feed(page)
@@ -959,28 +969,13 @@ private fun TiledPage(
                     )
                 }
             }
-            if (!arrange.holding) {
-                val barGap = with(density) { 8.dp.roundToPx() }
-                val inset = with(density) { 28.dp.roundToPx() }
-                fun at(size: IntSize): IntOffset {
-                    val above = r.top - size.height - barGap
-                    val below = r.bottom + barGap
-                    return when {
-                        above >= grid.pad.top -> IntOffset(r.left.coerceAtMost(pageWidth - grid.pad.right - size.width).coerceAtLeast(grid.pad.left), above)
-                        below + size.height <= grid.height - grid.pad.bottom + grid.gap -> IntOffset(r.left.coerceAtMost(pageWidth - grid.pad.right - size.width).coerceAtLeast(grid.pad.left), below)
-                        else -> IntOffset(r.center.x - size.width / 2, r.top + inset)
-                    }
-                }
-                DisposableEffect(Unit) { onDispose { arrange.bar = null } }
-                Box(
+            if ((!arrange.holding || arrange.pressing) && arrange.resized != sel.key) {
+                actions(
+                    sel,
                     Modifier
-                        .zIndex(3f)
-                        .layout { measurable, constraints ->
-                            val bar = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-                            layout(bar.width, bar.height) { bar.place(at(IntSize(bar.width, bar.height))) }
-                        }
-                        .onSizeChanged { arrange.bar = IntRect(at(it), it) },
-                ) { actions(sel) }
+                        .offset { IntOffset(r.left, r.top) }
+                        .size(with(density) { r.width.toDp() }, with(density) { r.height.toDp() }),
+                )
             }
         }
     }
