@@ -519,6 +519,8 @@ class ChatSession(
     var suggested by mutableStateOf<String?>(null)
         private set
 
+    private val saidQuietly get() = (items.lastOrNull { it is ChatItem.Reply || it is ChatItem.User } as? ChatItem.Reply)?.text?.trimStart()?.startsWith(ChatPlan.QUIET) == true
+
     private fun suggest(words: String?) {
         suggested = words
         val id = id ?: return
@@ -1534,7 +1536,8 @@ class ChatSession(
                     refusedFor = it.optString("rateLimitType")
                 }
             "result" -> done(ev)
-            "prompt_suggestion" -> ev.optString("suggestion").trim().takeIf { it.isNotEmpty() && !busy }?.let(::suggest)
+            // After what the user needs to do nothing about, there's nothing for them to say.
+            "prompt_suggestion" -> ev.optString("suggestion").trim().takeIf { it.isNotEmpty() && !busy && !saidQuietly }?.let(::suggest)
             "control_request" -> ask(ev)
             "control_response" ->
                 ev.optJSONObject("response")?.let { r ->
@@ -2010,7 +2013,8 @@ class ChatSession(
                 "/sdcard/Documents or /sdcard/Pictures. When something you left in the background ends and the user needs to know or do nothing because of it, begin that " +
                 "message with ${ChatPlan.QUIET}: they then get no notification. When you need the user to pick between a few clear choices, " +
                 "ask with the AskUserQuestion tool where you have it, your recommendation first, and multiSelect when several may go together: they tap an answer instead of typing it. " +
-                "Ask open questions in plain text. " + ChatPlan.HOW
+                "Ask open questions in plain text. When you're to predict what the user types next, predict only an answer you need or a wish of theirs: " +
+                "nothing while they just wait for you, and nothing you could do without being told. " + ChatPlan.HOW
     }
 }
 

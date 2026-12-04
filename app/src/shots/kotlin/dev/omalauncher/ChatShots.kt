@@ -1856,6 +1856,11 @@ open class ChatShots {
 
         fun suggest(words: String) = s.read(JSONObject().put("type", "prompt_suggestion").put("suggestion", words))
         assertTrue("--prompt-suggestions" in s.command())
+        // Nothing to say to what's only told by the way.
+        s.items.add(ChatItem.Reply(-50, "${ChatPlan.QUIET} Проверка прошла."))
+        suggest("Выпусти обновление")
+        assertNull(s.suggested)
+        s.items.removeAt(s.items.lastIndex)
         suggest("Теперь подними влажность")
         shot("64-suggested") { App() }
 
