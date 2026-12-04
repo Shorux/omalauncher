@@ -180,15 +180,12 @@ internal fun SettingsScreen(
                                     runCatching { context.startActivity(Intent(ACTION_APP_NOTIFICATION_SETTINGS).putExtra(EXTRA_APP_PACKAGE, app)) }
                                 }
                             }
-                        Page.Claude -> {
-                            SheetHeading(stringResource(R.string.chat_set_limits))
-                            Group { PlanLimits(store) }
+                        Page.Claude ->
                             Group {
                                 Switch(stringResource(R.string.chat_set_net), store.goesOnByNet, stringResource(R.string.chat_set_net_about)) { store.goesOnByNet = it }
                                 Action(stringResource(R.string.chat_set_rules), about = stringResource(R.string.chat_set_rules_about)) { scope.launch { openFile(withContext(Dispatchers.IO) { store.claudeHas.rules() }) } }
                                 Action(stringResource(R.string.chat_set_account), about = account?.let { stringResource(R.string.chat_set_account_again, it) } ?: stringResource(R.string.chat_login), onClick = login)
                             }
-                        }
                         Page.Kept ->
                             Group {
                                 val some = listOf(ChatHeld.USUAL_DAYS to stringResource(R.string.chat_set_days, ChatHeld.USUAL_DAYS), 365 to stringResource(R.string.chat_set_year), ChatHeld.ALWAYS_DAYS to stringResource(R.string.chat_thoughts_always))

@@ -74,7 +74,12 @@ internal fun Limits(
     onDismiss: () -> Unit,
 ) = Sheet(stringResource(R.string.chat_limits), onDismiss) {
     LaunchedEffect(session) { session.measure() }
-    PlanLimits(store)
+    val limits = limitsNow(store)
+    for (limit in limits) {
+        val reset = if (limit.resetsAt > 0) DateUtils.getRelativeTimeSpanString(limit.resetsAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString().replaceFirstChar { it.lowercase() } else ""
+        Meter(stringResource(limit.label), stringResource(R.string.chat_limit_value, limit.percent, reset), limit.percent)
+    }
+    if (limits.isEmpty()) Meaning(stringResource(R.string.chat_limits_later))
 }
 
 /** How full this chat is, and what to do about it. The plan's limits are all chats' and have their own sheet. */
@@ -102,16 +107,6 @@ internal fun ContextSheet(
         full >= FILLING -> Pill(stringResource(R.string.chat_compact), Modifier.fillMaxWidth().padding(top = 6.dp), filled = true, onClick = compact)
         else -> Action(stringResource(R.string.chat_compact), icon = ChatIcons.Compress, onClick = compact)
     }
-}
-
-@Composable
-internal fun PlanLimits(store: ChatStore) {
-    val limits = limitsNow(store)
-    for (limit in limits) {
-        val reset = if (limit.resetsAt > 0) DateUtils.getRelativeTimeSpanString(limit.resetsAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString().replaceFirstChar { it.lowercase() } else ""
-        Meter(stringResource(limit.label), stringResource(R.string.chat_limit_value, limit.percent, reset), limit.percent)
-    }
-    if (limits.isEmpty()) Meaning(stringResource(R.string.chat_limits_later))
 }
 
 private const val FILLING = 60

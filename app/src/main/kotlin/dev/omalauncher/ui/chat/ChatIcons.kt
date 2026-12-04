@@ -50,7 +50,6 @@ internal object ChatIcons {
     val Letters by lazy { icon("letters", "M9,4v3h5v12h3V7h5V4H9zM3,12h3v7h3v-7h3V9H3V12z") }
     val Person by lazy { icon("person", "M12,12c2.21,0 4,-1.79 4,-4s-1.79,-4 -4,-4 -4,1.79 -4,4 1.79,4 4,4zM12,14c-2.67,0 -8,1.34 -8,4v2h16v-2c0,-2.66 -5.33,-4 -8,-4z") }
     val Storage by lazy { icon("storage", "M2,20h20v-4H2v4zM4,17h2v2H4v-2zM2,4v4h20V4H2zM6,7H4V5h2v2zM2,14h20v-4H2v4zM4,11h2v2H4v-2z") }
-    val Shield by lazy { icon("shield", "M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12V5L12,1z") }
     val Gear by lazy {
         icon(
             "gear",
@@ -84,5 +83,4 @@ internal object ChatIcons {
     val Play by lazy { icon("play", "M8,5v14l11,-7z") }
     val Delete by lazy { icon("delete", "M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z") }
     val Compress by lazy { icon("compress", "M8,19h3v3h2v-3h3l-4,-4 -4,4zM16,5h-3V2h-2v3H8l4,4 4,-4zM4,11v2h16v-2H4z") }
-    val Tune by lazy { icon("tune", "M3,17v2h6v-2H3zM3,5v2h10V5H3zM13,21v-2h8v-2h-8v-2h-2v6h2zM7,9v2H3v2h4v2h2V9H7zM21,13v-2H11v2h10zM15,9h2V7h4V5h-4V3h-2v6z") }
 }

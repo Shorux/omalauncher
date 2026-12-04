@@ -121,7 +121,7 @@ internal fun Conversation(
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground) { store.show(null) }
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = stringResource(R.string.chat_details), role = Role.Button) { details = true }.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(enabled = session.id != null, onClickLabel = stringResource(R.string.chat_details), role = Role.Button) { details = true }.padding(horizontal = 8.dp, vertical = 4.dp)) {
                     BasicText(session.title.ifEmpty { stringResource(R.string.chat_new) }, style = Sans.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val offline = store.net.absent && !session.busyElsewhere
                     val full = if (session.context100 >= 0) " · " + stringResource(R.string.chat_context_short, session.context100) else ""
@@ -180,12 +180,7 @@ internal fun Conversation(
         filesBack?.let { FilesBack(session, it) { filesBack = null } }
         if (details) {
             Details(
-                store,
                 session,
-                onOptions = {
-                    details = false
-                    options = it
-                },
                 onContext = {
                     details = false
                     context = true
@@ -544,24 +539,18 @@ private fun Working(session: ChatSession) {
 private fun namedAbove(session: ChatSession) =
     (session.items.lastOrNull() as? ChatItem.Tools)?.let { last -> !last.ofAgents || last.steps.any { it.result == null && session.atWork(it) } } == true && !session.stopping && !session.retrying && session.doing != ChatDoing.Compacting
 
-/** What this chat is: how Claude works in it, how full it is, where, and what it changed. What's done with it is in [ChatMenu]. */
+/** What this chat is: how full it is, what it changed and where. How Claude works in it is under the field, and only there. What's done with it is in [ChatMenu]. */
 @Composable
 internal fun Details(
-    store: ChatStore,
     session: ChatSession,
-    onOptions: (OptionsOf) -> Unit,
     onContext: () -> Unit,
     onChanges: () -> Unit,
     onDismiss: () -> Unit,
 ) = Sheet(session.title.ifEmpty { stringResource(R.string.chat_new) }, onDismiss) {
     val openFolder = LocalOpenFolder.current
-    Action(stringResource(R.string.chat_options_model), icon = ChatIcons.Tune, about = listOfNotNull(store.modelName(session.model), session.effort?.let { stringResource(R.string.chat_set_effort, effortName(it).lowercase()) }).joinToString(", ")) { onOptions(OptionsOf.Model) }
-    Action(stringResource(R.string.chat_options_mode), icon = ChatIcons.Shield, about = stringResource(session.mode.label)) { onOptions(OptionsOf.Mode) }
-    if (session.id != null) {
-        val full = session.context100
-        Action(stringResource(R.string.chat_context), icon = ChatIcons.Compress, about = if (full < 0) stringResource(R.string.chat_context_unknown) else stringResource(R.string.chat_context_value, session.contextTokens / 1000, full), onClick = onContext)
-        Action(stringResource(R.string.chat_changes), icon = ChatIcons.Changes, about = stringResource(R.string.chat_changes_about), onClick = onChanges)
-    }
+    val full = session.context100
+    Action(stringResource(R.string.chat_context), icon = ChatIcons.Compress, about = if (full < 0) stringResource(R.string.chat_context_unknown) else stringResource(R.string.chat_context_value, session.contextTokens / 1000, full), onClick = onContext)
+    Action(stringResource(R.string.chat_changes), icon = ChatIcons.Changes, about = stringResource(R.string.chat_changes_about), onClick = onChanges)
     Action(stringResource(R.string.chat_folder), icon = ChatIcons.Folder, about = folderName(session.cwd)) { openFolder(session.cwd) }
 }
 

@@ -536,7 +536,6 @@
     <string name="chat_set_from_about">The app “Claude chat” is still to be set up</string>
     <string name="chat_set_sound">Sound and display</string>
     <string name="chat_set_sound_about">In Android’s settings</string>
-    <string name="chat_set_limits">Limits</string>
     <string name="chat_set_rules">Rules for all chats</string>
     <string name="chat_set_rules_about">What Claude always remembers and keeps to</string>
     <string name="chat_set_account">Account</string>
@@ -556,7 +555,7 @@
     <string name="chat_set_writing_about">What to say, ready requests, pause</string>
     <string name="chat_set_notices_about">What to tell of, sound</string>
     <string name="chat_set_claude">Claude</string>
-    <string name="chat_set_claude_about">Limits, lost connection, rules, account</string>
+    <string name="chat_set_claude_about">Lost connection, rules for all chats, account</string>
     <string name="chat_set_kept_about">How long chats are kept, space used</string>
     <string name="chat_set_room_chats">Chats take</string>
     <string name="chat_set_room_files">Attachments</string>

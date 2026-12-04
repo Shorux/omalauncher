@@ -552,7 +552,6 @@
     <string name="chat_set_from_about">Осталось настроить приложение «Чат Claude»</string>
     <string name="chat_set_sound">Звук и показ</string>
     <string name="chat_set_sound_about">В настройках Android</string>
-    <string name="chat_set_limits">Лимиты</string>
     <string name="chat_set_rules">Правила для всех чатов</string>
     <string name="chat_set_rules_about">Что Claude помнит и соблюдает всегда</string>
     <string name="chat_set_account">Аккаунт</string>
@@ -572,7 +571,7 @@
     <string name="chat_set_writing_about">Что ответить, готовые просьбы, пауза</string>
     <string name="chat_set_notices_about">О чём сообщать, звук</string>
     <string name="chat_set_claude">Claude</string>
-    <string name="chat_set_claude_about">Лимиты, обрывы сети, правила, аккаунт</string>
+    <string name="chat_set_claude_about">Обрывы сети, общие правила, аккаунт</string>
     <string name="chat_set_kept_about">Сколько хранить чаты, сколько занято</string>
     <string name="chat_set_room_chats">Занимают чаты</string>
     <string name="chat_set_room_files">Вложения</string>

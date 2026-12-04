@@ -1951,7 +1951,7 @@ open class ChatShots {
             assertFalse(store.tellsAnswers)
             screen.picture("178-settings-notices")
             screen.back()
-            screen.press("Лимиты, обрывы сети")
+            screen.press("Обрывы сети, общие правила")
             settle { screen.pass(2); screen.has("name@example.com") }
             screen.picture("178-settings-claude")
             screen.back()
@@ -2546,7 +2546,7 @@ open class ChatShots {
         val item = s.items.filterIsInstance<ChatItem.User>().first()
         shot("50-big-chat") { App() }
         shot("51-big-limits") { Over { Limits(store, s) {} } }
-        shot("52-big-details") { Over { Details(store, s, {}, {}, {}) {} } }
+        shot("52-big-details") { Over { Details(s, {}, {}) {} } }
         shot("53-big-changes") { Over { Changes(store, s, item.uuid) {} } }
         shot("54-big-plan") { Over { PlanSheet(store, ChatPlan("morning", "Утренняя сводка", "Собери утреннюю сводку", days = emptySet())) {} } }
         shot("55-big-message") { Over { MessageMenu(s, item, {}, {}, {}, {}) {} } }
@@ -2581,7 +2581,7 @@ open class ChatShots {
         // The bottom of what's longer than the screen.
         org.robolectric.RuntimeEnvironment.setQualifiers("+w320dp-h1500dp")
         shot("58-big-plan-whole") { Over { PlanSheet(store, ChatPlan("morning", "Утренняя сводка", "Собери утреннюю сводку", days = emptySet())) {} } }
-        shot("59-big-details-whole") { Over { Details(store, w, {}, {}, {}) {} } }
+        shot("59-big-details-whole") { Over { Details(w, {}, {}) {} } }
     }
 
     /** What's written, how it's seen while it is, and what goes with it. */
