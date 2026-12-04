@@ -452,7 +452,7 @@ internal fun PictureScreen(
                         withTransform({
                             translate(room.center.x - image.width * fills / 2, if (image.height > image.width) room.top else room.center.y - image.height * fills / 2)
                             scale(fills, fills, Offset.Zero)
-                        }) { drawImage(image, Offset.Zero, filterQuality = FilterQuality.Medium) }
+                        }) { drawImage(image, dstSize = IntSize(image.width, image.height), filterQuality = FilterQuality.Medium) }
                     }
                 }
             },

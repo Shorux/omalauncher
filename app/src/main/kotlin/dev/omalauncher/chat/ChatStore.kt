@@ -422,10 +422,10 @@ class ChatStore(
     @WorkerThread
     fun place(guestPath: String): File? = proot.guestFile(guestPath)
 
-    @WorkerThread
     /** Fork: beside what's shared, so that these can be, too. */
     internal val seen = ChatSeen(File(context.cacheDir, "share/seen"))
 
+    @WorkerThread
     fun file(guestPath: String): File? = (if (guestPath.startsWith(ChatSeen.SEEN)) seen.file(guestPath) else proot.guestFile(guestPath))?.takeIf { it.isFile }
 
     private var savedThoughts by mutableStateOf(
