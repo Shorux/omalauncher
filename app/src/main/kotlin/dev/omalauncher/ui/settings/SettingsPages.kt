@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.settings
 
+import dev.omalauncher.widgets.AgentCommand
 import dev.omalauncher.widgets.lang.OwlKind
 import dev.omalauncher.widgets.checkSecretsCommand
 import dev.omalauncher.widgets.publishWidgetCommand
@@ -97,10 +98,10 @@ private fun SettingsPage(
 
     fun agent(
         title: String,
-        command: (String) -> String,
+        command: (String) -> AgentCommand,
     ) {
         val agent = runtime.agents.default ?: return stack.push(SettingsPage.Agents)
-        runtime.terminal(command(agent.bin), title, agent)
+        runtime.ask(agent, title, command(agent.bin))
     }
 
     when (page) {
@@ -153,7 +154,8 @@ private fun SettingsPage(
                     onDismiss = close,
                     onOpen = { agent ->
                         close()
-                        runtime.terminal(agent.command, agent.name, agent)
+                        // Fork: in the chat, where it can be spoken to there.
+                        if (runtime.chatWho(agent) != null) runtime.openChat() else runtime.terminal(agent.command, agent.name, agent)
                     },
                 )
             }

@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.home
 
+import dev.omalauncher.widgets.AgentCommand
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -90,7 +91,7 @@ fun HomeMenu(
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp, top = 10.dp)) {
                 BasicText(createWithLabel(agent?.name), style = Mono.copy(fontSize = TextSize.Item))
                 FlowRow(Modifier.offset(x = (-8).dp)) {
-                    val kinds: List<Triple<Int, String, (String) -> String>> =
+                    val kinds: List<Triple<Int, String, (String) -> AgentCommand>> =
                         listOf(
                             Triple(R.string.home_create_widget, "widget") { newOwlCommand(it, OwlKind.Widget) },
                             Triple(R.string.home_create_app, "app") { newOwlCommand(it, OwlKind.App) },

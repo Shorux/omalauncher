@@ -45,6 +45,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -178,7 +179,7 @@ class ChatStore(
     var newFolder by Kept<String?>(prefs.getString(NEW_FOLDER, null), ::renew) { putString(NEW_FOLDER, it) }
 
     /** One that's opened and not begun is still new. */
-    private fun renew() = open.filter { it.unused }.forEach { it.beginAs(optionsOf(null, it.who), home()) }
+    private fun renew() = open.filter { it.unused && it.topic == null }.forEach { it.beginAs(optionsOf(null, it.who), home()) }
 
     internal val claudeHas = ChatHeld(proot, File(context.noBackupFilesDir, "chat-undo"))
 
@@ -216,10 +217,25 @@ class ChatStore(
     var hasCodex by mutableStateOf(false)
         private set
 
+    /** As far as it's known: installed by the launcher, or by its own installer or npm. */
+    var hasClaude by mutableStateOf(true)
+        private set
+
+    /** Their files are links to places in Linux, which aren't there as Android sees it. */
+    private fun claudeThere() = CLAUDE.any { Files.exists(File(proot.rootfs, it).toPath(), LinkOption.NOFOLLOW_LINKS) }
+
+    internal fun codexThere() = File(proot.rootfs, "root/.codex/auth.json").isFile && File(proot.rootfs, "usr/bin/python3").exists()
+
     @WorkerThread
-    private fun lookForCodex() {
-        val there = File(proot.rootfs, "root/.codex/auth.json").isFile && File(proot.rootfs, "usr/bin/python3").exists()
-        if (there != hasCodex) main.post { hasCodex = there }
+    private fun lookForAgents() {
+        val codex = codexThere()
+        val claude = claudeThere()
+        if (codex != hasCodex || claude != hasClaude) {
+            main.post {
+                hasCodex = codex
+                hasClaude = claude
+            }
+        }
     }
 
     private var askedCodexAt = 0L
@@ -314,12 +330,27 @@ class ChatStore(
     fun beginWith(
         text: String,
         folder: String?,
+        who: ChatWho = ChatWho.Claude,
+    ) = beginOn(ChatTopic(folder = folder), who, text)
+
+    /** A new chat for [topic]: with [text] or its own words it begins at once, without any the user is to write them. */
+    fun beginOn(
+        topic: ChatTopic,
+        who: ChatWho = ChatWho.Claude,
+        text: String? = topic.words?.let { context.getString(it, topic.name) },
     ) {
-        val at = folder?.takeIf { proot.guestFile(it)?.isDirectory == true } ?: home()
-        val session = ChatSession(context, proot, null, "", at, this)
+        val at = topic.folder?.takeIf { proot.guestFile(it)?.isDirectory == true } ?: home()
+        val session = ChatSession(context, proot, null, "", at, this, topic = topic)
+        val usual = optionsOf(null, who)
+        session.beginAs(if (topic.readOnly) Options(ChatMode.Plan, usual.model, usual.effort, who) else usual, at)
         open += session
         show(session)
-        session.sendWords(text)
+        if (text != null) {
+            session.sendWords(withFiles(text, topic.files))
+        } else {
+            session.files += topic.files
+            session.toWrite = true
+        }
     }
 
     /** Says [text] in the chat [id] without showing it. [hush]: its answer is read elsewhere and needs no notification. */
@@ -355,10 +386,13 @@ class ChatStore(
         val options = listOf(session.mode.flag, session.model.orEmpty(), session.effort.orEmpty(), session.who.name).joinToString("|")
         prefs.edit {
             // A task's own aren't what the user chose last.
-            if (session.plan == null) putString(if (session.who == ChatWho.Claude) OPTIONS else OPTIONS_WITH + session.who.name, options)
+            if (session.plan == null && session.topic?.readOnly != true) putString(if (session.who == ChatWho.Claude) OPTIONS else OPTIONS_WITH + session.who.name, options)
             session.id?.let { putString(OPTIONS + it, options) }
+            session.about?.let { about -> session.id?.let { putString(ABOUT + it, about) } }
         }
     }
+
+    internal fun aboutOf(id: String) = prefs.getString(ABOUT + id, null)
 
     fun modelName(
         model: String?,
@@ -591,6 +625,7 @@ class ChatStore(
         net.drop(id)
         face.forget(id)
         name.forget(id)
+        prefs.edit { remove(ABOUT + id) }
         files.execute {
             closeElsewhere(id)
             runCatching { erase(id) }.onFailure { Log.w(TAG, "can't delete the chat", it) }
@@ -965,7 +1000,7 @@ class ChatStore(
         keepDrafts()
         current = session
         // A new chat nothing was written in isn't kept.
-        open.removeAll { it !== session && (it.unused || it.unsent || it.atRest) && it.draft.text.isBlank() && it.files.isEmpty() }
+        open.removeAll { it !== session && (it.unused || it.unsent || it.atRest) && it.draft.text.isBlank() && (it.files.isEmpty() || it.untouched) }
         session?.let(::seen)
     }
 
@@ -981,7 +1016,7 @@ class ChatStore(
     /** The one begun and left without sending is still there. */
     fun openNew(who: ChatWho? = null): ChatSession {
         val session =
-            open.firstOrNull { it.unused }
+            open.firstOrNull { it.unused && it.topic == null }
                 ?: ChatSession(context, proot, null, "", home(), this).also {
                     // Once the launcher has begun, those words are another new chat's, as long as that's here.
                     val free = !tookNew || open.none(::unwritten)
@@ -1025,7 +1060,7 @@ class ChatStore(
     }
 
     /** Nothing of it is in a transcript: its words are in the new chat's field once the launcher begins anew. */
-    private fun unwritten(s: ChatSession) = s.beginning || s.id == null && !s.unsent && s.plan == null
+    private fun unwritten(s: ChatSession) = s.beginning || s.id == null && !s.unsent && s.plan == null && !s.untouched
 
     internal fun home() = newFolder?.takeIf { proot.guestFile(it)?.isDirectory == true } ?: usualHome()
 
@@ -1211,7 +1246,7 @@ class ChatStore(
 
     fun refresh(then: () -> Unit = {}) {
         files.execute {
-            lookForCodex()
+            lookForAgents()
             // A chat that moved to another folder has a transcript in each, the newest with all of it.
             val held = runCatching { pinsFile.readLines().filter { it.isNotBlank() }.toSet() }.getOrNull()
             val all = transcripts().sortedByDescending { it.lastModified() }.distinctBy { it.name }
@@ -1690,6 +1725,7 @@ class ChatStore(
         const val ONE_BY_ONE_MS = 2_000L
         const val WORKING = "working"
         const val OPTIONS = "options:"
+        const val ABOUT = "about:"
         const val LIMITS = "limits"
 
         /** Before a name of the same kept for Claude. */
@@ -1723,6 +1759,8 @@ class ChatStore(
 
         /** Chats Android's share sheet is told of. */
         const val SHARED = 5
+        val CLAUDE = listOf("root/.local/share/mise/shims/claude", "root/.local/bin/claude", "usr/local/bin/claude", "usr/bin/claude")
+
         const val WORK_DIR = "${Proot.GUEST_HOME}/claude"
         const val MAX_CHATS = 80
 

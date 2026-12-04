@@ -5,4 +5,19 @@
     <string name="fork_widgets_title">Виджеты</string>
     <string name="fork_widget_unavailable">виджет недоступен</string>
     <string name="fork_widgets_search">поиск виджетов</string>
+    <string name="fork_files_ask">спросить в чате</string>
+    <string name="fork_files_chat">чат в этой папке</string>
+    <string name="fork_topic_new_widget">Новый виджет</string>
+    <string name="fork_topic_new_face">Новая страница</string>
+    <string name="fork_topic_new_app">Новое приложение</string>
+    <string name="fork_topic_new_panel">Новая панель</string>
+    <string name="fork_topic_new_note">Опиши своими словами, что показывать и что должно происходить по нажатию. Чего не хватит, Claude спросит.</string>
+    <string name="fork_topic_new_hint">Что сделать?</string>
+    <string name="fork_topic_edit">Изменить «%s»</string>
+    <string name="fork_topic_edit_note">Файл уже приложен. Опиши своими словами, что сделать иначе: изменения видны на экране через пару секунд.</string>
+    <string name="fork_topic_edit_hint">Что изменить?</string>
+    <string name="fork_topic_fix">Почини «%s»: не ставится то, что ему нужно.</string>
+    <string name="fork_topic_publish">Опубликуй «%s» в магазине виджетов.</string>
+    <string name="fork_topic_check">Проверь «%s», прежде чем я им поделюсь: нет ли внутри личного.</string>
+    <string name="fork_topic_review">Мне прислали виджет. Проверь, можно ли его добавлять.</string>
 </resources>

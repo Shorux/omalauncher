@@ -5,4 +5,19 @@
     <string name="fork_widgets_title">Widgets</string>
     <string name="fork_widget_unavailable">widget unavailable</string>
     <string name="fork_widgets_search">search widgets</string>
+    <string name="fork_files_ask">ask in the chat</string>
+    <string name="fork_files_chat">chat in this folder</string>
+    <string name="fork_topic_new_widget">New widget</string>
+    <string name="fork_topic_new_face">New page</string>
+    <string name="fork_topic_new_app">New app</string>
+    <string name="fork_topic_new_panel">New panel</string>
+    <string name="fork_topic_new_note">Say in your own words what it shows and what a tap does. Claude asks for what\'s missing.</string>
+    <string name="fork_topic_new_hint">What shall it be?</string>
+    <string name="fork_topic_edit">Change “%s”</string>
+    <string name="fork_topic_edit_note">Its file is attached. Say in your own words what to do differently: changes are on the screen in a few seconds.</string>
+    <string name="fork_topic_edit_hint">What to change?</string>
+    <string name="fork_topic_fix">Fix “%s”: what it needs doesn\'t install.</string>
+    <string name="fork_topic_publish">Publish “%s” in the widget store.</string>
+    <string name="fork_topic_check">Check “%s” before I share it: is there anything personal in it?</string>
+    <string name="fork_topic_review">Someone sent me a widget. Check whether it\'s safe to add.</string>
 </resources>

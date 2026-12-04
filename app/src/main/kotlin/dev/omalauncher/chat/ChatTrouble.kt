@@ -14,21 +14,25 @@ internal enum class ChatTrouble(
     Busy(R.string.chat_trouble_busy),
     Full(R.string.chat_trouble_full),
     Big(R.string.chat_trouble_big),
+    Missing(R.string.chat_trouble_missing),
     ;
 
     /** It passes with the connection. */
     val ofNet get() = this == Lost || this == Net
 
     /** Going on from here comes to the same. */
-    val stays get() = this == Login || this == Full || this == Big
+    val stays get() = this == Login || this == Full || this == Big || this == Missing
 
     companion object {
         private val NET = Regex("Can't reach|Unable to connect|[Cc]onnection|timed out|\\((ENOTFOUND|ECONN|ETIMEDOUT|EAI_AGAIN|ENET|EHOST)")
+
+        private val MISSING = Regex("^\\S+: .*\\bclaude: (command )?not found")
 
         /** Null for what's best told as it is. The words are the same in the stream and in a transcript. */
         fun of(said: String): ChatTrouble? =
             when {
                 "run /login" in said || said.startsWith("Failed to authenticate. API Error: 401") || said.startsWith("Codex: not logged in") -> Login
+                MISSING.containsMatchIn(said) -> Missing
                 said.startsWith("Prompt is too long") -> Full
                 said.startsWith("Request too large") -> Big
                 !said.startsWith("API Error: ") -> null

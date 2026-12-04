@@ -183,6 +183,8 @@ internal fun SelectionBar(
     onShare: (() -> Unit)?,
     onOpenWith: (() -> Unit)?,
     onEdit: (() -> Unit)?,
+    /** Fork: in the chat. */
+    onAsk: (() -> Unit)?,
 ) {
     var menu by remember { mutableStateOf(false) }
     BottomBar(modifier) {
@@ -198,6 +200,7 @@ internal fun SelectionBar(
                         stringResource(R.string.files_select_all) to onSelectAll,
                         onRename?.let { stringResource(R.string.files_rename) to it },
                         onEdit?.let { stringResource(R.string.files_edit) to it },
+                        onAsk?.let { stringResource(R.string.fork_files_ask) to it },
                         onOpenWith?.let { stringResource(R.string.files_open_with) to it },
                         onShare?.let { stringResource(R.string.files_share) to it },
                     ),

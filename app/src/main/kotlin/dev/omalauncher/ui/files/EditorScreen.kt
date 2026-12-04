@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.files
 
+import dev.omalauncher.chat.ChatTopic
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -271,6 +272,10 @@ private fun EditorBody(
                                         prefs.wrap = wrap
                                     },
                                     stringResource(R.string.editor_show_in_files) to { runtime.openFiles(fs.parent(path)) },
+                                    // Fork: in the chat.
+                                    stringResource(R.string.fork_files_ask) to {
+                                        scope.launch { if (!dirty || save()) runtime.chatOn(ChatTopic(files = listOf(path))) }
+                                    },
                                     stringResource(R.string.editor_open_in_micro) to {
                                         scope.launch {
                                             if (!dirty || save()) {

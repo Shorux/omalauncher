@@ -1,5 +1,6 @@
 package dev.omalauncher
 
+import dev.omalauncher.chat.ChatTopic
 import dev.omalauncher.chat.ChatWho
 import android.content.Context
 import android.content.Intent
@@ -12,6 +13,8 @@ import dev.omalauncher.ui.settings.SettingsPage
 class ChatActivity : InstantActivity() {
     override fun create(savedInstanceState: Bundle?) {
         if (!runtime.bootstrap.wanted) {
+            // Called from another app: it's told what's missing rather than nothing.
+            if (intent.action in OUTSIDE) runtime.openSettings(SettingsPage.Linux)
             finishAndRemoveTask()
             return
         }
@@ -25,7 +28,7 @@ class ChatActivity : InstantActivity() {
         // Android brings it back from Recents with the intent it was first opened with.
         val again = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!again) open(intent)
-        setInstantContent { ChatScreen(runtime.chats, onEdit = { runtime.edit(it) }, onFolder = { runtime.openFiles(it) }, onLogin = { if (it == ChatWho.Codex) runtime.terminal("codex login", "Codex") else runtime.terminal("claude /login", "Claude") }, onExit = ::backInstantly) }
+        setInstantContent { ChatScreen(runtime.chats, onEdit = { runtime.edit(it) }, onFolder = { runtime.openFiles(it) }, onLogin = { if (it == ChatWho.Codex) runtime.terminal("codex login", "Codex") else runtime.terminal("claude /login", "Claude") }, onExit = ::backInstantly, onInstall = { runtime.openSettings(SettingsPage.Agents) }) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -34,6 +37,9 @@ class ChatActivity : InstantActivity() {
     }
 
     private fun open(intent: Intent) {
+        // The phone's assistant, where the user chose the launcher for it.
+        if (intent.action == Intent.ACTION_ASSIST) return runtime.chats.beginOn(ChatTopic(), runtime.chatWho(runtime.agents.default) ?: ChatWho.Claude)
+        if (intent.action == Intent.ACTION_PROCESS_TEXT) return runtime.chats.receive(emptyList(), intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty(), null, keep = this)
         if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
             // Another app's extras fail to read when it put a class of its own in them.
             val uris = runCatching { ShareInActivity.sharedUris(intent) }.getOrDefault(emptyList())
@@ -58,6 +64,8 @@ class ChatActivity : InstantActivity() {
     }
 
     companion object {
+        private val OUTSIDE = setOf(Intent.ACTION_ASSIST, Intent.ACTION_PROCESS_TEXT, Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)
+
         private const val EXTRA_ID = "id"
         private const val EXTRA_GO_ON = "goOn"
         private const val EXTRA_FILE = "file"

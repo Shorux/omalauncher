@@ -112,6 +112,9 @@ internal val LocalOpenFolder = staticCompositionLocalOf<(String) -> Unit> { {} }
 
 internal val LocalLogin = staticCompositionLocalOf<(ChatWho) -> Unit> { {} }
 
+/** Where Claude Code is installed. */
+internal val LocalInstall = staticCompositionLocalOf<() -> Unit> { {} }
+
 /**
  * Fork: chats with Claude Code. What it looks like follows Orca's mobile chat (MIT): replies on the page itself, the
  * user's words in a bubble, thoughts and tool calls folded into a card, and what Claude asks in place of the message field.
@@ -123,6 +126,7 @@ fun ChatScreen(
     onFolder: (String) -> Unit,
     onLogin: (ChatWho) -> Unit,
     onExit: () -> Unit,
+    onInstall: () -> Unit = {},
 ) {
     var pictures by remember { mutableStateOf<ShownPictures?>(null) }
     val showPictures: (ShownPictures) -> Unit = remember { { pictures = it } }
@@ -177,7 +181,7 @@ fun ChatScreen(
     }
     val accent = Palette.accent
     val chosen = remember(accent) { TextSelectionColors(accent, accent.copy(alpha = 0.4f)) }
-    CompositionLocalProvider(LocalTextSelectionColors provides chosen, LocalStore provides store, LocalOpenFile provides openFile, LocalShowPictures provides showPictures, LocalLogin provides onLogin, LocalOpenSettings provides openSettings, LocalOpenFolder provides onFolder, LocalDensity provides Density(density.density, density.fontScale * store.textScale)) {
+    CompositionLocalProvider(LocalTextSelectionColors provides chosen, LocalStore provides store, LocalOpenFile provides openFile, LocalShowPictures provides showPictures, LocalLogin provides onLogin, LocalInstall provides onInstall, LocalOpenSettings provides openSettings, LocalOpenFolder provides onFolder, LocalDensity provides Density(density.density, density.fontScale * store.textScale)) {
         Box(Modifier.fillMaxSize().background(Palette.background)) {
             AnimatedContent(
                 session ?: if (plans) Plans else null,

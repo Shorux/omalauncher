@@ -177,7 +177,16 @@ class ChatSession(
     private val store: ChatStore,
     /** The scheduled task it was begun by. */
     val plan: ChatPlan? = null,
+    /** What it was begun for elsewhere in the launcher. */
+    val topic: ChatTopic? = null,
 ) {
+    /** What Claude is told of that, for as long as there's the chat. */
+    internal var about = topic?.about ?: id?.let(store::aboutOf)
+        private set
+
+    /** Its field is to be ready for words as soon as it's seen. */
+    internal var toWrite = false
+
     /** Can change until the chat begins. */
     var cwd by mutableStateOf(cwd)
 
@@ -406,6 +415,9 @@ class ChatSession(
     /** A new chat nothing was sent in yet. */
     val unused get() = id == null && process == null && items.isEmpty()
 
+    /** Begun for a topic, and nothing written to it: the files in its field aren't the user's. */
+    internal val untouched get() = topic != null && unused && draft.text.isBlank() && files.toList() == topic.files
+
     /** The chat it begins from, until it has a transcript of its own: a copy of that one's as far as it goes. */
     private var from: String? = null
 
@@ -429,6 +441,7 @@ class ChatSession(
         val end = if (i >= 0 && at is ChatItem.User) i else if (i < 0) old.items.size else (i + 1 until old.items.size).firstOrNull { old.items[it] is ChatItem.User || old.items[it] is ChatItem.Woke } ?: old.items.size
         val after = old.lastBefore(end)
         from = old.id ?: old.from
+        about = old.about
         branched = true
         resumeAt = after.takeIf { at != null }
         who = with
@@ -1329,7 +1342,7 @@ class ChatSession(
 
 
     internal fun command(): String {
-        val prompt = PROMPT + (if (plan == null) "" else ChatPlan.PROMPT + (if (plan.quiet) ChatPlan.QUIET_PROMPT else ""))
+        val prompt = PROMPT + (if (about == null) "" else "\n\n" + about) + (if (plan == null) "" else ChatPlan.PROMPT + (if (plan.quiet) ChatPlan.QUIET_PROMPT else ""))
         if (who == ChatWho.Codex) {
             val how = json("id" to id, "at" to resumeAt, "cwd" to cwd, "mode" to mode.flag, "model" to model, "effort" to effort, "prompt" to prompt)
             return "cd ${shellQuote(cwd)} 2>/dev/null || cd; exec python3 ${ChatWho.BRIDGE} run ${shellQuote(how.toString())}"
@@ -1341,7 +1354,7 @@ class ChatSession(
             "--include-partial-messages --replay-user-messages --thinking-display summarized " +
             "--permission-prompt-tool stdio --permission-mode ${mode.flag} " +
             (model?.let { "--model ${shellQuote(it)} " } ?: "") + (effort?.let { "--effort ${shellQuote(it)} " } ?: "") +
-            "--append-system-prompt ${shellQuote(prompt)} --allowedTools Read,Glob,Grep,WebSearch" +
+            "--append-system-prompt ${shellQuote(prompt)} --allowedTools Read,Glob,Grep${if (topic?.readOnly == true) "" else ",WebSearch"}" +
             (if (plan == null && store.suggests) " --prompt-suggestions true" else "") + resume
     }
 
@@ -1899,9 +1912,9 @@ class ChatSession(
         settle(goesOn, if (killed) "" else why.takeLast(300))
         if (!cut) return
         val crowded = killed && crowded(context)
-        val text = if (goesOn) words(R.string.chat_killed_goes_on) else (if (killed) words(R.string.chat_killed) else why.takeLast(500)) + if (lost) "\n\n" + words(R.string.chat_unheard) else ""
+        val text = if (goesOn) words(R.string.chat_killed_goes_on) else (if (killed) words(R.string.chat_killed) else inWords(why.takeLast(500))) + if (lost) "\n\n" + words(R.string.chat_unheard) else ""
         talk.note(if (crowded) text + "\n\n" + words(R.string.chat_killed_crowded) else text, error = true, canContinue = !goesOn, crowded = crowded)
-        if (!goesOn) return store.tell(this, ChatNotice.What.Cut, if (crowded) words(R.string.chat_killed_crowded) else if (killed) words(R.string.chat_killed) else why.takeLast(300))
+        if (!goesOn) return store.tell(this, ChatNotice.What.Cut, if (crowded) words(R.string.chat_killed_crowded) else if (killed) words(R.string.chat_killed) else inWords(why.takeLast(300)))
         wentOnAt = System.currentTimeMillis()
         val before = said
         goingOn = true

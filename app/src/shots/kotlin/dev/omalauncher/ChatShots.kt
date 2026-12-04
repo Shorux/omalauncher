@@ -2,6 +2,13 @@ package dev.omalauncher
 
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
+import dev.omalauncher.widgets.lang.OwlKind
+import dev.omalauncher.widgets.checkSecretsCommand
+import dev.omalauncher.widgets.reviewSharedWidgetCommand
+import dev.omalauncher.widgets.editWidgetCommand
+import dev.omalauncher.widgets.newOwlCommand
+import dev.omalauncher.widgets.WidgetSpec
+import dev.omalauncher.chat.ChatTrouble
 import dev.omalauncher.chat.ChatMode
 import dev.omalauncher.chat.ChatWho
 import dev.omalauncher.chat.picked
@@ -219,6 +226,7 @@ open class ChatShots {
             "settings" to ::settings,
             "spent" to ::spent,
             "links" to ::links,
+            "topics" to ::topics,
             // The last: it changes the screen.
             "biggest" to ::biggest,
             "listedBig" to ::listedBig,
@@ -237,6 +245,9 @@ open class ChatShots {
             .filter { it.intentFilter.hasAction(dev.omalauncher.chat.ChatNotice.ACTION) }
             .forEach { context.applicationContext.unregisterReceiver(it.broadcastReceiver) }
         File(context.filesDir, "arch").deleteRecursively()
+        // Claude Code is there.
+        shim.parentFile!!.mkdirs()
+        shim.writeText("")
         File(context.noBackupFilesDir, "chat-undo").deleteRecursively()
         context.getSharedPreferences("chat-schedule", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("chat", Context.MODE_PRIVATE).edit().clear().commit()
@@ -3710,6 +3721,82 @@ open class ChatShots {
             store.shown = true
             claude.delete()
         }
+    }
+
+    private val shim get() = File(context.filesDir, "arch/root/.local/share/mise/shims/claude")
+
+    /** Begun by the launcher's own buttons: what Claude is told of it isn't in the chat, and what wasn't written in it leaves nothing. */
+    private fun topics() {
+        val widgets = File(context.filesDir, "arch/root/.config/omalauncher/widgets").apply { mkdirs() }
+        File(widgets, "weather.owl").writeText("widget \"weather\" { }")
+        val spec = WidgetSpec(File(widgets, "weather.owl"), "Погода", 0, 0, null)
+        store.openNew().draft.edit { append("Начатое") }
+        val begun = store.current!!
+        store.beginOn(newOwlCommand("claude", OwlKind.Widget).topic)
+        val new = store.current!!
+        assertEquals("/root/.config/omalauncher/widgets", new.cwd)
+        assertTrue(new.command(), "I want you to create a home-screen widget" in new.command() && "page:" !in new.command())
+        shot("215-topic-new") { App() }
+        assertTrue(store.openNew() === begun)
+        assertTrue("nothing was written in it", new !in store.open)
+
+        val edit = editWidgetCommand("claude", spec)
+        assertTrue(edit.line, edit.line.startsWith("cd ~/.config/omalauncher/widgets && claude ") && edit.line.endsWith("Ask me what to change.'; exec bash"))
+        store.beginOn(edit.topic)
+        val s = store.current!!
+        assertEquals(listOf("/root/.config/omalauncher/widgets/weather.owl"), s.files.toList())
+        assertTrue(s.command(), "What to change I say in this chat." in s.command() && "Ask me what to change" !in s.command())
+        shot("216-topic-edit") { App() }
+        store.keepDrafts()
+        assertEquals("only what the user wrote", "Начатое", store.drafts[""])
+        s.draft.edit { append("Крупнее") }
+        store.show(null)
+        assertTrue("what was written stays", s in store.open)
+        // It's told the same after the launcher was closed.
+        s.read(JSONObject().put("type", "system").put("subtype", "init").put("session_id", id(9)))
+        assertEquals(edit.topic.about, ChatStore(context, Proot(context)).aboutOf(id(9)))
+
+        // Someone else's widget is only looked at, and that's no choice for other chats.
+        val review = reviewSharedWidgetCommand("claude", "/root/shared.owl")
+        assertTrue(review.line, " --permission-mode plan " in review.line)
+        store.beginOn(review.topic, ChatWho.Claude, null)
+        val look = store.current!!
+        assertTrue(look.command(), "--permission-mode plan" in look.command() && "--allowedTools Read,Glob,Grep " in look.command())
+        look.read(JSONObject().put("type", "system").put("subtype", "init").put("session_id", id(8)))
+        assertTrue(store.optionsOf(null).mode != ChatMode.Plan && store.optionsOf(id(8)).mode == ChatMode.Plan)
+        assertEquals("Мне прислали виджет. Проверь, можно ли его добавлять.", context.getString(review.topic.words!!, review.topic.name))
+        assertTrue("«Погода»" in checkSecretsCommand("claude", spec).topic.let { context.getString(it.words!!, it.name) })
+        store.open.clear()
+
+        // A file for the user is there as soon as it's named.
+        val file = File(context.filesDir, "arch/sdcard/Download/Текст для друга.txt")
+        file.parentFile!!.mkdirs()
+        val answers = working()
+        file.writeText("Привет")
+        File(file.parentFile, "старое.txt").writeText("x")
+        File(file.parentFile, "старое.txt").setLastModified(1000)
+        file.setLastModified(System.currentTimeMillis() + 60_000)
+        for (event in listOf("""{"type":"content_block_start","content_block":{"type":"text","text":""}}""", """{"type":"content_block_delta","delta":{"type":"text_delta","text":"Готово: `/sdcard/Download/Текст для друга.txt`, а `/sdcard/Download/старое.txt` не менял. Дальше расскажу, что в нём написано и как его отправить"}}""")) {
+            answers.read(JSONObject().put("type", "stream_event").put("event", JSONObject(event)))
+        }
+        settle { (answers.items.lastOrNull() as? ChatItem.Reply)?.text?.startsWith("Готово") == true }
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            repeat(10) {
+                screen.pass()
+                Thread.sleep(20)
+            }
+            screen.picture("218-file-at-once")
+        }
+        store.open.clear()
+
+        // Without Claude Code there's nobody to answer.
+        assertEquals(ChatTrouble.Missing, ChatTrouble.of("bash: line 1: exec: claude: not found"))
+        shim.delete()
+        store.refresh()
+        settle { !store.hasClaude }
+        store.openNew()
+        shot("217-no-claude") { App() }
     }
 
     /** Services Claude can reach: what they're like, signing in, turning off for all chats, adding. */

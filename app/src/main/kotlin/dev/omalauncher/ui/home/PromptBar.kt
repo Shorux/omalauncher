@@ -80,7 +80,6 @@ import androidx.compose.ui.window.PopupPositionProvider
 import dev.omalauncher.R
 import dev.omalauncher.Runtime
 import dev.omalauncher.linux.Agent
-import dev.omalauncher.linux.agentInvocation
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.gestures.detectTapGestures
 import dev.omalauncher.system.hasPermission
@@ -142,7 +141,7 @@ internal fun PromptBar(
             state.show(SettingsPage.Agents)
             return
         }
-        runtime.terminal("${agentInvocation(target.bin, p)}; exec bash", target.name, target)
+        runtime.ask(target, p)
         state.query = ""
         focusManager.clearFocus()
         keyboard?.hide()

@@ -82,6 +82,11 @@ internal fun given(
         .filter { it.act?.what == SEND_FILE && !it.failed && it.result != null }
         .flatMap { step -> step.detail.lines().filter { it.startsWith("/") } }
 
+private val TOLD = Regex("`(/sdcard/[^`\\n]+)`|]\\((/sdcard/[^)\\n]+)\\)")
+
+/** Files for the user an answer names, as it's written: whether they're new is known to who looks at them. */
+internal fun toldIn(words: String): List<String> = TOLD.findAll(words).map { it.groupValues[1].ifEmpty { it.groupValues[2] } }.distinct().toList()
+
 internal fun createdFor(changes: List<FileChange>): List<String> = changes.filter { it.what == ChatUndone.What.Created && it.path.startsWith("/sdcard/") }.map { it.path }
 
 /** Whether a file is spoken of in [items], in Claude's work or words; on the phone by a folder of its own, too, as scripts fill them. */

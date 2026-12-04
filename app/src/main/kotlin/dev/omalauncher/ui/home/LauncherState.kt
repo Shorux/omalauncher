@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.home
 
+import dev.omalauncher.widgets.AgentCommand
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.setValue
@@ -191,8 +192,8 @@ class LauncherState {
 fun LauncherState.withAgent(
     runtime: Runtime,
     title: String,
-    command: (bin: String) -> String,
+    command: (bin: String) -> AgentCommand,
 ) {
     val agent = runtime.agents.default ?: return show(SettingsPage.Agents)
-    runtime.terminal(command(agent.bin), title, agent)
+    runtime.ask(agent, title, command(agent.bin))
 }

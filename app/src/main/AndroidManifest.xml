@@ -399,6 +399,29 @@
             android:exported="true"
             android:permission="${applicationId}.permission.CHAT"
             android:targetActivity=".ChatActivity" />
+        <!-- Words chosen in another app. -->
+        <activity-alias
+            android:name=".AskChat"
+            android:exported="true"
+            android:label="@string/chat_name"
+            android:targetActivity=".ChatActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+        <!-- With it the launcher can be chosen as the phone's assistant: a new chat by the assistant's gesture or button. -->
+        <activity-alias
+            android:name=".AssistChat"
+            android:exported="true"
+            android:label="@string/chat_name"
+            android:targetActivity=".ChatActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
         <activity-alias
             android:name=".ShareToChat"
             android:exported="true"

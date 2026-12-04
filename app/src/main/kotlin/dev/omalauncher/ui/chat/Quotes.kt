@@ -211,6 +211,8 @@ private fun others(
     val apps = runCatching { context.packageManager.queryIntentActivities(intent, 0) }.getOrDefault(emptyList())
     return apps
         .map { it.activityInfo to it }
+        // The chat's own is for other apps.
+        .filter { (app, _) -> app.name != "dev.omalauncher.AskChat" }
         .filter { (app, _) -> app.packageName == context.packageName || app.exported && (app.permission == null || context.checkSelfPermission(app.permission) == PackageManager.PERMISSION_GRANTED) }
         .map { (app, one) ->
             one.loadLabel(context.packageManager).toString() to

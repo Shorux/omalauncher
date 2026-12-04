@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.home
 
+import dev.omalauncher.widgets.AgentCommand
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.content.Context
@@ -218,7 +219,7 @@ internal fun Modifier.pullSwipe(state: LauncherState): Modifier {
 fun GesturesScreen(
     runtime: Runtime,
     onDismiss: () -> Unit,
-    onAgent: (title: String, command: (bin: String) -> String) -> Unit,
+    onAgent: (title: String, command: (bin: String) -> AgentCommand) -> Unit,
 ) {
     val gestures = runtime.gestures
     val panels = runtime.widgets.panels().map { it.file.name to if (it.program == null) stringResource(R.string.gestures_has_errors, it.name) else it.name }
@@ -241,7 +242,7 @@ fun GesturesScreen(
 private fun EditPanel(
     runtime: Runtime,
     choice: String,
-    onAgent: (title: String, command: (bin: String) -> String) -> Unit,
+    onAgent: (title: String, command: (bin: String) -> AgentCommand) -> Unit,
 ) {
     EditFile(runtime.widgets.panels().firstOrNull { it.file.name == choice } ?: return, onAgent)
 }
@@ -249,7 +250,7 @@ private fun EditPanel(
 @Composable
 private fun EditFile(
     spec: WidgetSpec,
-    onAgent: (title: String, command: (bin: String) -> String) -> Unit,
+    onAgent: (title: String, command: (bin: String) -> AgentCommand) -> Unit,
 ) {
     Row(
         Modifier

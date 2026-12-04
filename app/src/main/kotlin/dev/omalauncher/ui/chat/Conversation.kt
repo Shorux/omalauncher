@@ -1,5 +1,9 @@
 package dev.omalauncher.ui.chat
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.produceState
+import dev.omalauncher.chat.toldIn
 import dev.omalauncher.chat.ChatWho
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -412,7 +416,7 @@ private fun Transcript(
                     is ChatItem.User -> Pulled({ quoteOf(item)?.let(session::reply) }) { UserBubble(item, session.who, { session.find = ChatFind(it.mark, it, item.key) }) { onHold(item) } }
                     is ChatItem.Reply -> {
                         val made = made(store, session, row)
-                        if (shownWords(item).isNotEmpty()) Pulled({ quoteOf(item)?.let(session::reply) }) { Reply(item, row.answer, live = i == 0 && session.busy, made, row.given + createdFor(made).filter { it !in row.seen }, { onChanges(row.asked) }, session::reply) { onMore(item) } }
+                        if (shownWords(item).isNotEmpty()) Pulled({ quoteOf(item)?.let(session::reply) }) { Reply(item, row.answer, live = i == 0 && session.busy, made, row.given + createdFor(made).filter { it !in row.seen } + fresh(store, session, item, live = i == 0 && session.busy), { onChanges(row.asked) }, session::reply) { onMore(item) } }
                     }
                     is ChatItem.Woke -> WokeLine(item, onTask)
                     is ChatItem.Tools -> if (item.ofAgents) AgentRun(session, item, onAgent) else WorkRun(item, live = i == 0 && session.busy && !session.retrying, showThoughts = store.thoughts)
@@ -479,13 +483,43 @@ private fun limited(until: Long): Boolean {
 
 private const val KNOWS = 6
 
+/** Files made for the user and named in an answer still being written: what else was made is known once it's whole. */
+@Composable
+private fun fresh(
+    store: ChatStore,
+    session: ChatSession,
+    item: ChatItem.Reply,
+    live: Boolean,
+): List<String> {
+    // They stay as it ends, until the rest is known.
+    val files by produceState(emptyList<String>(), item.key, live, if (live) item.text.length / SOME else 0) {
+        if (live) value = withContext(Dispatchers.IO) { toldIn(item.text).filter { path -> store.file(path)?.let { it.isFile && it.lastModified() >= session.startedAt } == true } }
+    }
+    return files
+}
+
+private const val SOME = 40
+
 @Composable
 private fun Welcome(
     store: ChatStore,
     session: ChatSession,
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        BasicText(stringResource(R.string.chat_hello), style = Sans.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold))
+        val topic = session.topic
+        BasicText(if (topic?.title != null) stringResource(topic.title, topic.name) else stringResource(R.string.chat_hello), style = Sans.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold))
+        // Nothing can be said before that.
+        if (!store.hasClaude && session.who == ChatWho.Claude) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                BasicText(stringResource(R.string.chat_no_claude), style = Sans)
+                Pill(stringResource(R.string.chat_install), filled = true, onClick = LocalInstall.current)
+            }
+            if (!store.hasCodex) return@Column
+        }
+        if (topic?.title != null) {
+            topic.note?.let { BasicText(stringResource(it), style = Sans.copy(color = Faint)) }
+            return@Column
+        }
         // For whoever is new to it.
         for (idea in if (store.saved.size > KNOWS) emptyList() else listOf(R.string.chat_idea_phone, R.string.chat_idea_widget, R.string.chat_idea_files)) {
             val text = stringResource(idea)

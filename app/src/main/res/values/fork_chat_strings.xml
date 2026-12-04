@@ -654,4 +654,7 @@
     <string name="chat_another">Something new is cheaper in a new chat</string>
     <string name="chat_another_go">Move it</string>
     <string name="chat_another_close">Don\'t suggest it in this chat</string>
+    <string name="chat_install">Install</string>
+    <string name="chat_no_claude">The chat needs Claude Code to answer. It\'s installed once, then asks you to sign in to Claude.</string>
+    <string name="chat_trouble_missing">Claude Code isn\'t installed. Install it, then go on from here.</string>
 </resources>

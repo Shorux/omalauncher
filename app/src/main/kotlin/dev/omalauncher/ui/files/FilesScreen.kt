@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.files
 
+import dev.omalauncher.chat.ChatTopic
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.widget.Toast
@@ -249,6 +250,7 @@ fun FilesScreen(
                                     (stringResource(R.string.files_new_folder) to { dialog = FileDialog.NewFolder }).takeIf { !atPhoneFolders },
                                     (stringResource(R.string.files_add_phone_folder) to addFolder).takeIf { fs.isPhone(path) },
                                     stringResource(if (showHidden) R.string.files_hide_hidden else R.string.files_show_hidden) to { showHidden = !showHidden },
+                                    (stringResource(R.string.fork_files_chat) to { runtime.chatOn(ChatTopic(folder = path)) }).takeIf { !fs.isPhone(path) },
                                     (stringResource(R.string.files_open_terminal) to { runtime.terminal("cd ${shellQuote(path)} && exec bash", "Terminal") }).takeIf { !fs.isPhone(path) },
                                 ),
                                 onDismiss = { menuOpen = false },
@@ -329,6 +331,13 @@ fun FilesScreen(
                     onShare = single?.takeIf { !it.isDir }?.let { { handOver(it, share = true) } },
                     onOpenWith = single?.takeIf { !it.isDir }?.let { { handOver(it, share = false) } },
                     onEdit = single?.takeIf { singleIsText }?.let { { edit(it) } },
+                    onAsk =
+                        when {
+                            single?.isDir == true -> single.path.takeIf { !fs.isPhone(it) }?.let { folder -> { runtime.chatOn(ChatTopic(folder = folder)) } }
+                            entries.orEmpty().any { it.isDir && it.path in selected } -> null
+                            selected.any(fs::isPhone) -> null
+                            else -> ({ runtime.chatOn(ChatTopic(files = selected.toList())) })
+                        },
                 )
             } else if (clip.isNotEmpty()) {
                 PasteBar(

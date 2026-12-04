@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.settings
 
+import dev.omalauncher.widgets.AgentCommand
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.annotation.StringRes
 import androidx.activity.result.PickVisualMediaRequest
@@ -142,7 +143,7 @@ fun StyleScreen(
     runtime: Runtime,
     onDismiss: () -> Unit,
     onBrowse: () -> Unit,
-    onAgent: (title: String, command: (bin: String) -> String) -> Unit,
+    onAgent: (title: String, command: (bin: String) -> AgentCommand) -> Unit,
 ) {
     val store = runtime.themes
     val scope = rememberCoroutineScope()
@@ -284,7 +285,7 @@ private val STRIP_TEXTS =
 @Composable
 private fun BarFileOption(
     runtime: Runtime,
-    onAgent: (title: String, command: (bin: String) -> String) -> Unit,
+    onAgent: (title: String, command: (bin: String) -> AgentCommand) -> Unit,
     texts: BarTexts,
 ) {
     val spec = runtime.widgets.specs.firstOrNull { it.file.name == texts.file }

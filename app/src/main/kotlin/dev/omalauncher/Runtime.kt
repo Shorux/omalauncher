@@ -1,5 +1,8 @@
 package dev.omalauncher
 
+import dev.omalauncher.widgets.AgentCommand
+import dev.omalauncher.linux.agentInvocation
+import dev.omalauncher.chat.ChatTopic
 import android.app.ActivityManager
 import android.content.ComponentCallbacks
 import android.content.Context
@@ -716,6 +719,45 @@ class Runtime(
     /** Fork: chats with Claude Code. */
     fun openChat(id: String? = null) {
         InstantActivity.startInstantly(context, ChatActivity.intent(context, id))
+    }
+
+    /** Fork: who answers for [agent] in the chat; null for one the chat can't speak to, or that has yet to be signed in. */
+    fun chatWho(agent: Agent?): ChatWho? =
+        when (agent?.bin) {
+            "claude" -> ChatWho.Claude
+            "codex" -> ChatWho.Codex.takeIf { chats.codexThere() }
+            else -> null
+        }
+
+    /** Fork: every question of the launcher's to an agent goes through here: to the chat, or to a terminal for one the chat can't speak to. */
+    fun ask(
+        agent: Agent,
+        prompt: String,
+    ) {
+        val who = chatWho(agent) ?: return terminal("${agentInvocation(agent.bin, prompt)}; exec bash", agent.name, agent)
+        if (!linux) return openSettings(SettingsPage.Linux)
+        chats.beginWith(prompt, null, who)
+        openChat()
+    }
+
+    /** Fork: the same for what the launcher's own buttons ask. */
+    fun ask(
+        agent: Agent,
+        title: String,
+        command: AgentCommand,
+    ) {
+        val who = chatWho(agent) ?: return terminal(command.line, title, agent)
+        chatOn(command.topic, who)
+    }
+
+    /** Fork: a new chat for [topic], with the agent the user chose for the launcher if it can be. */
+    fun chatOn(
+        topic: ChatTopic,
+        who: ChatWho = chatWho(agents.default) ?: ChatWho.Claude,
+    ) {
+        if (!linux) return openSettings(SettingsPage.Linux)
+        chats.beginOn(topic, who)
+        openChat()
     }
 
     /** Fork: from Linux, such as a widget's field. */

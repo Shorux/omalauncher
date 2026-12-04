@@ -369,7 +369,8 @@ internal fun Note(
         val out = ChatTrouble.told(LocalContext.current, item.text) == ChatTrouble.Login
         val who = if (item.text.startsWith(ChatWho.Codex.said(stringResource(R.string.chat_trouble_login)))) ChatWho.Codex else ChatWho.Claude
         if (out) Pill(stringResource(R.string.chat_login), filled = true) { login(who) }
-        if (out && onContinue != null) Pill(stringResource(R.string.chat_continue), onClick = onContinue) else if ("/login" in item.text) Pill(stringResource(R.string.chat_login), filled = true) { login(who) } else if (later != null) Later(item.until, later) else if (onContinue != null) Pill(stringResource(R.string.chat_continue), filled = true, onClick = onContinue)
+        if (ChatTrouble.told(LocalContext.current, item.text) == ChatTrouble.Missing) Pill(stringResource(R.string.chat_install), filled = true, onClick = LocalInstall.current)
+        if ((out || ChatTrouble.told(LocalContext.current, item.text) == ChatTrouble.Missing) && onContinue != null) Pill(stringResource(R.string.chat_continue), onClick = onContinue) else if ("/login" in item.text) Pill(stringResource(R.string.chat_login), filled = true) { login(who) } else if (later != null) Later(item.until, later) else if (onContinue != null) Pill(stringResource(R.string.chat_continue), filled = true, onClick = onContinue)
         if (other != null) Pill(stringResource(R.string.chat_go_on_with, other.title), onClick = onOther)
         if (item.crowded) {
             val context = LocalContext.current

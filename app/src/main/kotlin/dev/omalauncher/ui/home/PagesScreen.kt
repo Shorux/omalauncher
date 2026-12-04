@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.home
 
+import dev.omalauncher.widgets.AgentCommand
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -71,7 +72,7 @@ import dev.omalauncher.ui.keyStepped
 internal fun PagesScreen(
     runtime: Runtime,
     onDismiss: () -> Unit,
-    onAgent: (title: String, command: (bin: String) -> String) -> Unit,
+    onAgent: (title: String, command: (bin: String) -> AgentCommand) -> Unit,
     onShare: (WidgetSpec) -> Unit,
 ) {
     val engine = runtime.widgets
@@ -230,7 +231,7 @@ private fun PageRow(
     items: List<HomeItem>,
     owner: WidgetItem?,
     lifted: Boolean,
-    onAgent: (title: String, command: (bin: String) -> String) -> Unit,
+    onAgent: (title: String, command: (bin: String) -> AgentCommand) -> Unit,
     onShare: (WidgetSpec) -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier,
