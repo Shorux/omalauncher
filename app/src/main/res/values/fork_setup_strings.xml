@@ -16,7 +16,7 @@
     <string name="first_look_now_about">The home screen stays yours.</string>
     <string name="first_look_kept">The widgets, drawer and layout there are now are kept and can be put back.</string>
     <string name="first_chat">Who answers in the chat</string>
-    <string name="first_chat_about">You can pick several. Add or remove them later in the settings, under AI agents.</string>
+    <string name="first_chat_about">Pick several if you like, and change it later in the settings.</string>
     <string name="first_who_opencode">Has free models, no account needed</string>
     <string name="first_who_claude">By Anthropic. Needs a paid Claude plan</string>
     <string name="first_who_codex">By OpenAI. Needs a ChatGPT account</string>
@@ -36,13 +36,18 @@
     <string name="first_tip_hold">Hold an empty place</string>
     <string name="first_tip_hold_about">Widgets, pages and settings</string>
     <string name="first_tip_chat">Open Claude chat</string>
-    <string name="first_tip_chat_about">It will be among the apps</string>
-    <string name="first_linux">Linux is being installed, then the chat works</string>
-    <string name="first_linux_at">Step %1$d of %2$d: %3$s</string>
+    <string name="first_tip_chat_about">It’s among the apps. Everyone you pick answers there</string>
+    <string name="first_linux">The chat is being installed</string>
+    <string name="first_linux_at">Step %1$d of %2$d. %3$s</string>
     <string name="first_linux_failed">Linux wasn\'t installed</string>
     <string name="first_linux_again">What happened</string>
     <string name="first_linux_show">More</string>
     <string name="first_again">First setup</string>
     <string name="first_again_about">Look, chat and home screen, step by step</string>
     <string name="chat_sign_in">For Claude to answer, sign in to your Claude account. It needs a paid plan.</string>
+    <string name="first_stage_download">Downloading Linux</string>
+    <string name="first_stage_extract">Unpacking Linux</string>
+    <string name="first_stage_configure">Setting Linux up</string>
+    <string name="first_stage_packages">Installing programs</string>
+    <string name="first_stage_agents">Installing the agents</string>
 </resources>

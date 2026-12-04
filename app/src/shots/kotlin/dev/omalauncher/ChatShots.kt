@@ -235,6 +235,7 @@ open class ChatShots {
             "codex" to ::codex,
             "opencode" to ::opencode,
             "first" to ::first,
+            "firstBig" to ::firstBig,
             "toldRight" to ::toldRight,
             "behindLong" to ::behindLong,
             "settings" to ::settings,
@@ -3879,7 +3880,7 @@ open class ChatShots {
         linux = LinuxState.Installing(Stage.Packages, "", 0.5f, emptyList())
         LiveScreen(context, out).use { screen ->
             screen.show { ChatScreen(store, onEdit = {}, onFolder = {}, onLogin = {}, onExit = {}, linux = linux) }
-            screen.shows("Ставится Linux, чат заработает после него")
+            screen.shows("Чат устанавливается")
             screen.picture("233-chat-linux")
             linux = LinuxState.Failed(Stage.Packages, "Нет связи", emptyList())
             screen.pass()
@@ -3892,6 +3893,14 @@ open class ChatShots {
             settle { screen.pass(2); store.hasClaude && !store.signed }
             screen.shows("Чтобы Claude отвечал, войди в свой аккаунт Claude. Нужна платная подписка.")
             screen.picture("234-chat-sign-in")
+        }
+    }
+
+    private fun firstBig() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("+w320dp-h700dp")
+        org.robolectric.RuntimeEnvironment.setFontScale(1.5f)
+        for ((i, step) in listOf(Step.Hello, Step.Look, Step.Chat, Step.Home, Step.Done).withIndex()) {
+            shot("${235 + i}-first-big-${step.name.lowercase()}") { FirstRunScreen(FirstRun(step).apply { asksHome = true }, LinuxState.Installing(Stage.Packages, "", 0.5f, emptyList())) {} }
         }
     }
 

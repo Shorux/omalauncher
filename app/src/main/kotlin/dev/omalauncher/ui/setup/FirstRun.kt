@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -30,8 +31,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -54,10 +57,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -66,10 +69,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import dev.omalauncher.R
 import dev.omalauncher.chat.ChatWho
 import dev.omalauncher.linux.LinuxState
+import dev.omalauncher.linux.Stage
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.ui.chat.ChatIcons
 import dev.omalauncher.ui.chat.Container
@@ -172,7 +175,7 @@ internal fun FirstRunScreen(
                 Step.Hello -> Hello(run, next)
                 Step.Look -> LookStep(run, next)
                 Step.Chat -> ChatStep(run, linux, install, next)
-                Step.Home -> HomeStep(home, next)
+                Step.Home -> HomeStep(run.look, home, next)
                 Step.Done -> Done(run, linux)
             }
         }
@@ -201,9 +204,10 @@ private fun Hello(
     next: () -> Unit,
 ) = Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
-        val context = LocalContext.current
-        val icon = remember { runCatching { context.packageManager.getApplicationIcon(context.packageName).toBitmap(288, 288).asImageBitmap() }.getOrNull() }
-        if (icon != null) Image(icon, null, Modifier.size(96.dp))
+        // The icon just pressed, only larger.
+        Box(Modifier.size(112.dp).clip(RoundedCornerShape(32.dp))) {
+            for (layer in listOf(R.drawable.ic_launcher_background, R.drawable.ic_launcher_foreground)) Image(painterResource(layer), null, Modifier.requiredSize(160.dp))
+        }
         val middle = Sans.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         BasicText(stringResource(R.string.first_hello), Modifier.padding(top = 8.dp).semantics { heading() }, style = middle.copy(fontSize = 34.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold))
         BasicText(stringResource(R.string.first_hello_about), style = middle.copy(color = Faint))
@@ -223,16 +227,23 @@ private fun LookStep(
     stringResource(R.string.first_look_about),
     { Pill(stringResource(R.string.chat_next), Modifier.fillMaxWidth(), filled = true, onClick = next) },
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        LookCard(R.string.first_look_ours, R.string.first_look_ours_about, run.look == Looks.Ours, Modifier.weight(1f), { ours() }) { run.look = Looks.Ours }
+    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LookCard(R.string.first_look_ours, R.string.first_look_ours_about, run.look == Looks.Ours, Modifier.weight(1f).fillMaxHeight(), { ours() }) { run.look = Looks.Ours }
         if (run.again) {
-            LookCard(R.string.first_look_now, R.string.first_look_now_about, run.look == Looks.Now, Modifier.weight(1f), { now() }) { run.look = Looks.Now }
+            LookCard(R.string.first_look_now, R.string.first_look_now_about, run.look == Looks.Now, Modifier.weight(1f).fillMaxHeight(), { now() }) { run.look = Looks.Now }
         } else {
-            LookCard(R.string.first_look_omarchy, R.string.first_look_omarchy_about, run.look == Looks.Omarchy, Modifier.weight(1f), { omarchy() }) { run.look = Looks.Omarchy }
+            LookCard(R.string.first_look_omarchy, R.string.first_look_omarchy_about, run.look == Looks.Omarchy, Modifier.weight(1f).fillMaxHeight(), { omarchy() }) { run.look = Looks.Omarchy }
         }
     }
     if (run.again && run.look == Looks.Ours) BasicText(stringResource(R.string.first_look_kept), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
 }
+
+private fun DrawScope.home(look: Looks) =
+    when (look) {
+        Looks.Ours -> ours()
+        Looks.Omarchy -> omarchy()
+        Looks.Now -> now()
+    }
 
 /** Whatever is there: a home with what the user put on it. */
 private fun DrawScope.now() {
@@ -378,7 +389,6 @@ private fun ChatStep(
             Coming(linux)
             return@Page
         }
-        BasicText(stringResource(R.string.first_chat_room), Modifier.padding(top = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
         val metered = remember { runCatching { context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered }.getOrDefault(false) }
         if (metered) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Tone.waiting.copy(alpha = 0.14f)).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -386,6 +396,7 @@ private fun ChatStep(
                 BasicText(stringResource(R.string.first_metered), style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp))
             }
         }
+        BasicText(stringResource(R.string.first_chat_room), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
     }
 }
 
@@ -400,6 +411,7 @@ private class HomeRole(
 
 @Composable
 private fun HomeStep(
+    look: Looks,
     home: HomeRole,
     next: () -> Unit,
 ) {
@@ -413,7 +425,18 @@ private fun HomeStep(
             Pill(stringResource(R.string.first_home_yes), Modifier.fillMaxWidth(), filled = true) { if (home.held) next() else runCatching { ask.launch(home.ask()) }.onFailure { next() } }
             Pill(stringResource(R.string.first_home_later), Modifier.fillMaxWidth(), onClick = next)
         },
-    ) {}
+    ) {
+        // What will be seen there, and the bar at the bottom one swipes up for it.
+        val shape = RoundedCornerShape(28.dp)
+        Column(
+            Modifier.padding(top = 12.dp).align(Alignment.CenterHorizontally).width(188.dp).clip(shape).background(Container).border(2.dp, Palette.foreground.copy(alpha = 0.24f), shape).padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Canvas(Modifier.fillMaxWidth().aspectRatio(0.56f).clip(RoundedCornerShape(18.dp))) { home(look) }
+            Box(Modifier.size(64.dp, 5.dp).clip(CircleShape).background(Palette.accent))
+        }
+    }
 }
 
 @Composable
@@ -461,9 +484,9 @@ internal fun Coming(
             Spot(tone, 10)
             BasicText(stringResource(if (failed != null) R.string.first_linux_failed else R.string.first_linux), style = Sans.copy(fontWeight = FontWeight.Medium))
         }
-        val stages = dev.omalauncher.linux.Stage.entries
+        val stages = Stage.entries
         val stage = at?.stage ?: failed!!.stage
-        val done = if (failed != null) failed.message else stringResource(R.string.first_linux_at, stage.ordinal + 1, stages.size, stringResource(stage.label))
+        val done = if (failed != null) failed.message else stringResource(R.string.first_linux_at, stage.ordinal + 1, stages.size, stringResource(stage.words))
         BasicText(done, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
         if (at != null) {
             val part = (stage.ordinal + (at.progress ?: 0f).coerceIn(0f, 1f)) / stages.size
@@ -474,3 +497,13 @@ internal fun Coming(
         if (onOpen != null) Pill(stringResource(if (failed != null) R.string.first_linux_again else R.string.first_linux_show), onClick = onOpen)
     }
 }
+
+/** Said to someone who never saw a terminal. */
+private val Stage.words get() =
+    when (this) {
+        Stage.Download -> R.string.first_stage_download
+        Stage.Extract -> R.string.first_stage_extract
+        Stage.Configure -> R.string.first_stage_configure
+        Stage.Packages -> R.string.first_stage_packages
+        Stage.Agents -> R.string.first_stage_agents
+    }
