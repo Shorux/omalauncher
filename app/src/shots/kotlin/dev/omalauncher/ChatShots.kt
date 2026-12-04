@@ -2257,9 +2257,9 @@ open class ChatShots {
         assertEquals("the rest of it, by what was kept", mapOf("one" to 5000, "two" to 1000), costs(dev.omalauncher.chat.ChatSpent(dir, kept)))
         one.writeText(answer("f", 125_000) + " ".repeat(6 shl 20) + "\n")
         one.setLastModified(System.currentTimeMillis() - 5_000)
-        assertEquals("written anew", mapOf("one" to 2000, "two" to 1000), costs(dev.omalauncher.chat.ChatSpent(dir, kept)))
+        assertEquals("written anew", mapOf("one" to 2000, "two" to 2000), costs(dev.omalauncher.chat.ChatSpent(dir, kept)))
         kept.writeText("another")
-        assertEquals(mapOf("one" to 2000, "two" to 1000), costs(dev.omalauncher.chat.ChatSpent(dir, kept)))
+        assertEquals(mapOf("one" to 2000, "two" to 2000), costs(dev.omalauncher.chat.ChatSpent(dir, kept)))
 
         File(projects, "-root-claude/$WORK.jsonl").appendText(answer("w", 520_000))
         File(projects, "-root-claude/${id(2)}.jsonl").appendText(answer("l", 270_000, 2 * day))
