@@ -34,6 +34,7 @@ import dev.omalauncher.widgets.lang.Value
 import dev.omalauncher.widgets.lang.bool
 import dev.omalauncher.widgets.runtime.Aap
 import dev.omalauncher.widgets.runtime.AirPods
+import dev.omalauncher.widgets.runtime.MediaListener
 import dev.omalauncher.widgets.runtime.PhoneCalendar
 import dev.omalauncher.widgets.runtime.PhoneLocation
 import dev.omalauncher.widgets.runtime.Wellbeing
@@ -116,6 +117,7 @@ class PhoneBridge(
                     "copy" -> copy(args.getOrNull(1).orEmpty())
                     "update" -> Answer.Ok(null).also { update() }
                     "steps" -> steps(args.getOrNull(1))
+                    "dismiss" -> dismiss(args.drop(1).filter { it.isNotEmpty() })
                     "share" -> share(args.drop(1).filter { it.isNotEmpty() })
                     "version" -> Answer.Ok(Obj(mapOf("version" to Str(BuildConfig.VERSION_NAME), "versionCode" to Num(BuildConfig.VERSION_CODE.toDouble()), "commands" to Lst(COMMANDS.map(::Str)))))
                     "notify" -> notify(args.getOrNull(1).orEmpty(), args.getOrNull(2)?.takeIf { it.isNotEmpty() }, args.getOrNull(3)?.takeIf { it.isNotEmpty() })
@@ -174,6 +176,13 @@ class PhoneBridge(
         if (!all.stepsGranted()) return Answer.Denied(NOT_ALLOWED.format("steps"))
         val walked = withTimeoutOrNull(STEPS_MS) { withContext(Dispatchers.IO) { all.walked(n) } }
         return if (walked != null) Answer.Ok(walked) else Answer.Error("Health Connect doesn't say; is the launcher in front?")
+    }
+
+    /** Fork: notifications a program took from their files. */
+    private suspend fun dismiss(ids: List<String>): Answer {
+        if (ids.isEmpty()) return Answer.Usage("dismiss: one or more ids")
+        val listener = MediaListener.connected ?: return Answer.Denied(NOT_ALLOWED.format("notifications"))
+        return Answer.Ok(Num(withContext(Dispatchers.IO) { NoticeFiles.dismiss(listener, ids) }.toDouble()))
     }
 
     /** Fork: wl-copy opens a window of its own to be let at the clipboard, which takes the keyboard from a field. */
@@ -387,7 +396,7 @@ class PhoneBridge(
         const val WAS = "--was="
         const val MAX_COPY = 100_000
         const val SCRIPT = "$COMMAND.sh"
-        val COMMANDS = listOf("location", "calendar", "airpods", "battery", "notify", "share", "folders", "ls", "get", "put", "tree", "rm", "pick", "devices", "copy", "update", "steps", "version")
+        val COMMANDS = listOf("location", "calendar", "airpods", "battery", "notify", "share", "folders", "ls", "get", "put", "tree", "rm", "pick", "devices", "copy", "update", "steps", "dismiss", "version")
         const val NO_NOTIFICATIONS = "the launcher may not post notifications; turn them on in its settings (permissions), or the \"agents and scripts\" ones in Android's"
         const val NOT_ALLOWED = "the launcher isn't allowed the %s; a widget that shows it asks, or Android's settings for the app"
         const val LOCATION_MS = 10_000L

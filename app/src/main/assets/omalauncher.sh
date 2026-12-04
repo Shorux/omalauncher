@@ -27,6 +27,10 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
                                   given: [{date, steps, total, sources}]. sources:
                                   what each app counted; steps: the one named in
                                   ~/.config/omalauncher/steps, or else the total
+       omalauncher dismiss <id>...
+                                  takes away notifications written as files for
+                                  a program (~/.config/omalauncher/notices), by
+                                  their ids; prints how many went
        omalauncher notify <title> [text]
                                   a notification on the phone (tapped, it opens
                                   the Claude chat it's from, or the home screen);
@@ -180,6 +184,7 @@ case $1 in
     ;;
   tree) [ $# -ge 2 ] && [ -n "$2" ] || usage ;;
   rm) [ $# -eq 2 ] && [ -n "$2" ] || usage ;;
+  dismiss) [ $# -ge 2 ] && [ -n "$2" ] || usage ;;
   copy) [ $# -eq 2 ] && [ -n "$2" ] || usage ;;
   pick)
     [ $# -le 2 ] || usage

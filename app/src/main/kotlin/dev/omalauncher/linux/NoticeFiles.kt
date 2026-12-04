@@ -76,18 +76,11 @@ object NoticeFiles {
         // Summaries and ongoing ones are taken too: some apps mark all they post so.
         if (n.flags and Notification.FLAG_FOREGROUND_SERVICE != 0) return "skipped: a service's"
         if (sbn.user != Process.myUserHandle()) return "skipped: another profile's"
-        val words = { name: String -> n.extras.getCharSequence(name)?.toString().orEmpty() }
-        val title = words(Notification.EXTRA_TITLE)
-        val text =
-            words(Notification.EXTRA_BIG_TEXT)
-                .ifBlank { words(Notification.EXTRA_TEXT) }
-                .ifBlank { n.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString("\n").orEmpty() }
-                .ifBlank { n.tickerText?.toString().orEmpty() }
+        val (title, text) = words(n)
         if (title.isBlank() && text.isBlank()) return "skipped: no words"
 
         // An app may post the same notification again, only to update it.
-        val made = if (n.`when` > 0) n.`when` else sbn.postTime
-        val mark = mark("${sbn.key}\n$made\n$title\n$text")
+        val mark = mark(sbn)
         val seenFile = File(files, "notices-seen")
         val seen = if (seenFile.isFile) seenFile.readLines() else emptyList()
         if (mark in seen) return "skipped: seen"
@@ -114,6 +107,42 @@ object NoticeFiles {
         said.values.removeAll { sbn.postTime - it > TOGETHER_MS }
         said[same] = sbn.postTime
         return "written"
+    }
+
+    /**
+     * Takes away the notifications these files were of, with any of the same app saying the same at that time. One whose
+     * words have changed since stays, as does one the phone won't let be swiped away. How many went.
+     */
+    fun dismiss(
+        listener: NotificationListenerService,
+        ids: List<String>,
+    ): Int {
+        val listed = packages(File(listener.applicationContext.filesDir, "arch/root/.config/omalauncher/notices"))
+        val shown = listener.activeNotifications.orEmpty().filter { it.packageName in listed && it.isClearable }
+        val marks = ids.mapTo(HashSet()) { it.substringAfterLast('-') }
+        val taken = shown.filter { mark(it) in marks }
+        val gone =
+            shown.filter { one ->
+                taken.any { it.packageName == one.packageName && words(it.notification) == words(one.notification) && abs(it.postTime - one.postTime) < TOGETHER_MS }
+            }
+        for (sbn in gone) listener.cancelNotification(sbn.key)
+        return gone.size
+    }
+
+    private fun words(n: Notification): Pair<String, String> {
+        val extra = { name: String -> n.extras.getCharSequence(name)?.toString().orEmpty() }
+        val text =
+            extra(Notification.EXTRA_BIG_TEXT)
+                .ifBlank { extra(Notification.EXTRA_TEXT) }
+                .ifBlank { n.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString("\n").orEmpty() }
+                .ifBlank { n.tickerText?.toString().orEmpty() }
+        return extra(Notification.EXTRA_TITLE) to text
+    }
+
+    private fun mark(sbn: StatusBarNotification): String {
+        val made = if (sbn.notification.`when` > 0) sbn.notification.`when` else sbn.postTime
+        val (title, text) = words(sbn.notification)
+        return mark("${sbn.key}\n$made\n$title\n$text")
     }
 
     internal fun packages(list: File): Set<String> =

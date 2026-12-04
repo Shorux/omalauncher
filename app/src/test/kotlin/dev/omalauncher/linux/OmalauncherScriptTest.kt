@@ -151,6 +151,12 @@ class OmalauncherScriptTest {
         assertEquals(2, run("copy", "").code)
     }
 
+    @Test fun takenNotificationsAreNamedByTheirIds() {
+        assertEquals(0, run("dismiss", "1764835327000-0a1b", "1764835339000-2c3d").code)
+        assertEquals(listOf("dismiss", "1764835327000-0a1b", "1764835339000-2c3d"), received)
+        assertEquals(2, run("dismiss").code)
+    }
+
     @Test fun aStampGoesBeforeThePaths() {
         File(dir, "a.txt").writeText("a")
         assertEquals(0, run("put", "--was=12:3", "a.txt", "Notes/a b.txt").code)
