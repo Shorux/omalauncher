@@ -134,7 +134,21 @@ internal class LiveScreen(
         val usual = window.callback
         window.callback =
             object : Window.Callback by usual {
+                override fun onWindowFocusChanged(has: Boolean) {
+                    println("CHOOSE focus $has")
+                    usual.onWindowFocusChanged(has)
+                }
+
+                override fun onWindowStartingActionMode(
+                    callback: ActionMode.Callback?,
+                    type: Int,
+                ): ActionMode? {
+                    println("CHOOSE starting $type")
+                    return usual.onWindowStartingActionMode(callback, type)
+                }
+
                 override fun onActionModeStarted(mode: ActionMode?) {
+                    println("CHOOSE started ${mode?.menu?.size()}")
                     menu = mode
                     usual.onActionModeStarted(mode)
                 }
@@ -148,8 +162,12 @@ internal class LiveScreen(
                 it.recycle()
             }
         send(MotionEvent.ACTION_DOWN)
+        println("CHOOSE at $text, ${view.width}")
         pass(30)
+        picture("202a-down")
         send(MotionEvent.ACTION_UP)
+        pass(1)
+        picture("202b-up")
         pass()
         window.callback = usual
         val shown = menu?.menu ?: return emptyList()
