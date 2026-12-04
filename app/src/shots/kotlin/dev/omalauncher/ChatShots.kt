@@ -3727,7 +3727,7 @@ open class ChatShots {
 
     /** Begun by the launcher's own buttons: what Claude is told of it isn't in the chat, and what wasn't written in it leaves nothing. */
     private fun topics() {
-        val widgets = File(context.filesDir, "arch/root/.config/omalauncher/widgets").apply { mkdirs() }
+        val widgets = Proot(context).hostFile("/root/.config/omalauncher/widgets").apply { mkdirs() }
         File(widgets, "weather.owl").writeText("widget \"weather\" { }")
         val spec = WidgetSpec(File(widgets, "weather.owl"), "Погода", 0, 0, null)
         store.openNew().draft.edit { append("Начатое") }
@@ -3769,7 +3769,7 @@ open class ChatShots {
         store.open.clear()
 
         // A file for the user is there as soon as it's named.
-        val file = File(context.filesDir, "arch/sdcard/Download/Текст для друга.txt")
+        val file = Proot(context).hostFile("/sdcard/Download/Текст для друга.txt")
         file.parentFile!!.mkdirs()
         val answers = working()
         file.writeText("Привет")
