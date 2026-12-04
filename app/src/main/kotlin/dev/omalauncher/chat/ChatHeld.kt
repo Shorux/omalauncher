@@ -29,6 +29,28 @@ internal class ChatHeld(
     /** Whether it's written; the rest of the file stays as it is, and one that can't be read isn't touched. */
     fun days(days: Int): Boolean = set { put(DAYS, days) }
 
+    /** How many tokens of a chat Claude Code compacts it at; null when it's left to choose. One said in a terminal is for a model alone, and goes first. */
+    fun window(): Int? =
+        runCatching {
+            val all = JSONObject(settings!!.readText())
+            val models = all.optJSONObject(MODELS)
+            val own = models?.keys()?.asSequence()?.mapNotNull { models.optJSONObject(it)?.optInt(WINDOW, 0)?.takeIf { n -> n > 0 } }?.firstOrNull()
+            own ?: all.optInt(WINDOW, 0).takeIf { it > 0 }
+        }.getOrNull()
+
+    /** For all models: what was said for one alone goes. */
+    fun window(tokens: Int?): Boolean =
+        set {
+            val models = optJSONObject(MODELS)
+            for (name in models?.keys()?.asSequence()?.toList().orEmpty()) {
+                val model = models!!.optJSONObject(name)?.takeIf { it.has(WINDOW) } ?: continue
+                model.remove(WINDOW)
+                if (model.length() == 0) models.remove(name)
+            }
+            if (models?.length() == 0) remove(MODELS)
+            if (tokens == null) remove(WINDOW) else put(WINDOW, tokens)
+        }
+
     private fun set(change: JSONObject.() -> Unit): Boolean =
         synchronized(lock) {
             runCatching {
@@ -84,7 +106,15 @@ internal class ChatHeld(
         private const val RULES = "$CLAUDE/CLAUDE.md"
         private const val DAYS = "cleanupPeriodDays"
         private const val REFUSED = "deniedMcpServers"
+        private const val MODELS = "modelSettings"
+        private const val WINDOW = "autoCompactWindow"
         const val USUAL_DAYS = 30
+
+        /** It compacts some 33,000 tokens before that. Sooner than this costs more than it saves: each time is a whole chat to be read and told. */
+        const val SOONER = 250_000
+
+        /** A model that has room for less has it all. */
+        const val LATER = 1_000_000
 
         /** As long as it's of any use to ask for. */
         const val ALWAYS_DAYS = 3650

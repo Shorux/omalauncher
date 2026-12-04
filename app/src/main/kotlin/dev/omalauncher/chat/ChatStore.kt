@@ -50,6 +50,7 @@ import java.time.OffsetDateTime
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 @Immutable
 data class SavedChat(
@@ -451,6 +452,63 @@ class ChatStore(
         }.getOrElse { emptyList() }
 
     val reader = ChatReader(context)
+
+    /** Claude Code compacts chats at another size from now on; how full each is comes out otherwise, and is known once it's asked. */
+    internal fun windowChanged() {
+        prefs.edit { for (key in prefs.all.keys) if (key.startsWith(ROOM)) remove(key) }
+        open.toList().forEach { it.beginAnew() }
+    }
+
+    private val spending by lazy { ChatSpent(projects, File(context.noBackupFilesDir, "chat-spent")) }
+
+    /** A chat's part of all, in a hundred; without one it's the rest of them. */
+    @Immutable
+    data class Spender(
+        val chat: SavedChat?,
+        val percent: Int,
+    )
+
+    /** What took most of the plan since each of [times]. */
+    @WorkerThread
+    internal fun spenders(vararg times: Long): List<List<Spender>> {
+        val files by lazy { transcripts().groupBy { it.name.removeSuffix(".jsonl") } }
+        return spending.since(*times).map { costs ->
+            val all = costs.sumOf { it.second }
+            if (all <= 0) return@map emptyList()
+            val top =
+                costs.take(SPENDERS).mapNotNull { (id, cost) ->
+                    val percent = (cost * 100 / all).roundToInt()
+                    if (percent < 1) null else files[id]?.maxByOrNull { it.lastModified() }?.let(::describe)?.let { Spender(it, percent) }
+                }
+            val rest = 100 - top.sumOf { it.percent }
+            if (rest > 0) top + Spender(null, rest) else top
+        }
+    }
+
+    /** Chats that aren't to be told any more that another thing is better begun in a new one. */
+    internal var stayed by mutableStateOf(prefs.getStringSet(STAYED, null)?.toSet().orEmpty())
+        private set
+
+    internal fun stay(session: ChatSession) {
+        stayed += session.id ?: return
+        prefs.edit { putStringSet(STAYED, stayed) }
+    }
+
+    /** What's written in [old] is another thing: it goes to a new chat, to be sent there. */
+    internal fun writeAnew(old: ChatSession) {
+        val words = old.draft.text.toString()
+        val files = old.files.toList()
+        old.rewrite("")
+        old.files.clear()
+        val new = openNew(old.who).also { it.cwd = old.cwd }
+        new.draft.edit {
+            // A new chat may have been begun and left.
+            append(if (length == 0) words else "\n\n" + words)
+            placeCursorAtEnd()
+        }
+        new.files += files.filter { it !in new.files }
+        keepDrafts()
+    }
 
     /** How many tokens a model has room for, as Claude Code last said; that of another is the best guess for one not asked yet. */
     fun roomOf(model: String?): Int = prefs.getInt(ROOM + model?.substringBefore('['), 0).takeIf { it > 0 } ?: prefs.getInt(ROOM, 0)
@@ -1642,9 +1700,13 @@ class ChatStore(
         const val MODELS = "models"
         const val COMMANDS = "commands"
         const val ROOM = "room"
+        const val STAYED = "stayed"
+
+        /** Of those that spent most, as many are named. */
+        const val SPENDERS = 6
 
         /** For the terminal, or with a place of their own here. */
-        val OTHERS = setOf("clear", "color", "config", "effort", "focus", "heapdump", "model", "output-style", "rename", "workflow-launch-exec", "design-consent", "design-revoke")
+        val OTHERS = setOf("autocompact", "clear", "color", "config", "effort", "focus", "heapdump", "model", "output-style", "rename", "workflow-launch-exec", "design-consent", "design-revoke")
         const val FILES_DIR = "${Proot.GUEST_DOWNLOADS}/chat"
 
         /** Chats Android's share sheet is told of. */

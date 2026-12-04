@@ -217,6 +217,7 @@ open class ChatShots {
             "toldRight" to ::toldRight,
             "behindLong" to ::behindLong,
             "settings" to ::settings,
+            "spent" to ::spent,
             "links" to ::links,
             // The last: it changes the screen.
             "biggest" to ::biggest,
@@ -2209,6 +2210,146 @@ open class ChatShots {
         asks(s, "Bash", JSONObject().put("command", "ls"))
         settle { nm.activeNotifications.isNotEmpty() }
         store.shown = true
+    }
+
+    /** Which chats took most, when Claude compacts them, and that another thing is cheaper in a new one. */
+    private fun spent() {
+        val claude = File(context.filesDir, "arch/root/.claude")
+        val projects = File(claude, "projects")
+
+        fun answer(
+            id: String,
+            written: Int,
+            agoMs: Long = 0,
+            model: String = "claude-opus-5-5",
+        ) = JSONObject()
+            .put("type", "assistant")
+            .put("uuid", "spent-$id")
+            .put("timestamp", java.time.Instant.ofEpochMilli(System.currentTimeMillis() - agoMs).toString())
+            .put("message", JSONObject().put("id", id).put("model", model).put("role", "assistant").put("content", JSONArray()).put("usage", JSONObject().put("input_tokens", 0).put("cache_read_input_tokens", 0).put("cache_creation_input_tokens", written).put("output_tokens", 0)))
+            .toString() + "\n"
+
+        val usage = JSONObject("""{"input_tokens":1000000,"cache_read_input_tokens":1000000,"cache_creation_input_tokens":2000000,"cache_creation":{"ephemeral_5m_input_tokens":1000000},"output_tokens":1000000}""")
+        assertEquals(4 + 0.2 + 5 + 8 + 20, dev.omalauncher.chat.ChatSpent.cost("claude-opus-5-5", usage), 1e-9)
+        assertEquals(0.0, dev.omalauncher.chat.ChatSpent.cost("<synthetic>", usage), 0.0)
+        val dir = File(context.filesDir, "spent").apply { deleteRecursively() }
+        val one = File(dir, "p/one.jsonl").apply { parentFile!!.mkdirs() }
+        val agent = File(dir, "p/one/subagents/agent-1.jsonl").apply { parentFile!!.mkdirs() }
+        val two = File(dir, "p/two.jsonl")
+        val kept = File(dir, "kept")
+        val day = 24 * 3600_000L
+
+        fun costs(
+            spent: dev.omalauncher.chat.ChatSpent,
+            ago: Long = 7 * day,
+        ) = spent.since(System.currentTimeMillis() - ago).single().associate { (chat, cost) -> chat to (cost * 1000).toInt() }
+        // Each part of an answer says what it all took; what's long is no answer, and a line may be half written.
+        one.writeText(answer("a", 1_000) + answer("a", 125_000) + "x".repeat(5 shl 20) + "\n" + answer("b", 125_000, 3 * day) + answer("old", 125_000, 9 * day) + answer("c", 250_000).take(60))
+        one.setLastModified(System.currentTimeMillis() - 5_000)
+        agent.writeText(answer("d", 125_000))
+        agent.setLastModified(System.currentTimeMillis() - 4_000)
+        two.writeText(answer("a", 125_000) + answer("e", 125_000))
+        val spent = dev.omalauncher.chat.ChatSpent(dir, kept)
+        assertEquals(mapOf("one" to 3000, "two" to 1000), costs(spent))
+        assertEquals(mapOf("one" to 2000, "two" to 1000), costs(spent, day))
+        one.appendText(answer("c", 250_000).drop(60))
+        one.setLastModified(System.currentTimeMillis() - 5_000)
+        assertEquals("the rest of it, by what was kept", mapOf("one" to 5000, "two" to 1000), costs(dev.omalauncher.chat.ChatSpent(dir, kept)))
+        one.writeText(answer("f", 125_000) + " ".repeat(6 shl 20) + "\n")
+        one.setLastModified(System.currentTimeMillis() - 5_000)
+        assertEquals("written anew", mapOf("one" to 2000, "two" to 2000), costs(dev.omalauncher.chat.ChatSpent(dir, kept)))
+        kept.writeText("another")
+        assertEquals(mapOf("one" to 2000, "two" to 2000), costs(dev.omalauncher.chat.ChatSpent(dir, kept)))
+
+        File(projects, "-root-claude/$WORK.jsonl").appendText(answer("w", 520_000))
+        File(projects, "-root-claude/${id(2)}.jsonl").appendText(answer("l", 270_000, 2 * day))
+        File(projects, "-root/${id(3)}.jsonl").appendText(answer("r", 130_000, 2 * day))
+        File(projects, "-root-claude/${id(4)}.jsonl").appendText(answer("n", 60_000, 3 * day))
+        File(projects, "-root-claude/gone/subagents").apply { mkdirs() }.resolve("agent-2.jsonl").writeText(answer("g", 20_000, day * 2))
+        val file = File(claude, "settings.json")
+        file.writeText("""{"theme":"dark","modelSettings":{"claude-opus-5-5":{"autoCompactWindow":200000},"claude-sonnet-5-5":{"effortLevel":"high","autoCompactWindow":"auto"}}}""")
+        assertEquals(200_000, store.claudeHas.window())
+        store.refresh()
+        settle { store.saved.isNotEmpty() }
+        store.learnRoom("claude-opus-5-5", 400_000, ChatWho.Claude)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("Настройки")
+            screen.press("Что съедает лимит")
+            settle { screen.pass(2); screen.has("52%") && screen.has("Около 200 тыс. токенов") }
+            screen.shows("27%")
+            screen.shows("13%")
+            screen.shows("Остальные")
+            screen.picture("211-spent")
+            screen.press("Раньше")
+            settle { store.claudeHas.window() == 250_000 && store.roomOf("claude-opus-5-5") == 0 }
+            assertEquals("""{"theme":"dark","modelSettings":{"claude-sonnet-5-5":{"effortLevel":"high"}},"autoCompactWindow":250000}""", JSONObject(file.readText()).toString())
+            screen.pass()
+            assertFalse(screen.has("Около 200 тыс. токенов"))
+            screen.press("Обычно")
+            settle { store.claudeHas.window() == null }
+            assertFalse("autoCompactWindow" in file.readText())
+            screen.press("Сегодня")
+            screen.shows("100%")
+            assertFalse(screen.has("27%"))
+            Palette.apply(LIGHT)
+            screen.pass()
+            screen.picture("212-spent-today")
+            Palette.apply(DARK)
+            assertEquals(emptyList<String>(), screen.nameless())
+            screen.press("100%")
+            assertEquals(WORK, store.current?.id)
+            screen.pass()
+            assertFalse("the settings are closed", screen.has("Какие чаты тратят больше"))
+        }
+
+        // A long chat nobody wrote in for hours.
+        chat(id(9), "Большая переделка", 120) {
+            user("Переделай главный экран", 180)
+            say("Переделал, посмотри.", 120)
+        }
+        File(projects, "-root-claude/${id(9)}.jsonl").appendText(JSONObject(answer("big", 0, 120 * 60_000L)).apply { getJSONObject("message").put("content", JSONArray().put(JSONObject().put("type", "text").put("text", "И на телефоне тоже."))).getJSONObject("usage").put("cache_read_input_tokens", 180_000) }.toString() + "\n")
+        store.learnRoom("claude-opus-5-5", 400_000, ChatWho.Claude)
+        store.show(null)
+        store.refresh()
+        settle { store.saved.any { it.id == id(9) } }
+        store.openSaved(store.saved.first { it.id == id(9) })
+        val s = store.current!!
+        settle { !s.loading && s.contextTokens == 180_000 }
+        LiveScreen(context, out).use { screen ->
+            screen.show(keyboard = 300) { App() }
+            val offer = "Для нового дела выгоднее новый чат"
+            assertFalse("nothing is written", screen.has(offer))
+            s.draft.edit { append("Сделай виджет с курсом валют") }
+            screen.pass()
+            screen.shows(offer)
+            screen.picture("213-another")
+            assertEquals(emptyList<String>(), screen.nameless())
+            s.quote = ChatQuote.of("Переделал", own = false, part = true)
+            screen.pass()
+            assertFalse("it's an answer", screen.has(offer))
+            s.quote = null
+            screen.pass()
+            s.files += "/root/a.txt"
+            screen.press("Перенести")
+            val new = store.current!!
+            assertNull(new.id)
+            assertEquals(listOf("Сделай виджет с курсом валют", listOf("/root/a.txt"), s.cwd), listOf(new.draft.text.toString(), new.files.toList(), new.cwd))
+            assertEquals("", s.draft.text.toString())
+            assertTrue(s.files.isEmpty())
+            screen.pass()
+            assertFalse(screen.has(offer))
+            screen.picture("214-another-new")
+            store.openSaved(store.saved.first { it.id == id(9) })
+            val again = store.current!!
+            settle { !again.loading && again.contextTokens == 180_000 }
+            again.draft.edit { append("Ещё одно") }
+            screen.pass()
+            screen.press("Не предлагать в этом чате")
+            screen.pass()
+            assertFalse(screen.has(offer))
+            assertTrue("for good", id(9) in ChatStore(context, Proot(context)).stayed)
+        }
     }
 
     /** What's read stays where it is while more is written and cards open, and at the end the newest is in sight. */
