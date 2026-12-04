@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -26,7 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -35,6 +36,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -52,11 +54,14 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 
 /** Fork: long-press menus as on Pixel: rows with icons on a raised card, its tail pointing at what was pressed. */
-internal val HoldFill: Color get() = Palette.foreground.copy(alpha = if (Palette.isLight) 0.03f else 0.1f).compositeOver(Palette.background)
+internal val HoldFill: Color get() = Palette.background
+
+/** An open folder's thin line: a lighter fill alone got lost on a dark wallpaper. */
+private val HoldLine: Color get() = Palette.border.copy(alpha = 0.6f).compositeOver(Palette.background)
 
 internal fun Modifier.holdCard(): Modifier {
     val shape = LauncherStyle.shape(16.dp)
-    return shadow(6.dp, shape).background(HoldFill, shape).clip(shape)
+    return shadow(6.dp, shape).background(HoldFill, shape).border(1.dp, HoldLine, shape).clip(shape)
 }
 
 @Composable
@@ -86,26 +91,27 @@ private fun DrawScope.tail(
     tip: Offset,
     down: Boolean,
     color: Color,
+    line: Color,
 ) {
     val w = HoldTailWidth.toPx() / 2f
     val h = HoldTailHeight.toPx() * if (down) -1f else 1f
     val round = 0.22f
-    drawPath(
+    val sides =
         Path().apply {
             moveTo(tip.x - w, tip.y + h)
             lineTo(tip.x - w * round, tip.y + h * round)
             quadraticTo(tip.x, tip.y - h * round * 0.4f, tip.x + w * round, tip.y + h * round)
             lineTo(tip.x + w, tip.y + h)
-            close()
-        },
-        color,
-    )
+        }
+    drawPath(sides, color)
+    drawPath(sides, line, style = Stroke(1.dp.toPx()))
 }
 
 @Composable
 internal fun HoldTail(down: Boolean) {
     val color = HoldFill
-    Canvas(Modifier.size(HoldTailWidth, HoldTailHeight)) { tail(Offset(size.width / 2f, if (down) size.height else 0f), down, color) }
+    val line = HoldLine
+    Canvas(Modifier.size(HoldTailWidth, HoldTailHeight)) { tail(Offset(size.width / 2f, if (down) size.height else 0f), down, color, line) }
 }
 
 internal val HoldTailHeight = 9.dp
@@ -127,6 +133,7 @@ internal fun HoldPopup(
         val there = remember { Animatable(0f) }
         LaunchedEffect(Unit) { there.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 620f)) }
         val fill = HoldFill
+        val line = HoldLine
         Box(
             Modifier
                 .graphicsLayer {
@@ -136,11 +143,13 @@ internal fun HoldPopup(
                     transformOrigin = TransformOrigin(if (size.width > 0f) place.tipX / size.width else 0.5f, if (place.down) 1f else 0f)
                 }.pointerInput(onDismiss) { detectTapGestures { onDismiss() } }
                 .padding(HoldPopupRoom)
-                .drawBehind {
-                    if (!above) return@drawBehind
+                .drawWithContent {
+                    // Over the card: its shadow and its line would cross the tail.
+                    drawContent()
+                    if (!above) return@drawWithContent
                     val x = place.tipX - HoldPopupRoom.toPx()
-                    val out = HoldTailHeight.toPx() - 1f
-                    tail(Offset(x, if (place.down) size.height + out else -out), place.down, fill)
+                    val out = HoldTailHeight.toPx() - 1.5.dp.toPx()
+                    tail(Offset(x, if (place.down) size.height + out else -out), place.down, fill, line)
                 }.pointerInput(Unit) { detectTapGestures {} },
         ) { content() }
     }

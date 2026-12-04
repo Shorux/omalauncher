@@ -154,7 +154,8 @@ internal fun HoldMenu(
     val density = LocalDensity.current
     HoldCards(
         at = hold.at.let { if (item is Shortcut || item is Folder) iconIn(it, with(density) { 64.dp.toPx() }) else it },
-        tail = true,
+        // A widget has its frame, with a handle where the tail would point.
+        tail = item is Shortcut || item is Folder,
         there = { there.value },
         near = if (menu == null || offered.isNullOrEmpty()) null else { { for (s in offered) HoldShortcut(s, { done { menu.open(s) } }, { done { menu.pin(s) } }) } },
     ) {
@@ -345,7 +346,9 @@ private fun HoldCards(
     ) { (farPart, nearPart, downTail, upTail), constraints ->
         val margin = 12.dp.roundToPx()
         val between = 4.dp.roundToPx()
-        val gap = if (tail) (HoldTailHeight + 3.dp).roundToPx() else 8.dp.roundToPx()
+        // Over the card's line.
+        val lap = 1.5.dp.roundToPx()
+        val gap = if (tail) (HoldTailHeight + 3.dp).roundToPx() else 14.dp.roundToPx()
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val top = bars.getTop(this) + 4.dp.roundToPx()
@@ -396,7 +399,7 @@ private fun HoldCards(
             val nearFirst = !above && !inside
             put(farCard, x, if (nearFirst && nearCard != null) y + nearCard.height + between else y)
             if (nearCard != null) put(nearCard, x, if (nearFirst) y else y + farCard.height + between)
-            if (tail && !inside) put(tailMark, (tipX - tailMark.width / 2f).roundToInt(), if (above) y + h - 1 else y - tailMark.height + 1)
+            if (tail && !inside) put(tailMark, (tipX - tailMark.width / 2f).roundToInt(), if (above) y + h - lap else y - tailMark.height + lap)
         }
     }
 }
