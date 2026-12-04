@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.annotation.WorkerThread
 import dev.omalauncher.linux.Proot
 import dev.omalauncher.upgrade.writeAtomically
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -26,13 +27,38 @@ internal class ChatHeld(
     fun days(): Int = runCatching { JSONObject(settings!!.readText()).optInt(DAYS, USUAL_DAYS) }.getOrDefault(USUAL_DAYS)
 
     /** Whether it's written; the rest of the file stays as it is, and one that can't be read isn't touched. */
-    fun days(days: Int): Boolean =
-        runCatching {
-            val file = settings!!.canonicalFile
-            val all = if (file.exists()) JSONObject(file.readText()) else JSONObject()
-            // Android's own writer escapes each slash.
-            writeAtomically(file, (all.put(DAYS, days).toString(2).replace("\\/", "/") + "\n").toByteArray())
-        }.onFailure { Log.w("chat-held", "can't set how long chats are kept", it) }.isSuccess
+    fun days(days: Int): Boolean = set { put(DAYS, days) }
+
+    private fun set(change: JSONObject.() -> Unit): Boolean =
+        synchronized(lock) {
+            runCatching {
+                val file = settings!!.canonicalFile
+                val all = if (file.exists()) JSONObject(file.readText()) else JSONObject()
+                // Android's own writer escapes each slash.
+                writeAtomically(file, (all.apply(change).toString(2).replace("\\/", "/") + "\n").toByteArray())
+            }.onFailure { Log.w("chat-held", "can't change Claude Code's settings", it) }.isSuccess
+        }
+
+    private val lock = Any()
+
+    /** The services (MCP) Claude Code isn't to connect to, by name; a rule by address is the user's own matter. */
+    fun refused(): Set<String> = runCatching { named(JSONObject(settings!!.readText())).map { it.second }.toSet() }.getOrDefault(emptySet())
+
+    fun refuse(
+        name: String,
+        refuse: Boolean,
+    ): Boolean =
+        set {
+            val rules = optJSONArray(REFUSED) ?: JSONArray()
+            for ((at, _) in named(this).filter { it.second == name }.reversed()) rules.remove(at)
+            if (refuse) rules.put(JSONObject().put("serverName", name))
+            if (rules.length() == 0) remove(REFUSED) else put(REFUSED, rules)
+        }
+
+    private fun named(all: JSONObject): List<Pair<Int, String>> {
+        val rules = all.optJSONArray(REFUSED) ?: return emptyList()
+        return (0 until rules.length()).mapNotNull { at -> rules.optJSONObject(at)?.optString("serverName")?.ifEmpty { null }?.let { at to it } }
+    }
 
     /** Who is logged in. */
     fun account(): String? =
@@ -57,6 +83,7 @@ internal class ChatHeld(
         private const val CLAUDE = "${Proot.GUEST_HOME}/.claude"
         private const val RULES = "$CLAUDE/CLAUDE.md"
         private const val DAYS = "cleanupPeriodDays"
+        private const val REFUSED = "deniedMcpServers"
         const val USUAL_DAYS = 30
 
         /** As long as it's of any use to ask for. */

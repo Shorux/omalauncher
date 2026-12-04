@@ -82,6 +82,7 @@ private enum class Page(
     Look(R.string.chat_set_look, R.string.chat_set_look_about, { ChatIcons.Letters }),
     Writing(R.string.chat_set_writing, R.string.chat_set_writing_about, { ChatIcons.Ready }),
     Notices(R.string.chat_set_notices, R.string.chat_set_notices_about, { ChatIcons.Bell }),
+    Links(R.string.chat_links, R.string.chat_links_about, { ChatIcons.Links }),
     Claude(R.string.chat_set_claude, R.string.chat_set_claude_about, { ChatIcons.Person }),
     Kept(R.string.chat_set_kept, R.string.chat_set_kept_about, { ChatIcons.Storage }),
     ;
@@ -105,6 +106,7 @@ internal fun SettingsScreen(
     var page by remember { mutableStateOf<Page?>(null) }
     var asked by remember { mutableStateOf<Asked?>(null) }
     var ready by remember { mutableStateOf<ReadyScreen?>(null) }
+    var link by remember { mutableStateOf<LinkScreen?>(null) }
     var account by remember { mutableStateOf<String?>(null) }
     var days by remember { mutableIntStateOf(0) }
     var room by remember { mutableStateOf<ChatHeld.Room?>(null) }
@@ -138,7 +140,7 @@ internal fun SettingsScreen(
                 Column(Modifier.fillMaxSize().verticalScroll(if (shown == null) lists else rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (shown) {
                         null -> {
-                            Group { for (one in Page.entries) Action(stringResource(one.title), icon = one.icon, about = stringResource(one.about)) { page = one } }
+                            Group { for (one in Page.entries) Action(stringResource(one.title), icon = one.icon, about = if (one == Page.Links) linksAbout(store) else stringResource(one.about)) { page = one } }
                             BasicText("Omalauncher+ " + BuildConfig.VERSION_NAME, Modifier.padding(start = 18.dp, top = 4.dp), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
                         }
                         Page.New -> {
@@ -181,6 +183,7 @@ internal fun SettingsScreen(
                                     runCatching { context.startActivity(Intent(ACTION_APP_NOTIFICATION_SETTINGS).putExtra(EXTRA_APP_PACKAGE, app)) }
                                 }
                             }
+                        Page.Links -> Links(store) { link = it }
                         Page.Claude ->
                             Group {
                                 Switch(stringResource(R.string.chat_set_net), store.goesOnByNet, stringResource(R.string.chat_set_net_about)) { store.goesOnByNet = it }
@@ -212,6 +215,7 @@ internal fun SettingsScreen(
         }
         if (page != null) BackHandler { page = null }
         ready?.let { ReadySheet(store, it, { to -> ready = to }) { ready = if (it is ReadyScreen.One) ReadyScreen.All else null } }
+        link?.let { LinkSheet(store, it, { to -> link = to }) { link = null } }
         val done = { asked = null }
         when (asked) {
             Asked.Mode ->
@@ -245,7 +249,7 @@ internal fun SettingsScreen(
 private fun folderWords(folder: String) = if (folder == "/root") stringResource(R.string.chat_home) else folder.substringAfterLast('/')
 
 @Composable
-private fun Group(rows: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Container).padding(4.dp), content = rows)
+internal fun Group(rows: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Container).padding(4.dp), content = rows)
 
 /** A few short ones, all in sight. */
 @Composable

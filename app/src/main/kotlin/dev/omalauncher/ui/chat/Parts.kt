@@ -104,6 +104,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -264,6 +265,8 @@ internal fun Field(
     modifier: Modifier,
     lines: Int = LINES,
     input: InputTransformation? = null,
+    /** An address or a key: no words. */
+    plain: Boolean = false,
     /** How many there are, when they're drawn. */
     onLines: ((Int) -> Unit)? = null,
 ) {
@@ -275,7 +278,7 @@ internal fun Field(
         lineLimits = if (lines == 1) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = lines),
         textStyle = Sans,
         cursorBrush = SolidColor(Palette.accent),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        keyboardOptions = if (plain) KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri) else KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         decorator = { inner ->
             Box {
                 if (state.text.isEmpty()) BasicText(hint, style = Sans.copy(color = Faint), maxLines = if (lines == 1) 1 else 2, overflow = TextOverflow.Ellipsis)
