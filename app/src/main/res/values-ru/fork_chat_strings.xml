@@ -693,4 +693,70 @@
     <string name="chat_fill_itself_about">Его указания и инструменты. Они есть в любом чате.</string>
     <string name="chat_fill_rest">Остальное</string>
     <string name="chat_fill_rest_about">То, что Claude Code добавляет сам.</string>
+    <string name="chat_minutes_seconds">%1$d мин %2$d с</string>
+    <string name="chat_did_run">Выполнено</string>
+    <string name="chat_did_read">Прочитан</string>
+    <string name="chat_did_write">Создан</string>
+    <string name="chat_did_edit">Изменён</string>
+    <string name="chat_did_delete">Удалён</string>
+    <string name="chat_did_search">Поиск</string>
+    <string name="chat_did_web">Поиск в интернете</string>
+    <string name="chat_did_plan">План обновлён</string>
+    <string name="chat_did_tool">Использовано</string>
+    <string name="chat_did_question">Вопрос тебе</string>
+    <string name="chat_did_plan_ready">План составлен</string>
+    <string name="chat_did_tools">Инструменты найдены</string>
+    <string name="chat_did_watch">Фоновая задача проверена</string>
+    <string name="chat_did_task_stop">Фоновая задача остановлена</string>
+    <string name="chat_did_message">Сообщение помощнику</string>
+    <string name="chat_did_file">Файл отправлен</string>
+    <string name="chat_did_schedule">Расписание изменено</string>
+    <plurals name="chat_did_runs">
+        <item quantity="one">выполнена %1$d команда</item>
+        <item quantity="few">выполнено %1$d команды</item>
+        <item quantity="many">выполнено %1$d команд</item>
+        <item quantity="other">выполнено %1$d команды</item>
+    </plurals>
+    <plurals name="chat_did_reads">
+        <item quantity="one">прочитан %1$d файл</item>
+        <item quantity="few">прочитано %1$d файла</item>
+        <item quantity="many">прочитано %1$d файлов</item>
+        <item quantity="other">прочитано %1$d файла</item>
+    </plurals>
+    <plurals name="chat_did_sites">
+        <item quantity="one">прочитан %1$d сайт</item>
+        <item quantity="few">прочитано %1$d сайта</item>
+        <item quantity="many">прочитано %1$d сайтов</item>
+        <item quantity="other">прочитано %1$d сайта</item>
+    </plurals>
+    <plurals name="chat_did_writes">
+        <item quantity="one">создан %1$d файл</item>
+        <item quantity="few">создано %1$d файла</item>
+        <item quantity="many">создано %1$d файлов</item>
+        <item quantity="other">создано %1$d файла</item>
+    </plurals>
+    <plurals name="chat_did_edits">
+        <item quantity="one">изменён %1$d файл</item>
+        <item quantity="few">изменено %1$d файла</item>
+        <item quantity="many">изменено %1$d файлов</item>
+        <item quantity="other">изменено %1$d файла</item>
+    </plurals>
+    <plurals name="chat_did_deletes">
+        <item quantity="one">удалён %1$d файл</item>
+        <item quantity="few">удалено %1$d файла</item>
+        <item quantity="many">удалено %1$d файлов</item>
+        <item quantity="other">удалено %1$d файла</item>
+    </plurals>
+    <plurals name="chat_did_searches">
+        <item quantity="one">%1$d поиск по файлам</item>
+        <item quantity="few">%1$d поиска по файлам</item>
+        <item quantity="many">%1$d поисков по файлам</item>
+        <item quantity="other">%1$d поиска по файлам</item>
+    </plurals>
+    <plurals name="chat_did_webs">
+        <item quantity="one">%1$d поиск в интернете</item>
+        <item quantity="few">%1$d поиска в интернете</item>
+        <item quantity="many">%1$d поисков в интернете</item>
+        <item quantity="other">%1$d поиска в интернете</item>
+    </plurals>
 </resources>

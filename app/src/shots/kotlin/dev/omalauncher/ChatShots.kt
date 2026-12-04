@@ -232,6 +232,7 @@ open class ChatShots {
             "reading" to ::reading,
             "markdown" to ::markdown,
             "steps" to ::steps,
+            "workLines" to ::workLines,
             "code" to ::code,
             "manyChanges" to ::manyChanges,
             "pictures" to ::pictures,
@@ -2608,6 +2609,58 @@ open class ChatShots {
         org.robolectric.RuntimeEnvironment.setFontScale(1f)
     }
 
+    /** What's done is a line among the words, with the pictures looked at; the latest says for how long it goes on. */
+    private fun workLines() {
+        val home = File(context.filesDir, "arch/root/claude")
+        drawnPicture(File(home, "svetlaya.png"), 540, 1200, 0xFFB5651D)
+        drawnPicture(File(home, "temnaya.png"), 540, 1200, 0xFF356859)
+        val s = opened()
+        s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"$WORK","permissionMode":"auto"}"""))
+
+        fun say(text: String) {
+            stream(s, """{"type":"message_start"}""")
+            stream(s, """{"type":"content_block_start","content_block":{"type":"text"}}""")
+            s.read(JSONObject().put("type", "stream_event").put("event", JSONObject().put("type", "content_block_delta").put("delta", JSONObject().put("type", "text_delta").put("text", text))))
+        }
+
+        fun does(
+            id: String,
+            tool: String,
+            vararg input: Pair<String, String>,
+            done: Boolean = true,
+        ) {
+            s.read(JSONObject().put("type", "assistant").put("message", JSONObject().put("content", JSONArray().put(JSONObject().put("type", "tool_use").put("id", id).put("name", tool).put("input", JSONObject(input.toMap()))))))
+            if (done) s.read(JSONObject().put("type", "user").put("message", JSONObject().put("content", JSONArray().put(JSONObject().put("type", "tool_result").put("tool_use_id", id).put("content", "ok")))))
+        }
+        say("Проверяю, как виджет выглядит в обеих темах.")
+        does("w1", "Bash", "command" to "owl-check weather.owl", "description" to "Нарисовать виджет в светлой теме")
+        does("w2", "Bash", "command" to "owl-check weather.owl --dark", "description" to "Нарисовать виджет в тёмной теме")
+        does("w3", "Read", "file_path" to "/root/claude/svetlaya.png")
+        does("w4", "Read", "file_path" to "/root/claude/temnaya.png")
+        say("В тёмной теме подпись бледная. Делаю её ярче и заодно выравниваю температуру по верху.")
+        does("w5", "Read", "file_path" to "/root/claude/weather.owl")
+        does("w6", "Edit", "file_path" to "/root/claude/weather.owl", "old_string" to "color: muted", "new_string" to "color: foreground")
+        does("w7", "Grep", "pattern" to "muted")
+        does("w8", "mcp__claude_ai_Notion__search", "query" to "погода")
+        say("Теперь проверю ещё раз.")
+        does("w9", "Bash", "command" to "owl-check weather.owl", "description" to "Проверить обе темы и крупный шрифт", done = false)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.shows("Выполнено 2 команды, прочитано 2 файла")
+            screen.shows("Изменён weather.owl, прочитан weather.owl, 1 поиск по файлам, Notion")
+            screen.picture("241-work-lines")
+            screen.press("Выполнено 2 команды")
+            screen.shows("Прочитан temnaya.png")
+            screen.picture("242-work-lines-open")
+        }
+        Palette.apply(LIGHT)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("Изменён weather.owl")
+            screen.picture("243-work-lines-light")
+        }
+    }
+
     /** What tools were given and gave is for people to read. */
     private fun steps() {
         val edit = dev.omalauncher.chat.toolDetail("Edit", JSONObject().put("file_path", "/root/a.owl").put("old_string", "a\nb\nc").put("new_string", "a\nB\nc"))
@@ -2628,6 +2681,20 @@ open class ChatShots {
         assertEquals("Использует: read mcp resource", words("ReadMcpResource"))
         assertEquals("Меняет расписание", words("CronCreate"))
 
+        fun step(
+            tool: String,
+            input: JSONObject,
+            failed: Boolean = false,
+        ) = dev.omalauncher.chat.ChatStep("$tool$input", dev.omalauncher.chat.chatAct(tool, input), dev.omalauncher.chat.toolDetail(tool, input), "ok", failed)
+
+        fun did(vararg steps: dev.omalauncher.chat.ChatStep) = dev.omalauncher.chat.runDone(context, steps.toList()).joinToString { (a, b) -> if (b.isEmpty()) a else "$a [$b]" }
+
+        fun path(name: String) = JSONObject().put("file_path", "/root/$name").put("old_string", "a").put("new_string", "b").put("content", "c")
+        val ran = step("Bash", JSONObject().put("command", "x"))
+        assertEquals("Создан [b.kt], изменено 2 файла, прочитан [kr.jpg], выполнено 2 команды", did(step("Read", path("kr.jpg")), ran, step("Edit", path("a.kt")), step("Edit", path("a.kt")), step("Edit", path("c.kt")), step("Write", path("b.kt")), step("Edit", path("b.kt")), ran))
+        assertEquals("Прочитано 2 сайта, 1 поиск в интернете", did(step("WebFetch", JSONObject().put("url", "https://a.b/c")), step("WebSearch", JSONObject().put("query", "q")), step("WebFetch", JSONObject().put("url", "https://d.e/c")), step("ToolSearch", JSONObject().put("query", "q"))))
+        assertEquals("Выполнена 1 команда, Notion", did(ran, step("Edit", path("a.kt"), failed = true), step("mcp__claude_ai_Notion__search", JSONObject()), step("mcp__claude_ai_Notion__fetch", JSONObject())))
+
         openedAs("Сборка виджета") {
             user("Собери виджет", 4)
             tool("s1", "Bash", JSONObject().put("command", "cd ~/.config/omalauncher/widgets && owl-check weather.owl --width 320 --theme light > /tmp/out.txt 2>&1; tail -n 3 /tmp/out.txt").put("description", "Проверить виджет"), 4)
@@ -2642,13 +2709,14 @@ open class ChatShots {
         LiveScreen(context, out).use { screen ->
             screen.show { App() }
             screen.picture("126-steps-folded")
-            screen.press("4 действия")
+            screen.shows("Изменён weather.owl, выполнена 1 команда, Notion")
+            screen.press("выполнена 1 команда")
             screen.press("Проверить виджет")
             screen.picture("127-steps-open")
             screen.shows("Переносить строки")
             assertFalse("a command's lines are whole at first", screen.sees("Не переносить"))
             screen.press("Проверить виджет")
-            screen.press("Правит: weather.owl")
+            screen.press("Изменён weather.owl", last = true)
             screen.press("Notion: ищет")
             screen.picture("128-steps-more")
         }
@@ -2664,7 +2732,7 @@ open class ChatShots {
         }
         LiveScreen(context, out).use { screen ->
             screen.show { App() }
-            screen.press("60 действий")
+            screen.press("Выполнено 60 команд")
             assertFalse(screen.has("Проверка номер 20"))
             assertTrue(screen.has("Проверка номер 21"))
             screen.press("Показать ещё 20")

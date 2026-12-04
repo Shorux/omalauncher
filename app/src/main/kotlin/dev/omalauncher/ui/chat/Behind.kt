@@ -92,7 +92,7 @@ private fun Report(
 @Composable
 internal fun runsFor(at: Long): String {
     val ago = laterThan(at)
-    return if (ago >= 3_600_000L) duration(ago) else since(at)
+    return if (ago >= 3_600_000L) duration(ago) else lasts(at)
 }
 
 /** How long ago [at] was, looked at again every so often. */

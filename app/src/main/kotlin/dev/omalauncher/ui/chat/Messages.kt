@@ -1,5 +1,13 @@
 package dev.omalauncher.ui.chat
 
+import dev.omalauncher.chat.runDone
+import dev.omalauncher.chat.stepDone
+import android.content.Context
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.AnnotatedString
 import dev.omalauncher.chat.ChatWho
 import dev.omalauncher.chat.ChatTrouble
 import androidx.compose.foundation.layout.FlowRow
@@ -127,16 +135,49 @@ internal fun WorkFold(
 ) {
     val steps = fold.items.sumOf { item -> (item as? ChatItem.Tools)?.steps?.count { it.act != null } ?: 0 }
     val count = if (steps > 0) pluralStringResource(R.plurals.chat_steps, steps, steps) else stringResource(R.string.chat_thoughts)
+    WorkLine(open, onClick) { OneLine(AnnotatedString(if (fold.took > 0) stringResource(R.string.chat_worked, duration(fold.took)) + " · " + count else count), it, Work) }
+}
+
+/** What was done, among what was said: no card, only fainter. */
+private val Work: TextStyle
+    @Composable get() = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint)
+
+@Composable
+private fun WorkLine(
+    open: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    after: @Composable () -> Unit = {},
+    words: @Composable (Modifier) -> Unit,
+) = Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).heightIn(min = 28.dp),
+        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 32.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        BasicText(if (fold.took > 0) stringResource(R.string.chat_worked, duration(fold.took)) + " · " + count else count, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
-        Glyph(if (open) Mark.Up else Mark.Down, Faint, 14)
-        Box(Modifier.weight(1f).height(1.dp).background(Palette.foreground.copy(alpha = 0.12f)))
+        words(Modifier.weight(1f, fill = false))
+        Glyph(if (open) Mark.Down else Mark.Right, Faint, 14)
+    }
+    after()
+}
+
+/** The thing itself stands out from what was done to it. */
+@Composable
+private fun doneWords(parts: List<Pair<String, String>>): AnnotatedString {
+    val bright = SpanStyle(color = Palette.foreground)
+    return buildAnnotatedString {
+        parts.forEachIndexed { i, (words, what) ->
+            if (i > 0) append(", ")
+            append(words)
+            if (what.isNotEmpty()) {
+                append(" ")
+                withStyle(bright) { append(what) }
+            }
+        }
     }
 }
+
+private fun lookedAt(step: ChatStep) = step.detail.takeIf { step.act?.verb == Act.Verb.Read && !step.failed && isImage(it) }
 
 @Composable
 internal fun SmallPicture(path: String) {
@@ -230,65 +271,64 @@ internal fun WorkRun(
     val tools = item.steps.filter { it.act != null }
     val thoughts = item.steps.filter { it.act == null && it.detail.isNotBlank() }
     val latest = item.steps.last()
-    // Done and folded, it's as small as a chip: the answers are what's read.
-    val small = !live && !open && (showThoughts != ChatThoughts.Always || thoughts.isEmpty())
-    val wide = if (small) Modifier else Modifier.fillMaxWidth()
-    Column(wide.clip(RoundedCornerShape(if (small) 16.dp else 20.dp)).background(Container)) {
-        Row(
-            wide.clickable { tap(); open = !open }.heightIn(min = if (live) 40.dp else 32.dp).padding(horizontal = 16.dp, vertical = if (live) 8.dp else 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (live) Pulse()
-            val act = latest.act
-            val label =
-                when {
-                    live && act == null -> stringResource(R.string.chat_thinking)
-                    live && latest.result != null -> stringResource(R.string.chat_waiting)
-                    live && act != null -> stepLabel(act)
-                    tools.isEmpty() -> stringResource(R.string.chat_thoughts)
-                    tools.size == 1 -> stepLabel(tools[0].act!!)
-                    else -> pluralStringResource(R.plurals.chat_steps, tools.size, tools.size)
-                }
-            BasicText(label, Modifier.weight(1f, fill = !small), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = if (live) Palette.foreground else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (live && latest.at > 0 && latest.result == null) BasicText(since(latest.at), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
-            // One that isn't the last was gone on from: it's told, not shouted.
-            val failed = tools.count { it.failed && !it.refused }
-            if (tools.size == 1 && tools[0].refused) BasicText(stringResource(R.string.chat_step_refused), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint), maxLines = 1)
-            if (failed > 0) BasicText(if (tools.size == 1) stringResource(R.string.chat_step_failed) else stringResource(R.string.chat_steps_failed, failed), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Tone.bad), maxLines = 1)
-            Glyph(if (open) Mark.Up else Mark.Down, Faint, 14)
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth()) {
+        val act = latest.act
+        val words =
+            when {
+                live && act == null -> AnnotatedString(stringResource(R.string.chat_thinking))
+                live && latest.result != null -> AnnotatedString(stringResource(R.string.chat_waiting))
+                live && act != null -> AnnotatedString(stepLabel(act))
+                tools.isEmpty() -> AnnotatedString(stringResource(R.string.chat_thoughts))
+                else -> doneWords(remember(tools, context) { tools.singleOrNull()?.let { listOf(stepShown(context, it)) } ?: runDone(context, tools) })
+            }
+        // One that isn't the last was gone on from: it's told, not shouted.
+        val failed = tools.count { it.failed && !it.refused }
+        val pictures = if (open || live) emptyList() else tools.mapNotNull(::lookedAt).distinct()
+        WorkLine(open, { tap(); open = !open }, after = { if (pictures.isNotEmpty()) CompositionLocalProvider(LocalPictures provides pictures) { for (one in pictures.takeLast(2)) Mini(one) } }) { room ->
+            if (live) Dots()
+            OneLine(words, room, Work)
+            if (live && latest.at > 0 && latest.result == null) BasicText(lasts(latest.at), style = Work, maxLines = 1, softWrap = false)
+            if (tools.size == 1 && tools[0].refused) BasicText(stringResource(R.string.chat_step_refused), style = Work.copy(fontSize = 13.sp), maxLines = 1, softWrap = false)
+            if (failed > 0) BasicText(if (tools.size == 1) stringResource(R.string.chat_step_failed) else stringResource(R.string.chat_steps_failed, failed), style = Work.copy(fontSize = 13.sp, color = Tone.bad), maxLines = 1, softWrap = false)
         }
         when {
-            open -> Opened { Column {
+            open -> Opened { Column(Modifier.padding(top = 6.dp).fillMaxWidth().outlined()) {
                 // Hundreds at once would take a while to draw, and it's the latest that are looked for.
                 val some = if (all || item.steps.size <= MANY + 5) item.steps else item.steps.takeLast(MANY)
                 if (some.size < item.steps.size) {
-                    Box(Modifier.fillMaxWidth().clickable { all = true }.heightIn(min = 48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.fillMaxWidth().clickable { all = true }.heightIn(min = 48.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
                         BasicText(stringResource(R.string.chat_steps_before, item.steps.size - some.size), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = Palette.accent))
                     }
                 }
-                for (step in some) {
-                    if (step.act == null) {
-                        if (step.detail.isNotBlank()) Thought(step.detail)
-                        continue
-                    }
-                    // The only one is named above.
-                    if (item.steps.size == 1) {
-                        StepDetail(step)
-                        continue
-                    }
-                    StepRow(step, step.act, opened[step.id] == true) {
-                        tap()
-                        opened[step.id] = opened[step.id] != true
+                some.forEachIndexed { i, step ->
+                    Column(Modifier.lineAbove(i > 0 || some.size < item.steps.size)) {
+                        if (step.act == null) {
+                            if (step.detail.isNotBlank()) Thought(step.detail, Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp))
+                        } else if (item.steps.size == 1) {
+                            // The only one is named above.
+                            Box(Modifier.padding(top = 8.dp)) { StepDetail(step) }
+                        } else {
+                            StepRow(step, step.act, opened[step.id] == true) {
+                                tap()
+                                opened[step.id] = opened[step.id] != true
+                            }
+                        }
                     }
                 }
             } }
             // What it has in mind stays in sight while it acts on it.
-            live -> thoughts.lastOrNull()?.let { Thought(it.detail) }
-            showThoughts == ChatThoughts.Always -> thoughts.forEach { Thought(it.detail) }
+            live -> thoughts.lastOrNull()?.let { Thought(it.detail, Modifier.padding(top = 6.dp)) }
+            showThoughts == ChatThoughts.Always -> thoughts.forEach { Thought(it.detail, Modifier.padding(top = 6.dp)) }
         }
     }
 }
+
+/** One that went wrong didn't do it. */
+private fun stepShown(
+    context: Context,
+    step: ChatStep,
+) = if (step.failed) stepWords(context, step.act!!) to "" else stepDone(context, step.act!!)
 
 private const val MANY = 40
 
@@ -301,19 +341,24 @@ internal fun StepRow(
     onClick: () -> Unit,
 ) {
     val bad = step.failed && !step.refused
+    val context = LocalContext.current
+    val done = step.result != null
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        BasicText(stepLabel(act), Modifier.weight(1f), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (step.failed) {
-            BasicText(stringResource(if (bad) R.string.chat_step_failed else R.string.chat_step_refused), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (bad) Tone.bad else Faint), maxLines = 1)
-        } else if (changes(act) && !step.detail.endsWith(ChatThread.CUT)) {
-            val change = remember(step.detail) { FileChange("", listOf(step.detail)) }
-            BasicText(counts(change.added, change.removed), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp), maxLines = 1)
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BasicText(if (done) doneWords(listOf(remember(step, context) { stepShown(context, step) })) else AnnotatedString(stepLabel(act)), Modifier.weight(1f, fill = false), style = Work, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (step.failed) {
+                BasicText(stringResource(if (bad) R.string.chat_step_failed else R.string.chat_step_refused), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (bad) Tone.bad else Faint), maxLines = 1)
+            } else if (changes(act) && !step.detail.endsWith(ChatThread.CUT)) {
+                val change = remember(step.detail) { FileChange("", listOf(step.detail)) }
+                BasicText(counts(change.added, change.removed), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp), maxLines = 1)
+            }
+            Glyph(if (open) Mark.Down else Mark.Right, Faint, 14)
         }
-        Glyph(if (open) Mark.Up else Mark.Down, Faint, 12)
+        if (!open) lookedAt(step)?.let { Mini(it) }
     }
     if (open) Opened { StepDetail(step) }
 }
@@ -321,8 +366,10 @@ internal fun StepRow(
 private fun changes(act: Act?) = act?.verb == Act.Verb.Edit || act?.verb == Act.Verb.Write
 
 @Composable
-internal fun Thought(text: String) =
-    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp).bar(Tone.thought.copy(alpha = 0.7f))) {
+internal fun Thought(
+    text: String,
+    modifier: Modifier = Modifier.padding(horizontal = 16.dp),
+) = Box(modifier.fillMaxWidth().padding(bottom = 12.dp).bar(Tone.thought.copy(alpha = 0.7f))) {
         Box(Modifier.padding(start = 15.dp)) { SelectionContainer { Markdown(text.trim(), Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, fontStyle = FontStyle.Italic, color = Palette.foreground.copy(alpha = 0.75f))) } }
     }
 

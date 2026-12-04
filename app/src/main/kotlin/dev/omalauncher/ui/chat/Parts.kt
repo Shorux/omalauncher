@@ -1,5 +1,14 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.text.AnnotatedString
+import kotlin.math.cos
+import kotlin.math.sin
+import androidx.compose.animation.core.LinearEasing
 import dev.omalauncher.chat.ChatWho
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.asImageBitmap
@@ -174,7 +183,7 @@ internal fun Pills(
     }
 }
 
-internal enum class Mark { Back, Plus, Send, Stop, Close, Up, Down, Mic, Search, More, Check }
+internal enum class Mark { Back, Right, Plus, Send, Stop, Close, Up, Down, Mic, Search, More, Check }
 
 @Composable
 internal fun RoundButton(
@@ -218,6 +227,10 @@ private fun DrawScope.glyph(
             line(0.12f, 0.5f, 0.88f, 0.5f)
             line(0.12f, 0.5f, 0.44f, 0.18f)
             line(0.12f, 0.5f, 0.44f, 0.82f)
+        }
+        Mark.Right -> {
+            line(0.35f, 0.2f, 0.65f, 0.5f)
+            line(0.65f, 0.5f, 0.35f, 0.8f)
         }
         Mark.Plus -> {
             line(0.5f, 0.12f, 0.5f, 0.88f)
@@ -501,6 +514,69 @@ internal fun Pulse(
 ) {
     val strength by rememberInfiniteTransition().animateFloat(0.35f, 1f, infiniteRepeatable(tween(800), RepeatMode.Reverse))
     Box(Modifier.size(size.dp).alpha(strength).clip(CircleShape).background(color))
+}
+
+/** Someone's at it: dots that go round, each in its turn larger. */
+@Composable
+internal fun Dots(color: Color = Palette.accent) {
+    val turn by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing)))
+    Box(
+        Modifier.size(18.dp).drawBehind {
+            val middle = size.width / 2
+            for (i in 0 until 4) {
+                val angle = 2 * Math.PI * (turn + i / 4f)
+                val wave = (1 + sin(2 * Math.PI * (2 * turn - i / 4f))).toFloat() / 2
+                drawCircle(color, size.width * (0.07f + 0.08f * wave), Offset(middle + size.width * 0.34f * cos(angle).toFloat(), middle + size.width * 0.34f * sin(angle).toFloat()))
+            }
+        },
+    )
+}
+
+/** For how long it has gone on, in words: 4 с, 2 мин 48 с. */
+@Composable
+internal fun lasts(at: Long): String {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    val seconds = ((now - at) / 1000).coerceAtLeast(0).toInt()
+    return if (seconds < 60) stringResource(R.string.chat_seconds, seconds) else if (seconds < 3600) stringResource(R.string.chat_minutes_seconds, seconds / 60, seconds % 60) else duration(now - at)
+}
+
+/** A line that goes out softly where there's no more room for it. */
+@Composable
+internal fun OneLine(
+    text: AnnotatedString,
+    modifier: Modifier,
+    style: TextStyle,
+) {
+    var cut by remember { mutableStateOf(false) }
+    BasicText(
+        text,
+        modifier.graphicsLayer { compositingStrategy = if (cut) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent {
+            drawContent()
+            if (cut) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - 40.dp.toPx(), size.width), blendMode = BlendMode.DstIn)
+        },
+        style = style,
+        onTextLayout = { cut = it.hasVisualOverflow },
+        softWrap = false,
+        maxLines = 1,
+        overflow = TextOverflow.Clip,
+    )
+}
+
+/** Around what belongs together, and lighter than a card. */
+@Composable
+internal fun Modifier.outlined() = RoundedCornerShape(16.dp).let { clip(it).border(1.dp, Palette.foreground.copy(alpha = 0.14f), it) }
+
+/** Between two rows of such. */
+@Composable
+internal fun Modifier.lineAbove(there: Boolean): Modifier {
+    val color = Palette.foreground.copy(alpha = 0.1f)
+    return if (there) drawBehind { drawRect(color, size = Size(size.width, 1.dp.toPx())) } else this
 }
 
 /** Minutes and seconds from [at], counting on. */

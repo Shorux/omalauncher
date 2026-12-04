@@ -116,8 +116,11 @@ internal class LiveScreen(
         throw AssertionError("\"$words\" isn't in sight: " + find(words).map { "${it.positionInWindow} ${it.size} ${it.boundsInWindow}" })
     }
 
-    fun press(words: String) {
-        val named = find(words).ifEmpty { throw AssertionError("no \"$words\"") }
+    fun press(
+        words: String,
+        last: Boolean = false,
+    ) {
+        val named = find(words).let { if (last) it.reversed() else it }.ifEmpty { throw AssertionError("no \"$words\"") }
         // A sheet's title may say the same as its button.
         val node = named.firstNotNullOfOrNull { one -> generateSequence(one) { it.parent }.firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null } }
         assertTrue("\"$words\" isn't pressed", node?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)

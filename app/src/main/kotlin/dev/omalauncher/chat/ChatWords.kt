@@ -56,6 +56,96 @@ internal fun stepWords(
     return if (act.what.isEmpty() || own != null) verb else if (act.verb == Act.Verb.Run && act.what.startsWith(RAW)) "$verb: " + act.what.removePrefix(RAW) else if (act.verb == Act.Verb.Run) act.what.replaceFirstChar { it.uppercase() } else "$verb: " + if (act.verb == Act.Verb.Tool) toolName(act.what) else act.what
 }
 
+/** What a step did, and to what, which stands out. */
+internal fun stepDone(
+    context: Context,
+    act: Act,
+): Pair<String, String> {
+    if (ChatConnector.of(act.what) != null) return stepWords(context, act) to ""
+    val own =
+        when (act.what) {
+            "AskUserQuestion" -> R.string.chat_did_question
+            "ExitPlanMode", "EnterPlanMode" -> R.string.chat_did_plan_ready
+            "ToolSearch" -> R.string.chat_did_tools
+            "Monitor", "TaskOutput", "BashOutput" -> R.string.chat_did_watch
+            "TaskStop", "KillShell", "KillBash" -> R.string.chat_did_task_stop
+            "SendMessage" -> R.string.chat_did_message
+            SEND_FILE -> R.string.chat_did_file
+            "CronCreate", "CronDelete", "CronList", "ScheduleWakeup" -> R.string.chat_did_schedule
+            else -> null
+        }.takeIf { act.verb == Act.Verb.Tool }
+    if (own != null) return context.getString(own) to ""
+    if (act.verb == Act.Verb.Run && act.what.isNotEmpty() && !act.what.startsWith(RAW)) return act.what.replaceFirstChar { it.uppercase() } to ""
+    val verb =
+        when (act.verb) {
+            Act.Verb.Run -> R.string.chat_did_run
+            Act.Verb.Read -> R.string.chat_did_read
+            Act.Verb.Write -> R.string.chat_did_write
+            Act.Verb.Edit -> R.string.chat_did_edit
+            Act.Verb.Delete -> R.string.chat_did_delete
+            Act.Verb.Search -> R.string.chat_did_search
+            Act.Verb.SearchWeb -> R.string.chat_did_web
+            Act.Verb.Subtask -> R.string.chat_step_subtask
+            Act.Verb.Plan -> R.string.chat_did_plan
+            Act.Verb.Tool -> R.string.chat_did_tool
+        }
+    return context.getString(verb) to if (act.verb == Act.Verb.Tool) toolName(act.what) else act.what.removePrefix(RAW)
+}
+
+/** What many steps came to, the files that were changed first: "Изменён a.kt, выполнено 4 команды". Each part as in [stepDone]. */
+internal fun runDone(
+    context: Context,
+    steps: List<ChatStep>,
+): List<Pair<String, String>> {
+    val parts = ArrayList<Pair<String, String>>()
+
+    fun some(
+        words: Int,
+        count: Int,
+    ) {
+        if (count > 0) parts += context.resources.getQuantityString(words, count, count) to ""
+    }
+
+    fun files(
+        one: Int,
+        words: Int,
+        names: List<String>,
+    ) = if (names.size == 1 && names[0].isNotEmpty()) parts += context.getString(one) to names[0] else some(words, names.size)
+    val did = steps.filter { it.act != null && !it.refused }
+
+    fun of(verb: Act.Verb) = did.filter { it.act!!.verb == verb }
+
+    // One that went wrong changed nothing.
+    fun changed(verb: Act.Verb) = of(verb).filter { !it.failed }.map { it.detail.substringBefore('\n') to it.act!!.what }.distinct()
+    val made = changed(Act.Verb.Write)
+    files(R.string.chat_did_write, R.plurals.chat_did_writes, made.map { it.second })
+    files(R.string.chat_did_edit, R.plurals.chat_did_edits, (changed(Act.Verb.Edit) - made.toSet()).map { it.second })
+    files(R.string.chat_did_delete, R.plurals.chat_did_deletes, changed(Act.Verb.Delete).map { it.second })
+    for (verb in did.map { it.act!!.verb }.distinct()) {
+        val these = of(verb)
+        when (verb) {
+            Act.Verb.Run -> some(R.plurals.chat_did_runs, these.size)
+            Act.Verb.Read -> {
+                val (sites, files) = these.map { it.detail to it.act!!.what }.distinct().partition { it.first.startsWith("http") }
+                files(R.string.chat_did_read, R.plurals.chat_did_reads, files.map { it.second })
+                files(R.string.chat_did_read, R.plurals.chat_did_sites, sites.map { it.second }.distinct())
+            }
+            Act.Verb.Search -> some(R.plurals.chat_did_searches, these.size)
+            Act.Verb.SearchWeb -> some(R.plurals.chat_did_webs, these.size)
+            Act.Verb.Plan -> parts += context.getString(R.string.chat_did_plan) to ""
+            Act.Verb.Subtask -> parts += context.getString(R.string.chat_step_subtask) to ""
+            // Looked for to be used, which is told.
+            Act.Verb.Tool -> parts += these.filter { it.act!!.what != "ToolSearch" || did.size == 1 }.map { step -> ChatConnector.of(step.act!!.what)?.let { it.name to "" } ?: stepDone(context, step.act) }.distinct()
+            else -> {}
+        }
+    }
+    if (parts.isEmpty()) return listOf(context.resources.getQuantityString(R.plurals.chat_steps, steps.size, steps.size) to "")
+    // One sentence, however many parts it has; a connection's name stays as it is.
+    return parts.mapIndexed { i, (words, what) -> (if (i == 0) words.replaceFirstChar { it.uppercase() } else if (words in names(did)) words else words.replaceFirstChar { it.lowercase() }) to what }
+}
+
+private fun names(steps: List<ChatStep>) = steps.mapNotNull { ChatConnector.of(it.act!!.what)?.name }.toSet()
+
 /** Of one that's new here: ReadMcpResource is three words. */
 private fun toolName(name: String) = if (name.matches(Regex("([A-Z][a-z0-9]+){2,}"))) name.replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), " ").lowercase() else name
 

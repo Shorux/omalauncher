@@ -63,10 +63,10 @@ internal fun AgentRun(
 ) {
     var all by remember { mutableStateOf(false) }
     val tap = rememberTap()
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(vertical = 4.dp)) {
-        if (item.steps.size > 1) BasicText(agentsDone(session, item), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+    Column(Modifier.fillMaxWidth().outlined()) {
+        if (item.steps.size > 1) BasicText(agentsDone(session, item), Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
         val some = if (all || item.steps.size <= SHOWN + 1) item.steps else item.steps.take(SHOWN)
-        for (step in some) AgentRow(session, step) { onAgent(step.id) }
+        some.forEachIndexed { i, step -> Box(Modifier.lineAbove(i > 0 || item.steps.size > 1)) { AgentRow(session, step) { onAgent(step.id) } } }
         if (some.size < item.steps.size) {
             Box(Modifier.fillMaxWidth().clickable { tap(); all = true }.heightIn(min = 48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
                 BasicText(stringResource(R.string.chat_agents_more, item.steps.size - some.size), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = Palette.accent))
@@ -249,18 +249,18 @@ private fun Did(
     var all by remember(key) { mutableStateOf(false) }
     val opened = remember(key) { mutableStateMapOf<String, Boolean>() }
     val some = if (all) did else did.take(MANY)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(vertical = 6.dp)) {
-        for (one in some) {
-            if (one !is ChatStep) {
-                Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { SelectionContainer { Markdown(one.toString(), Sans.copy(fontSize = 15.sp, lineHeight = 21.sp)) } }
-                continue
+    Column(Modifier.fillMaxWidth().outlined()) {
+        some.forEachIndexed { i, one ->
+            Column(Modifier.lineAbove(i > 0)) {
+                val act = (one as? ChatStep)?.act
+                if (one !is ChatStep) {
+                    Box(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) { SelectionContainer { Markdown(one.toString(), Sans.copy(fontSize = 15.sp, lineHeight = 21.sp)) } }
+                } else if (act == null) {
+                    Thought(one.detail, Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp))
+                } else {
+                    StepRow(one, act, opened[one.id] == true) { opened[one.id] = opened[one.id] != true }
+                }
             }
-            val act = one.act
-            if (act == null) {
-                Thought(one.detail)
-                continue
-            }
-            StepRow(one, act, opened[one.id] == true) { opened[one.id] = opened[one.id] != true }
         }
         if (some.size < did.size) {
             Box(Modifier.fillMaxWidth().clickable { all = true }.heightIn(min = 48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {

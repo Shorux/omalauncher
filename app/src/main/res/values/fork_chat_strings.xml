@@ -677,4 +677,54 @@
     <string name="chat_fill_itself_about">Its instructions and tools. They\'re in any chat.</string>
     <string name="chat_fill_rest">The rest</string>
     <string name="chat_fill_rest_about">What Claude Code adds by itself.</string>
+    <string name="chat_minutes_seconds">%1$d min %2$d s</string>
+    <string name="chat_did_run">Ran</string>
+    <string name="chat_did_read">Read</string>
+    <string name="chat_did_write">Created</string>
+    <string name="chat_did_edit">Edited</string>
+    <string name="chat_did_delete">Deleted</string>
+    <string name="chat_did_search">Searched</string>
+    <string name="chat_did_web">Searched the web for</string>
+    <string name="chat_did_plan">Plan updated</string>
+    <string name="chat_did_tool">Used</string>
+    <string name="chat_did_question">Asked you</string>
+    <string name="chat_did_plan_ready">Plan made</string>
+    <string name="chat_did_tools">Tools found</string>
+    <string name="chat_did_watch">Background task checked</string>
+    <string name="chat_did_task_stop">Background task stopped</string>
+    <string name="chat_did_message">Message to an agent</string>
+    <string name="chat_did_file">File sent</string>
+    <string name="chat_did_schedule">Schedule changed</string>
+    <plurals name="chat_did_runs">
+        <item quantity="one">ran %1$d command</item>
+        <item quantity="other">ran %1$d commands</item>
+    </plurals>
+    <plurals name="chat_did_reads">
+        <item quantity="one">read %1$d file</item>
+        <item quantity="other">read %1$d files</item>
+    </plurals>
+    <plurals name="chat_did_sites">
+        <item quantity="one">read %1$d site</item>
+        <item quantity="other">read %1$d sites</item>
+    </plurals>
+    <plurals name="chat_did_writes">
+        <item quantity="one">created %1$d file</item>
+        <item quantity="other">created %1$d files</item>
+    </plurals>
+    <plurals name="chat_did_edits">
+        <item quantity="one">edited %1$d file</item>
+        <item quantity="other">edited %1$d files</item>
+    </plurals>
+    <plurals name="chat_did_deletes">
+        <item quantity="one">deleted %1$d file</item>
+        <item quantity="other">deleted %1$d files</item>
+    </plurals>
+    <plurals name="chat_did_searches">
+        <item quantity="one">%1$d file search</item>
+        <item quantity="other">%1$d file searches</item>
+    </plurals>
+    <plurals name="chat_did_webs">
+        <item quantity="one">%1$d web search</item>
+        <item quantity="other">%1$d web searches</item>
+    </plurals>
 </resources>

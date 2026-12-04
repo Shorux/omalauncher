@@ -193,6 +193,17 @@ internal fun Thumbnail(path: String) {
     }
 }
 
+/** As high as a line, beside its words. Nothing where the file is gone. */
+@Composable
+internal fun Mini(path: String) {
+    val store = LocalStore.current
+    remember(path) { sizes[path] ?: pictureSize(store.file(path))?.also { sizes.put(path, it) } } ?: return
+    val image = small(path)
+    Box(Modifier.size(44.dp, 32.dp).clip(RoundedCornerShape(8.dp)).background(Container).clickable(onClick = shows(path))) {
+        image?.let { Image(it, shownName(path), Modifier.fillMaxSize(), alignment = if (it.height > it.width) Alignment.TopCenter else Alignment.Center, contentScale = ContentScale.Crop) }
+    }
+}
+
 /** Beside each other, all as big, whatever their shapes are; the last one in sight is cut, so it's plain there are more. */
 @Composable
 internal fun PictureRow(paths: List<String>) {

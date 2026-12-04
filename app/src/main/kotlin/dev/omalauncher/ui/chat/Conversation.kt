@@ -590,10 +590,11 @@ internal fun doing(session: ChatSession): String {
 @Composable
 private fun Working(session: ChatSession) {
     val words = session.stopping || session.retrying || session.doing == ChatDoing.Compacting || session.doing == ChatDoing.Waiting
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Pulse(if (session.retrying) Tone.waiting else Tone.working)
-        if (words) BasicText(doing(session), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        BasicText(since(session.startedAt), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
+    Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint)
+        Dots(if (session.retrying) Tone.waiting else Palette.accent)
+        if (words) BasicText(doing(session), Modifier.weight(1f, fill = false), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicText(lasts(session.startedAt), style = style, maxLines = 1, softWrap = false)
     }
 }
 
