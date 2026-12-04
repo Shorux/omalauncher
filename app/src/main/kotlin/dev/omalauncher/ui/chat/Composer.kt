@@ -465,7 +465,7 @@ internal fun Options(
         }
     }
     if (other) return@Sheet GoOnWith(store, session, onDismiss)
-    Models(store, session.model, true, session.effort, session::chooseModel, session::chooseEffort, session.who)
+    Models(store, session.model, true, session.effort, session::chooseModel, session.who, session::chooseEffort)
 }
 
 @Composable
@@ -497,8 +497,8 @@ internal fun Models(
     chosen: Boolean,
     effort: String?,
     onModel: (String?) -> Unit,
-    onEffort: (String?) -> Unit,
     who: ChatWho = ChatWho.Claude,
+    onEffort: (String?) -> Unit,
 ) {
     val models = store.modelsOf(who)
     if (who == ChatWho.Codex) LaunchedEffect(Unit) { store.askCodex() }
