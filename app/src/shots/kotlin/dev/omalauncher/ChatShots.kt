@@ -3853,6 +3853,16 @@ open class ChatShots {
         settle { done }
         say("three")
         assertEquals("another Claude", 2, times("chat"))
+        // Begun by a program: what's written in a new one stays.
+        val begun = store.openNew().also { it.draft.edit { append("Начатое") } }
+        File(context.filesDir, "arch/root/shop").mkdirs()
+        store.beginWith("Разбери задачу", "/root/shop")
+        val told = store.current!!
+        assertEquals(listOf("/root/shop", "Разбери задачу"), listOf(told.cwd, (told.items.first() as ChatItem.User).text))
+        until("it's answered") { !told.busy && (told.items.lastOrNull() as? ChatItem.Reply)?.text?.endsWith("Done") == true }
+        assertTrue(begun in store.open && begun.draft.text.toString() == "Начатое")
+        store.beginWith("И ещё", "/root/gone")
+        assertEquals(store.home(), store.current!!.cwd)
         store.open.toList().forEach { it.end() }
     }
 

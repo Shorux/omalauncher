@@ -310,6 +310,18 @@ class ChatStore(
         }
     }
 
+    /** A new chat that begins with [text]; what's written in another new one stays there. */
+    fun beginWith(
+        text: String,
+        folder: String?,
+    ) {
+        val at = folder?.takeIf { proot.guestFile(it)?.isDirectory == true } ?: home()
+        val session = ChatSession(context, proot, null, "", at, this)
+        open += session
+        show(session)
+        session.sendWords(text)
+    }
+
     /** Says [text] in the chat [id] without showing it. [hush]: its answer is read elsewhere and needs no notification. */
     fun sayIn(
         id: String,

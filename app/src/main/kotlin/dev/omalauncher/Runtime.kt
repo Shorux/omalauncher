@@ -122,7 +122,7 @@ class Runtime(
     val themes = ThemeStore(context, proot, style, isLinux = { linux }, onConfigChanged = ::syncGuest)
     private val audio = AudioBridge(proot)
     private val sessionBus = SessionBus(proot)
-    private val openBridge = OpenBridge(context, proot, onOpenFiles = ::openFiles, onOpenVoice = ::openVoice, onEdit = ::edit, onOpenChat = ::openChat, onSayInChat = ::sayInChat)
+    private val openBridge = OpenBridge(context, proot, onOpenFiles = ::openFiles, onOpenVoice = ::openVoice, onEdit = ::edit, onOpenChat = ::openChat, onSayInChat = ::sayInChat, onBeginChat = ::beginChat)
     val agents = AgentStore(proot, text = { id, arg -> context.getString(id, arg) }, onChanged = ::syncGuest)
     val pacman = Pacman(context, proot)
     val widgets = WidgetEngine(context, proot, this)
@@ -725,6 +725,17 @@ class Runtime(
         hush: Boolean,
     ) {
         Handler(Looper.getMainLooper()).post { chats.sayIn(id, text, hush) }
+    }
+
+    /** Fork: from Linux, such as an app's button. */
+    private fun beginChat(
+        text: String,
+        folder: String?,
+    ) {
+        Handler(Looper.getMainLooper()).post {
+            chats.beginWith(text, folder)
+            openChat()
+        }
     }
 
     fun openVoice() {
