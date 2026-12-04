@@ -3145,12 +3145,12 @@ open class ChatShots {
             screen.pass(1)
             screen.picture("265-picture-comes-on")
             screen.pass()
-            screen.shows("2 из 6")
+            screen.shows("2 из 4")
             screen.drag(0.5f, 0.4f, byX = 0.15f, byY = 0.3f) { screen.picture("266-picture-pulled") }
             screen.pass(1)
             screen.picture("267-picture-goes")
             screen.pass()
-            assertFalse(screen.has("2 из 6"))
+            assertFalse(screen.has("2 из 4"))
             screen.picture("268-picture-back")
         }
     }

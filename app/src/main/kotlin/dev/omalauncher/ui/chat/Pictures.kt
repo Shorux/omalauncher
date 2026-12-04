@@ -193,11 +193,11 @@ internal fun asSeen(step: ChatStep): String? {
     return shown
 }
 
-/** The file is there, and nobody has drawn it anew since. */
+/** The file is there, and nobody has drawn it anew since. When a step of an older talk was isn't known, so its picture is the transcript's. */
 private fun same(
     store: ChatStore,
     step: ChatStep,
-) = store.file(step.detail)?.let { step.at <= 0 || it.lastModified() <= step.at + 1000 } == true
+) = store.file(step.detail)?.let { step.at > 0 && it.lastModified() <= step.at + 1000 } == true
 
 /** One shown in an answer that's gone since: Claude had looked at it itself. */
 @Composable
