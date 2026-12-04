@@ -4737,6 +4737,13 @@ open class ChatShots {
             store.goesOnByNet = false
             say(s, "no net")
             until("no net") { !s.busy && (s.items.lastOrNull() as? ChatItem.Note)?.text?.startsWith("Нет связи с OpenCode") == true }
+            say(s, "spent")
+            until("spent") { !s.busy && (s.items.lastOrNull() as? ChatItem.Note)?.text?.startsWith("Бесплатный лимит OpenCode закончился, обновится") == true }
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                screen.shows("Продолжить в Claude")
+                screen.picture("270-free-limit")
+            }
             store.refresh()
             until("listed") { store.saved.any { it.id == s.id } }
 

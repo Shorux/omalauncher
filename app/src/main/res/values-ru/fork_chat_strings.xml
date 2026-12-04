@@ -319,6 +319,9 @@
     <string name="chat_developer">Настройки разработчика</string>
     <string name="chat_limit_any">Лимит</string>
     <string name="chat_limit_out">%1$s закончился, обновится %2$s.</string>
+    <string name="chat_limit_free">Бесплатный лимит Claude закончился. Он общий на все бесплатные модели.</string>
+    <string name="chat_limit_free_until">Бесплатный лимит Claude закончился, обновится %1$s. Он общий на все бесплатные модели.</string>
+    <string name="chat_limit_free_anew">Бесплатный лимит Claude здесь закончился, но уже обновился.</string>
     <string name="chat_notify_limit">Лимит закончился</string>
     <string name="chat_go_on_at">Продолжить %1$s</string>
     <string name="chat_go_on_planned">Продолжит сам %1$s</string>

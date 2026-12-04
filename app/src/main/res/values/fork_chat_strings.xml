@@ -305,6 +305,9 @@
     <string name="chat_developer">Developer options</string>
     <string name="chat_limit_any">The limit</string>
     <string name="chat_limit_out">%1$s is used up until it begins anew %2$s.</string>
+    <string name="chat_limit_free">Claude\'s free limit is used up. All of its free models share it.</string>
+    <string name="chat_limit_free_until">Claude\'s free limit is used up until it begins anew %1$s. All of its free models share it.</string>
+    <string name="chat_limit_free_anew">Claude\'s free limit was used up here, and has begun anew since.</string>
     <string name="chat_notify_limit">Out of limit</string>
     <string name="chat_go_on_at">Go on %1$s</string>
     <string name="chat_go_on_planned">Goes on by itself %1$s</string>

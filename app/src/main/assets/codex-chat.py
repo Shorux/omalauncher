@@ -1118,7 +1118,13 @@ class Chat:
             id_ = self.said.line("assistant", message, isApiErrorMessage=True, **more) if self.greeted else str(uuid.uuid4())
             self.out(type="assistant", uuid=id_, parent_tool_use_id=None, is_api_error_message=True, message=message, **more)
 
-        if kind in ("usageLimitExceeded", "sessionBudgetExceeded"):
+        # Of those who answer for nothing up to a point; the words say until when, as nothing else keeps it.
+        if error.get("freeUntil"):
+            at = error["freeUntil"]
+            self.out(type="rate_limit_event", rate_limit_info={"status": "rejected", "resetsAt": at, "rateLimitType": "free"})
+            text = "You've hit your free limit · resets " + datetime.datetime.fromtimestamp(at, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            says(text, error="rate_limit")
+        elif kind in ("usageLimitExceeded", "sessionBudgetExceeded"):
             full = max(self.limits.items(), key=lambda l: l[1]["utilization"], default=(None, {}))
             at = full[1].get("resets_at")
             at = int(datetime.datetime.fromisoformat(at.replace("Z", "+00:00")).timestamp()) if at else 0

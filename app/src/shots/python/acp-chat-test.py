@@ -4,11 +4,13 @@
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -196,6 +198,9 @@ got = a.turn("/compact")
 assert any(o.get("subtype") == "compact_boundary" for o in got) and sent("session/prompt")[-1]["prompt"] == [{"type": "text", "text": "/compact"}], got
 got = a.turn("no net")
 assert words(got)[0].startswith("API Error: Connection error: fetch failed") and got[-1]["is_error"], got
+got = a.turn("spent")
+assert re.fullmatch(r"You've hit your free limit · resets \d{4}-\d\d-\d\dT00:00:00Z", words(got)[0]) and got[-1]["is_error"], got
+assert next(o for o in got if o["type"] == "rate_limit_event")["rate_limit_info"]["resetsAt"] > time.time(), got
 got = a.turn("out")
 assert words(got) == ["OpenCode: not logged in"], got
 open(work + "/p.png", "wb").write(b"png")

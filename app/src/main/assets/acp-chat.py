@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import uuid
 
 sys.dont_write_bytecode = True
@@ -537,6 +538,10 @@ class Chat(base.Chat):
         more = data if isinstance(data, str) else next((data[k] for k in ("details", "message", "error") if isinstance(data.get(k), str)), "") if isinstance(data, dict) else ""
         why = (error.get("message") or "").strip()
         why = more.strip() if more and why.lower() in ("", "internal error") else f"{why}: {more.strip()}" if more and more.strip() not in why else why
+        # OpenCode's own models: one limit for all that are free, and for whoever is on the same network. Its server says it
+        # begins anew at midnight UTC (retry-after), but OpenCode doesn't pass that on.
+        if re.search(r"free usage (limit|exceeded)", why, re.I):
+            return super().broke({"message": why, "freeUntil": (int(time.time()) // 86400 + 1) * 86400})
         if error.get("code") == NOT_LOGGED_IN or re.search(r"\b401\b|unauthorized|not logged in|authentication (required|failed)|invalid api key", why, re.I):
             why = f"{self.agent['title']}: not logged in"
         elif re.search(r"ENOTFOUND|ECONN|EAI_AGAIN|ETIMEDOUT|fetch failed|[Uu]nable to connect|network error|socket", why):

@@ -106,6 +106,8 @@ def turn(id_, session, cwd, prompt):
         said(session, "Planned.")
     elif words == "no net":
         return send({"id": id_, "error": {"code": -32603, "message": "Internal error", "data": {"details": "fetch failed: ECONNREFUSED"}}})
+    elif words == "spent":
+        return send({"id": id_, "error": {"code": -32603, "message": "Internal error", "data": {"message": "Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models."}}})
     elif words == "out":
         return send({"id": id_, "error": {"code": -32000, "message": "Authentication required"}})
     elif text == "/compact":

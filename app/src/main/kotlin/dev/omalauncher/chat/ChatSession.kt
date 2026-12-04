@@ -582,7 +582,15 @@ class ChatSession(
         }
     }
 
-    private fun inWords(item: ChatItem): ChatItem = if (item is ChatItem.Note && item.error) item.copy(text = inWords(item.text)) else item
+    private fun inWords(item: ChatItem): ChatItem = if (item is ChatItem.Note && item.error) ofFree(item) ?: item.copy(text = inWords(item.text)) else item
+
+    /** Fork: what's free is used up: until when is in the words. Other free models have the same limit, so it's no use to take one. */
+    private fun ofFree(note: ChatItem.Note): ChatItem.Note? {
+        if (!note.text.startsWith("You've hit your free limit") && "Free usage limit reached" !in note.text.take(60)) return null
+        val until = runCatching { Instant.parse(note.text.substringAfter("resets ", "")).toEpochMilli() }.getOrDefault(0)
+        val words = if (until == 0L) words(R.string.chat_limit_free) else if (until > System.currentTimeMillis()) words(R.string.chat_limit_free_until, soon(context, until)) else words(R.string.chat_limit_free_anew)
+        return note.copy(text = words, until = until)
+    }
 
     private fun inWords(error: String) = ChatTrouble.of(error)?.let { words(it.words) } ?: error
 
@@ -1702,6 +1710,10 @@ class ChatSession(
     private fun explainLimit() {
         val note = items.lastOrNull() as? ChatItem.Note ?: return
         if (!note.error || !note.text.startsWith("You've hit your ")) return
+        ofFree(note)?.let {
+            items[items.lastIndex] = it
+            return
+        }
         val now = System.currentTimeMillis()
         // Said again only when it changes, and not in a chat that's just opened.
         val full = store.limitsOf(who).filter { it.percent >= 100 && it.resetsAt > now }.maxByOrNull { it.resetsAt }
