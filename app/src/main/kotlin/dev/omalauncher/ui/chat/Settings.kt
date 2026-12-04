@@ -135,9 +135,10 @@ internal fun SettingsScreen(
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
                 Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground) { if (shown == null) onBack() else page = null }
-                    BasicText(shown?.let { stringResource(it.title) } ?: title, Modifier.padding(start = 8.dp).semantics { heading() }, style = Sans.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold))
+                    BasicText(shown?.let { stringResource(it.title) } ?: title, Modifier.weight(1f).padding(start = 8.dp, end = 12.dp).semantics { heading() }, style = Sans.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold))
+                    if (shown == Page.Links) LinksLooking(store)
                 }
-                Column(Modifier.fillMaxSize().verticalScroll(if (shown == null) lists else rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).verticalScroll(if (shown == null) lists else rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (shown) {
                         null -> {
                             Group { for (one in Page.entries) Action(stringResource(one.title), icon = one.icon, about = if (one == Page.Links) linksAbout(store) else stringResource(one.about)) { page = one } }

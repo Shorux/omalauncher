@@ -586,6 +586,7 @@
     <string name="chat_links_about">Mail, notes and other services</string>
     <string name="chat_links_login_to">Sign in to: %1$s</string>
     <string name="chat_links_looking">Looking at what’s connected…</string>
+    <string name="chat_links_checking">Checking…</string>
     <string name="chat_links_silent">Claude Code didn’t answer. This is how it was the last time.</string>
     <string name="chat_links_none">Services in which Claude can look and do things for you will be here.</string>
     <string name="chat_links_again">Try again</string>
