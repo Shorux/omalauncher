@@ -3139,6 +3139,19 @@ open class ChatShots {
             screen.drag(0.5f, 0.4f, byY = 0.4f)
             screen.pass(40)
             assertFalse("pulled down, it's gone", screen.has("3 из 6"))
+            // It grows out of its place, and goes back into it; a finger takes it along.
+            screen.press("b.png", frames = 2)
+            screen.picture("264-picture-comes")
+            screen.pass(1)
+            screen.picture("265-picture-comes-on")
+            screen.pass()
+            screen.shows("2 из 6")
+            screen.drag(0.5f, 0.4f, byX = 0.15f, byY = 0.3f) { screen.picture("266-picture-pulled") }
+            screen.pass(1)
+            screen.picture("267-picture-goes")
+            screen.pass()
+            assertFalse(screen.has("2 из 6"))
+            screen.picture("268-picture-back")
         }
     }
 

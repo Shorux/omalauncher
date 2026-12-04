@@ -11,7 +11,10 @@ import android.provider.MediaStore
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.annotation.WorkerThread
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -43,7 +46,11 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,24 +59,36 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -92,28 +111,64 @@ import dev.omalauncher.ui.decodeSampled
 import dev.omalauncher.ui.files.mimeOf
 import dev.omalauncher.ui.keepInView
 import dev.omalauncher.ui.zoomAround
+import java.io.File
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import kotlin.math.abs
 
 /** Fork: pictures in the chat, in a row, and whole on the screen. */
 internal class ShownPictures(
     val paths: List<String>,
     val at: Int,
+    val places: Map<String, Place> = emptyMap(),
 )
 
+/** Where a small picture is in the talk: the whole one grows out of it, and goes back into it. */
+internal class Place(
+    val corner: Dp,
+) {
+    var at: LayoutCoordinates? = null
+
+    /** A small one isn't cut to fill its room. */
+    var inside = false
+
+    /** It's the one on the whole screen now, so it isn't here. */
+    var away by mutableStateOf(false)
+}
+
 /** Those of the message a picture is in: from one it's a swipe to the next. */
-internal val LocalPictures = compositionLocalOf<List<String>> { emptyList() }
+internal class Beside(
+    val paths: List<String>,
+) {
+    val places = HashMap<String, Place>()
+}
+
+internal val LocalPictures = compositionLocalOf<Beside?> { null }
 
 internal val LocalShowPictures = staticCompositionLocalOf<(ShownPictures) -> Unit> { {} }
 
 @Composable
-private fun shows(path: String): () -> Unit {
+private fun Modifier.shows(
+    path: String,
+    corner: Dp,
+    inside: Boolean = false,
+    enabled: Boolean = true,
+): Modifier {
     val show = LocalShowPictures.current
-    val beside = LocalPictures.current
-    return { show(if (path in beside) ShownPictures(beside, beside.indexOf(path)) else ShownPictures(listOf(path), 0)) }
+    val beside = LocalPictures.current?.takeIf { path in it.paths }
+    val place = remember(path) { Place(corner) }
+    place.inside = inside
+    return onPlaced {
+        place.at = it
+        if (beside != null && beside.places[path]?.at?.isAttached != true) beside.places[path] = place
+    }.graphicsLayer { alpha = if (place.away) 0f else 1f }
+        .clip(RoundedCornerShape(corner))
+        .background(Container)
+        .clickable(enabled = enabled) {
+            beside?.places?.put(path, place)
+            show(if (beside != null) ShownPictures(beside.paths, beside.paths.indexOf(path), beside.places) else ShownPictures(listOf(path), 0, mapOf(path to place)))
+        }
 }
 
 /** The chat whose pictures are in sight, and what it looked at under a name; null where that can't be known. */
@@ -227,7 +282,7 @@ internal fun Thumbnail(path: String) {
     val image = small(path)
     val (w, h) = roomFor(size, LocalDensity.current.density)
     val icon = size.width <= w * 1.5f && size.height <= h * 1.5f
-    Box(Modifier.size(w.dp, h.dp).clip(RoundedCornerShape(16.dp)).background(Container).clickable(onClick = shows(path)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(w.dp, h.dp).shows(path, 16.dp, inside = icon), contentAlignment = Alignment.Center) {
         image?.let { Image(it, shownName(path), Modifier.fillMaxSize(), alignment = if (h > w) Alignment.TopCenter else Alignment.Center, contentScale = if (icon) ContentScale.Inside else ContentScale.Crop) }
     }
 }
@@ -238,7 +293,7 @@ internal fun Mini(path: String) {
     val store = LocalStore.current
     remember(path) { sizes[path] ?: pictureSize(store.file(path))?.also { sizes.put(path, it) } } ?: return
     val image = small(path)
-    Box(Modifier.size(44.dp, 32.dp).clip(RoundedCornerShape(8.dp)).background(Container).clickable(onClick = shows(path))) {
+    Box(Modifier.size(44.dp, 32.dp).shows(path, 8.dp)) {
         image?.let { Image(it, shownName(path), Modifier.fillMaxSize(), alignment = if (it.height > it.width) Alignment.TopCenter else Alignment.Center, contentScale = ContentScale.Crop) }
     }
 }
@@ -262,7 +317,7 @@ private fun Tile(
     val size = remember(path) { sizes[path] ?: pictureSize(store.file(path))?.also { sizes.put(path, it) } }
     val image = small(path)
     if (size == null) goneButSeen(path)?.let { return Tile(it, width) }
-    Box(Modifier.size(width, width * 4 / 3).clip(RoundedCornerShape(16.dp)).background(Container).clickable(enabled = size != null, onClick = shows(path)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(width, width * 4 / 3).shows(path, 16.dp, enabled = size != null), contentAlignment = Alignment.Center) {
         if (image != null) {
             // Of a page the top says what it is.
             Image(image, shownName(path), Modifier.fillMaxSize(), alignment = if (image.height > image.width) Alignment.TopCenter else Alignment.Center, contentScale = ContentScale.Crop)
@@ -272,33 +327,144 @@ private fun Tile(
     }
 }
 
-/** All of the screen, over everything; pulled down, it goes away. */
+/** How one of them is looked at on the whole screen. */
+private class Look {
+    var image by mutableStateOf<ImageBitmap?>(null)
+    var scale by mutableFloatStateOf(1f)
+    var pan by mutableStateOf(Offset.Zero)
+}
+
+/** A small picture's room, what of it is in sight, and how round it is. */
+private class Start(
+    val room: Rect,
+    val seen: Rect,
+    val corner: Dp,
+)
+
+private fun startOf(
+    place: Place?,
+    image: ImageBitmap,
+    here: LayoutCoordinates?,
+): Start? {
+    val at = place?.at?.takeIf { it.isAttached } ?: return null
+    if (here?.isAttached != true) return null
+    val seen = here.localBoundingBoxOf(at)
+    if (seen.width < 1f || seen.height < 1f) return null
+    val room = here.localBoundingBoxOf(at, clipBounds = false)
+    if (!place.inside) return Start(room, seen, place.corner)
+    val by = minOf(1f, room.width / image.width, room.height / image.height)
+    return Rect(room.center - Offset(image.width * by / 2, image.height * by / 2), Size(image.width * by, image.height * by)).let { Start(it, it, 0.dp) }
+}
+
+/** All of the screen, over everything: it grows out of the small one and goes back into it. Pulled down, it goes away. */
 @Composable
 internal fun PictureScreen(
     shown: ShownPictures,
     onDismiss: () -> Unit,
 ) {
-    BackHandler(onBack = onDismiss)
     val store = LocalStore.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pager = rememberPagerState(shown.at) { shown.paths.size }
     var bars by remember { mutableStateOf(true) }
-    var pulled by remember { mutableFloatStateOf(0f) }
+    var pulled by remember { mutableStateOf(Offset.Zero) }
+    var leaves by remember { mutableStateOf(false) }
+    // From the small one's place to the whole screen.
+    val grown = remember { Animatable(0f) }
+    var here by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val looks = remember { HashMap<Int, Look>() }
     val enough = with(LocalDensity.current) { 110.dp.toPx() }
     val path = shown.paths[pager.currentPage.coerceIn(shown.paths.indices)]
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 1f - 0.6f * (pulled / (enough * 3)).coerceIn(0f, 1f)) }.clickable(interactionSource = null, indication = null) {}) {
-        HorizontalPager(pager, Modifier.fillMaxSize().graphicsLayer { translationY = pulled }, pageSpacing = 16.dp) { n ->
-            OnePicture(shown.paths[n], onTap = { bars = !bars }, onPull = { pulled = (pulled + it).coerceAtLeast(0f) }) {
-                if (pulled > enough) onDismiss() else scope.launch { animate(pulled, 0f, animationSpec = tween(180)) { value, _ -> pulled = value } }
+    val place = shown.places[path]
+
+    fun away() = (pulled.y / (enough * 3)).coerceIn(0f, 1f)
+
+    fun shrunk() = 1f - 0.3f * away()
+
+    fun image() = looks[pager.currentPage]?.image ?: seenPictures[path]
+
+    fun start() = image()?.let { startOf(place, it, here) }
+
+    fun close() {
+        if (leaves) return
+        leaves = true
+        scope.launch {
+            grown.animateTo(0f, tween(240, easing = Goes))
+            // The small one is there again before this one isn't.
+            place?.away = false
+            withFrameNanos {}
+            onDismiss()
+        }
+    }
+    BackHandler { close() }
+    LaunchedEffect(Unit) { grown.animateTo(1f, tween(320, easing = Comes)) }
+    DisposableEffect(place) {
+        place?.away = true
+        onDispose { place?.away = false }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onPlaced { here = it }
+            .drawBehind { drawRect(Color.Black, alpha = grown.value * (1f - 0.6f * away())) }
+            .clickable(interactionSource = null, indication = null) {},
+    ) {
+        HorizontalPager(
+            pager,
+            Modifier.fillMaxSize().graphicsLayer {
+                val by = grown.value
+                // Until it's all there, it's drawn on its way; from nowhere, it only comes nearer.
+                alpha = if (by >= 1f) 1f else if (start() != null) 0f else by
+                scaleX = shrunk() * (0.9f + 0.1f * by)
+                scaleY = scaleX
+                translationX = pulled.x
+                translationY = pulled.y
+            },
+            pageSpacing = 16.dp,
+        ) { n ->
+            val look = remember { Look() }
+            SideEffect { looks[n] = look }
+            OnePicture(shown.paths[n], look, onTap = { bars = !bars }, onPull = { pulled = Offset(pulled.x + it.x, (pulled.y + it.y).coerceAtLeast(0f)) }) {
+                if (pulled.y > enough) {
+                    close()
+                } else {
+                    val from = pulled
+                    scope.launch { animate(1f, 0f, animationSpec = tween(180)) { value, _ -> pulled = from * value } }
+                }
             }
         }
-        if (!bars || pulled > 0f) return@Box
-        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            RoundButton(Mark.Back, stringResource(R.string.chat_back), Color.White, background = OVER, onClick = onDismiss)
+        Box(
+            Modifier.fillMaxSize().drawBehind {
+                val by = grown.value
+                if (by >= 1f) return@drawBehind
+                val image = image() ?: return@drawBehind
+                val start = start() ?: return@drawBehind
+                val look = looks[pager.currentPage]
+                val fits = minOf(size.width / image.width, size.height / image.height) * (look?.scale ?: 1f) * shrunk()
+                val whole = Size(image.width * fits, image.height * fits)
+                val end = Rect(center + (look?.pan ?: Offset.Zero) * shrunk() + pulled - whole.center, whole)
+                val room = lerp(start.room, end, by)
+                val seen = lerp(start.seen, end, by)
+                val round = Path().apply { addRoundRect(RoundRect(room, CornerRadius(start.corner.toPx() * (1f - by)))) }
+                val fills = maxOf(room.width / image.width, room.height / image.height)
+                clipRect(seen.left, seen.top, seen.right, seen.bottom) {
+                    clipPath(round) {
+                        withTransform({
+                            translate(room.center.x - image.width * fills / 2, if (image.height > image.width) room.top else room.center.y - image.height * fills / 2)
+                            scale(fills, fills, Offset.Zero)
+                        }) { drawImage(image, Offset.Zero, filterQuality = FilterQuality.Medium) }
+                    }
+                }
+            },
+        )
+        val over by animateFloatAsState(if (bars && pulled == Offset.Zero && !leaves) 1f else 0f, tween(150))
+        val there by remember { derivedStateOf { over > 0f } }
+        if (!there) return@Box
+        Row(Modifier.fillMaxWidth().graphicsLayer { alpha = over * grown.value }.windowInsetsPadding(WindowInsets.statusBars).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            RoundButton(Mark.Back, stringResource(R.string.chat_back), Color.White, background = OVER, onClick = ::close)
             if (shown.paths.size > 1) BasicText(stringResource(R.string.chat_one_of, pager.currentPage + 1, shown.paths.size), Modifier.clip(RoundedCornerShape(18.dp)).background(OVER).padding(horizontal = 14.dp, vertical = 8.dp), style = OnPicture)
         }
-        FlowRow(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = over * grown.value }.windowInsetsPadding(WindowInsets.navigationBars).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Over(ChatIcons.Share, stringResource(R.string.chat_share)) { handOver(context, store.file(path), share = true) }
             // What's in the phone's own storage is in its gallery already.
             if (!path.startsWith("/sdcard/")) {
@@ -309,6 +475,10 @@ internal fun PictureScreen(
         }
     }
 }
+
+/** Material's emphasized ways: quick at first when it comes, and even when it goes. */
+private val Comes = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+private val Goes = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 /** Dark enough for white words over a white picture. */
 private val OVER = Color.Black.copy(alpha = 0.6f)
@@ -358,8 +528,9 @@ private const val TAP_ZOOM = 2.5f
 @Composable
 private fun OnePicture(
     path: String,
+    look: Look,
     onTap: () -> Unit,
-    onPull: (Float) -> Unit,
+    onPull: (Offset) -> Unit,
     onLet: () -> Unit,
 ) {
     val store = LocalStore.current
@@ -370,12 +541,11 @@ private fun OnePicture(
         read = true
     }
     val bitmap = image
+    SideEffect { look.image = bitmap }
     if (bitmap == null) {
         Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) { if (read) BasicText(stringResource(R.string.chat_picture_unseen), style = OnPicture.copy(textAlign = TextAlign.Center)) }
         return
     }
-    var scale by remember { mutableFloatStateOf(1f) }
-    var pan by remember { mutableStateOf(Offset.Zero) }
     var box by remember { mutableStateOf(Size.Zero) }
     val scope = rememberCoroutineScope()
     val picture = Size(bitmap.width.toFloat(), bitmap.height.toFloat())
@@ -387,8 +557,8 @@ private fun OnePicture(
         at: Offset,
     ) {
         val next = to.coerceIn(1f, maxOf(MAX_ZOOM, wide() * 3))
-        pan = keepInView(zoomAround(pan, at - box.center, scale, next), next, picture, box)
-        scale = next
+        look.pan = keepInView(zoomAround(look.pan, at - box.center, look.scale, next), next, picture, box)
+        look.scale = next
     }
     Image(
         bitmap,
@@ -407,7 +577,7 @@ private fun OnePicture(
             .pointerInput(picture) {
                 detectTapGestures(
                     onTap = { onTap() },
-                    onDoubleTap = { at -> scope.launch { animate(scale, if (scale > 1f) 1f else maxOf(TAP_ZOOM, wide()), animationSpec = tween(220)) { value, _ -> zoom(value, at) } } },
+                    onDoubleTap = { at -> scope.launch { animate(look.scale, if (look.scale > 1f) 1f else maxOf(TAP_ZOOM, wide()), animationSpec = tween(220)) { value, _ -> zoom(value, at) } } },
                 )
             }.pointerInput(picture) {
                 awaitEachGesture {
@@ -427,30 +597,30 @@ private fun OnePicture(
                             } else if (moved.getDistance() > viewConfiguration.touchSlop) {
                                 val sideways = abs(moved.x) > abs(moved.y)
                                 when {
-                                    scale <= 1f && !sideways && moved.y > 0 -> pulls = true
-                                    scale <= 1f -> break
+                                    look.scale <= 1f && !sideways && moved.y > 0 -> pulls = true
+                                    look.scale <= 1f -> break
                                     // At its side it's on to the next one.
-                                    sideways && keepInView(pan + Offset(moved.x, 0f), scale, picture, box).x == pan.x -> break
+                                    sideways && keepInView(look.pan + Offset(moved.x, 0f), look.scale, picture, box).x == look.pan.x -> break
                                     else -> moves = true
                                 }
                             }
                         }
                         if (moves) {
                             val by = event.calculateZoom()
-                            if (by != 1f) zoom(scale * by, event.calculateCentroid())
-                            pan = keepInView(pan + move, scale, picture, box)
+                            if (by != 1f) zoom(look.scale * by, event.calculateCentroid())
+                            look.pan = keepInView(look.pan + move, look.scale, picture, box)
                         }
-                        if (pulls) onPull(move.y)
+                        if (pulls) onPull(move)
                         if (moves || pulls) event.changes.forEach { if (it.positionChanged()) it.consume() }
                         if (event.changes.none { it.pressed }) break
                     }
                     if (pulls) onLet()
                 }
             }.graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                translationX = pan.x
-                translationY = pan.y
+                scaleX = look.scale
+                scaleY = look.scale
+                translationX = look.pan.x
+                translationY = look.pan.y
             },
         contentScale = ContentScale.Fit,
     )

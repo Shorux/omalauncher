@@ -119,12 +119,14 @@ internal class LiveScreen(
     fun press(
         words: String,
         last: Boolean = false,
+        /** Few, to see what comes of it on its way. */
+        frames: Int = 25,
     ) {
         val named = find(words).let { if (last) it.reversed() else it }.ifEmpty { throw AssertionError("no \"$words\"") }
         // A sheet's title may say the same as its button.
         val node = named.firstNotNullOfOrNull { one -> generateSequence(one) { it.parent }.firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null } }
         assertTrue("\"$words\" isn't pressed", node?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
-        pass()
+        pass(frames)
     }
 
     /** The menu over chosen words. */

@@ -110,7 +110,7 @@ internal fun UserBubble(
                 }
             }
             val pictures = item.files.filter(::isImage)
-            if (pictures.isNotEmpty()) CompositionLocalProvider(LocalPictures provides pictures) { PictureRow(pictures) }
+            if (pictures.isNotEmpty()) CompositionLocalProvider(LocalPictures provides remember(pictures) { Beside(pictures) }) { PictureRow(pictures) }
             for (file in item.files.filterNot(::isImage)) FileCard(file)
         }
         if (item.at > 0) BasicText(clock(item.at), Modifier.padding(end = 6.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
@@ -222,7 +222,7 @@ internal fun Reply(
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth()) {
         val pictures = remember(words, given) { ((if ("![" in words) blocks(words).mapNotNull { (it as? Block.Picture)?.path } else emptyList()) + given.filter(::isImage)).distinct() }
-        CompositionLocalProvider(LocalPictures provides pictures) {
+        CompositionLocalProvider(LocalPictures provides remember(pictures) { Beside(pictures) }) {
             Selectable({ some, around -> ChatQuote.of(some, own = false, part = true, at = item.at, around = around)?.let(onReply) }, Modifier.fillMaxWidth().glow(item.key)) { Markdown(if (live) remember(words) { settled(words) } else words, Sans, item.key) }
             Given(given, words)
         }
@@ -316,7 +316,7 @@ internal fun WorkRun(
         // One that isn't the last was gone on from: it's told, not shouted.
         val failed = tools.count { it.failed && !it.refused }
         val pictures = if (open || live || largeText) emptyList() else tools.filter { lookedAt(it) != null }.distinctBy { it.detail }.takeLast(2).mapNotNull { key(it.id) { asSeen(it) } }
-        WorkLine(open, { tap(); open = !open }, after = { if (pictures.isNotEmpty()) CompositionLocalProvider(LocalPictures provides pictures) { for (one in pictures) Mini(one) } }) { room ->
+        WorkLine(open, { tap(); open = !open }, after = { if (pictures.isNotEmpty()) CompositionLocalProvider(LocalPictures provides remember(pictures) { Beside(pictures) }) { for (one in pictures) Mini(one) } }) { room ->
             if (live) Dots()
             OneLine(words, room, Work)
             if (live && latest.at > 0 && latest.result == null) BasicText(lasts(latest.at), style = Work, maxLines = 1, softWrap = false)
