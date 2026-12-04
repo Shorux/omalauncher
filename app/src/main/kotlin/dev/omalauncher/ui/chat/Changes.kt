@@ -85,19 +85,22 @@ internal fun counts(
     if (removed > 0) withStyle(SpanStyle(color = Tone.bad)) { append("−$removed") }
 }
 
-/** Under an answer: the files that changed on the way to it. */
+/** Under an answer: the files that changed on the way to it. A remark, not a button: it's smaller than where it can be touched. */
 @Composable
 internal fun Changed(
     changes: List<FileChange>,
     onClick: () -> Unit,
 ) {
-    Row(
-        Modifier.padding(top = 10.dp).clip(RoundedCornerShape(20.dp)).background(Container).clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        BasicText(pluralStringResource(R.plurals.chat_files_changed, changes.size, changes.size), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium))
-        BasicText(counts(changes.sumOf { it.added }, changes.sumOf { it.removed }), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp))
+    val style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp)
+    Box(Modifier.padding(top = 4.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).heightIn(min = 36.dp), contentAlignment = Alignment.CenterStart) {
+        Row(
+            Modifier.clip(RoundedCornerShape(12.dp)).background(Container).padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            BasicText(pluralStringResource(R.plurals.chat_files_changed, changes.size, changes.size), style = style.copy(color = Faint))
+            BasicText(counts(changes.sumOf { it.added }, changes.sumOf { it.removed }), style = style)
+        }
     }
 }
 
