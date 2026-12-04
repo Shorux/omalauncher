@@ -11,6 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import dev.omalauncher.chat.ended
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -34,7 +40,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** Fork: why Claude goes on by itself, between its answer before and the next. */
+/** Fork: why Claude went on by itself; seen only in its opened work. */
 @Composable
 internal fun WokeLine(
     item: ChatItem.Woke,
@@ -63,6 +69,53 @@ internal fun WokeLine(
             BasicText(stringResource(words, ended.about), Modifier.weight(1f), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (bad) Tone.bad else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (item.at > 0) BasicText(clock(item.at), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
         }
+    }
+}
+
+/** Of this chat: what's still at it in the background and what has ended, which the talk isn't filled with. */
+@Composable
+internal fun BehindSheet(
+    session: ChatSession,
+    onTask: (ChatTask) -> Unit,
+    onDismiss: () -> Unit,
+) = Sheet(stringResource(R.string.chat_behind_all), onDismiss) {
+    LaunchedEffect(session) { if (session.hasEarlier) session.loadAll() }
+    val ended = remember(session.items.size, session.tasks.size) { ended(session.items.toList()) }
+    for (task in session.tasks.toList()) {
+        Behind(task.about, if (task.at > 0) runsFor(task.at) else null, R.string.chat_behind_runs, Tone.working, { Spot(Tone.working, 8) }) { onTask(task) }
+    }
+    for ((one, at) in ended) {
+        val bad = one.how == ChatEnded.How.Failed
+        val how =
+            when (one.how) {
+                ChatEnded.How.Done -> R.string.chat_behind_ok
+                ChatEnded.How.Failed -> R.string.chat_behind_bad
+                ChatEnded.How.Stopped -> R.string.chat_behind_halted
+                ChatEnded.How.Lost -> R.string.chat_behind_unfinished
+                ChatEnded.How.Told -> R.string.chat_behind_over
+            }
+        Behind(one.about, if (at > 0) clock(at) else null, how, if (bad) Tone.bad else Faint, { Glyph(if (one.how == ChatEnded.How.Done) Mark.Check else Mark.Close, if (bad) Tone.bad else Faint, 12) }) { onTask(ChatTask(one.id, one.about)) }
+    }
+    if (session.hasEarlier) Meaning(stringResource(R.string.chat_loading_earlier)) else if (session.tasks.isEmpty() && ended.isEmpty()) Meaning(stringResource(R.string.chat_behind_none))
+}
+
+@Composable
+private fun Behind(
+    about: String,
+    time: String?,
+    how: Int,
+    color: Color,
+    mark: @Composable () -> Unit,
+    onClick: () -> Unit,
+) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
+) {
+    Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) { mark() }
+    Column(Modifier.weight(1f)) {
+        BasicText(about.ifEmpty { stringResource(R.string.chat_behind_one) }, style = Sans, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        BasicText(listOfNotNull(stringResource(how), time).joinToString(" · "), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = color))
     }
 }
 

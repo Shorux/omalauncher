@@ -11,6 +11,7 @@ import dev.omalauncher.chat.ChatPlan
 import dev.omalauncher.chat.ChatThoughts
 import dev.omalauncher.chat.ChatTimes
 import dev.omalauncher.chat.changes
+import dev.omalauncher.chat.ended
 import dev.omalauncher.chat.turns
 import dev.omalauncher.chat.FileChange
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -102,6 +103,7 @@ internal fun Conversation(
     var writing by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var behind by remember { mutableStateOf(false) }
     var limits by remember { mutableStateOf(false) }
     var context by remember { mutableStateOf(false) }
     var attaching by remember { mutableStateOf(false) }
@@ -166,6 +168,7 @@ internal fun Conversation(
             },
             whole = writing && ask == null,
         ) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }, onOther = { other = it }) } }
+        if (behind) BehindSheet(session, onTask) { behind = false }
         task?.let { TaskSheet(store, session, it) { task = null } }
         agent?.let { AgentSheet(store, session, it, { one -> agent = one }) { agent = null } }
         if (limits) Limits(store, session) { limits = false }
@@ -219,7 +222,12 @@ internal fun Conversation(
                 },
             ) { details = false }
         }
-        if (menu) ChatMenu(store, session) { menu = false }
+        if (menu) {
+            ChatMenu(store, session, onBehind = {
+                menu = false
+                behind = true
+            }) { menu = false }
+        }
     }
 }
 
@@ -265,6 +273,15 @@ internal fun withoutThoughts(
 
 /** A turn that's over shows its question and answer; what led there is one line between them. */
 internal class TurnRows {
+    private val ChatItem.quiet get() = this is ChatItem.Reply && text.trimStart().startsWith(ChatPlan.QUIET)
+
+    /** What Claude said only to itself, waiting for something in the background, is a part of the work that went on after it. */
+    private fun withoutQuiet(parts: List<List<ChatItem>>): List<List<ChatItem>> {
+        val out = ArrayList<List<ChatItem>>()
+        for (part in parts) if (out.lastOrNull()?.lastOrNull { it is ChatItem.Reply }?.quiet == true) out[out.lastIndex] = out.last() + part else out += part
+        return out
+    }
+
     private class Kept(
         val turn: List<ChatItem>,
         val live: Boolean,
@@ -301,27 +318,28 @@ internal class TurnRows {
         val user = items.firstOrNull() as? ChatItem.User
         val out = ArrayList<TurnRow>()
         if (user != null) out += TurnRow.One(user)
-        val parts = parts(if (user != null) items.drop(1) else items)
+        val did = parts(if (user != null) items.drop(1) else items)
+        val parts = withoutQuiet(did)
         // What was changed for the message is under its last answer.
         val last = parts.indices.lastOrNull { n -> !(live && n == parts.lastIndex) && parts[n].any { it is ChatItem.Reply } }
         parts.forEachIndexed { n, part ->
-            val woke = part.first() as? ChatItem.Woke
-            if (woke != null) out += TurnRow.One(woke)
-            val did = if (woke != null) part.drop(1) else part
-            val answer = if (live && n == parts.lastIndex) -1 else did.indexOfLast { it is ChatItem.Reply }
-            val head = if (answer > 0) did.subList(0, answer) else emptyList()
-            val folds = head.any { it is ChatItem.Tools } && head.none { it is ChatItem.Note && it.error }
+            val goesOn = live && n == parts.lastIndex
+            val answer = if (goesOn) -1 else part.indexOfLast { it is ChatItem.Reply }
+            val head = part.subList(0, if (goesOn) part.size - did.last().size else answer.coerceAtLeast(0))
+            val folds = head.any { it is ChatItem.Tools || it.quiet } && head.none { it is ChatItem.Note && it.error }
             if (folds) {
-                val began = woke?.at ?: user?.at ?: 0
-                val ended = (did[answer] as ChatItem.Reply).at
+                val began = (part.first() as? ChatItem.Woke)?.at ?: user?.at ?: 0
+                val ended = ((if (goesOn) head.lastOrNull { it is ChatItem.Reply } else part[answer]) as? ChatItem.Reply)?.at ?: 0
                 out += TurnRow.Fold("fold${head.first().key}", head.toList(), if (began in 1 until ended) ended - began else 0)
             }
-            for (i in (if (folds) answer else 0) until did.size) {
+            for (i in (if (folds) head.size else 0) until part.size) {
+                // What ended in the background is in the chat's menu; here it's only what came of it.
+                if (part[i] is ChatItem.Woke) continue
                 out +=
                     when {
-                        i != answer -> TurnRow.One(did[i])
-                        n != last -> TurnRow.One(did[i], true, given = given(part))
-                        else -> TurnRow.One(did[i], true, changes(items), user?.uuid.orEmpty(), given(part), shownIn(parts.take(n).flatten()))
+                        i != answer -> TurnRow.One(part[i])
+                        n != last -> TurnRow.One(part[i], true, given = given(part))
+                        else -> TurnRow.One(part[i], true, changes(items), user?.uuid.orEmpty(), given(part), shownIn(parts.take(n).flatten()))
                     }
             }
         }
@@ -405,8 +423,12 @@ private fun Transcript(
             val info = list.layoutInfo
             val first = info.visibleItemsInfo.firstOrNull()
             val answer = (rows.firstOrNull() as? TurnRow.One)?.answer == true
-            if (!working && answer && first?.index == 0 && list.firstVisibleItemScrollOffset < END_PX) (first.size - info.seen).coerceAtLeast(0) else 0
+            if (!working && answer && first?.index == 0) (first.size - info.seen).coerceAtLeast(0) else 0
         }
+    }
+    val toStart: () -> Unit = {
+        reading.follows = false
+        scope.launch { list.scrollToItem(0, tall) }
     }
     Box(Modifier.fillMaxSize().onGloballyPositioned {
         window[0] = it
@@ -430,7 +452,7 @@ private fun Transcript(
                     is ChatItem.User -> Pulled({ quoteOf(item)?.let(session::reply) }) { UserBubble(item, session.who, { session.find = ChatFind(it.mark, it, item.key) }) { onHold(item) } }
                     is ChatItem.Reply -> {
                         val made = made(store, session, row)
-                        if (shownWords(item).isNotEmpty()) Pulled({ quoteOf(item)?.let(session::reply) }) { Reply(item, row.answer, live = i == 0 && session.busy, made, row.given + createdFor(made).filter { it !in row.seen } + fresh(store, session, item, live = i == 0 && session.busy), { onChanges(row.asked) }, session::reply) { onMore(item) } }
+                        if (shownWords(item).isNotEmpty()) Pulled({ quoteOf(item)?.let(session::reply) }) { Reply(item, row.answer, live = i == 0 && session.busy, made, row.given + createdFor(made).filter { it !in row.seen } + fresh(store, session, item, live = i == 0 && session.busy), { onChanges(row.asked) }, session::reply, toStart.takeIf { i == 0 && tall > END_PX }) { onMore(item) } }
                     }
                     is ChatItem.Woke -> WokeLine(item, onTask)
                     is ChatItem.Tools -> if (item.ofAgents) AgentRun(session, item, onAgent) else WorkRun(item, live = i == 0 && session.busy && !session.retrying, showThoughts = store.thoughts)
@@ -447,13 +469,6 @@ private fun Transcript(
                 }
             } }
             if (session.hasEarlier) item(key = "earlier") { BasicText(stringResource(R.string.chat_loading_earlier), Modifier.fillMaxWidth().padding(vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, color = Faint, textAlign = TextAlign.Center)) }
-        }
-        if (tall > END_PX) {
-            // Where the answer's own buttons, which are beside it, aren't.
-            Jump(Mark.Up, stringResource(R.string.chat_to_start), Alignment.BottomEnd) {
-                reading.follows = false
-                scope.launch { list.scrollToItem(0, tall) }
-            }
         }
         if (away) {
             Jump(Mark.Down, stringResource(R.string.chat_to_end)) {
@@ -481,14 +496,13 @@ private fun Rows(
     )
 }
 
-/** To the talk's other end, over the field. */
+/** To the talk's end, over the field. */
 @Composable
 private fun BoxScope.Jump(
     mark: Mark,
     about: String,
-    where: Alignment = Alignment.BottomCenter,
     onClick: () -> Unit,
-) = Box(Modifier.align(where).padding(start = 16.dp, end = 16.dp, bottom = LocalRoom.current.bottom + 8.dp).raised(22.dp)) { RoundButton(mark, about, Palette.foreground, size = 44, glyph = 18, onClick = onClick) }
+) = Box(Modifier.align(Alignment.BottomCenter).padding(bottom = LocalRoom.current.bottom + 8.dp).raised(22.dp)) { RoundButton(mark, about, Palette.foreground, size = 44, glyph = 18, onClick = onClick) }
 
 private const val WORKING = "working"
 
@@ -657,6 +671,7 @@ internal fun Details(
 internal fun ChatMenu(
     store: ChatStore,
     session: ChatSession,
+    onBehind: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var renaming by remember { mutableStateOf(false) }
@@ -665,6 +680,11 @@ internal fun ChatMenu(
     if (renaming) return Rename(store, chat, onDismiss)
     if (deleting) return Delete(store, chat, onDismiss)
     DropMenu(stringResource(R.string.chat_menu), onDismiss) {
+        val ended = ended(session.items)
+        if (session.tasks.isNotEmpty() || ended.isNotEmpty() || session.hasEarlier) {
+            val count = listOfNotNull(session.tasks.size.takeIf { it > 0 }?.let { stringResource(R.string.chat_behind_count_runs, it) }, ended.size.takeIf { it > 0 && !session.hasEarlier }?.let { stringResource(R.string.chat_behind_count_over, it) })
+            Action(stringResource(R.string.chat_behind_all), icon = ChatIcons.Clock, about = count.joinToString(" · ").ifEmpty { null }, onClick = onBehind)
+        }
         val pinned = chat.id in store.pins
         Action(stringResource(if (pinned) R.string.chat_unpin else R.string.chat_pin), icon = ChatIcons.Pin) {
             store.pin(chat.id, !pinned)

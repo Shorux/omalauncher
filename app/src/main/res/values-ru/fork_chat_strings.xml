@@ -759,4 +759,10 @@
         <item quantity="many">%1$d поисков в интернете</item>
         <item quantity="other">%1$d поиска в интернете</item>
     </plurals>
+    <string name="chat_behind_all">Фоновые задачи</string>
+    <string name="chat_behind_none">В этом чате их не было</string>
+    <string name="chat_behind_count_runs">Работает: %1$d</string>
+    <string name="chat_behind_count_over">Закончилось: %1$d</string>
+    <string name="chat_waited_for">Ждал %1$s</string>
+    <string name="chat_waited">Ждал</string>
 </resources>

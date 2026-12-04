@@ -33,6 +33,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -135,6 +143,10 @@ internal fun WorkFold(
 ) {
     val steps = fold.items.sumOf { item -> (item as? ChatItem.Tools)?.steps?.count { it.act != null } ?: 0 }
     val count = if (steps > 0) pluralStringResource(R.plurals.chat_steps, steps, steps) else stringResource(R.string.chat_thoughts)
+    if (fold.items.none { it is ChatItem.Tools }) {
+        val waited = if (fold.took > 0) stringResource(R.string.chat_waited_for, duration(fold.took)) else stringResource(R.string.chat_waited)
+        return WorkLine(open, onClick) { OneLine(AnnotatedString(waited), it, Work) }
+    }
     WorkLine(open, onClick) { OneLine(AnnotatedString(if (fold.took > 0) stringResource(R.string.chat_worked, duration(fold.took)) + " · " + count else count), it, Work) }
 }
 
@@ -201,6 +213,8 @@ internal fun Reply(
     given: List<String>,
     onChanges: () -> Unit,
     onReply: (ChatQuote) -> Unit,
+    /** Of one that's longer than the screen. */
+    onStart: (() -> Unit)?,
     onMore: () -> Unit,
 ) {
     val words = shownWords(item)
@@ -212,16 +226,31 @@ internal fun Reply(
             Selectable({ some, around -> ChatQuote.of(some, own = false, part = true, at = item.at, around = around)?.let(onReply) }, Modifier.fillMaxWidth().glow(item.key)) { Markdown(if (live) remember(words) { settled(words) } else words, Sans, item.key) }
             Given(given, words)
         }
-        if (changes.isNotEmpty()) Changed(changes, onChanges)
-        if (answer) {
-            FlowRow(Modifier.padding(top = 2.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                Small(stringResource(R.string.chat_copy)) { copyText(context, words) }
-                Small(stringResource(R.string.chat_reply)) { quoteOf(item)?.let(onReply) }
-                Small(stringResource(R.string.chat_more), onClick = onMore)
+        if (!answer) {
+            if (changes.isNotEmpty()) Changed(changes, onChanges)
+            return@Column
+        }
+        FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            // The first mark, not its place to be touched, is under the words' edge.
+            Row(Modifier.offset(x = (-11).dp), verticalAlignment = Alignment.CenterVertically) {
+                var copied by remember { mutableIntStateOf(0) }
+                LaunchedEffect(copied) {
+                    if (copied == 0) return@LaunchedEffect
+                    delay(1500)
+                    copied = 0
+                }
+                Small(if (copied > 0) ChatIcons.Done else ChatIcons.Copy, stringResource(R.string.chat_copy)) {
+                    copyText(context, words)
+                    copied++
+                }
+                Small(ChatIcons.Reply, stringResource(R.string.chat_reply)) { quoteOf(item)?.let(onReply) }
+                Small(ChatIcons.More, stringResource(R.string.chat_more), onClick = onMore)
+                if (onStart != null) Small(ChatIcons.ToStart, stringResource(R.string.chat_to_start), onClick = onStart)
                 val reader = LocalStore.current.reader
-                if (reader.reading == words) Small(stringResource(R.string.chat_aloud_stop), Palette.accent, reader::stop)
-                if (item.at > 0) BasicText(clock(item.at), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
+                if (reader.reading == words) Small(ChatIcons.Sound, stringResource(R.string.chat_aloud_stop), Palette.accent, reader::stop)
+                if (item.at > 0) BasicText(clock(item.at), Modifier.padding(start = 8.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
             }
+            if (changes.isNotEmpty()) Changed(changes, onChanges)
         }
     }
 }
@@ -247,12 +276,14 @@ internal fun AnswerMenu(
     }
 }
 
+/** Compose takes touches for it from 48 dp around. */
 @Composable
 private fun Small(
-    text: String,
+    icon: ImageVector,
+    about: String,
     color: Color = Faint,
     onClick: () -> Unit,
-) = Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).heightIn(min = 48.dp), contentAlignment = Alignment.Center) { BasicText(text, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = color)) }
+) = Box(Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = about }, contentAlignment = Alignment.Center) { Image(icon, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(color)) }
 
 @Composable
 internal fun stepLabel(act: Act): String = stepWords(LocalContext.current, act)

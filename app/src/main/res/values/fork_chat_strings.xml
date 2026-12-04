@@ -727,4 +727,10 @@
         <item quantity="one">%1$d web search</item>
         <item quantity="other">%1$d web searches</item>
     </plurals>
+    <string name="chat_behind_all">Background tasks</string>
+    <string name="chat_behind_none">There were none in this chat</string>
+    <string name="chat_behind_count_runs">Running: %1$d</string>
+    <string name="chat_behind_count_over">Ended: %1$d</string>
+    <string name="chat_waited_for">Waited %1$s</string>
+    <string name="chat_waited">Waited</string>
 </resources>
