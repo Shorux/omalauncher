@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import android.app.Application
+import android.content.Intent
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
@@ -65,6 +66,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.omalauncher.chat.ChatQueued
 import dev.omalauncher.chat.ChatReader
 import dev.omalauncher.chat.ChatSession
+import dev.omalauncher.chat.ChatLink
 import dev.omalauncher.chat.ChatNet
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.telegramAct
@@ -207,6 +209,7 @@ open class ChatShots {
             "toldRight" to ::toldRight,
             "behindLong" to ::behindLong,
             "settings" to ::settings,
+            "links" to ::links,
             // The last: it changes the screen.
             "biggest" to ::biggest,
             "listedBig" to ::listedBig,
@@ -3370,6 +3373,134 @@ open class ChatShots {
             store.shown = true
             claude.delete()
         }
+    }
+
+    /** Services Claude can reach: what they're like, signing in, turning off for all chats, adding. */
+    private fun links() {
+        val claude = File(context.filesDir, "arch/root/.claude")
+        val settings = File(claude, "settings.json").apply { writeText("""{"theme": "dark", "deniedMcpServers": [{"serverUrl": "https://*.bad.example/*"}]}""") }
+        val log = File(claude, "log").apply { delete() }
+
+        fun tools(vararg names: String) = JSONArray(names.map { JSONObject().put("name", it).put("annotations", JSONObject()) })
+
+        fun server(
+            status: String,
+            url: String,
+            vararg tools: String,
+        ) = JSONObject().put("status", status).put("source", "claudeai").put("config", JSONObject().put("type", "claudeai-proxy").put("url", url)).put("tools", tools(*tools))
+        File(claude, "links.json").writeText(
+            JSONObject()
+                .put("claude.ai Gmail", server("connected", "https://gmail.example.com/mcp/v1", "search_threads", "get_message", "create_draft", "update_label", "send_message", "trash_thread"))
+                .put("claude.ai Google Calendar", server("connected", "https://calendar.example.com/mcp", "list_events", "create_event", "delete_event"))
+                .put("claude.ai Notion", server("needs-auth", "https://mcp.notion.com/mcp"))
+                .put("claude.ai Railway", server("slow", "https://mcp.railway.com", "list-projects", "deploy"))
+                .put("claude.ai MacroDroid", server("failed", "https://remote.macrodroid.com/mcp"))
+                .put("tg-user", JSONObject().put("status", "connected").put("source", "user").put("config", JSONObject().put("type", "stdio").put("command", "/root/.local/bin/python").put("env", JSONObject().put("KEY", "secret-key"))).put("tools", tools("tg_search", "tg_read_chat", "tg_send_confirm")))
+                .toString(),
+        )
+        val proot = File(context.filesDir, "native/libproot.so")
+        proot.parentFile!!.mkdirs()
+        proot.writeText("#!/bin/sh\nexec /usr/bin/python3 ${File("src/shots/python/links-fake.py").absolutePath} ${claude.path} \"\$@\"\n")
+        assertTrue(proot.setExecutable(true))
+        val links = store.links
+
+        fun state(title: String) = links.all.firstOrNull { it.title == title }?.state
+
+        fun times(word: String) = if (log.isFile) log.readLines().count { it.startsWith(word) } else 0
+
+        fun until(
+            what: String,
+            done: () -> Boolean,
+        ) = runCatching { settle(done) }.getOrElse { throw AssertionError("$what: ${links.all.map { it.title to it.state }} looking ${links.looking} silent ${links.silent} ${log.takeIf { it.isFile }?.readText()}") }
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("Настройки")
+            screen.press("Подключения")
+            until("all are known") { screen.pass(1); links.all.size == 6 && !links.looking }
+            assertEquals(listOf("Gmail", "Google Calendar", "MacroDroid", "Notion", "Railway", "Telegram"), links.all.map { it.title })
+            assertEquals("a slow one was connected anew by itself", ChatLink.State.On, state("Railway"))
+            assertEquals(ChatLink.State.Failed, state("MacroDroid"))
+            assertFalse("keys aren't kept", context.getSharedPreferences("chat", Context.MODE_PRIVATE).all.values.any { "secret-key" in it.toString() })
+            screen.shows("Ищет, смотрит, создаёт, меняет, отправляет, удаляет")
+            screen.picture("192-links")
+            assertEquals(emptyList<String>(), screen.nameless())
+            // Signing in, by way of the browser.
+            screen.press("Notion")
+            screen.picture("193-link-login")
+            screen.press("Войти")
+            var went: Intent? = null
+            until("the site is opened") { screen.pass(1); shadowOf(context.applicationContext as Application).nextStartedActivity?.let { went = it }; went != null }
+            assertEquals("https://claude.ai/start-auth?claude.ai+Notion", went!!.dataString)
+            File(claude, "signed").writeText("")
+            links.back()
+            until("signed in") { state("Notion") == ChatLink.State.On }
+            screen.back()
+            // Off for all chats.
+            screen.press("Gmail")
+            screen.picture("194-link")
+            screen.press("Включено")
+            until("turned off") { screen.pass(1); store.claudeHas.refused() == setOf("claude.ai Gmail") }
+            assertEquals(ChatLink.State.Off, state("Gmail"))
+            assertEquals("what's there stays", "dark", JSONObject(settings.readText()).getString("theme"))
+            assertEquals("https://*.bad.example/*", JSONObject(settings.readText()).getJSONArray("deniedMcpServers").getJSONObject(0).getString("serverUrl"))
+            screen.picture("195-link-off")
+            links.lookAgain()
+            until("looked again") { !links.looking && links.ready }
+            assertEquals("still there to be turned on", ChatLink.State.Off, state("Gmail"))
+            screen.pass()
+            screen.press("Включено")
+            until("turned on") { screen.pass(1); state("Gmail") == ChatLink.State.On && !links.looking }
+            assertEquals(emptySet<String>(), store.claudeHas.refused())
+            screen.back()
+            screen.press("MacroDroid")
+            screen.picture("196-link-failed")
+            screen.back()
+            // By address.
+            assertEquals(listOf("https://mcp.linear.app/mcp", "http://192.168.1.5:3000/mcp", null, null, null), listOf(" mcp.linear.app/mcp", "http://192.168.1.5:3000/mcp", "http://mcp.linear.app/mcp", "linear", "").map(ChatLink.Companion::addressOf))
+            assertEquals(listOf("linear", "linear-2", "notes"), listOf(ChatLink.nameFor("https://mcp.linear.app/mcp", emptyList()), ChatLink.nameFor("https://mcp.linear.app/mcp", listOf("linear")), ChatLink.nameFor("https://api.notes.example.com/sse", emptyList())))
+            screen.press("Добавить подключение")
+            screen.picture("197-link-add")
+            screen.press("По адресу")
+            screen.picture("198-link-address")
+            screen.back()
+            var wrong: String? = "not yet"
+            links.add("mcp.linear.app/mcp", "a'key") { wrong = it }
+            until("added") { wrong == null && state("Linear") == ChatLink.State.Login && !links.looking }
+            assertEquals("""add linear {"type":"http","url":"https://mcp.linear.app/mcp","headers":{"Authorization":"Bearer a'key"}}""", log.readLines().last { it.startsWith("add") }.replace("\\/", "/"))
+            screen.pass()
+            Palette.apply(LIGHT)
+            screen.pass()
+            screen.picture("199-links-light")
+            Palette.apply(DARK)
+            screen.pass()
+            screen.press("Linear")
+            screen.press("Удалить")
+            screen.picture("200-link-remove")
+            screen.press("Удалить")
+            until("removed") { screen.pass(1); state("Linear") == null && !links.looking }
+            screen.back()
+            screen.pass()
+            settle { !links.ready }
+        }
+        // A chat that has been begun ends, and its next message finds another Claude, which knows of it.
+        store.openSaved(store.saved.first { it.id == WORK })
+        val s = store.current!!
+        settle { !s.loading }
+
+        fun say(words: String) {
+            s.draft.edit { replace(0, length, words) }
+            s.send()
+            until("$words: ${s.items.lastOrNull()}") { !s.busy && (s.items.lastOrNull() as? ChatItem.Reply)?.text?.endsWith("Done") == true && s.items.filterIsInstance<ChatItem.User>().last().text == words }
+        }
+        say("one")
+        say("two")
+        assertEquals("one Claude for both", 1, times("chat"))
+        var done = false
+        links.turn(links.all.first { it.title == "Telegram" }, false) { done = it }
+        settle { done }
+        say("three")
+        assertEquals("another Claude", 2, times("chat"))
+        store.open.toList().forEach { it.end() }
     }
 
     /** With the bridge as it is (assets/codex-chat.py) and a made-up Codex under it. */

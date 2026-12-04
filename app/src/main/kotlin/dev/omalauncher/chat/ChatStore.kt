@@ -252,6 +252,9 @@ class ChatStore(
             File(context.noBackupFilesDir, "chat-undo"),
         )
 
+    /** Fork: the services Claude can reach. */
+    val links by lazy { ChatLinks(proot, prefs, claudeHas, { net.absent }) { open.toList().forEach { it.beginAnew() } } }
+
     /** Fork: chats that go on with the connection. */
     internal val net by lazy { ChatNet(context, this) }
 

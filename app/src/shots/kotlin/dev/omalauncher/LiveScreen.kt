@@ -115,8 +115,9 @@ internal class LiveScreen(
     }
 
     fun press(words: String) {
-        var node: SemanticsNode? = find(words).firstOrNull() ?: throw AssertionError("no \"$words\"")
-        while (node != null && node.config.getOrNull(SemanticsActions.OnClick) == null) node = node.parent
+        val named = find(words).ifEmpty { throw AssertionError("no \"$words\"") }
+        // A sheet's title may say the same as its button.
+        val node = named.firstNotNullOfOrNull { one -> generateSequence(one) { it.parent }.firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null } }
         assertTrue("\"$words\" isn't pressed", node?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
         pass()
     }

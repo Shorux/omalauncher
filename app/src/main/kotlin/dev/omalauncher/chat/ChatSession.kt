@@ -1354,6 +1354,7 @@ class ChatSession(
                 return false
             }
         process = p
+        outdated = false
         complaints.clear()
         pending.clear()
         answers.clear()
@@ -1490,6 +1491,7 @@ class ChatSession(
                     if (busy) store.working(this, true)
                     store.refresh()
                 }
+                if (who == ChatWho.Claude) store.links.heard(ev.optJSONArray("mcp_servers"))
             }
             "api_retry" -> {
                 gotIt()
@@ -1710,7 +1712,7 @@ class ChatSession(
         store.refresh()
         scheduleIdle()
         // Signed in again, it's another Claude that knows of it.
-        if (trouble != null && ChatTrouble.of(trouble) == ChatTrouble.Login && tasks.isEmpty()) end()
+        if ((outdated && queued.isEmpty() || trouble != null && ChatTrouble.of(trouble) == ChatTrouble.Login) && tasks.isEmpty()) end()
         sayAfterStop()
     }
 
@@ -1781,6 +1783,14 @@ class ChatSession(
     private fun scheduleIdle() {
         main.removeCallbacks(idle)
         if (!busy && tasks.isEmpty()) main.postDelayed(idle, IDLE_MS)
+    }
+
+    private var outdated = false
+
+    /** What Claude reads only as it begins has changed: the next message finds another, what goes on is let be. */
+    internal fun beginAnew() {
+        if (process == null || who != ChatWho.Claude) return
+        if (busy || waiting != null || asks.isNotEmpty() || tasks.isNotEmpty() || queued.isNotEmpty()) outdated = true else end()
     }
 
     /** Claude ends; the chat stays. */

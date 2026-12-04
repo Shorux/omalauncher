@@ -33,14 +33,20 @@ class ChatConnector(
             input: JSONObject,
         ): String = tool + MARK + (ABOUT.firstNotNullOfOrNull { key -> (input.opt(key) as? String)?.trim()?.takeIf { it.isNotEmpty() } } ?: "").lineSequence().first().take(60)
 
+        fun titleOf(server: String) = if (server == "tg-user") "Telegram" else server.replace('_', ' ').replace('-', ' ').replaceFirstChar { it.uppercase() }
+
+        fun doesOf(tool: String) = doesOf(tool.split('_', '-'))
+
+        private fun doesOf(words: List<String>) = Does.entries.firstOrNull { does -> words.any { it.lowercase() in does.words } }
+
         fun of(what: String): ChatConnector? {
             if (!what.startsWith("mcp__") || MARK !in what) return null
             val parts = what.substringBefore(MARK).removePrefix("mcp__").split("__", limit = 2)
             val server = parts[0].removePrefix("claude_ai_")
             val words = parts.getOrElse(1) { "" }.split('_', '-').filter { it.isNotEmpty() }
             return ChatConnector(
-                if (server == "tg-user") "Telegram" else server.replace('_', ' ').replace('-', ' ').replaceFirstChar { it.uppercase() },
-                Does.entries.firstOrNull { does -> words.any { it.lowercase() in does.words } },
+                titleOf(server),
+                doesOf(words),
                 words.joinToString(" "),
                 what.substringAfter(MARK),
             )

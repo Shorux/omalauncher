@@ -116,7 +116,7 @@ internal class ChatFace(
         if (Build.VERSION.SDK_INT >= 30) runCatching { context.getSystemService(ShortcutManager::class.java).removeLongLivedShortcuts(listOf(id)) }
     }
 
-    private companion object {
+    companion object {
         const val SIZE = 324
         const val MARK = 96
 
