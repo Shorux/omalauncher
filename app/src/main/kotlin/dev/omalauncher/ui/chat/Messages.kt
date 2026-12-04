@@ -72,7 +72,7 @@ internal fun UserBubble(
 ) {
     Column(Modifier.fillMaxWidth().padding(start = 40.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Column(
-            Modifier.clip(RoundedCornerShape(24.dp, 24.dp, 8.dp, 24.dp)).background(Palette.accent.copy(alpha = 0.2f)).combinedClickable(interactionSource = null, indication = null, onLongClick = onHold) {}.padding(horizontal = 16.dp, vertical = 11.dp),
+            Modifier.clip(RoundedCornerShape(24.dp, 24.dp, 8.dp, 24.dp)).background(Palette.accent.copy(alpha = 0.2f)).glow(item.key, inside = true).combinedClickable(interactionSource = null, indication = null, onLongClick = onHold) {}.padding(horizontal = 16.dp, vertical = 11.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item.quote?.let { quote ->
@@ -85,7 +85,8 @@ internal fun UserBubble(
                 val tap = rememberTap()
                 val here = LocalFinding.current?.at?.key == item.key
                 LaunchedEffect(here) { if (here) whole = true }
-                FoundBlock(item.key, 0) { BasicText(withFound(item.text), style = Sans, maxLines = if (whole) Int.MAX_VALUE else 10, overflow = TextOverflow.Ellipsis) }
+                val glow = rememberGlowText()
+                FoundBlock(item.key, 0) { BasicText(withFound(item.text), Modifier.glow(glow), onTextLayout = glow.onLayout, style = Sans, maxLines = if (whole) Int.MAX_VALUE else 10, overflow = TextOverflow.Ellipsis) }
                 if (long) {
                     Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable { tap(); whole = !whole }.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
                         BasicText(stringResource(if (whole) R.string.chat_less else R.string.chat_whole), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Palette.accent))
@@ -167,7 +168,7 @@ internal fun Reply(
     Column(Modifier.fillMaxWidth()) {
         val pictures = remember(words, given) { ((if ("![" in words) blocks(words).mapNotNull { (it as? Block.Picture)?.path } else emptyList()) + given.filter(::isImage)).distinct() }
         CompositionLocalProvider(LocalPictures provides pictures) {
-            Selectable({ some, around -> ChatQuote.of(some, own = false, part = true, at = item.at, around = around)?.let(onReply) }) { Markdown(if (live) remember(words) { settled(words) } else words, Sans, item.key) }
+            Selectable({ some, around -> ChatQuote.of(some, own = false, part = true, at = item.at, around = around)?.let(onReply) }, Modifier.fillMaxWidth().glow(item.key)) { Markdown(if (live) remember(words) { settled(words) } else words, Sans, item.key) }
             Given(given, words)
         }
         if (changes.isNotEmpty()) Changed(changes, onChanges)

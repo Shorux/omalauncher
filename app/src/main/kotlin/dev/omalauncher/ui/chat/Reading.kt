@@ -167,7 +167,7 @@ internal fun Steady(
     val held = remember { Held() }
     val scope = rememberCoroutineScope()
     // Not at its sides: pulled to be answered, it goes as far as the screen does.
-    Box(Modifier.drawWithContent { clipRect(left = -size.width, right = size.width * 2) { this@drawWithContent.drawContent() } }.steady(held, reading, key, newest, scope)) { content() }
+    Box(Modifier.drawWithContent { clipRect(-size.width, -AROUND.toPx(), size.width * 2, size.height + AROUND.toPx()) { this@drawWithContent.drawContent() } }.steady(held, reading, key, newest, scope)) { content() }
 }
 
 private fun Modifier.steady(

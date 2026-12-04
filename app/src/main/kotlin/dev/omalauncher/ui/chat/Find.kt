@@ -1,6 +1,8 @@
 package dev.omalauncher.ui.chat
 
 import android.widget.Toast
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +46,9 @@ internal class Finding(
     val words get() = what.words
 
     var at by mutableStateOf<FoundAt?>(null)
+
+    /** How much of its ground a quoted place has, see [glow]. */
+    val glow = Animatable(0f)
 
     /** Where the paragraph at [at] is, once it's drawn. */
     var place: Pair<FoundAt, LayoutCoordinates>? = null
@@ -170,7 +175,15 @@ internal fun Find(
     }
     LaunchedEffect(finding.at) {
         if (finding.at == null) return@LaunchedEffect
-        delay(MARKED_MS)
+        if (finding.what.quote == null) {
+            delay(MARKED_MS)
+        } else {
+            // Once it's come to.
+            delay(150)
+            finding.glow.animateTo(1f, tween(250))
+            delay(1400)
+            finding.glow.animateTo(0f, tween(900))
+        }
         session.find = null
     }
 }

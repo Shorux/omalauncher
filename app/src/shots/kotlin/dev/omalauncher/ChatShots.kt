@@ -47,6 +47,7 @@ import dev.omalauncher.ui.chat.TurnRows
 import dev.omalauncher.chat.changes
 import dev.omalauncher.chat.namedIn
 import dev.omalauncher.chat.ChatThread
+import dev.omalauncher.chat.ChatFind
 import dev.omalauncher.chat.ChatItem
 import dev.omalauncher.chat.ChatQuote
 import androidx.compose.ui.Modifier
@@ -1034,9 +1035,23 @@ open class ChatShots {
             nameless += screen.nameless()
             // To where it was said.
             screen.press("2. Значки")
-            screen.pass(60)
+            screen.pass(30)
             screen.shows("должна пропасть")
             screen.picture("206-quote-place")
+            settle {
+                screen.pass(5)
+                quoted.find == null
+            }
+            // All of a message, and only a word of one.
+            quoted.find = ChatFind("Проверь два места", ChatQuote("Проверь два места:", own = false))
+            screen.pass(30)
+            screen.picture("208-quote-place-whole")
+            quoted.find = ChatFind("под ответом", ChatQuote("под ответом должна пропасть", own = false, part = true))
+            screen.pass(30)
+            screen.picture("209-quote-place-words")
+            quoted.find = ChatFind("Что проверить", ChatQuote("Что проверить после обновления?", own = true))
+            screen.pass(30)
+            screen.picture("210-quote-place-own")
         }
         // The same words are said again later: what's around them, or their time, tells which are meant.
         val items = quoted.items.toList()

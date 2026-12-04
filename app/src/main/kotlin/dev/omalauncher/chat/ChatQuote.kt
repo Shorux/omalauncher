@@ -35,7 +35,12 @@ data class ChatQuote(
     /** And a line of what's around it. */
     val near: String get() = longest(around)
 
-    private fun longest(of: String) = of.lines().map { it.replace(BULLET, "").removePrefix("…").removeSuffix("…").trim() }.maxBy { it.length }.take(80)
+    /** Its lines as they are in a text. */
+    val bare: List<String> get() = bare(text).filter { it.isNotEmpty() }
+
+    private fun bare(of: String) = of.lines().map { it.replace(BULLET, "").removePrefix("…").removeSuffix("…").trim() }
+
+    private fun longest(of: String) = bare(of).maxBy { it.length }.take(80)
 
     private fun lined(
         sign: String,

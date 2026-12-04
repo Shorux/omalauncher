@@ -467,10 +467,12 @@ internal fun FoundBlock(
 ) {
     val finding = LocalFinding.current
     val here = finding?.at?.let { it.key == key && it.block == block } == true
-    val words = finding?.words?.takeIf { it.length >= FIND_FROM }?.let { FoundWords(it, here) }
+    val words = finding?.words?.takeIf { it.length >= FIND_FROM && finding.what.quote == null }?.let { FoundWords(it, here) }
     val at = finding?.at
     val place = if (finding == null || at == null || !here) Modifier else Modifier.onGloballyPositioned { finding.place = at to it }
-    Box(place) { CompositionLocalProvider(LocalFoundWords provides words, content = content) }
+    val glowing = glowingIn(finding, key, block)
+    val whole = glowing != null && glowing.unsure(key, block)
+    Box(if (whole && finding != null) place.glowWhole(finding) else place) { CompositionLocalProvider(LocalFoundWords provides words, LocalGlowing provides glowing.takeIf { !whole }, content = content) }
 }
 
 @Composable
@@ -485,7 +487,8 @@ private fun Inline(
     val found = LocalFoundWords.current
     val onAccent = Palette.background
     val shown = remember(text, accent, code, openFile, found, onAccent) { styled(text, accent, code, openFile).let { if (found == null) it else it.marked(found, accent, onAccent) } }
-    BasicText(shown, modifier, style = style)
+    val glow = rememberGlowText()
+    BasicText(shown, modifier.glow(glow), style = style, onTextLayout = glow.onLayout)
 }
 
 /** Where there's more to the side, it goes out softly: cut off at a space it'd look whole. */
@@ -533,7 +536,8 @@ internal fun CodeCard(
         }
         Box((if (wrapped) Modifier else Modifier.sideways(scroll)).padding(start = 14.dp, end = 14.dp, top = if (title == null) 14.dp else 0.dp, bottom = 14.dp)) {
             val shown = colored(text, language)
-            if (title == null) SelectionContainer { BasicText(shown, style = CodeStyle, softWrap = wrapped) } else BasicText(withFound(shown), style = CodeStyle, softWrap = wrapped, onTextLayout = { folds = it.lineCount > text.count { c -> c == '\n' } + 1 })
+            val glow = rememberGlowText()
+            if (title == null) SelectionContainer { BasicText(shown, style = CodeStyle, softWrap = wrapped) } else BasicText(withFound(shown), Modifier.glow(glow), style = CodeStyle, softWrap = wrapped, onTextLayout = { glow.onLayout(it); folds = it.lineCount > text.count { c -> c == '\n' } + 1 })
         }
     }
 }
