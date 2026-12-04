@@ -40,7 +40,8 @@ AGENTS = {
         "title": "OpenCode",
         "command": ["opencode", "acp"],
         # The user's rules and skills for Claude are personal, and its free models belong to others.
-        "env": {"OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1", "OPENCODE_CONFIG_CONTENT": base.compact(OPENCODE)},
+        # Nor does it look after files: under proot that takes half a processor for as long as the chat is there, saying nothing.
+        "env": {"OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_FILEWATCHER": "1", "OPENCODE_FILEWATCHER_DISABLE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1", "OPENCODE_CONFIG_CONTENT": base.compact(OPENCODE)},
         # The first of them that's there, unless the user has a model of their own. These keep nothing of what's said (opencode.ai/docs/zen, December 2026).
         "prefer": ["opencode/deepseek-v4.1-flash-free", "opencode/hy4-flash-free"],
         "learns": lambda model: model == "opencode/big-pickle" or model.startswith("opencode/") and model.endswith("-free"),
