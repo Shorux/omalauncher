@@ -613,10 +613,13 @@ class ChatSession(
         }
     }
 
+    /** What the launcher attached says nothing of what's to be done with it: that's for the user to write. */
+    val sends get() = copying.isEmpty() && (draft.text.isNotBlank() || files.isNotEmpty() && (topic?.hint == null || id != null || items.isNotEmpty()))
+
     fun send() {
         val text = draft.text.toString().trim()
         // It would go without what's being attached.
-        if (text.isEmpty() && files.isEmpty() || copying.isNotEmpty()) return
+        if (!sends) return
         val message = withFiles(ChatQuote.said(quote, text), files)
         val old = editing
         if (old != null) {

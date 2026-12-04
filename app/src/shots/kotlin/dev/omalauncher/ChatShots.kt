@@ -3749,6 +3749,8 @@ open class ChatShots {
         assertEquals(listOf("/root/.config/omalauncher/widgets/weather.owl"), s.files.toList())
         assertTrue(s.command(), "What to change I say in this chat." in s.command() && "Ask me what to change" !in s.command())
         shot("216-topic-edit") { App() }
+        s.send()
+        assertTrue("a file alone isn't a wish", s.unused && s.files.size == 1)
         store.keepDrafts()
         assertEquals("only what the user wrote", "Начатое", store.drafts[""])
         s.draft.edit { append("Крупнее") }

@@ -279,7 +279,7 @@ internal fun Composer(
                 }
                 if (!session.busy || !empty) {
                     Spacer(Modifier.size(6.dp))
-                    val ready = !empty && session.copying.isEmpty()
+                    val ready = session.sends
                     RoundButton(Mark.Send, stringResource(R.string.chat_send), if (ready) Palette.background else Faint, background = if (ready) Palette.accent else Container, enabled = ready) { send() }
                 }
             }

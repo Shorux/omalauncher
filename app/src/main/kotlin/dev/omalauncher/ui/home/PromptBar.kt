@@ -1,5 +1,10 @@
 package dev.omalauncher.ui.home
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.Manifest
@@ -331,9 +336,11 @@ internal fun PromptBar(
                 )
                 val enter = drawer()?.enterHint() ?: stringResource(R.string.prompt_enter_ask)
                 if (text.isNotBlank() && !listening && enter.isNotEmpty()) {
+                    // Fork: in words it's under the bar; here they would leave half a line for what's written.
                     Box(
-                        Modifier.clickable(onClick = ::submit).padding(horizontal = 10.dp, vertical = 12.dp),
-                    ) { BasicText(enter, style = Mono.copy(color = Palette.accent)) }
+                        Modifier.size(PromptBarHeight).clickable(role = Role.Button, onClick = ::submit).semantics { contentDescription = enter },
+                        contentAlignment = Alignment.Center,
+                    ) { BasicText(enter.substringBefore(' '), Modifier.clearAndSetSemantics {}, style = Mono.copy(color = Palette.accent, fontSize = 22.sp)) }
                 }
                 MicButton(
                     listening = listening,
