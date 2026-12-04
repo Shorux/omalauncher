@@ -234,6 +234,7 @@ open class ChatShots {
             "steps" to ::steps,
             "workLines" to ::workLines,
             "overTalk" to ::overTalk,
+            "behindMenu" to ::behindMenu,
             "code" to ::code,
             "manyChanges" to ::manyChanges,
             "pictures" to ::pictures,
@@ -2670,6 +2671,65 @@ open class ChatShots {
             screen.picture("245-work-lines-big-open")
         }
         org.robolectric.RuntimeEnvironment.setFontScale(1f)
+    }
+
+    /** What ended in the background, and what Claude said to itself of it, doesn't fill the talk: it's in the menu, and in the work that's put away. */
+    private fun behindMenu() {
+        fun notice(
+            id: String,
+            how: String,
+            about: String,
+        ) = "<task-notification>\n<task-id>$id</task-id>\n<status>$how</status>\n<summary>Background command \"$about\" $how (exit code 0)</summary>\n</task-notification>"
+        val s =
+            openedAs("Новая версия") {
+                user("Выпускай", 40)
+                say("Выпускаю. Сначала проверки, потом сборка.", 39)
+                user(notice("m1x", "completed", "Дождаться проверок"), 30)
+                tool("m1", "Bash", JSONObject().put("command", "git push").put("description", "Отправить на сборку"), 30)
+                result("m1", "ok", 29)
+                say("[quiet] Проверки прошли, идёт сборка.", 29)
+                user(notice("m2x", "failed", "Собрать версию"), 20)
+                tool("m2", "Edit", JSONObject().put("file_path", "/root/claude/build.txt").put("old_string", "a").put("new_string", "b"), 19)
+                result("m2", "ok", 18)
+                say("[quiet] Сборка упала на сети, запустил снова.", 18)
+                user(notice("m3x", "completed", "Собрать версию ещё раз"), 5)
+                say("Обновление готово: **1.16.0.150**.", 4)
+            }
+        assertEquals(3, s.items.count { it is ChatItem.Woke })
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.shows("Обновление готово")
+            screen.shows("Выпускаю")
+            for (gone in listOf("Дождаться проверок", "Собрать версию", "Проверки прошли", "Сборка упала")) assertFalse(gone, screen.has(gone))
+            screen.picture("257-behind-hidden")
+            screen.press("2 действия")
+            screen.shows("Проверки прошли")
+            screen.shows("Не вышло в фоне: Собрать версию")
+            screen.picture("258-behind-unfolded")
+            screen.press("2 действия")
+            screen.press("Действия с чатом")
+            screen.shows("Закончилось: 3")
+            screen.picture("259-behind-menu")
+            screen.press("Фоновые задачи")
+            screen.shows("Собрать версию ещё раз")
+            screen.shows("Не вышло · ")
+            assertEquals(emptyList<String>(), screen.nameless())
+            screen.picture("260-behind-all")
+            screen.press("Дождаться проверок")
+            screen.shows("Готово · ")
+        }
+        // While it goes on, what was before is put away already.
+        s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"${id(9)}","permissionMode":"auto"}"""))
+        s.read(JSONObject().put("type", "system").put("subtype", "background_tasks_changed").put("tasks", JSONArray().put(JSONObject().put("task_id", "m4x").put("description", "Следить за журналом"))))
+        Palette.apply(LIGHT)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("Действия с чатом")
+            screen.shows("Работает: 1 · Закончилось: 3")
+            screen.press("Фоновые задачи")
+            screen.shows("Следить за журналом")
+            screen.picture("261-behind-all-light")
+        }
     }
 
     /** The talk goes on under its heading and the field, and all that's over it is still read. */

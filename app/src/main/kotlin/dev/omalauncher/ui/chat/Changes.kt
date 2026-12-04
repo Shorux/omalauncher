@@ -92,7 +92,7 @@ internal fun Changed(
     onClick: () -> Unit,
 ) {
     val style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp)
-    Box(Modifier.padding(top = 4.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).heightIn(min = 36.dp), contentAlignment = Alignment.CenterStart) {
+    Box(Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
         Row(
             Modifier.clip(RoundedCornerShape(12.dp)).background(Container).padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,

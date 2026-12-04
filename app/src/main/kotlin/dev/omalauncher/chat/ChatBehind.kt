@@ -38,6 +38,14 @@ internal fun endOf(
     return null
 }
 
+/** All that ended in the background, the newest first, and when. */
+internal fun ended(items: List<ChatItem>): List<Pair<ChatEnded, Long>> =
+    items
+        .filterIsInstance<ChatItem.Woke>()
+        .flatMap { woke -> woke.ended.filter { it.how != ChatEnded.How.Told }.map { it to woke.at } }
+        .asReversed()
+        .let { all -> all.filterIndexed { i, (one, _) -> one.id.isEmpty() || all.indexOfFirst { it.first.id == one.id } == i } }
+
 internal fun behind(
     items: List<ChatItem>,
     id: String,
