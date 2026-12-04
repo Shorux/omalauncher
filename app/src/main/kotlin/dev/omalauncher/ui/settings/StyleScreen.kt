@@ -86,6 +86,7 @@ import dev.omalauncher.linux.LinuxState
 import dev.omalauncher.linux.TerminalFont
 import dev.omalauncher.linux.TerminalText
 import dev.omalauncher.terminal.TerminalLibrary
+import dev.omalauncher.theme.LightPair
 import dev.omalauncher.theme.OmarchyTheme
 import dev.omalauncher.theme.Setting
 import dev.omalauncher.theme.Style
@@ -361,16 +362,24 @@ private fun ThemeSection(
         Spacer(Modifier.height(8.dp))
     }
     if (store.themes.isNotEmpty()) {
-        val start = store.themes.indexOfFirst { it.name == current?.name }.coerceAtLeast(0)
+        // Fork: a theme and its light twin are one card, and which of them shows is picked below.
+        val names = store.themes.map { it.name }
+        val shown = current?.let { LightPair.of(it.name, names) }
+        val themes = store.themes.filter { LightPair.of(it.name, names) == it.name }
+        val start = themes.indexOfFirst { it.name == shown }.coerceAtLeast(0)
         LazyRow(
             Modifier.bleed(PanelPadding),
             state = rememberLazyListState(start),
             contentPadding = PaddingValues(horizontal = PanelPadding),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(store.themes, key = { it.name }) { theme ->
-                ThemeCard(theme, selected = theme.name == current?.name, Modifier.width(160.dp)) { scope.launch { store.apply(theme) } }
+            items(themes, key = { it.name }) { theme ->
+                ThemeCard(theme, selected = theme.name == shown, Modifier.width(160.dp)) { scope.launch { store.apply(theme) } }
             }
+        }
+        if (shown != null && LightPair.has(shown, names)) {
+            Spacer(Modifier.height(8.dp))
+            ModeOption(store.mode) { scope.launch { store.setMode(it) } }
         }
     }
     if (current?.own != null) {
@@ -386,6 +395,23 @@ private fun ThemeSection(
             if (source != null) BracketAction(stringResource(R.string.style_update), Palette.accent) { scope.launch { store.update(current) } }
             BracketAction(stringResource(R.string.style_remove), Palette.red) { onRemove(current) }
         }
+    }
+}
+
+/** Fork: light or dark, or as the phone is. */
+@Composable
+internal fun ModeOption(
+    mode: String,
+    onPick: (String) -> Unit,
+) {
+    val labels =
+        mapOf(
+            LightPair.SYSTEM to stringResource(R.string.fork_mode_system),
+            LightPair.LIGHT to stringResource(R.string.fork_mode_light),
+            LightPair.DARK to stringResource(R.string.fork_mode_dark),
+        )
+    DropdownOption(stringResource(R.string.fork_mode), value = { BasicText(labels.getValue(mode), style = Mono.copy(color = Palette.foreground)) }) { close ->
+        ChoicePopup(labels.keys.toList(), mode, BelowAnchorStart, onDismiss = close, onPick = onPick, label = { labels.getValue(it) })
     }
 }
 

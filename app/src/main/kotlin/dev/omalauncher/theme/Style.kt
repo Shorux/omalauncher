@@ -63,6 +63,15 @@ sealed class Setting<T>(
         override fun decode(value: Any): String = nonBlank(value, "takes text in quotes")
     }
 
+    /** Fork. */
+    class OneOf(
+        key: String,
+        val options: List<String>,
+        doc: String,
+    ) : Setting<String>(key, options.first(), doc) {
+        override fun decode(value: Any): String = (value as? String)?.trim()?.lowercase()?.takeIf { it in options } ?: throw IllegalArgumentException("takes ${options.joinToString(" or ") { "\"$it\"" }}")
+    }
+
     protected fun nonBlank(
         value: Any,
         takes: String,
@@ -136,6 +145,9 @@ class Style(
         const val GLASS = 0.88
 
         val THEME = Setting.Name("theme", "The Omarchy theme, by its directory name in ~/.local/share/omarchy/themes or ~/.config/omarchy/themes (yours win).")
+
+        /** Fork: for a theme with a light twin ([LightPair]). */
+        val MODE = Setting.OneOf("mode", listOf(LightPair.SYSTEM, LightPair.LIGHT, LightPair.DARK), "Light or dark, for a theme with a light twin (named after it with \"-light\"): \"system\" is as the phone is, \"light\" and \"dark\" are always so.")
         val BACKGROUND = Setting.Name("background", "A file name from the theme's backgrounds/ or ~/.config/omarchy/backgrounds/<theme>/. Unset: the theme's first.")
 
         val APP_TILES = Setting.Flag("home.app-tiles", true, "Apps on home in a tile like a widget; false draws bare icons on the wallpaper.")
@@ -273,7 +285,7 @@ object StyleFile {
 
     val ALL: List<Setting<*>> =
         with(Style) {
-            listOf(THEME, BACKGROUND, FONT, APP_TILES, RECENT_APPS, EMPTY_PAGE_LEFT, EMPTY_PAGE_RIGHT, HOME_PAGE, COLUMNS, FORCE_SINGLE_PAGE, COVER_SCREEN, UNFOLDED_LAYOUT, UNFOLDED_COLUMNS, GAPS_IN, GAPS_OUT, TILE_OPACITY, TILE_FROST, TILE_BORDER_WIDTH, TILE_BORDER, TILE_BORDER_FOCUSED) +
+            listOf(THEME, MODE, BACKGROUND, FONT, APP_TILES, RECENT_APPS, EMPTY_PAGE_LEFT, EMPTY_PAGE_RIGHT, HOME_PAGE, COLUMNS, FORCE_SINGLE_PAGE, COVER_SCREEN, UNFOLDED_LAYOUT, UNFOLDED_COLUMNS, GAPS_IN, GAPS_OUT, TILE_OPACITY, TILE_FROST, TILE_BORDER_WIDTH, TILE_BORDER, TILE_BORDER_FOCUSED) +
                 listOf(SCREEN_GAPS_OUT, SCREEN_BORDER_WIDTH, KEYBAR_GAPS_OUT, KEYBAR_BORDER_WIDTH, MONOCHROME_ICONS, ICON_PACK, CORNER_SCALE) +
                 listOf(STATUS_BAR_SHOWN) + STATUS_BAR.all + NAVIGATION_BAR.all + listOf(TERMINAL_BUILT_IN, TERMINAL_FONT, TERMINAL_TEXT, TERMINAL_SUGGESTIONS, KEYBOARD_BUTTON, SWIPE_UP, SWIPE_DOWN, DOUBLE_TAP)
         }

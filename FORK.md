@@ -91,7 +91,7 @@ git diff            # решить, сохранив и правку автор�
   в `~/.config/omalauncher/steps`, и виджеты с командой берут только его; `sources` показывает, кто сколько насчитал.
 - owl: `android.wellbeing` и `wellbeing("usage"|"steps")` (`runtime/Wellbeing.kt`); `media("play", "пакет")`.
 - Светлая пара темы: если рядом с темой `X` есть `X-light`, в светлом режиме телефона показывается она
-  (`theme/LightPair.kt`). Пара к ristretto лежит на телефоне: `~/.config/omarchy/themes/ristretto-light`.
+  (`theme/LightPair.kt`), или как сказано в «Оформление → режим» (`mode` в style.toml: system, light, dark; строка видна, когда у темы есть пара). Пара к ristretto лежит на телефоне: `~/.config/omarchy/themes/ristretto-light`.
 - Значок удалённого приложения сам уходит с главного экрана и из папок (`HomeItems.removePackage`).
 - Меню, всплывающие списки и открытая папка в тонкой линии вместо толстой рамки акцента (`menuFrame` в `Theme.kt`).
 - Прозрачный виджет (`background: transparent`) рисуется без подложки и рамки.

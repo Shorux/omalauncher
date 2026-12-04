@@ -1,5 +1,9 @@
 package dev.omalauncher
 
+import dev.omalauncher.theme.LightPair
+import dev.omalauncher.theme.Style
+import dev.omalauncher.theme.StyleFile
+import dev.omalauncher.ui.settings.ModeOption
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -237,6 +241,7 @@ open class ChatShots {
             "opencode" to ::opencode,
             "first" to ::first,
             "homeBefore" to ::homeBefore,
+            "mode" to ::mode,
             "toldRight" to ::toldRight,
             "behindLong" to ::behindLong,
             "settings" to ::settings,
@@ -3903,6 +3908,33 @@ open class ChatShots {
             settle { screen.pass(2); store.hasClaude && !store.signed }
             screen.shows("Чтобы Claude отвечал, войди в свой аккаунт Claude. Нужна платная подписка.")
             screen.picture("234-chat-sign-in")
+        }
+    }
+
+    /** Light, dark or as the phone is, of a theme that has both. */
+    private fun mode() {
+        val both = { name: String -> name.takeIf { it in setOf("a", "a-light", "b") } }
+        assertEquals("a", LightPair.shown("a", LightPair.SYSTEM, both))
+        assertEquals("a-light", LightPair.shown("a", LightPair.LIGHT, both))
+        assertEquals("b", LightPair.shown("b", LightPair.LIGHT, both))
+        org.robolectric.RuntimeEnvironment.setQualifiers("+notnight")
+        assertEquals("a-light", LightPair.shown("a", LightPair.SYSTEM, both))
+        assertEquals("a", LightPair.shown("a", LightPair.DARK, both))
+        org.robolectric.RuntimeEnvironment.setQualifiers("+night")
+        assertEquals(listOf("a", "a", "b", "c-light"), listOf("a", "a-light", "b", "c-light").map { LightPair.of(it, setOf("a", "a-light", "b", "c-light")) })
+        assertTrue(LightPair.has("a-light", setOf("a", "a-light")) && !LightPair.has("b", setOf("a", "a-light", "b")))
+        val read = StyleFile.decode(mapOf("mode" to "dark"))
+        assertEquals(LightPair.DARK, read.style[Style.MODE])
+        assertEquals(1, StyleFile.decode(mapOf("mode" to "dusk")).problems.size)
+        var mode by mutableStateOf(LightPair.SYSTEM)
+        LiveScreen(context, out).use { screen ->
+            screen.show { Box(Modifier.fillMaxSize().background(Palette.background).padding(24.dp, 80.dp)) { ModeOption(mode) { mode = it } } }
+            screen.press("как в телефоне")
+            screen.shows("светлый")
+            screen.picture("240-mode")
+            screen.press("тёмный")
+            assertEquals(LightPair.DARK, mode)
+            screen.shows("тёмный")
         }
     }
 

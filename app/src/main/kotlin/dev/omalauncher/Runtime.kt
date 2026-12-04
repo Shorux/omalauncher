@@ -252,7 +252,7 @@ class Runtime(
         themes.loadPalette()
         style.onExternalChange = { old, new ->
             val changed = new.changed(old)
-            if (Style.THEME.key in changed || Style.BACKGROUND.key in changed) scope.launch { themes.followStyle() }
+            if (Style.THEME.key in changed || Style.MODE.key in changed || Style.BACKGROUND.key in changed) scope.launch { themes.followStyle() }
         }
         scope.launch {
             snapshotFlow { style.style[Style.TERMINAL_FONT] to style.style[Style.TERMINAL_TEXT] }.drop(1).collect { terminalFont.write() }

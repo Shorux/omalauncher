@@ -131,7 +131,16 @@ class ThemeStore(
     }
 
     /** Fork: the picked theme, or its light twin by day. */
-    private fun shownTheme() = LightPair.shown(picked) { name -> themes.firstOrNull { it.name == name } }
+    private fun shownTheme() = LightPair.shown(picked, style.style[Style.MODE]) { name -> themes.firstOrNull { it.name == name } }
+
+    /** Fork: [LightPair], of which the light one may be what's picked. */
+    val mode get() = if (LightPair.of(picked, themes.map { it.name }) != picked) LightPair.LIGHT else style.style[Style.MODE]
+
+    suspend fun setMode(mode: String) {
+        val theme = LightPair.of(picked, themes.map { it.name })
+        style.update { (if (theme == picked) it else it.with(Style.THEME, theme)).with(Style.MODE, mode) }
+        followPhone()
+    }
 
     /** Fork: the phone went light or dark. */
     suspend fun followPhone() {
@@ -153,7 +162,7 @@ class ThemeStore(
     }
 
     fun loadPalette() {
-        runCatching { checkNotNull(LightPair.shown(picked) { name -> name.takeIf { it != picked }?.let(dirs::load) }).colors }
+        runCatching { checkNotNull(LightPair.shown(picked, style.style[Style.MODE]) { name -> name.takeIf { it != picked }?.let(dirs::load) }).colors }
             .recoverCatching { ThemeColors.resolve(ThemeColors.parse(context.assetText("themes/$picked.toml"))) }
             .recoverCatching { checkNotNull(dirs.load(picked)).colors }
             .onSuccess { Palette.apply(it) }
@@ -467,7 +476,7 @@ class ThemeStore(
      */
     fun managed() = guest.managed(current ?: savedTheme())
 
-    private fun savedTheme(): OmarchyTheme? = runCatching { LightPair.shown(picked, dirs::load) }.getOrNull()
+    private fun savedTheme(): OmarchyTheme? = runCatching { LightPair.shown(picked, style.style[Style.MODE], dirs::load) }.getOrNull()
 
     companion object {
         /** Written by scripts/fetch-theme-colors.sh. */
@@ -498,7 +507,7 @@ class ThemeStore(
             val saved = StyleStore.read(context)
             // Unset is the default theme: first run leaves the one it showed unsaved.
             val name = saved[Style.THEME] ?: DEFAULT_THEME
-            val theme = runCatching { LightPair.shown(name, themeDirs(context)::load) }.getOrNull() ?: return null
+            val theme = runCatching { LightPair.shown(name, saved[Style.MODE], themeDirs(context)::load) }.getOrNull() ?: return null
             val bg = saved[Style.BACKGROUND]?.let(theme::backgroundNamed) ?: theme.backgrounds().firstOrNull()
             return theme.colors to bg
         }
