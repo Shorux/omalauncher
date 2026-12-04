@@ -3154,7 +3154,7 @@ open class ChatShots {
             screen.picture("268-picture-back")
             // One's own are small, and one that's gone is said as any file.
             asked.items.add(ChatItem.User(-41, "И ещё один снимок, тут съехало", listOf("/root/claude/Экран (1).png")))
-            asked.items.add(ChatItem.User(-42, "", listOf("/root/claude/b.png", "/root/claude/нет.png")))
+            asked.items.add(ChatItem.User(-42, "", listOf("/root/claude/b.png", "/root/claude/пропал.png")))
             asked.files += "/root/claude/c.png"
             screen.pass(60)
             for (room in 200..400) {
@@ -3165,8 +3165,9 @@ open class ChatShots {
             screen.picture("269-own-pictures")
         }
         val gone = openedAs("Файла нет") { say("Посмотрел.", 3) }
-        gone.items.add(ChatItem.User(-50, "", listOf("/root/claude/нет.png", "/root/claude/нет.pdf", "/root/claude/big.log")))
-        assertNull(store.file("/root/claude/нет.png"))
+        gone.items.add(ChatItem.User(-50, "", listOf("/root/claude/пропал.png", "/root/claude/пропал.pdf", "/root/claude/big.log")))
+        // Looked into, one that isn't there is made here, empty: so it's another name than above.
+        assertNull(store.file("/root/claude/пропал.png"))
         LiveScreen(context, out).use { screen ->
             screen.show { App() }
             screen.pass(60)
