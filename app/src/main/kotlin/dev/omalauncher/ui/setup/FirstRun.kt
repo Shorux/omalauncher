@@ -247,6 +247,12 @@ private fun LookStep(
     fun show(look: Looks) {
         scope.launch { homes.animateScrollToPage(look.ordinal) }
     }
+    val names = @Composable {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp).clip(CircleShape).background(Container).padding(4.dp).selectableGroup()) {
+            LookName(R.string.first_look_ours, run.look == Looks.Ours, Modifier.weight(1f)) { show(Looks.Ours) }
+            LookName(R.string.first_look_omarchy, run.look == Looks.Omarchy, Modifier.weight(1f)) { show(Looks.Omarchy) }
+        }
+    }
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         // With large text the words take the room, and the page scrolls.
         val large = LocalDensity.current.fontScale > 1.3f || maxHeight < 420.dp
@@ -255,6 +261,8 @@ private fun LookStep(
                 BasicText(stringResource(R.string.first_look), Modifier.semantics { heading() }, style = Sans.copy(fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold))
                 BasicText(stringResource(R.string.first_look_about), style = Sans.copy(color = Faint))
             }
+            // What there is to choose from is seen before any scrolling.
+            if (large) names()
             BoxWithConstraints(if (large) Modifier.fillMaxWidth().height(360.dp) else Modifier.fillMaxWidth().weight(1f)) {
                 val width = minOf((maxHeight - 24.dp) * HOME_SHAPE, maxWidth - 96.dp)
                 HorizontalPager(
@@ -265,7 +273,7 @@ private fun LookStep(
                     pageSpacing = 16.dp,
                     beyondViewportPageCount = 1,
                 ) { at ->
-                    val shape = RoundedCornerShape(28.dp)
+                    val shape = RoundedCornerShape(24.dp)
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         HomePicture(
                             Looks.entries[at],
@@ -284,10 +292,7 @@ private fun LookStep(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp).clip(CircleShape).background(Container).padding(4.dp).selectableGroup()) {
-                LookName(R.string.first_look_ours, run.look == Looks.Ours, Modifier.weight(1f)) { show(Looks.Ours) }
-                LookName(R.string.first_look_omarchy, run.look == Looks.Omarchy, Modifier.weight(1f)) { show(Looks.Omarchy) }
-            }
+            if (!large) names()
             // As tall as the longer one, so the home doesn't change its size.
             Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.TopCenter) {
                 for ((look, about) in listOf(Looks.Ours to R.string.first_look_ours_about, Looks.Omarchy to R.string.first_look_omarchy_about)) {
@@ -307,13 +312,13 @@ private fun LookName(
     modifier: Modifier,
     show: () -> Unit,
 ) = Box(
-    modifier.heightIn(min = 48.dp).clip(CircleShape).background(if (on) Palette.accent else Color.Transparent).selectable(on, role = Role.RadioButton, onClick = show).padding(horizontal = 12.dp),
+    modifier.heightIn(min = 48.dp).clip(CircleShape).background(if (on) Palette.accent.copy(alpha = 0.26f) else Color.Transparent).selectable(on, role = Role.RadioButton, onClick = show).padding(horizontal = 12.dp),
     contentAlignment = Alignment.Center,
 ) {
     // A name isn't broken in two, however big the phone's text is.
     BasicText(
         stringResource(name),
-        style = Sans.copy(fontWeight = FontWeight.SemiBold, color = if (on) Palette.background else Palette.foreground),
+        style = Sans.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) Palette.foreground else Faint),
         maxLines = 1,
         autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = Sans.fontSize, stepSize = 0.5.sp),
     )

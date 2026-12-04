@@ -6,11 +6,11 @@
     <string name="first_hello_about">Omalauncher+ is a home screen with an AI chat in it. Setting it up takes a minute, and all of it can be changed later.</string>
     <string name="first_begin">Begin</string>
     <string name="first_look">Pick a home screen</string>
-    <string name="first_look_about">Colors, wallpaper and widgets can be changed later.</string>
+    <string name="first_look_about">Everything can be changed later.</string>
     <string name="first_look_ours">Omalauncher+</string>
-    <string name="first_look_ours_about">Weather, a round folder and a dock. Light by day, dark by night.</string>
+    <string name="first_look_ours_about">Light by day, dark by night</string>
     <string name="first_look_omarchy">Omarchy</string>
-    <string name="first_look_omarchy_about">Tiles and a terminal, for those who like Linux.</string>
+    <string name="first_look_omarchy_about">For those who like Linux</string>
     <string name="first_chat">Who answers in the chat</string>
     <string name="first_chat_about">Pick several if you like, and change it later in the settings.</string>
     <string name="first_who_opencode">Has free models, no account needed</string>

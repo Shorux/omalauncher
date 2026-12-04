@@ -6,11 +6,11 @@
     <string name="first_hello_about">Omalauncher+ — главный экран, в котором живёт чат с ИИ. Настройка займёт минуту, потом всё можно поменять.</string>
     <string name="first_begin">Начать</string>
     <string name="first_look">Выбери главный экран</string>
-    <string name="first_look_about">Цвета, обои и виджеты потом можно поменять.</string>
+    <string name="first_look_about">Потом всё можно поменять.</string>
     <string name="first_look_ours">Omalauncher+</string>
-    <string name="first_look_ours_about">Погода, круговая папка и док. Светлый днём, тёмный ночью.</string>
+    <string name="first_look_ours_about">Светлый днём, тёмный ночью</string>
     <string name="first_look_omarchy">Omarchy</string>
-    <string name="first_look_omarchy_about">Плитки и терминал, для тех, кто любит Linux.</string>
+    <string name="first_look_omarchy_about">Для тех, кто любит Linux</string>
     <string name="first_chat">Кто ответит в чате</string>
     <string name="first_chat_about">Можно выбрать нескольких, а потом поменять в настройках.</string>
     <string name="first_who_opencode">Есть бесплатные модели, входить не нужно</string>
