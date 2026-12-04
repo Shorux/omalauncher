@@ -29,35 +29,18 @@ internal class Look(
     /** Its colors by day or by night, for the first screens: nothing is written for a look at them. */
     fun colors(): Map<String, String>? = LightPair.shown(THEME) { name -> runCatching { ThemeColors.resolve(ThemeColors.parse(context.assets.open("files/omarchy/themes/$name/colors.toml").bufferedReader().readText())) }.getOrNull() }
 
-    /** What was there, where look/install.sh keeps it and puts it back from with "undo". The first time's, not this look's own. */
-    private fun keep(files: List<String>) {
-        val kept = place(".local/share/omalauncher-look")
-        val list = File(kept, "files.txt")
-        val known = if (list.exists()) list.readLines().toSet() else emptySet()
-        File(kept, "old").mkdirs()
-        for (file in files - known) {
-            place(".config/$file").takeIf { it.exists() }?.copyTo(File(kept, "old/$file").also { it.parentFile?.mkdirs() }, overwrite = true)
-            list.appendText(file + "\n")
-        }
-        val layout = place(LAYOUT)
-        if (layout.exists() && !File(kept, "layout.toml").exists()) layout.copyTo(File(kept, "layout.toml"))
-        File(kept, "placed").createNewFile()
-    }
-
     /**
      * [found]: the themes are there, before the style names one. [pause]: the launcher finds the new widgets and puts them
      * where there's room; their places are said after that.
      */
     suspend fun put(
         chats: Boolean,
-        keep: Boolean,
         found: suspend () -> Unit,
         pause: suspend () -> Unit,
     ) {
         // Put there before, by this or by look/install.sh: the home is the user's since.
         val had = runCatching { HEADER in place(LAYOUT).readText() }.getOrDefault(false)
         val files = files().filter { chats || it != CHATS }
-        if (keep) keep(files)
         val (themes, rest) = files.partition { it.startsWith("omarchy/") }
         themes.forEach(::copy)
         found()

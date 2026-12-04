@@ -4,6 +4,7 @@ import dev.omalauncher.upgrade.Policy
 import dev.omalauncher.upgrade.Managed
 import dev.omalauncher.ui.setup.LauncherFirstRun
 import dev.omalauncher.ui.setup.FirstRun
+import dev.omalauncher.ui.setup.HomeBefore
 import dev.omalauncher.widgets.AgentCommand
 import dev.omalauncher.linux.agentInvocation
 import dev.omalauncher.chat.ChatTopic
@@ -98,6 +99,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -335,8 +338,35 @@ class Runtime(
     internal var first: FirstRun? = null
         get() = field ?: LauncherFirstRun(context, this, again = false).also { field = it }
 
-    /** Fork: once more, from the settings. */
-    fun setUpAgain() {
+    /** Fork: home as on a new phone, and back (ui/setup/HomeBefore.kt). */
+    internal val homeBefore by lazy {
+        HomeBefore(
+            context.filesDir,
+            object : HomeBefore.Launcher {
+                override suspend fun shows(names: Set<String>) {
+                    withTimeoutOrNull(10_000) {
+                        snapshotFlow { widgets.specs.map { it.file.name }.filterNot { it.startsWith(".") }.toSet() }.first { it == names }
+                    }
+                }
+
+                override fun stock() {
+                    launcherFiles.forget(widgets.managed().map { it.file }.filter { it.extension == "owl" && it.parentFile?.name == "widgets" })
+                    launcherFiles.sync()
+                }
+
+                override fun takeAndroid() = widgets.appWidgets.take()
+
+                override fun putAndroid(saved: String) = widgets.appWidgets.put(saved)
+
+                override fun dropAndroid(saved: String) {
+                    scope.launch { widgets.appWidgets.drop(saved) }
+                }
+            },
+        )
+    }
+
+    /** Fork: the first screens once more; nothing changes till their last one. */
+    fun resetHome() {
         first = LauncherFirstRun(context, this, again = true)
         launcherReady = false
         context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))

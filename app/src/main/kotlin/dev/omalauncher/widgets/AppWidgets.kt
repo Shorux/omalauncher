@@ -131,6 +131,37 @@ class AppWidgets(
         save()
     }
 
+    /** Off home, but not given back to Android: [put] brings them back as they were (ui/setup/HomeBefore.kt). */
+    fun take(): String {
+        val array = JSONArray()
+        for (w in items) {
+            val o = JSONObject().put("id", w.id).put("page", w.page).put("w", w.cells.first).put("h", w.cells.second)
+            layout.cell(w.key, Screen.MAIN)?.let { o.put("cell", JSONArray(listOf(it.x, it.y, it.w, it.h))) }
+            array.put(o)
+        }
+        val gone = items.map { it.key }
+        items.clear()
+        gone.forEach(layout::remove)
+        save()
+        return array.toString()
+    }
+
+    fun put(saved: String) {
+        for (o in parsed(saved)) {
+            val id = o.getInt("id")
+            // Its app may be gone since.
+            if (manager.getAppWidgetInfo(id) == null || items.any { it.id == id }) continue
+            items += AndroidWidget(PREFIX + id, o.optInt("page", 1), id, o.optInt("w", 2) to o.optInt("h", 2))
+            o.optJSONArray("cell")?.let { layout.set(PREFIX + id, Cell(it.getInt(0), it.getInt(1), it.getInt(2), it.getInt(3)), Screen.MAIN) }
+        }
+        save()
+        layout.save()
+    }
+
+    fun drop(saved: String) = parsed(saved).map { it.getInt("id") }.filter { id -> items.none { it.id == id } }.forEach(::discard)
+
+    private fun parsed(saved: String) = runCatching { JSONArray(saved).let { a -> List(a.length()) { a.getJSONObject(it) } } }.getOrDefault(emptyList())
+
     fun started() = runCatching { host.startListening() }
 
     fun stopped() = runCatching { host.stopListening() }

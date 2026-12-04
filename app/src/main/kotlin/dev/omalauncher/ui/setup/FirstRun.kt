@@ -12,11 +12,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -54,12 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -89,25 +83,28 @@ import androidx.compose.ui.graphics.ColorFilter
 
 internal enum class Step { Hello, Look, Chat, Home, Done }
 
-internal enum class Looks { Ours, Omarchy, Now }
+internal enum class Looks { Ours, Omarchy }
 
 /** What the first screens know and do. Kept by the launcher: becoming the home app may begin its screen anew. */
 @Stable
 internal open class FirstRun(
     at: Step = Step.Hello,
-    /** Gone through once more, from the settings: nothing changes by itself. */
+    /** Home is begun anew, from the settings: what there is now is kept till the last screen, and can come back after it. */
     val again: Boolean = false,
     /** Those installed already. */
     val there: Set<ChatWho> = emptySet(),
 ) {
     var step by mutableStateOf(at)
-    var look by mutableStateOf(if (again) Looks.Now else Looks.Ours)
+    var look by mutableStateOf(Looks.Ours)
 
     /** With no account and nothing to pay it answers at once. */
     var picked by mutableStateOf(if (again) there else setOf(ChatWho.OpenCode))
 
     /** Whether it asks to be the home app: said once, as it may become that on the way. */
     var asksHome: Boolean? = null
+
+    /** The home that was chosen is being made. */
+    var busy by mutableStateOf(false)
 
     private var isPut = false
 
@@ -215,7 +212,7 @@ private fun Hello(
     }
     Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Pill(stringResource(R.string.first_begin), Modifier.fillMaxWidth(), filled = true, onClick = next)
-        if (run.again) Pill(stringResource(R.string.first_leave), Modifier.fillMaxWidth(), onClick = run::finish)
+        if (run.again) Pill(stringResource(R.string.first_cancel), Modifier.fillMaxWidth(), onClick = run::finish)
     }
 }
 
@@ -229,106 +226,50 @@ private fun LookStep(
     { Pill(stringResource(R.string.chat_next), Modifier.fillMaxWidth(), filled = true, onClick = next) },
 ) {
     Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        LookCard(R.string.first_look_ours, R.string.first_look_ours_about, run.look == Looks.Ours, Modifier.weight(1f).fillMaxHeight(), { ours() }) { run.look = Looks.Ours }
-        if (run.again) {
-            LookCard(R.string.first_look_now, R.string.first_look_now_about, run.look == Looks.Now, Modifier.weight(1f).fillMaxHeight(), { now() }) { run.look = Looks.Now }
-        } else {
-            LookCard(R.string.first_look_omarchy, R.string.first_look_omarchy_about, run.look == Looks.Omarchy, Modifier.weight(1f).fillMaxHeight(), { omarchy() }) { run.look = Looks.Omarchy }
-        }
+        LookCard(Looks.Ours, R.string.first_look_ours, R.string.first_look_ours_about, run, Modifier.weight(1f).fillMaxHeight())
+        LookCard(Looks.Omarchy, R.string.first_look_omarchy, R.string.first_look_omarchy_about, run, Modifier.weight(1f).fillMaxHeight())
     }
-    if (run.again && run.look == Looks.Ours) BasicText(stringResource(R.string.first_look_kept), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
 }
 
-private fun DrawScope.home(look: Looks) =
-    when (look) {
-        Looks.Ours -> ours()
-        Looks.Omarchy -> omarchy()
-        Looks.Now -> now()
-    }
-
-/** Whatever is there: a home with what the user put on it. */
-private fun DrawScope.now() {
-    val ink = Palette.foreground
-    drawRect(Palette.background)
-    for (row in 0..3) for (column in 0..3) tile(0.09f + column * 0.215f, 0.1f + row * 0.15f, 0.17f, 0.095f, if ((row + column) % 3 == 0) Palette.accent else ink.copy(alpha = 0.25f), 0.06f)
-    tile(0.07f, 0.87f, 0.86f, 0.09f, ink.copy(alpha = 0.15f), 0.12f)
+/** Pictures by look/snimki.py: the launcher's own, of its widgets with made-up data. */
+@Composable
+private fun HomePicture(
+    look: Looks,
+    modifier: Modifier,
+) {
+    val picture =
+        when {
+            look == Looks.Omarchy -> R.drawable.first_omarchy
+            isSystemInDarkTheme() -> R.drawable.first_ours
+            else -> R.drawable.first_ours_light
+        }
+    Image(painterResource(picture), null, modifier.aspectRatio(0.5f), contentScale = ContentScale.Crop)
 }
 
 @Composable
 private fun LookCard(
+    look: Looks,
     title: Int,
     about: Int,
-    on: Boolean,
+    run: FirstRun,
     modifier: Modifier,
-    draw: DrawScope.() -> Unit,
-    onPick: () -> Unit,
 ) = Column(
     modifier
         .clip(RoundedCornerShape(24.dp))
-        .background(if (on) Palette.accent.copy(alpha = 0.22f) else Container)
-        .then(if (on) Modifier.border(2.dp, Palette.accent, RoundedCornerShape(24.dp)) else Modifier)
-        .selectable(on, role = Role.RadioButton, onClick = onPick)
+        .background(if (run.look == look) Palette.accent.copy(alpha = 0.22f) else Container)
+        .then(if (run.look == look) Modifier.border(2.dp, Palette.accent, RoundedCornerShape(24.dp)) else Modifier)
+        .selectable(run.look == look, role = Role.RadioButton) { run.look = look }
         .padding(12.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
 ) {
+    val on = run.look == look
     Box {
-        Canvas(Modifier.fillMaxWidth().aspectRatio(0.56f).clip(RoundedCornerShape(16.dp))) { draw() }
+        HomePicture(look, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)))
         if (on) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp).clip(CircleShape).background(Palette.accent), contentAlignment = Alignment.Center) { Glyph(Mark.Check, Palette.background, 18) }
     }
     // A name isn't broken in two, however big the phone's text is.
     BasicText(stringResource(title), Modifier.padding(top = 4.dp), style = Sans.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = Sans.fontSize, stepSize = 0.5.sp))
     BasicText(stringResource(about), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (on) Palette.foreground.copy(alpha = 0.9f) else Faint))
-}
-
-private fun DrawScope.tile(
-    x: Float,
-    y: Float,
-    w: Float,
-    h: Float,
-    color: Color,
-    round: Float,
-    line: Boolean = false,
-) = drawRoundRect(color, Offset(x * size.width, y * size.height), Size(w * size.width, h * size.height), CornerRadius(round * size.width), if (line) Stroke(size.width * 0.012f) else androidx.compose.ui.graphics.drawscope.Fill)
-
-/** The look's home in small: the header, the day's figures, the round folder, the dock. In its own colors, whatever is shown now. */
-private fun DrawScope.ours() {
-    val light = Palette.isLight
-    val paper = if (light) Color(0xFFDFC8B6) else Color(0xFF1B1615)
-    val card = if (light) Color(0xFFF4E9E0) else Color(0xFF3A302F)
-    val ink = if (light) Color(0xFF3A2A24) else Color(0xFFE6D9DB)
-    val accent = if (light) Color(0xFFA93F20) else Color(0xFFF38D70)
-    drawRect(paper)
-    tile(0.07f, 0.08f, 0.86f, 0.25f, card, 0.08f)
-    tile(0.14f, 0.12f, 0.36f, 0.07f, accent, 0.03f)
-    tile(0.14f, 0.215f, 0.5f, 0.02f, ink.copy(alpha = 0.7f), 0.02f)
-    tile(0.14f, 0.26f, 0.34f, 0.02f, ink.copy(alpha = 0.4f), 0.02f)
-    tile(0.07f, 0.36f, 0.86f, 0.08f, card, 0.08f)
-    for (i in 0..2) tile(0.14f + i * 0.27f, 0.39f, 0.16f, 0.02f, ink.copy(alpha = 0.6f), 0.02f)
-    val middle = Offset(size.width / 2, size.height * 0.64f)
-    drawCircle(card, size.width * 0.26f, middle)
-    for (i in 0 until 6) {
-        val turn = Math.PI * 2 * i / 6
-        drawCircle(if (i % 2 == 0) accent else ink.copy(alpha = 0.55f), size.width * 0.05f, middle + Offset((Math.cos(turn) * size.width * 0.17).toFloat(), (Math.sin(turn) * size.width * 0.17).toFloat()))
-    }
-    tile(0.07f, 0.87f, 0.86f, 0.09f, card, 0.12f)
-    for (i in 0..3) drawCircle(if (i == 1) accent else ink.copy(alpha = 0.55f), size.width * 0.055f, Offset(size.width * (0.2f + i * 0.2f), size.height * 0.915f))
-}
-
-private fun DrawScope.omarchy() {
-    val blue = Color(0xFF7AA2F7)
-    val ink = Color(0xFFA9B1D6)
-    drawRect(Color(0xFF1A1B26))
-    tile(0.07f, 0.08f, 0.86f, 0.2f, blue, 0.01f, line = true)
-    tile(0.13f, 0.12f, 0.4f, 0.05f, ink, 0f)
-    tile(0.13f, 0.2f, 0.6f, 0.02f, ink.copy(alpha = 0.5f), 0f)
-    tile(0.07f, 0.31f, 0.41f, 0.22f, ink.copy(alpha = 0.4f), 0.01f, line = true)
-    tile(0.52f, 0.31f, 0.41f, 0.22f, ink.copy(alpha = 0.4f), 0.01f, line = true)
-    for (i in 0..3) tile(0.12f, 0.345f + i * 0.04f, 0.28f - i * 0.04f, 0.015f, listOf(Color(0xFF9ECE6A), ink, Color(0xFFBB9AF7), Color(0xFFE0AF68))[i], 0f)
-    for (i in 0..3) tile(0.57f + i * 0.08f, 0.48f - i * 0.03f, 0.05f, 0.02f + i * 0.03f, blue, 0f)
-    tile(0.07f, 0.56f, 0.86f, 0.28f, ink.copy(alpha = 0.4f), 0.01f, line = true)
-    for (i in 0..4) tile(0.13f, 0.6f + i * 0.04f, 0.62f - (i % 3) * 0.14f, 0.015f, ink.copy(alpha = 0.7f), 0f)
-    tile(0.07f, 0.88f, 0.86f, 0.07f, ink.copy(alpha = 0.4f), 0.01f, line = true)
-    tile(0.12f, 0.905f, 0.03f, 0.02f, blue, 0f)
 }
 
 @Composable
@@ -431,11 +372,11 @@ private fun HomeStep(
         // What will be seen there, and the bar at the bottom one swipes up for it.
         val shape = RoundedCornerShape(28.dp)
         Column(
-            Modifier.padding(top = 12.dp).align(Alignment.CenterHorizontally).width(188.dp).clip(shape).background(Container).border(2.dp, Palette.foreground.copy(alpha = 0.24f), shape).padding(10.dp),
+            Modifier.padding(top = 12.dp).align(Alignment.CenterHorizontally).width(172.dp).clip(shape).background(Container).border(2.dp, Palette.foreground.copy(alpha = 0.24f), shape).padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Canvas(Modifier.fillMaxWidth().aspectRatio(0.56f).clip(RoundedCornerShape(18.dp))) { home(look) }
+            HomePicture(look, Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)))
             Box(Modifier.size(64.dp, 5.dp).clip(CircleShape).background(Palette.accent))
         }
     }
@@ -448,7 +389,7 @@ private fun Done(
 ) = Page(
     stringResource(R.string.first_done),
     stringResource(R.string.first_done_about),
-    { Pill(stringResource(R.string.first_done_go), Modifier.fillMaxWidth(), filled = true, onClick = run::finish) },
+    { Pill(stringResource(if (run.busy) R.string.first_done_busy else R.string.first_done_go), Modifier.fillMaxWidth(), filled = true, enabled = !run.busy, onClick = run::finish) },
 ) {
     Tip({ Glyph(Mark.Up, Palette.accent, 22) }, stringResource(R.string.first_tip_apps), stringResource(R.string.first_tip_apps_about))
     Tip({ Glyph(Mark.Plus, Palette.accent, 22) }, stringResource(R.string.first_tip_hold), stringResource(R.string.first_tip_hold_about))

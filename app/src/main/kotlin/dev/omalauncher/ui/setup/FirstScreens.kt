@@ -35,16 +35,20 @@ internal class LauncherFirstRun(
     override fun chosen() {
         val look = look
         val chats = picked.isNotEmpty()
+        busy = true
         runtime.inBackground {
-            when (look) {
-                Looks.Ours ->
+            try {
+                if (again) runtime.homeBefore.reset()
+                if (look == Looks.Ours) {
                     withContext(Dispatchers.IO) {
-                        files.put(chats, keep = again, found = { withContext(Dispatchers.Main) { runtime.themes.rescan() } }, pause = { delay(PLACED_MS) })
+                        files.put(chats, found = { withContext(Dispatchers.Main) { runtime.themes.rescan() } }, pause = { delay(PLACED_MS) })
                     }
-                // Its wallpaper; what has no connection now gets it later.
-                Looks.Omarchy -> runtime.themes.fetchPicked()
-                Looks.Now -> Unit
+                }
+            } finally {
+                busy = false
             }
+            // Its wallpaper; what has no connection now gets it later.
+            if (look == Looks.Omarchy) runtime.themes.fetchPicked()
         }
     }
 

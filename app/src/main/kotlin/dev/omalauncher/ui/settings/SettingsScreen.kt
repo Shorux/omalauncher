@@ -66,6 +66,7 @@ import dev.omalauncher.ui.Glyph
 import dev.omalauncher.ui.JobLog
 import dev.omalauncher.ui.Mono
 import dev.omalauncher.ui.OverlayPanel
+import dev.omalauncher.ui.ConfirmDialog
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.ui.ReadingWidth
 import dev.omalauncher.ui.Symbol
@@ -111,6 +112,24 @@ fun SettingsScreen(
             // Android stops asking after earlier refusals: the choice is then in its home app settings.
             if (notHome) context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
+    // Fork: home as on a new phone, and back.
+    val before = runtime.homeBefore
+    var resetting by remember { mutableStateOf(false) }
+    var returning by remember { mutableStateOf(false) }
+    if (resetting) {
+        val instead = before.since?.let { " " + stringResource(R.string.home_reset_instead, moment(context, it)) }.orEmpty()
+        ConfirmDialog(stringResource(R.string.home_reset_ask), stringResource(R.string.home_reset_what) + instead, stringResource(R.string.home_reset_go), onDismiss = { resetting = false }) {
+            resetting = false
+            onDismiss()
+            runtime.resetHome()
+        }
+    }
+    if (returning) {
+        ConfirmDialog(stringResource(R.string.home_back_ask), stringResource(R.string.home_back_what), stringResource(R.string.home_back_go), onDismiss = { returning = false }, confirmColor = Palette.accent) {
+            returning = false
+            runtime.inBackground { before.back() }
+        }
+    }
     LaunchedEffect(Unit) { runtime.announcements.check() }
     AnnouncementDialog(runtime)
     OverlayPanel(stringResource(R.string.settings_title), onDismiss, contentWidth = ReadingWidth) {
@@ -167,7 +186,8 @@ fun SettingsScreen(
                     context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 },
                 // Fork: ui/setup/.
-                SettingsRow(R.string.first_again, stringResource(R.string.first_again_about), runtime::setUpAgain),
+                SettingsRow(R.string.home_reset, stringResource(R.string.home_reset_about)) { if (!before.busy) resetting = true },
+                before.since?.let { at -> SettingsRow(R.string.home_back, if (before.busy) stringResource(R.string.home_back_busy) else stringResource(R.string.home_back_about, moment(context, at))) { if (!before.busy) returning = true } },
                 SettingsRow(R.string.settings_licenses, stringResource(R.string.settings_licenses_subtitle), onLicenses),
             )
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -178,6 +198,11 @@ fun SettingsScreen(
         }
     }
 }
+
+private fun moment(
+    context: android.content.Context,
+    at: Long,
+) = android.text.format.DateUtils.formatDateTime(context, at, android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME)
 
 private class SettingsRow(
     @StringRes val title: Int,

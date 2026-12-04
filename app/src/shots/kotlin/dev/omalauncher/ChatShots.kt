@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import dev.omalauncher.ui.setup.Step
 import dev.omalauncher.ui.setup.Looks
+import dev.omalauncher.ui.setup.HomeBefore
 import dev.omalauncher.ui.setup.Look
 import dev.omalauncher.ui.setup.FirstRunScreen
 import dev.omalauncher.ui.setup.FirstRun
@@ -235,6 +236,7 @@ open class ChatShots {
             "codex" to ::codex,
             "opencode" to ::opencode,
             "first" to ::first,
+            "homeBefore" to ::homeBefore,
             "toldRight" to ::toldRight,
             "behindLong" to ::behindLong,
             "settings" to ::settings,
@@ -3831,20 +3833,28 @@ open class ChatShots {
             screen.press("На главный экран")
             assertTrue(run.over)
         }
-        // Once more from the settings: nothing is changed unless it's asked for.
+        // Home begun anew from the settings: nothing is done till the last screen, and it can be left.
+        org.robolectric.RuntimeEnvironment.setQualifiers("+notnight")
         Palette.apply(LIGHT)
         val again = Run(again = true, there = setOf(ChatWho.Claude))
         LiveScreen(context, out).use { screen ->
             screen.show { FirstRunScreen(again, LinuxState.Installed) { installed += it } }
+            screen.shows("Отмена")
             screen.press("Начать")
             screen.picture("231-first-again")
-            assertEquals(Looks.Now, again.look)
+            screen.press("Omarchy")
+            assertEquals(Looks.Omarchy, again.look)
             screen.press("Дальше")
             screen.shows("Уже установлен")
             screen.picture("232-first-again-chat")
-            screen.press("Дальше")
+            screen.back()
+            screen.back()
+            assertEquals(0, again.put)
+            screen.press("Отмена")
+            assertTrue(again.over)
             assertEquals(1, installed.size)
         }
+        org.robolectric.RuntimeEnvironment.setQualifiers("+night")
         Palette.apply(DARK)
         // The look's files, and its pages before those there are; what was there is kept, and it's placed once.
         val layout = File(context.filesDir, "look/.config/omalauncher/home/layout.toml").apply { parentFile!!.mkdirs() }
@@ -3854,7 +3864,7 @@ open class ChatShots {
         drawer.writeText("mine")
         val told = ArrayList<String>()
         kotlinx.coroutines.runBlocking {
-            files.put(chats = false, keep = true, found = { told += "themes" + File(context.filesDir, "look/.config/omarchy/themes/ristretto/colors.toml").exists() }) {
+            files.put(chats = false, found = { told += "themes" + File(context.filesDir, "look/.config/omarchy/themes/ristretto/colors.toml").exists() }) {
                 told += "widgets" + (drawer.readText() != "mine")
                 // As the launcher does with new ones.
                 layout.writeText(stock.replace("h = 2 },\n", "h = 2 },\n  { widget = \"07-comic-header.owl\", x = 0, y = 2, w = 4, h = 3 },\n"))
@@ -3867,9 +3877,7 @@ open class ChatShots {
         assertEquals(1, Regex("07-comic-header").findAll(placed).count())
         assertFalse("40-claude-history" in placed || File(drawer.parentFile, "40-claude-history.owl").exists())
         assertTrue("40-claude-history" in Look.placed(stock, chats = true))
-        assertEquals("mine", File(context.filesDir, "look/.local/share/omalauncher-look/old/omalauncher/widgets/drawer.owl").readText())
-        assertEquals(stock, File(context.filesDir, "look/.local/share/omalauncher-look/layout.toml").readText())
-        kotlinx.coroutines.runBlocking { files.put(chats = true, keep = true, found = {}) {} }
+        kotlinx.coroutines.runBlocking { files.put(chats = true, found = {}) {} }
         assertEquals("its place is the user's since", placed, layout.readText())
 
         // The chat before there's anyone in it.
@@ -3894,6 +3902,96 @@ open class ChatShots {
             screen.shows("Чтобы Claude отвечал, войди в свой аккаунт Claude. Нужна платная подписка.")
             screen.picture("234-chat-sign-in")
         }
+    }
+
+    /** Home as on a new phone, the one before it back, and what's broken off on the way. */
+    private fun homeBefore() {
+        val root = File(context.filesDir, "reset").apply { deleteRecursively() }
+
+        fun file(name: String) = File(root, name)
+
+        fun write(
+            name: String,
+            text: String,
+        ) = file(name).apply { parentFile!!.mkdirs() }.writeText(text)
+        write("widgets/30-mine.owl", "mine")
+        write("widgets/10-today.owl", "mine, too")
+        write("widgets/.stock-drawer.owl", "stock")
+        write("widgets/data/kept.json", "{}")
+        write("widget-state/30-mine.owl.json", "what it keeps")
+        write("widget-state/30-mine.owl.secret", "secret")
+        write("style/style.toml", "theme = \"ristretto\"\n")
+        write("home/layout.toml", "my layout")
+        var android = "[1]"
+        val dropped = ArrayList<String>()
+        var breaks = false
+        val launcher =
+            object : HomeBefore.Launcher {
+                override suspend fun shows(names: Set<String>) {
+                    assertEquals(names, file("widgets").list()!!.filter { it.endsWith(".owl") && !it.startsWith(".") }.toSet())
+                    if (names.isEmpty()) file("widget-state").deleteRecursively()
+                    check(!breaks || names.isEmpty()) { "broken off" }
+                    // As the launcher writes it while widgets come and go.
+                    write("home/layout.toml", "places of ${names.sorted()}")
+                }
+
+                override fun stock() {
+                    write("widgets/10-today.owl", "stock")
+                    write("widgets/drawer.owl", "stock")
+                }
+
+                override fun takeAndroid() = android.also { android = "[]" }
+
+                override fun putAndroid(saved: String) {
+                    android = saved
+                }
+
+                override fun dropAndroid(saved: String) {
+                    dropped += saved
+                }
+            }
+
+        fun mine() {
+            assertEquals("mine", file("widgets/30-mine.owl").readText())
+            assertEquals("mine, too", file("widgets/10-today.owl").readText())
+            assertFalse(file("widgets/drawer.owl").exists())
+            assertEquals("what it keeps", file("widget-state/30-mine.owl.json").readText())
+            assertEquals("secret", file("widget-state/30-mine.owl.secret").readText())
+            assertEquals("theme = \"ristretto\"\n", file("style/style.toml").readText())
+            assertEquals("my layout", file("home/layout.toml").readText())
+            assertEquals("[1]", android)
+        }
+
+        fun new() {
+            assertEquals(setOf("10-today.owl", "drawer.owl", ".stock-drawer.owl", "data"), file("widgets").list()!!.toSet())
+            assertEquals("stock", file("widgets/10-today.owl").readText())
+            assertFalse("ristretto" in file("style/style.toml").readText())
+            assertEquals("[]", android)
+        }
+        val home = HomeBefore(root, launcher, readMs = 1)
+        assertNull(home.since)
+        kotlinx.coroutines.runBlocking { home.reset() }
+        new()
+        assertTrue("10-today.owl" in file("home/layout.toml").readText() && "my" !in file("home/layout.toml").readText())
+        assertTrue(home.since != null && !home.busy)
+        kotlinx.coroutines.runBlocking { home.back() }
+        mine()
+        // The other one is kept since, so going back is never a loss either.
+        kotlinx.coroutines.runBlocking { home.back() }
+        new()
+        // Broken off half way, the next one goes on from what's kept.
+        breaks = true
+        runCatching { kotlinx.coroutines.runBlocking { home.back() } }
+        assertFalse(home.busy)
+        breaks = false
+        val later = HomeBefore(root, launcher, readMs = 1)
+        assertTrue(later.since != null)
+        kotlinx.coroutines.runBlocking { later.back() }
+        mine()
+        assertEquals(emptyList<String>(), dropped)
+        kotlinx.coroutines.runBlocking { later.reset() }
+        assertEquals("the one kept before is gone for good", listOf("[]"), dropped)
+        new()
     }
 
     private fun firstBig() {
