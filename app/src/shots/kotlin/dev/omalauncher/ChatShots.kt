@@ -379,6 +379,7 @@ open class ChatShots {
                 val c = tone.contrast(color, card)
                 assertTrue("$i of $theme: $c", c >= 4.5f)
             }
+            for (ground in listOf(card, Palette.background)) assertTrue("the ring in $theme", tone.contrast(tone.waitingMark, ground) >= 3f)
             assertEquals("$theme", all.size, all.toSet().size)
             assertTrue("a blue that's blue in $theme", tone.working.blue > tone.working.red)
         }

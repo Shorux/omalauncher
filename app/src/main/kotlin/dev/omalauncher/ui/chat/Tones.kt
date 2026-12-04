@@ -22,6 +22,9 @@ internal object Tone {
     /** It waits for the user, or wants a look. */
     val waiting get() = tones.waiting
 
+    /** The same of a ring or a bar, which needn't be as dark as words to be seen. */
+    val waitingMark get() = tones.waitingMark
+
     val good get() = tones.good
     val bad get() = tones.bad
 
@@ -80,6 +83,14 @@ internal object Tone {
 
         val working = tone(listOf("blue", "bright_blue"), 195f..240f, 0xFF7DB4FF, 0xFF1F5FBF)
         val waiting = tone(listOf("yellow", "bright_yellow"), 36f..62f, 0xFFF5C95C, 0xFF805600)
+        val waitingMark =
+            if (of.isLight) {
+                var color = Color(0xFFFAB219)
+                repeat(30) { if (contrast(color, card) < SEEN) color = lerp(color, waiting, 0.08f) }
+                color
+            } else {
+                waiting
+            }
         val good = tone(listOf("green", "bright_green"), 75f..165f, 0xFF9FDB7A, 0xFF2E7033)
         val bad = tone(listOf("red", "bright_red"), 335f..375f, 0xFFFF7A8E, 0xFFBA1F3C)
         val thought = tone(listOf("magenta", "bright_magenta"), 236f..320f, 0xFFB9A7F5, 0xFF6A46B8)
@@ -126,6 +137,7 @@ internal object Tone {
     }
 
     const val READABLE = 4.5f
+    const val SEEN = 3f
 
     /** Null for a grey. */
     private fun Color.hue(): Float? {
@@ -145,7 +157,7 @@ internal object Tone {
 }
 
 /** Of a limit, or the context; with room left it says nothing, as all that is well: too many colors say nothing either. */
-internal fun fullness(percent: Int) = if (percent >= 85) Tone.bad else if (percent >= 60) Tone.waiting else Palette.accent
+internal fun fullness(percent: Int) = if (percent >= 95) Tone.bad else if (percent >= 60) Tone.waitingMark else Palette.accent
 
 /** What a file is shows before its name is read. */
 @Composable
