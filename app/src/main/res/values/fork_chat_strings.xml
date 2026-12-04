@@ -88,7 +88,7 @@
     <string name="chat_idea_files">Look through my latest downloads and sort them</string>
     <string name="chat_context_short">context %1$d%%</string>
     <string name="chat_context">Context</string>
-    <string name="chat_context_value">%2$d%%, %1$dk tokens</string>
+    <string name="chat_context_value">%2$d%%, %1$dk of %3$dk tokens</string>
     <string name="chat_context_later">How full this chat is shows once Claude runs.</string>
     <string name="chat_limit_5h">Limit for 5 hours</string>
     <string name="chat_limit_7d">Limit for the week</string>

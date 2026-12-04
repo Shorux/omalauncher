@@ -276,6 +276,10 @@ class ChatSession(
     var contextTokens by mutableIntStateOf(0)
         private set
 
+    /** What [context100] is of: where it compacts by itself, often less than the model has room for. */
+    var contextRoom by mutableIntStateOf(0)
+        private set
+
     private val main = Handler(Looper.getMainLooper())
     private val talk = ChatThread(items)
     private val writer = Executors.newSingleThreadExecutor { Thread(it, "chat-write").apply { isDaemon = true } }
@@ -530,6 +534,7 @@ class ChatSession(
                     val room = store.roomOf(filled?.second ?: model)
                     if (process == null && filled != null && room > 0) {
                         contextTokens = filled.first
+                        contextRoom = room
                         context100 = (filled.first * 100L / room).toInt().coerceIn(1, 100)
                     }
                 }
@@ -1315,6 +1320,7 @@ class ChatSession(
             it ?: return@request
             context100 = it.optInt("percentage", -1)
             contextTokens = it.optInt("totalTokens")
+            contextRoom = it.optInt("maxTokens")
             store.learnRoom(it.optString("model"), it.optInt("maxTokens"), who)
         }
         request(json("subtype" to "get_usage")) { it?.optJSONObject("rate_limits")?.let { limits -> store.limited(limits, who) } }

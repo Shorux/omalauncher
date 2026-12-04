@@ -88,7 +88,7 @@
     <string name="chat_idea_files">Разбери мои последние загрузки</string>
     <string name="chat_context_short">контекст %1$d%%</string>
     <string name="chat_context">Контекст</string>
-    <string name="chat_context_value">%2$d%%, %1$d тыс. токенов</string>
+    <string name="chat_context_value">%2$d%%, %1$d из %3$d тыс. токенов</string>
     <string name="chat_context_later">Заполнение этого чата появится, когда Claude запустится.</string>
     <string name="chat_limit_5h">Лимит на 5 часов</string>
     <string name="chat_limit_7d">Лимит на неделю</string>
