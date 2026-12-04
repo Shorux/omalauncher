@@ -2275,7 +2275,7 @@ open class ChatShots {
         LiveScreen(context, out).use { screen ->
             screen.show { App() }
             screen.press("Настройки")
-            screen.press("Расход")
+            screen.press("Что съедает лимит")
             settle { screen.pass(2); screen.has("52%") && screen.has("Около 200 тыс. токенов") }
             screen.shows("27%")
             screen.shows("13%")
@@ -2297,7 +2297,7 @@ open class ChatShots {
             screen.picture("212-spent-today")
             Palette.apply(DARK)
             assertEquals(emptyList<String>(), screen.nameless())
-            screen.press("Отступы в виджете погоды")
+            screen.press("100%")
             assertEquals(WORK, store.current?.id)
             screen.pass()
             assertFalse("the settings are closed", screen.has("Какие чаты тратят больше"))
