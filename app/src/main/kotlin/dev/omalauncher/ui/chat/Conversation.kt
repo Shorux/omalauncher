@@ -449,7 +449,8 @@ private fun Transcript(
             if (session.hasEarlier) item(key = "earlier") { BasicText(stringResource(R.string.chat_loading_earlier), Modifier.fillMaxWidth().padding(vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, color = Faint, textAlign = TextAlign.Center)) }
         }
         if (tall > END_PX) {
-            Jump(Mark.Up, stringResource(R.string.chat_to_start)) {
+            // Where the answer's own buttons, which are beside it, aren't.
+            Jump(Mark.Up, stringResource(R.string.chat_to_start), Alignment.BottomEnd) {
                 reading.follows = false
                 scope.launch { list.scrollToItem(0, tall) }
             }
@@ -485,8 +486,9 @@ private fun Rows(
 private fun BoxScope.Jump(
     mark: Mark,
     about: String,
+    where: Alignment = Alignment.BottomCenter,
     onClick: () -> Unit,
-) = Box(Modifier.align(Alignment.BottomCenter).padding(bottom = LocalRoom.current.bottom + 8.dp).raised(22.dp)) { RoundButton(mark, about, Palette.foreground, size = 44, glyph = 18, onClick = onClick) }
+) = Box(Modifier.align(where).padding(start = 16.dp, end = 16.dp, bottom = LocalRoom.current.bottom + 8.dp).raised(22.dp)) { RoundButton(mark, about, Palette.foreground, size = 44, glyph = 18, onClick = onClick) }
 
 private const val WORKING = "working"
 

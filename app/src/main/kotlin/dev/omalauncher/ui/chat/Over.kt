@@ -100,7 +100,7 @@ private fun Modifier.fadesAround(
 internal val Raised: Color
     @Composable get() = if (Palette.isLight) lerp(Palette.background, Color.White, 0.8f) else Container.compositeOver(Palette.background)
 
-/** A card over the talk: its words are only guessed through it, and touches don't go through. */
+/** A card over the talk: neither its words nor touches go through, as words behind words are only in the way. */
 @Composable
 internal fun Modifier.raised(
     radius: Dp = 20.dp,
@@ -110,7 +110,7 @@ internal fun Modifier.raised(
     val shape = RoundedCornerShape(radius)
     return then(if (lifted) Modifier.shadow(6.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.5f)) else Modifier)
         .clip(shape)
-        .background(color.copy(alpha = 0.97f))
+        .background(color)
         .border(1.dp, Palette.foreground.copy(alpha = 0.12f), shape)
         .pointerInput(Unit) {}
 }

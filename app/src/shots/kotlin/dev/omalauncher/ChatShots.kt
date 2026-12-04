@@ -2687,7 +2687,7 @@ open class ChatShots {
         fun both(
             name: String,
             keyboard: Int = 0,
-            by: Float = 700f,
+            by: Float = 1000f,
         ) = LiveScreen(context, out).use { screen ->
             screen.show(keyboard) { App() }
             screen.shows("Часть 14")
