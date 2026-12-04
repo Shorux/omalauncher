@@ -3162,6 +3162,7 @@ open class ChatShots {
                 assertTrue("$room: $side", side in 52f..80f)
             }
             assertEquals(80f, dev.omalauncher.ui.chat.ownSide(3, 260f))
+            screen.shows("Файла уже нет")
             screen.picture("269-own-pictures")
         }
     }
