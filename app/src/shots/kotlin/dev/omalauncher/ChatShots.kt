@@ -3156,7 +3156,12 @@ open class ChatShots {
             asked.items.add(ChatItem.User(-41, "И ещё один снимок, тут съехало", listOf("/root/claude/Экран (1).png")))
             asked.items.add(ChatItem.User(-42, "", listOf("/root/claude/b.png", "/root/claude/нет.png")))
             asked.files += "/root/claude/c.png"
-            screen.pass()
+            screen.pass(60)
+            for (room in 200..400) {
+                val side = dev.omalauncher.ui.chat.ownSide(9, room.toFloat())
+                assertTrue("$room: $side", side in 52f..80f)
+            }
+            assertEquals(80f, dev.omalauncher.ui.chat.ownSide(3, 260f))
             screen.picture("269-own-pictures")
         }
     }

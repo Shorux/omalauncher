@@ -309,13 +309,22 @@ internal fun OwnPictures(paths: List<String>) {
     val (there, gone) = remember(paths) { paths.partition { path -> (sizes[path] ?: pictureSize(store.file(path))?.also { sizes.put(path, it) }) != null } }
     if (there.isNotEmpty()) {
         CompositionLocalProvider(LocalPictures provides remember(there) { Beside(there) }) {
-            LazyRow(Modifier.clip(RoundedCornerShape(16.dp)), horizontalArrangement = Arrangement.spacedBy(8.dp)) { itemsIndexed(there) { _, path -> Tile(path, OWN, OWN) } }
+            BoxWithConstraints {
+                val side = ownSide(there.size, maxWidth.value).dp
+                LazyRow(Modifier.clip(RoundedCornerShape(16.dp)), horizontalArrangement = Arrangement.spacedBy(8.dp)) { itemsIndexed(there) { _, path -> Tile(path, side, side) } }
+            }
         }
     }
     for (path in gone) FileCard(path)
 }
 
-private val OWN = 80.dp
+/** When not all of them fit, half of the last one is in sight, so it's plain there are more. */
+internal fun ownSide(
+    count: Int,
+    room: Float,
+): Float = if (count * (OWN + 8) - 8 <= room) OWN else generateSequence(1) { it + 1 }.map { (room - it * 8) / (it + 0.5f) }.first { it <= OWN }
+
+private const val OWN = 80f
 
 /** Beside each other, all as big, whatever their shapes are; the last one in sight is cut, so it's plain there are more. */
 @Composable
