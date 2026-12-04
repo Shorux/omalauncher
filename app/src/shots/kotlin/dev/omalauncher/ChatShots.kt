@@ -101,7 +101,7 @@ import java.time.Instant
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = Application::class, qualifiers = "ru-w384dp-h857dp-night-400dpi")
+@Config(sdk = [36], application = Application::class, shadows = [NoMagnifier::class], qualifiers = "ru-w384dp-h857dp-night-400dpi")
 open class ChatShots {
     /** Which of the [PARTS] it is. */
     protected open val part = 0
