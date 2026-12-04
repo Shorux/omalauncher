@@ -30,7 +30,7 @@ import java.util.concurrent.Executors
 private const val TAG = "chat-name"
 
 /**
- * Fork: the little app «Чат Claude» (the module claude/), which shows the chats' notifications: Android puts the name and
+ * Fork: the little app Omarchat (the module claude/), which shows the chats' notifications: Android puts the name and
  * icon of the app that shows one on it. Its APK comes inside this one. Without it they're the launcher's, as before.
  */
 @MainThread

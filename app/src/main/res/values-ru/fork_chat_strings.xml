@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Shorux fork: words of the chat with Claude. -->
 <resources>
-    <string name="chat_name">Чат Claude</string>
+    <string name="chat_name">Omarchat</string>
     <string name="chat_title">Чаты</string>
     <string name="chat_new">Новый чат</string>
     <string name="chat_none">Чатов пока нет</string>
@@ -308,8 +308,8 @@
     <string name="chat_notify_send">Отправить подсказку</string>
     <string name="chat_you">Ты</string>
     <string name="chat_from">Уведомления от Claude</string>
-    <string name="chat_from_about">Сейчас они приходят от имени лаунчера. Маленькое приложение «Чат Claude» даст им своё имя и значок. Больше оно ничего не делает.</string>
-    <string name="chat_from_silent">«Чат Claude» установлен. Осталось разрешить ему уведомления.</string>
+    <string name="chat_from_about">Сейчас они приходят от имени лаунчера. Маленькое приложение Omarchat даст им своё имя и значок. Больше оно ничего не делает.</string>
+    <string name="chat_from_silent">Omarchat установлен. Осталось разрешить ему уведомления.</string>
     <string name="chat_from_failed">Не установилось: %1$s</string>
     <string name="chat_from_no">Не надо</string>
     <string name="chat_from_install">Установить</string>
@@ -552,7 +552,7 @@
     <string name="chat_set_notices">Уведомления</string>
     <string name="chat_set_answers">Об ответах</string>
     <string name="chat_set_answers_about">О вопросах, разрешениях и обрывах приходят всегда</string>
-    <string name="chat_set_from_about">Осталось настроить приложение «Чат Claude»</string>
+    <string name="chat_set_from_about">Осталось настроить приложение Omarchat</string>
     <string name="chat_set_sound">Звук и показ</string>
     <string name="chat_set_sound_about">В настройках Android</string>
     <string name="chat_set_rules">Правила для всех чатов</string>

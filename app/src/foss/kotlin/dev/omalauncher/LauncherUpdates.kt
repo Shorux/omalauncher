@@ -128,12 +128,19 @@ class LauncherUpdates(
     }
 
     /** One that's just out is told of at once (`omalauncher update`). */
-    fun lookNow() {
+    fun lookNow(tries: Int = TRIES) {
         if (!installs) return
         look(force = true) {
             val newer = version
             when {
-                unreachable -> {}
+                // Or it would be told of hours later.
+                unreachable ->
+                    if (tries > 1) {
+                        scope.launch {
+                            delay(RETRY_MS)
+                            lookNow(tries - 1)
+                        }
+                    }
                 newer == null -> notice.cancel()
                 newer != notice.told -> notice.offer(newer)
             }
@@ -289,6 +296,8 @@ class LauncherUpdates(
         const val CHECK_EVERY = 5 * 60_000L
         const val WATCH_EVERY = 15 * 60_000L
         const val FIRST_WATCH_MS = 60_000L
+        const val TRIES = 4
+        const val RETRY_MS = 60_000L
         const val SCREEN_ON_WAIT_MS = 5_000L
         const val WAIT_MS = 2_000L
 

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Shorux fork: words of the chat with Claude. -->
 <resources>
-    <string name="chat_name">Claude chat</string>
+    <string name="chat_name">Omarchat</string>
     <string name="chat_title">Chats</string>
     <string name="chat_new">New chat</string>
     <string name="chat_none">No chats yet</string>
@@ -294,8 +294,8 @@
     <string name="chat_notify_send">Send suggestion</string>
     <string name="chat_you">You</string>
     <string name="chat_from">Notifications from Claude</string>
-    <string name="chat_from_about">Now they come in the launcher’s name. The little app “Claude chat” gives them its own name and icon. It does nothing else.</string>
-    <string name="chat_from_silent">“Claude chat” is installed. It’s still to be allowed to show notifications.</string>
+    <string name="chat_from_about">Now they come in the launcher’s name. The little app Omarchat gives them its own name and icon. It does nothing else.</string>
+    <string name="chat_from_silent">Omarchat is installed. It’s still to be allowed to show notifications.</string>
     <string name="chat_from_failed">It wasn’t installed: %1$s</string>
     <string name="chat_from_no">No, thanks</string>
     <string name="chat_from_install">Install</string>
@@ -536,7 +536,7 @@
     <string name="chat_set_notices">Notifications</string>
     <string name="chat_set_answers">Of answers</string>
     <string name="chat_set_answers_about">Those of questions, permissions and cut off work always come</string>
-    <string name="chat_set_from_about">The app “Claude chat” is still to be set up</string>
+    <string name="chat_set_from_about">The app Omarchat is still to be set up</string>
     <string name="chat_set_sound">Sound and display</string>
     <string name="chat_set_sound_about">In Android’s settings</string>
     <string name="chat_set_rules">Rules for all chats</string>
