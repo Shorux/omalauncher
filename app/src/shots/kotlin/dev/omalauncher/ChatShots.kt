@@ -3929,12 +3929,12 @@ open class ChatShots {
         var mode by mutableStateOf(LightPair.SYSTEM)
         LiveScreen(context, out).use { screen ->
             screen.show { Box(Modifier.fillMaxSize().background(Palette.background).padding(24.dp, 80.dp)) { ModeOption(mode) { mode = it } } }
-            screen.press("как в телефоне")
-            screen.shows("светлый")
             screen.picture("240-mode")
             screen.press("тёмный")
             assertEquals(LightPair.DARK, mode)
-            screen.shows("тёмный")
+            screen.press("авто")
+            screen.shows("как в телефоне")
+            assertEquals(LightPair.SYSTEM, mode)
         }
     }
 

@@ -2,7 +2,8 @@
 <!-- Shorux fork: words for its own features. -->
 <resources>
     <string name="fork_mode">режим</string>
-    <string name="fork_mode_system">как в телефоне</string>
+    <string name="fork_mode_system">авто</string>
+    <string name="fork_mode_system_about">как в телефоне</string>
     <string name="fork_mode_light">светлый</string>
     <string name="fork_mode_dark">тёмный</string>
     <string name="fork_android_widget">добавить виджет Android</string>
