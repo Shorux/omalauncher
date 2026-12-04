@@ -47,7 +47,7 @@ internal fun contextValue(session: ChatSession) = stringResource(R.string.chat_c
 private fun tokens(count: Int) =
     when {
         count < 1_000 -> "$count"
-        count < 1_000_000 -> stringResource(R.string.chat_tokens_thousands, count / 1000)
+        count < 999_500 -> stringResource(R.string.chat_tokens_thousands, (count + 500) / 1000)
         else -> stringResource(R.string.chat_tokens_millions, NumberFormat.getInstance().apply { maximumFractionDigits = 1 }.format(count / 1_000_000.0))
     }
 

@@ -828,7 +828,7 @@ open class ChatShots {
             screen.press("Отступы в виджете погоды")
             screen.press("Контекст")
             screen.shows("20%, 200 тыс. из 1 млн токенов")
-            screen.shows("175 тыс.")
+            screen.shows("176 тыс.")
             screen.picture("224-context-fill")
             screen.press("Правила и память")
             screen.shows("~/.claude/CLAUDE.md")
