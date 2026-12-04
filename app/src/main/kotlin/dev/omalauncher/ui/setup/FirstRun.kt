@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -265,7 +266,8 @@ private fun LookCard(
     val on = run.look == look
     Box {
         HomePicture(look, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)))
-        if (on) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp).clip(CircleShape).background(Palette.accent), contentAlignment = Alignment.Center) { Glyph(Mark.Check, Palette.background, 18) }
+        // In the corner, where there's nothing of the home to hide.
+        if (on) Box(Modifier.align(Alignment.TopEnd).offset(6.dp, (-6).dp).size(24.dp).clip(CircleShape).background(Palette.accent), contentAlignment = Alignment.Center) { Glyph(Mark.Check, Palette.background, 16) }
     }
     // A name isn't broken in two, however big the phone's text is.
     BasicText(stringResource(title), Modifier.padding(top = 4.dp), style = Sans.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = Sans.fontSize, stepSize = 0.5.sp))
