@@ -46,18 +46,18 @@
     <string name="first_stage_agents">Ставятся помощники</string>
     <string name="first_cancel">Отмена</string>
     <string name="first_done_busy">Готовлю главный экран…</string>
-    <string name="home_reset">Сбросить главный экран</string>
-    <string name="home_reset_about">Настроить заново, как на новом телефоне</string>
+    <string name="home_reset">сбросить главный экран</string>
+    <string name="home_reset_about">настроить заново, как на новом телефоне</string>
     <string name="home_reset_ask">Сбросить главный экран?</string>
     <string name="home_reset_what">Виджеты, значки, раскладка и тема станут как при первой установке. Linux, чаты и файлы останутся. Нынешний экран сохранится, вернуть его можно будет в настройках.</string>
     <string name="home_reset_instead">Сохранённый раньше экран (%1$s) удалится.</string>
-    <string name="home_reset_go">Продолжить</string>
-    <string name="home_back">Вернуть прежний экран</string>
-    <string name="home_back_about">Каким он был: %1$s</string>
-    <string name="home_back_busy">Возвращаю…</string>
+    <string name="home_reset_go">продолжить</string>
+    <string name="home_back">вернуть прежний экран</string>
+    <string name="home_back_about">каким он был: %1$s</string>
+    <string name="home_back_busy">возвращаю…</string>
     <string name="home_back_ask">Вернуть прежний экран?</string>
     <string name="home_back_what">Вернутся его виджеты, значки, раскладка и тема. Нынешний экран сохранится вместо него.</string>
-    <string name="home_back_go">Вернуть</string>
+    <string name="home_back_go">вернуть</string>
     <string name="stand_in_none">На телефоне нет приложения для этого</string>
     <string name="stand_in_weather">погода</string>
 </resources>

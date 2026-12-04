@@ -372,6 +372,8 @@ class ThemeStore(
     }
 
     suspend fun apply(theme: OmarchyTheme) {
+        // Fork: the one that's picked already is as it is, with the background picked to it.
+        if (theme.name == picked && current != null) return followPhone()
         style.update { it.with(Style.THEME, theme.name).with(Style.BACKGROUND, null) }
         show(theme, theme.backgrounds().firstOrNull())
         followPhone()

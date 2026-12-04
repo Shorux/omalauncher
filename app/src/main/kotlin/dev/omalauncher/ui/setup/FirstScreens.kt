@@ -38,7 +38,7 @@ internal class LauncherFirstRun(
         busy = true
         runtime.inBackground {
             try {
-                if (again) runtime.homeBefore.reset()
+                if (again) runtime.homeBefore.reset(Look.THEME.takeIf { name -> look == Looks.Ours && runtime.themes.themes.any { it.name == name } })
                 if (look == Looks.Ours) {
                     withContext(Dispatchers.IO) {
                         files.put(chats, found = { withContext(Dispatchers.Main) { runtime.themes.rescan() } }, pause = { delay(PLACED_MS) })

@@ -46,18 +46,18 @@
     <string name="first_stage_agents">Installing the agents</string>
     <string name="first_cancel">Cancel</string>
     <string name="first_done_busy">Getting home ready…</string>
-    <string name="home_reset">Reset the home screen</string>
-    <string name="home_reset_about">Set it up anew, as on a new phone</string>
+    <string name="home_reset">reset the home screen</string>
+    <string name="home_reset_about">set it up anew, as on a new phone</string>
     <string name="home_reset_ask">Reset the home screen?</string>
     <string name="home_reset_what">Widgets, icons, layout and theme will be as on first install. Linux, chats and files stay. The home screen you have now is kept and can be brought back in the settings.</string>
     <string name="home_reset_instead">The one kept earlier (%1$s) will be deleted.</string>
-    <string name="home_reset_go">Continue</string>
-    <string name="home_back">Bring back the previous home screen</string>
-    <string name="home_back_about">As it was: %1$s</string>
-    <string name="home_back_busy">Bringing it back…</string>
+    <string name="home_reset_go">continue</string>
+    <string name="home_back">bring back the previous home screen</string>
+    <string name="home_back_about">as it was: %1$s</string>
+    <string name="home_back_busy">bringing it back…</string>
     <string name="home_back_ask">Bring back the previous home screen?</string>
     <string name="home_back_what">Its widgets, icons, layout and theme come back. The one you have now is kept in its place.</string>
-    <string name="home_back_go">Bring back</string>
+    <string name="home_back_go">bring back</string>
     <string name="stand_in_none">There’s no app for this on the phone</string>
     <string name="stand_in_weather">weather</string>
 </resources>

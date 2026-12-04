@@ -96,15 +96,15 @@ internal class HomeBefore(
         launcher.shows(emptySet())
     }
 
-    /** As on a new phone. */
-    suspend fun reset() =
+    /** As on a new phone. [theme]: the one that's coming next, or the launcher's own would be seen for a moment before it. */
+    suspend fun reset(theme: String? = null) =
         working {
             put { }
             since = read()
             clear()
             withContext(Dispatchers.IO) {
                 launcher.stock()
-                writeAtomically(style, "${StyleFile.HEADER}version = ${StyleFile.VERSION}\n".toByteArray())
+                writeAtomically(style, "${StyleFile.HEADER}version = ${StyleFile.VERSION}\n${theme?.let { "theme = \"$it\"\n" }.orEmpty()}".toByteArray())
             }
             val names = withContext(Dispatchers.IO) { owls(widgets).map { it.name }.toSet() }
             launcher.shows(names)
