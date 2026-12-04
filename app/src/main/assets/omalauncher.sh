@@ -23,8 +23,10 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
                                   adaptiveLevel <0-100>
        omalauncher battery        {level, charging, status, plugged, saver,
                                   temp, voltage, health, technology, cycles}
-       omalauncher steps [days]   steps by day, today last: [{date, steps}], only
-                                  today unless given
+       omalauncher steps [days]   steps by day, today last, only today unless
+                                  given: [{date, steps, total, sources}]. sources:
+                                  what each app counted; steps: the one named in
+                                  ~/.config/omalauncher/steps, or else the total
        omalauncher notify <title> [text]
                                   a notification on the phone (tapped, it opens
                                   the Claude chat it's from, or the home screen);

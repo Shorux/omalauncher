@@ -87,7 +87,8 @@ git diff            # решить, сохранив и правку автор�
 - Виджеты других приложений: `widgets/AppWidgets.kt`, `ui/home/AndroidWidgets.kt`. В `layout.toml` они не пишутся.
 - `omalauncher tree` (вся папка телефона за раз, с отметками), `omalauncher rm` (файл или пустая папка) и `--was=<отметка>` у `put` и `rm`:
   писать, только если файл не менялся с тех пор (`PhoneBridge.kt`, `PhoneFolders.kt`). Нужны синхронизации заметок Obsidian через Git.
-- `omalauncher steps [дней]` — шаги по дням из Health Connect (`PhoneBridge.kt`, `Wellbeing.walked`), можно и за прошлые дни.
+- `omalauncher steps [дней]` — шаги по дням из Health Connect (`PhoneBridge.kt`, `Wellbeing.walked`), можно и за прошлые дни. Пишут несколько приложений — общий итог больше, чем у любого из них: package нужного
+  в `~/.config/omalauncher/steps`, и виджеты с командой берут только его; `sources` показывает, кто сколько насчитал.
 - owl: `android.wellbeing` и `wellbeing("usage"|"steps")` (`runtime/Wellbeing.kt`); `media("play", "пакет")`.
 - Светлая пара темы: если рядом с темой `X` есть `X-light`, в светлом режиме телефона показывается она
   (`theme/LightPair.kt`). Пара к ristretto лежит на телефоне: `~/.config/omarchy/themes/ristretto-light`.

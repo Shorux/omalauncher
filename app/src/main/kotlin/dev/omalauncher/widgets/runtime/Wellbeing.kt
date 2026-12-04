@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.coroutines.resume
@@ -80,8 +81,26 @@ class Wellbeing(
         return total / 1000
     }
 
-    /** Steps of one day, today's so far; null when Health Connect doesn't say, as it may not while the launcher is in the background. */
-    private suspend fun steps(day: LocalDate = LocalDate.now()): Long? {
+    private class Steps(
+        val count: Long,
+        val from: Set<String>,
+    )
+
+    /**
+     * The app whose steps are the ones to show, named by ~/.config/omalauncher/steps: where several write them, Health
+     * Connect's total is more than any of them counted. Without it, that total.
+     */
+    private fun source(): String? =
+        runCatching { File(context.filesDir, "arch/root/.config/omalauncher/steps").readLines() }
+            .getOrNull()
+            ?.map { it.substringBefore('#').trim() }
+            ?.firstOrNull { it.isNotEmpty() }
+
+    /** Steps of one day, today's so far, and the apps they're from; null when Health Connect doesn't say, as it may not while the launcher is in the background. */
+    private suspend fun steps(
+        day: LocalDate,
+        source: String?,
+    ): Steps? {
         if (Build.VERSION.SDK_INT < 34 || !stepsGranted()) return null
         val hc = context.getSystemService(android.health.connect.HealthConnectManager::class.java) ?: return null
         val range =
@@ -92,7 +111,9 @@ class Wellbeing(
         val request =
             android.health.connect.AggregateRecordsRequest.Builder<Long>(range)
                 .addAggregationType(android.health.connect.datatypes.StepsRecord.STEPS_COUNT_TOTAL)
-                .build()
+                .apply {
+                    if (source != null) addDataOriginsFilter(android.health.connect.datatypes.DataOrigin.Builder().setPackageName(source).build())
+                }.build()
         return suspendCancellableCoroutine { cont ->
             runCatching {
                 hc.aggregate(
@@ -100,7 +121,9 @@ class Wellbeing(
                     { it.run() },
                     object : android.os.OutcomeReceiver<android.health.connect.AggregateRecordsResponse<Long>, android.health.connect.HealthConnectException> {
                         override fun onResult(result: android.health.connect.AggregateRecordsResponse<Long>) {
-                            if (cont.isActive) cont.resume(result.get(android.health.connect.datatypes.StepsRecord.STEPS_COUNT_TOTAL) ?: 0L)
+                            val type = android.health.connect.datatypes.StepsRecord.STEPS_COUNT_TOTAL
+                            val from = result.getDataOrigins(type).mapNotNull { it.packageName }.toSet()
+                            if (cont.isActive) cont.resume(Steps(result.get(type) ?: 0L, from))
                         }
 
                         override fun onError(error: android.health.connect.HealthConnectException) {
@@ -112,20 +135,31 @@ class Wellbeing(
         }
     }
 
-    /** The last [days] days, today last: [{date, steps}]; null when Health Connect doesn't say. */
+    /** The last [days] days, today last: [{date, steps, total, sources: {package: steps}}]; null when Health Connect doesn't say. */
     suspend fun walked(days: Int): Value? {
         val today = LocalDate.now()
+        val source = source()
         return Lst(
             (days - 1 downTo 0).map { ago ->
                 val day = today.minusDays(ago.toLong())
-                Obj(mapOf("date" to Str(day.toString()), "steps" to Num((steps(day) ?: return null).toDouble())))
+                val all = steps(day, null) ?: return null
+                val each = (all.from + listOfNotNull(source)).associateWith { (steps(day, it) ?: return null).count }
+                val count = if (source == null) all.count else each.getValue(source)
+                Obj(
+                    mapOf(
+                        "date" to Str(day.toString()),
+                        "steps" to Num(count.toDouble()),
+                        "total" to Num(all.count.toDouble()),
+                        "sources" to Obj(each.mapValues { Num(it.value.toDouble()) }),
+                    ),
+                )
             },
         )
     }
 
     private suspend fun read(): Value {
         val time = screenTime()
-        val walked = steps()
+        val walked = steps(LocalDate.now(), source())?.count
         return Obj(
             mapOf(
                 "usage" to bool(usageGranted()),
