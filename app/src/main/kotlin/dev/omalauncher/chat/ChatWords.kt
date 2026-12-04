@@ -89,8 +89,11 @@ internal fun stepDone(
             Act.Verb.Plan -> R.string.chat_did_plan
             Act.Verb.Tool -> R.string.chat_did_tool
         }
-    return context.getString(verb) to if (act.verb == Act.Verb.Tool) toolName(act.what) else act.what.removePrefix(RAW)
+    return context.getString(verb) to if (act.verb == Act.Verb.Tool) toolName(act.what) else act.what.removePrefix(RAW).replace(SENT, "")
 }
+
+/** What [ChatSession] puts before the name of a file sent in a chat. */
+private val SENT = Regex("^\\d{13}-")
 
 /** What many steps came to, the files that were changed first: "Изменён a.kt, выполнено 4 команды". Each part as in [stepDone]. */
 internal fun runDone(

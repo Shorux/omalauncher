@@ -63,6 +63,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
@@ -89,17 +90,18 @@ internal fun counts(
 @Composable
 internal fun Changed(
     changes: List<FileChange>,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp)
-    Box(Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
+    Box(modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
         Row(
             Modifier.clip(RoundedCornerShape(12.dp)).background(Container).padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            BasicText(pluralStringResource(R.plurals.chat_files_changed, changes.size, changes.size), style = style.copy(color = Faint))
-            BasicText(counts(changes.sumOf { it.added }, changes.sumOf { it.removed }), style = style)
+            OneLine(AnnotatedString(pluralStringResource(R.plurals.chat_files_changed, changes.size, changes.size)), Modifier.weight(1f, fill = false), style.copy(color = Faint))
+            BasicText(counts(changes.sumOf { it.added }, changes.sumOf { it.removed }), style = style, maxLines = 1, softWrap = false)
         }
     }
 }

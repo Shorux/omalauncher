@@ -82,6 +82,7 @@ import android.content.Intent
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.os.Looper
 import android.os.SystemClock
@@ -235,6 +236,7 @@ open class ChatShots {
             "workLines" to ::workLines,
             "overTalk" to ::overTalk,
             "behindMenu" to ::behindMenu,
+            "seenPictures" to ::seenPictures,
             "code" to ::code,
             "manyChanges" to ::manyChanges,
             "pictures" to ::pictures,
@@ -3138,6 +3140,51 @@ open class ChatShots {
             screen.pass(40)
             assertFalse("pulled down, it's gone", screen.has("3 из 6"))
         }
+    }
+
+    /** A picture Claude looked at is there as it was, though its file is gone or was drawn over since. */
+    private fun seenPictures() {
+        val home = File(context.filesDir, "arch/root/claude")
+
+        fun drawn(color: Long): String {
+            val f = File(home, "tmp.png")
+            drawnPicture(f, 540, 1200, color)
+            return android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP).also { f.delete() }
+        }
+        val long = "/root/claude/1796402464486-Screenshot_20261204-214057_omalauncher.png"
+        val s =
+            openedAs("Снимки экрана") {
+                user("Проверь на телефоне", 9)
+                tool("g1", "Read", JSONObject().put("file_path", "/root/claude/ekran.png"), 8)
+                picture("g1", drawn(0xFF356859), 8)
+                tool("g2", "Read", JSONObject().put("file_path", "/root/claude/ekran.png"), 7)
+                picture("g2", drawn(0xFFB5651D), 7)
+                tool("g3", "Read", JSONObject().put("file_path", long), 6)
+                picture("g3", drawn(0xFF4C6FA5), 6)
+                say("Всё ровно:\n\n![](/root/claude/ekran.png)", 5)
+            }
+        // Drawn over since: it isn't what was seen.
+        drawnPicture(File(home, "ekran.png"), 540, 1200, 0xFF8E5572)
+        File(home, "ekran.png").delete()
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            settle { store.seen.there("g2", "/root/claude/ekran.png") != null }
+            screen.pass()
+            screen.picture("262-seen-answer")
+            assertFalse("the answer's is there", screen.has("Файла уже нет"))
+            drawnPicture(File(home, "ekran.png"), 540, 1200, 0xFF8E5572)
+            screen.press("3 действия")
+            screen.press("Прочитан")
+            screen.pass()
+            settle { listOf("g1", "g2").all { store.seen.there(it, "/root/claude/ekran.png") != null } && store.seen.there("g3", long) != null }
+            screen.pass()
+            screen.shows("Screenshot_20261204")
+            assertFalse(screen.has("1796402464486"))
+            screen.picture("263-seen-steps")
+        }
+        val seen = listOf("g1", "g2").map { BitmapFactory.decodeFile(store.file(store.seen.there(it, "/root/claude/ekran.png")!!)!!.path).getPixel(500, 1100) }
+        assertEquals(listOf(0xFF356859.toInt(), 0xFFB5651D.toInt()), seen)
+        assertNull(store.seen.take(store.transcript(s.id!!)!!, "нет", "/root/claude/ekran.png"))
     }
 
     /** Text twice as big as Android's usual on a narrow phone: nothing may be cut off that can't be read elsewhere. */

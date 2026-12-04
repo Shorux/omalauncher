@@ -167,7 +167,7 @@ internal fun Conversation(
                 }
             },
             whole = writing && ask == null,
-        ) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }, onOther = { other = it }) } }
+        ) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd), LocalSeenIn provides seenIn(session)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }, onOther = { other = it }) } }
         if (behind) BehindSheet(session, onTask) { behind = false }
         task?.let { TaskSheet(store, session, it) { task = null } }
         agent?.let { AgentSheet(store, session, it, { one -> agent = one }) { agent = null } }
@@ -229,6 +229,12 @@ internal fun Conversation(
             }) { menu = false }
         }
     }
+}
+
+@Composable
+private fun seenIn(session: ChatSession): SeenIn? {
+    val id = session.id ?: return null
+    return remember(session, id) { SeenIn(id) { path -> session.items.asReversed().firstNotNullOfOrNull { item -> (item as? ChatItem.Tools)?.steps?.lastOrNull { it.detail == path && it.result != null && lookedAt(it) != null } } } }
 }
 
 /** Claude names files from the chat's folder, too. */

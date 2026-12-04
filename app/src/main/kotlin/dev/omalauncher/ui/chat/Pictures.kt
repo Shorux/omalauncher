@@ -85,6 +85,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import dev.omalauncher.R
+import dev.omalauncher.chat.ChatSeen
+import dev.omalauncher.chat.ChatStep
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.ui.decodeSampled
 import dev.omalauncher.ui.files.mimeOf
@@ -112,6 +114,42 @@ private fun shows(path: String): () -> Unit {
     val show = LocalShowPictures.current
     val beside = LocalPictures.current
     return { show(if (path in beside) ShownPictures(beside, beside.indexOf(path)) else ShownPictures(listOf(path), 0)) }
+}
+
+/** The chat whose pictures are in sight, and what it looked at under a name; null where that can't be known. */
+internal class SeenIn(
+    val chat: String,
+    val lastLook: (String) -> ChatStep?,
+)
+
+internal val LocalSeenIn = staticCompositionLocalOf<SeenIn?> { null }
+
+/** The picture this step looked at, as it was then: null until it's known, the file's own name when there's nothing better. */
+@Composable
+internal fun asSeen(step: ChatStep): String? {
+    val store = LocalStore.current
+    val chat = LocalSeenIn.current?.chat
+    val path = step.detail
+    val known = remember(path, step.id, step.result != null) { store.seen.there(step.id, path) ?: path.takeIf { chat == null || step.result == null || same(store, step) } }
+    val shown by produceState(known, path, step.id, step.result != null) {
+        value = known
+        if (known == null && chat != null) value = withContext(Dispatchers.IO) { store.transcript(chat)?.let { store.seen.take(it, step.id, path) } } ?: path
+    }
+    return shown
+}
+
+/** The file is there, and nobody has drawn it anew since. */
+private fun same(
+    store: ChatStore,
+    step: ChatStep,
+) = store.file(step.detail)?.let { step.at <= 0 || it.lastModified() <= step.at + 1000 } == true
+
+/** One shown in an answer that's gone since: Claude had looked at it itself. */
+@Composable
+private fun goneButSeen(path: String): String? {
+    val seen = LocalSeenIn.current ?: return null
+    if (path.startsWith(ChatSeen.SEEN)) return null
+    return remember(seen, path) { seen.lastLook(path) }?.let { asSeen(it) }?.takeIf { it != path }
 }
 
 /** A camera writes which side is up beside the picture, not in it. */
@@ -184,7 +222,8 @@ internal fun roomFor(
 internal fun Thumbnail(path: String) {
     val store = LocalStore.current
     // Its first bytes are read here, not on another thread: so the room for it is there with the words around it.
-    val size = remember(path) { sizes[path] ?: pictureSize(store.file(path))?.also { sizes.put(path, it) } } ?: return FileCard(path)
+    val size = remember(path) { sizes[path] ?: pictureSize(store.file(path))?.also { sizes.put(path, it) } }
+    if (size == null) return goneButSeen(path)?.let { Thumbnail(it) } ?: FileCard(path)
     val image = small(path)
     val (w, h) = roomFor(size, LocalDensity.current.density)
     val icon = size.width <= w * 1.5f && size.height <= h * 1.5f
@@ -222,6 +261,7 @@ private fun Tile(
     val store = LocalStore.current
     val size = remember(path) { sizes[path] ?: pictureSize(store.file(path))?.also { sizes.put(path, it) } }
     val image = small(path)
+    if (size == null) goneButSeen(path)?.let { return Tile(it, width) }
     Box(Modifier.size(width, width * 4 / 3).clip(RoundedCornerShape(16.dp)).background(Container).clickable(enabled = size != null, onClick = shows(path)), contentAlignment = Alignment.Center) {
         if (image != null) {
             // Of a page the top says what it is.

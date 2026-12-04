@@ -10,7 +10,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.AnnotatedString
 import dev.omalauncher.chat.ChatWho
 import dev.omalauncher.chat.ChatTrouble
-import androidx.compose.foundation.layout.FlowRow
 import dev.omalauncher.chat.ChatThoughts
 import dev.omalauncher.chat.FileChange
 import androidx.compose.foundation.combinedClickable
@@ -33,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import kotlinx.coroutines.delay
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -40,7 +40,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -189,7 +189,7 @@ private fun doneWords(parts: List<Pair<String, String>>): AnnotatedString {
     }
 }
 
-private fun lookedAt(step: ChatStep) = step.detail.takeIf { step.act?.verb == Act.Verb.Read && !step.failed && isImage(it) }
+internal fun lookedAt(step: ChatStep) = step.detail.takeIf { step.act?.verb == Act.Verb.Read && !step.failed && isImage(it) }
 
 @Composable
 internal fun SmallPicture(path: String) {
@@ -227,12 +227,12 @@ internal fun Reply(
             Given(given, words)
         }
         if (!answer) {
-            if (changes.isNotEmpty()) Changed(changes, onChanges)
+            if (changes.isNotEmpty()) Changed(changes, onClick = onChanges)
             return@Column
         }
-        FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // The first mark, not its place to be touched, is under the words' edge.
-            Row(Modifier.offset(x = (-11).dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.layout { it, limits -> it.measure(limits).let { drawn -> layout(drawn.width - 11.dp.roundToPx(), drawn.height) { drawn.place(-11.dp.roundToPx(), 0) } } }, verticalAlignment = Alignment.CenterVertically) {
                 var copied by remember { mutableIntStateOf(0) }
                 LaunchedEffect(copied) {
                     if (copied == 0) return@LaunchedEffect
@@ -248,9 +248,9 @@ internal fun Reply(
                 if (onStart != null) Small(ChatIcons.ToStart, stringResource(R.string.chat_to_start), onClick = onStart)
                 val reader = LocalStore.current.reader
                 if (reader.reading == words) Small(ChatIcons.Sound, stringResource(R.string.chat_aloud_stop), Palette.accent, reader::stop)
-                if (item.at > 0) BasicText(clock(item.at), Modifier.padding(start = 8.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
             }
-            if (changes.isNotEmpty()) Changed(changes, onChanges)
+            if (changes.isNotEmpty()) Changed(changes, Modifier.weight(1f, fill = false), onChanges)
+            if (item.at > 0) BasicText(clock(item.at), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint), maxLines = 1, softWrap = false)
         }
     }
 }
@@ -315,8 +315,8 @@ internal fun WorkRun(
             }
         // One that isn't the last was gone on from: it's told, not shouted.
         val failed = tools.count { it.failed && !it.refused }
-        val pictures = if (open || live || largeText) emptyList() else tools.mapNotNull(::lookedAt).distinct()
-        WorkLine(open, { tap(); open = !open }, after = { if (pictures.isNotEmpty()) CompositionLocalProvider(LocalPictures provides pictures) { for (one in pictures.takeLast(2)) Mini(one) } }) { room ->
+        val pictures = if (open || live || largeText) emptyList() else tools.filter { lookedAt(it) != null }.distinctBy { it.detail }.takeLast(2).mapNotNull { key(it.id) { asSeen(it) } }
+        WorkLine(open, { tap(); open = !open }, after = { if (pictures.isNotEmpty()) CompositionLocalProvider(LocalPictures provides pictures) { for (one in pictures) Mini(one) } }) { room ->
             if (live) Dots()
             OneLine(words, room, Work)
             if (live && latest.at > 0 && latest.result == null) BasicText(lasts(latest.at), style = Work, maxLines = 1, softWrap = false)
@@ -380,7 +380,7 @@ internal fun StepRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BasicText(if (done) doneWords(listOf(remember(step, context) { stepShown(context, step) })) else AnnotatedString(stepLabel(act)), Modifier.weight(1f, fill = false), style = Work, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            OneLine(if (done) doneWords(listOf(remember(step, context) { stepShown(context, step) })) else AnnotatedString(stepLabel(act)), Modifier.weight(1f, fill = false), Work)
             if (step.failed) {
                 BasicText(stringResource(if (bad) R.string.chat_step_failed else R.string.chat_step_refused), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (bad) Tone.bad else Faint), maxLines = 1)
             } else if (changes(act) && !step.detail.endsWith(ChatThread.CUT)) {
@@ -389,7 +389,7 @@ internal fun StepRow(
             }
             Glyph(if (open) Mark.Down else Mark.Right, Faint, 14)
         }
-        if (!open) lookedAt(step)?.let { Mini(it) }
+        if (!open && lookedAt(step) != null) asSeen(step)?.let { Mini(it) }
     }
     if (open) Opened { StepDetail(step) }
 }
@@ -409,7 +409,7 @@ internal fun StepDetail(step: ChatStep) {
     Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val change = changes(step.act)
         val picture = step.act?.verb == Act.Verb.Read && isImage(step.detail)
-        if (picture) Thumbnail(step.detail) else if (step.detail.isNotEmpty()) if (change) Change(step.detail) else CodeCard(if (step.act?.verb == Act.Verb.Run) stringResource(R.string.chat_behind_command) else null, step.detail, wraps = step.act?.verb != Act.Verb.Run || LocalStore.current.wraps, language = if (step.act?.verb == Act.Verb.Run) "sh" else null)
+        if (picture) asSeen(step)?.let { Thumbnail(it) } ?: Box(Modifier.size(96.dp, 120.dp).clip(RoundedCornerShape(16.dp)).background(Container)) else if (step.detail.isNotEmpty()) if (change) Change(step.detail) else CodeCard(if (step.act?.verb == Act.Verb.Run) stringResource(R.string.chat_behind_command) else null, step.detail, wraps = step.act?.verb != Act.Verb.Run || LocalStore.current.wraps, language = if (step.act?.verb == Act.Verb.Run) "sh" else null)
         // Why it was refused the user knows: it was them.
         val result = step.result?.takeIf { it.isNotEmpty() && !step.refused && (!change && !picture || step.failed) }
         if (result != null) {
