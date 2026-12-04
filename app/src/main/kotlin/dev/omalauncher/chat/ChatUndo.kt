@@ -196,7 +196,17 @@ class ChatUndo(
         messages: Set<String>,
         named: (String) -> Boolean,
         then: (List<FileChange>, Set<String>, Set<String>) -> Unit,
+    ) = did(messages, named, { files, known, brought -> Triple(files, known, brought) }) { (files, known, brought) -> then(files, known, brought) }
+
+    /** [sum] makes of it what [then] gets, not on the screen's thread. */
+    @MainThread
+    fun <T> did(
+        messages: Set<String>,
+        named: (String) -> Boolean,
+        sum: (List<FileChange>, Set<String>, Set<String>) -> T,
+        then: (T) -> Unit,
     ) = worker.execute {
+        val began = System.currentTimeMillis()
         val known = HashSet<String>()
         val brought = HashSet<String>()
         val times = HashMap<String, Long>()
@@ -223,19 +233,25 @@ class ChatUndo(
                 }
             }
         }.onFailure { Log.w(TAG, "can't tell what was done", it) }
+        val sought = System.currentTimeMillis()
         differ.execute {
+            // Each file by itself: in a long chat it's hundreds of them.
             val list =
-                runs.toSortedMap().mapNotNull { (path, all) ->
+                runs.toSortedMap().toList().sideBySide { (path, all) ->
                     val run = all.filterNot { it.before?.same(it.after) ?: (it.after == null) }
-                    if (run.isEmpty()) return@mapNotNull null
+                    if (run.isEmpty()) return@sideBySide null
                     val parts = run.mapNotNull { runCatching { diff(it) }.getOrNull() }
                     val before = run.first().before
                     val after = run.last().after
-                    if (before == null && after == null) return@mapNotNull null
+                    if (before == null && after == null) return@sideBySide null
                     val what = if (before == null) ChatUndone.What.Created else if (after == null) ChatUndone.What.Deleted else ChatUndone.What.Changed
                     FileChange(path, parts.filter { it.numbered.isNotEmpty() }.map { path + "\n" + it.numbered }, what, parts.sumOf { it.added }, parts.sumOf { it.removed }, times[path] ?: 0)
-                }
-            main.post { then(list, known, brought) }
+                }.filterNotNull()
+            val told = System.currentTimeMillis()
+            val all = sum(list, known, brought)
+            val now = System.currentTimeMillis()
+            if (now - began >= ChatTimes.LONG_MS) ChatTimes.keep("changes ${now - began} ms: look ${sought - began}, compare ${told - sought}, sum ${now - told}; ${list.size} files, ${messages.size} messages")
+            main.post { then(all) }
         }
     }
 

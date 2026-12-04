@@ -569,4 +569,5 @@
     <string name="chat_set_net">Go on after a lost connection</string>
     <string name="chat_set_net_about">The chat goes on by itself once there is one</string>
     <string name="chat_set_ready_about">Buttons over the empty field in each chat</string>
+    <string name="chat_changes_earlier">looking further back…</string>
 </resources>

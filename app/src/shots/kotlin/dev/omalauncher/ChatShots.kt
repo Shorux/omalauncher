@@ -1751,7 +1751,7 @@ open class ChatShots {
         shot("34-made") { App() }
         // All of the chat: with what its own tools did before files were kept.
         var all: List<FileChange>? = null
-        s.allMade { list, _ -> all = list }
+        s.allMade { list, _, whole -> if (whole) all = list }
         settle { all != null }
         assertEquals(5, all!!.size)
         assertTrue(all!!.any { it.path.endsWith("weather.owl") && it.added == 1 })
@@ -1776,6 +1776,29 @@ open class ChatShots {
         settle { gone != null }
         assertTrue("its folder stayed", !File(home, "new").exists())
         assertTrue(notes.exists() && !File(home, "old.txt").exists())
+
+        // Of a long chat its end is told of at once, and then all of it.
+        val long =
+            openedAs("Долгая работа") {
+                for (n in 1..40) {
+                    user("Вопрос $n", 100 - n)
+                    tool("e$n", "Edit", JSONObject().put("file_path", "/root/claude/part$n.kt").put("old_string", "было $n").put("new_string", "стало $n"), 100 - n)
+                    result("e$n", "ok", 100 - n)
+                    say("Ответ $n", 100 - n)
+                }
+            }
+        val told = ArrayList<Pair<Int, Boolean>>()
+        long.allMade { list, _, whole -> told += list.size to whole }
+        settle { told.size == 2 }
+        println("made: $told")
+        assertEquals(listOf(false, true), told.map { it.second })
+        assertEquals(40, told[1].first)
+        assertTrue("${told[0]}", told[0].first in 1..39)
+        LiveScreen(context, out).use { screen ->
+            screen.show { Over { Changes(store, long, null) {} } }
+            settle { screen.pass(2); screen.has("40 файлов") && !screen.has("смотрю, что было раньше") }
+            screen.picture("183-changes-all")
+        }
     }
 
     /** In a long chat, in folded work and in words with markdown among them. */

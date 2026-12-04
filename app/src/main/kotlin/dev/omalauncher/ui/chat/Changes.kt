@@ -133,13 +133,18 @@ internal fun Changes(
 ) {
     var state by remember { mutableStateOf<ChatGit?>(null) }
     var all by remember { mutableStateOf<List<FileChange>?>(null) }
+
+    /** Of a long chat's beginning it isn't known yet. */
+    var whole by remember { mutableStateOf(true) }
     var backs by remember { mutableStateOf(Backs(setOfNotNull(asked?.ifEmpty { null }))) }
     LaunchedEffect(Unit) {
         if (asked != null) return@LaunchedEffect
         store.git(session.cwd) { state = it }
-        session.allMade { list, of ->
+        session.allMade { list, of, last ->
             all = list
-            backs = Backs(of)
+            whole = last
+            // Back is to before all of the chat.
+            if (last) backs = Backs(of)
         }
     }
     LaunchedEffect(backs, session.busy) {
@@ -156,7 +161,8 @@ internal fun Changes(
     if (only != null) return Reader(store, session, listOf(only), 0, backs, onDismiss)
     val groups = remember(changes) { groups(changes.orEmpty()) }
     val inOrder = remember(groups) { groups.flatMap { it.files } }
-    val many = inOrder.size > FEW
+    // More is coming, and the sheet is to stay as it is then.
+    val many = inOrder.size > FEW || !whole
     val opened = remember { mutableStateMapOf<String, Boolean>() }
     var reading by remember { mutableStateOf<String?>(null) }
     val row: @Composable (FileChange, String?) -> Unit = { change, under -> ChangeRow(change, under, backs.taken.containsKey(change.path)) { reading = change.path } }
@@ -175,13 +181,14 @@ internal fun Changes(
                         val style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint)
                         BasicText(pluralStringResource(R.plurals.chat_files, inOrder.size, inOrder.size), style = style)
                         BasicText(counts(inOrder.sumOf { it.added }, inOrder.sumOf { it.removed }), style = style)
+                        if (!whole) BasicText(stringResource(R.string.chat_changes_earlier), style = style)
                     }
                 }
             }
             for (group in groups) {
-                val alone = groups.size == 1
+                val alone = groups.size == 1 && whole
                 // All of very many at once is a wall: first where they are.
-                val open = alone || opened[group.folder] ?: (inOrder.size <= MANY_FILES)
+                val open = alone || opened[group.folder] ?: (whole && inOrder.size <= MANY_FILES)
                 if (!alone) item(key = "in " + group.folder) { GroupRow(group, open) { opened[group.folder] = !open } }
                 if (open) items(group.files, key = { it.path }) { change -> Box(Modifier.animateItem()) { row(change, if (alone) null else group.folder) } }
             }

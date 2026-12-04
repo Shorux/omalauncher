@@ -585,4 +585,5 @@
     <string name="chat_set_net">Продолжать после обрыва сети</string>
     <string name="chat_set_net_about">Чат сам продолжит работу, когда связь появится</string>
     <string name="chat_set_ready_about">Кнопки над пустым полем в каждом чате</string>
+    <string name="chat_changes_earlier">смотрю, что было раньше…</string>
 </resources>

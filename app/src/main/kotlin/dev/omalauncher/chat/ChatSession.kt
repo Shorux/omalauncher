@@ -727,27 +727,41 @@ class ChatSession(
         store.undo.did(setOf(uuid), named(turn)) { found, known, brought -> if (uuid in known) made[uuid] = and(found, changes(turn), brought) else made -= uuid }
     }
 
-    /** Files changed in all of the chat, and the messages they were changed for. */
-    fun allMade(then: (List<FileChange>, Set<String>) -> Unit) =
-        loadAll {
-            val turns = turns(items.toList())
-            val messages = turns.mapNotNullTo(HashSet()) { (it.first() as? ChatItem.User)?.uuid?.ifEmpty { null } }
-            store.undo.did(messages, named(turns.flatten())) { found, known, brought ->
+    /**
+     * Files changed in all of the chat, and the messages they were changed for. A long one takes a while to read: those
+     * of its end, which is there already, come first, and then all of them, which the last word says.
+     */
+    fun allMade(then: (List<FileChange>, Set<String>, Boolean) -> Unit) {
+        if (hasEarlier && !loading) madeSoFar { list, messages -> then(list, messages, false) }
+        loadAll { madeSoFar { list, messages -> then(list, messages, true) } }
+    }
+
+    private fun madeSoFar(then: (List<FileChange>, Set<String>) -> Unit) {
+        val turns = turns(items.toList())
+        val messages = turns.mapNotNullTo(HashSet()) { (it.first() as? ChatItem.User)?.uuid?.ifEmpty { null } }
+        store.undo.did(
+            messages,
+            named(turns.flatten()),
+            { found, known, brought ->
                 val (seen, unseen) = turns.partition { (it.first() as? ChatItem.User)?.uuid in known }
-                val here = and(found, changes(seen.flatten()), brought)
+                val here = and(found, changes(seen.flatten()), brought).associateBy { it.path }
                 // Before the launcher kept files, or in another window.
-                val older = changes(unseen.flatten())
-                val both = older.map { old -> here.firstOrNull { it.path == old.path }?.let { it.copy(edits = old.edits + it.edits, added = old.added + it.added, removed = old.removed + it.removed, at = it.at) } ?: old }
-                then(both + here.filter { h -> older.none { it.path == h.path } }, messages)
-            }
-        }
+                val older = changes(unseen.flatten()).associateBy { it.path }
+                val both = older.map { (path, old) -> here[path]?.let { it.copy(edits = old.edits + it.edits, added = old.added + it.added, removed = old.removed + it.removed) } ?: old }
+                both + here.values.filter { it.path !in older }
+            },
+        ) { then(it, messages) }
+    }
 
     /** With what Claude's tools did where [ChatUndo] doesn't look, or to what had only just been [brought]. */
     private fun and(
         found: List<FileChange>,
         byTools: List<FileChange>,
         brought: Set<String>,
-    ) = found + byTools.filter { t -> (t.path in brought || !store.undo.holds(t.path)) && found.none { it.path == t.path } }
+    ): List<FileChange> {
+        val paths = found.mapTo(HashSet()) { it.path }
+        return found + byTools.filter { it.path !in paths && (it.path in brought || !store.undo.holds(it.path)) }
+    }
 
     /** One file as it was before [messages]. [then] gets what takes that back, or null when it didn't work. */
     fun fileBack(
