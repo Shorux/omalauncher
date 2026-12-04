@@ -1,5 +1,15 @@
 package dev.omalauncher
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import dev.omalauncher.ui.setup.Step
+import dev.omalauncher.ui.setup.Looks
+import dev.omalauncher.ui.setup.Look
+import dev.omalauncher.ui.setup.FirstRunScreen
+import dev.omalauncher.ui.setup.FirstRun
+import dev.omalauncher.linux.Stage
+import dev.omalauncher.linux.LinuxState
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 import dev.omalauncher.widgets.lang.OwlKind
@@ -224,6 +234,7 @@ open class ChatShots {
             "offline" to ::offline,
             "codex" to ::codex,
             "opencode" to ::opencode,
+            "first" to ::first,
             "toldRight" to ::toldRight,
             "behindLong" to ::behindLong,
             "settings" to ::settings,
@@ -248,7 +259,8 @@ open class ChatShots {
             .filter { it.intentFilter.hasAction(dev.omalauncher.chat.ChatNotice.ACTION) }
             .forEach { context.applicationContext.unregisterReceiver(it.broadcastReceiver) }
         File(context.filesDir, "arch").deleteRecursively()
-        // Claude Code is there.
+        // Claude Code is there, and signed in.
+        File(context.filesDir, "arch/root/.claude/.credentials.json").apply { parentFile!!.mkdirs() }.writeText("{}")
         shim.parentFile!!.mkdirs()
         shim.writeText("")
         File(context.noBackupFilesDir, "chat-undo").deleteRecursively()
@@ -3758,6 +3770,128 @@ open class ChatShots {
             nm.cancelAll()
             store.shown = true
             claude.delete()
+        }
+    }
+
+    /** A new phone: the first screens, and the chat while Linux is on its way. */
+    private fun first() {
+        shadowOf(context.getSystemService(android.app.role.RoleManager::class.java)).addAvailableRole(android.app.role.RoleManager.ROLE_HOME)
+        val files = Look(context) { File(context.filesDir, "look/$it") }
+
+        class Run(
+            again: Boolean = false,
+            there: Set<ChatWho> = emptySet(),
+        ) : FirstRun(again = again, there = there) {
+            var put = 0
+            var over = false
+
+            override fun tint(look: Looks) {
+                if (look == Looks.Ours) Palette.apply(files.colors()!!)
+            }
+
+            override fun chosen() {
+                put++
+            }
+
+            override fun finish() {
+                over = true
+            }
+        }
+        val installed = ArrayList<Set<ChatWho>>()
+        var linux by mutableStateOf<LinuxState>(LinuxState.NotInstalled)
+        val run = Run()
+        LiveScreen(context, out).use { screen ->
+            screen.show { FirstRunScreen(run, linux) { installed += it } }
+            screen.picture("226-first-hello")
+            screen.press("Начать")
+            screen.picture("227-first-look")
+            screen.press("Дальше")
+            screen.shows("Есть бесплатные модели, входить не нужно")
+            assertEquals(setOf(ChatWho.OpenCode), run.picked)
+            screen.press("Codex")
+            screen.picture("228-first-chat")
+            assertEquals(emptyList<String>(), screen.nameless())
+            screen.press("Установить")
+            assertEquals(listOf(setOf(ChatWho.OpenCode, ChatWho.Codex)), installed.toList())
+            linux = LinuxState.Installing(Stage.Download, "", 0.4f, emptyList())
+            screen.pass()
+            screen.picture("229-first-home")
+            assertEquals("nothing is done on the way", 0, run.put)
+            // Back there's nothing more to install, and on again.
+            screen.back()
+            screen.press("Дальше")
+            assertEquals(1, installed.size)
+            screen.press("Позже")
+            screen.shows("Проведи вверх")
+            screen.picture("230-first-done")
+            screen.back()
+            assertEquals(Step.Done, run.step)
+            assertEquals(1, run.put)
+            screen.press("На главный экран")
+            assertTrue(run.over)
+        }
+        // Once more from the settings: nothing is changed unless it's asked for.
+        Palette.apply(LIGHT)
+        val again = Run(again = true, there = setOf(ChatWho.Claude))
+        LiveScreen(context, out).use { screen ->
+            screen.show { FirstRunScreen(again, LinuxState.Installed) { installed += it } }
+            screen.press("Начать")
+            screen.picture("231-first-again")
+            assertEquals(Looks.Now, again.look)
+            screen.press("Дальше")
+            screen.shows("Уже установлен")
+            screen.picture("232-first-again-chat")
+            screen.press("Дальше")
+            assertEquals(1, installed.size)
+        }
+        Palette.apply(DARK)
+        // The look's files, and its pages before those there are; what was there is kept, and it's placed once.
+        val layout = File(context.filesDir, "look/.config/omalauncher/home/layout.toml").apply { parentFile!!.mkdirs() }
+        val stock = "# Home\nversion = 1\ncolumns = 5\n\n[[page]]\ntiles = [\n  { widget = \"10-today.owl\", x = 0, y = 0, w = 4, h = 2 },\n]\n\n[cover]\nx = 1\n"
+        layout.writeText(stock)
+        val drawer = File(context.filesDir, "look/.config/omalauncher/widgets/drawer.owl").apply { parentFile!!.mkdirs() }
+        drawer.writeText("mine")
+        val told = ArrayList<String>()
+        kotlinx.coroutines.runBlocking {
+            files.put(chats = false, keep = true, found = { told += "themes" + File(context.filesDir, "look/.config/omarchy/themes/ristretto/colors.toml").exists() }) {
+                told += "widgets" + (drawer.readText() != "mine")
+                // As the launcher does with new ones.
+                layout.writeText(stock.replace("h = 2 },\n", "h = 2 },\n  { widget = \"07-comic-header.owl\", x = 0, y = 2, w = 4, h = 3 },\n"))
+            }
+        }
+        assertEquals(listOf("themestrue", "widgetstrue"), told)
+        val placed = layout.readText()
+        assertTrue(placed, placed.startsWith("# Home\nversion = 1\ncolumns = 4\n\n[[page]]\ntiles = [\n  { widget = \"07-comic-header.owl\", x = 0, y = 0, w = 4, h = 3 },"))
+        assertTrue(placed, placed.endsWith("]\n\n[[page]]\ntiles = [\n  { widget = \"10-today.owl\", x = 0, y = 0, w = 4, h = 2 },\n]\n\n[cover]\nx = 1\n"))
+        assertEquals(1, Regex("07-comic-header").findAll(placed).count())
+        assertFalse("40-claude-history" in placed || File(drawer.parentFile, "40-claude-history.owl").exists())
+        assertTrue("40-claude-history" in Look.placed(stock, chats = true))
+        assertEquals("mine", File(context.filesDir, "look/.local/share/omalauncher-look/old/omalauncher/widgets/drawer.owl").readText())
+        assertEquals(stock, File(context.filesDir, "look/.local/share/omalauncher-look/layout.toml").readText())
+        kotlinx.coroutines.runBlocking { files.put(chats = true, keep = true, found = {}) {} }
+        assertEquals("its place is the user's since", placed, layout.readText())
+
+        // The chat before there's anyone in it.
+        shim.delete()
+        store.refresh()
+        settle { !store.hasClaude }
+        store.openNew()
+        linux = LinuxState.Installing(Stage.Packages, "", 0.5f, emptyList())
+        LiveScreen(context, out).use { screen ->
+            screen.show { ChatScreen(store, onEdit = {}, onFolder = {}, onLogin = {}, onExit = {}, linux = linux) }
+            screen.shows("Ставится Linux, чат заработает после него")
+            screen.picture("233-chat-linux")
+            linux = LinuxState.Failed(Stage.Packages, "Нет связи", emptyList())
+            screen.pass()
+            screen.shows("Linux не установился")
+            // There, and with no account.
+            File(context.filesDir, "arch/root/.claude/.credentials.json").delete()
+            shim.parentFile!!.mkdirs()
+            java.nio.file.Files.createSymbolicLink(shim.toPath(), File("/root/.local/bin/mise").toPath())
+            linux = LinuxState.Installed
+            settle { screen.pass(2); store.hasClaude && !store.signed }
+            screen.shows("Чтобы Claude отвечал, войди в свой аккаунт Claude. Нужна платная подписка.")
+            screen.picture("234-chat-sign-in")
         }
     }
 

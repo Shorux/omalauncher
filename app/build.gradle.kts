@@ -234,6 +234,9 @@ android {
     }
 }
 
+// Fork: its look, put in place by the first screens (ui/setup/Look.kt): files/ and files.txt.
+android.sourceSets.getByName("main").assets.directories.add("../look")
+
 // Pictures of the chat's screens, to look at before a build: -Pshots, .github/workflows/shots.yml.
 if (project.hasProperty("shots")) {
     android {

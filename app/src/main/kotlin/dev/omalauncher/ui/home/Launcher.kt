@@ -87,7 +87,7 @@ import dev.omalauncher.ui.TextSize
 import dev.omalauncher.ui.frame
 import dev.omalauncher.ui.holdsKeys
 import dev.omalauncher.ui.keysRoot
-import dev.omalauncher.ui.settings.SetupScreen
+import dev.omalauncher.ui.setup.FirstScreens
 import dev.omalauncher.ui.store.ShareWidgetScreen
 import dev.omalauncher.ui.store.SharedWidgetScreen
 import dev.omalauncher.ui.wallpaperCrop
@@ -107,7 +107,7 @@ fun LauncherRoot(
             .then(if (showOwnBackground) Modifier.background(Palette.background) else Modifier)
             .keysRoot(),
     ) {
-        if (ready) DesktopScreen(runtime, state) else SetupScreen(runtime)
+        if (ready) DesktopScreen(runtime, state) else FirstScreens(runtime)
     }
 }
 

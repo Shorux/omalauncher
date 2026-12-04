@@ -62,10 +62,10 @@ const val HERMES_CLEANUP = "rm -rf ~/.hermes/cache/pnpm ~/.hermes/cache/uv"
  */
 val AGENTS =
     listOf(
-        Agent("claude", "Claude Code", R.string.linux_agent_claude, "claude"),
+        Agent("claude", "Claude Code", R.string.first_who_claude, "claude"),
         // mise installs OpenCode 2 from npm (@opencode/cli).
-        Agent("opencode", "OpenCode", R.string.linux_agent_opencode, "opencode", node = true),
-        Agent("codex", "Codex", R.string.linux_agent_codex, "codex"),
+        Agent("opencode", "OpenCode", R.string.first_who_opencode, "opencode", node = true),
+        Agent("codex", "Codex", R.string.first_who_codex, "codex"),
         Agent("grok", "Grok", R.string.linux_agent_grok, "npm:@xai-official/grok"),
         Agent("copilot", "GitHub Copilot", R.string.linux_agent_copilot, "copilot"),
         Agent("crush", "Crush", R.string.linux_agent_crush, "crush"),
@@ -265,6 +265,8 @@ class AgentStore(
             ?: buildString {
                 append(if (mise.exists()) "$MISE_SELF_UPDATE && " else "curl -fsSL https://mise.run | sh && ")
                 if (agent.node) append("mise use -g node@lts && ")
+                // Fork: the chat speaks to these through it, and Linux from before didn't bring it.
+                if (agent.bin == "codex" || agent.bin == "opencode") append("{ command -v python3 >/dev/null || pacman -Sy --noconfirm --needed python; } && ")
                 append("mise use -g ${shellQuote(agent.pkg)} && $MISE_CLEANUP")
             }
 

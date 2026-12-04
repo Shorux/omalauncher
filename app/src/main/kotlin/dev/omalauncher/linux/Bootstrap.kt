@@ -63,6 +63,8 @@ private val PACKAGES =
         // What scripts and the Arch wiki take for granted: `hostname`, and `sudo -u` to run a service as its own user
         // (`su postgres` says the account expired, as Arch locks system accounts).
         "inetutils", "sudo",
+        // Fork: the chat speaks to Codex and OpenCode through it.
+        "python",
     )
 
 /** Omarchy's Winamp-style player; not in Arch's ARM repos, but upstream ships an arm64 build. */

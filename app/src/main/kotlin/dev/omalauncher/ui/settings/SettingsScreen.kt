@@ -166,6 +166,8 @@ fun SettingsScreen(
                 SettingsRow(R.string.settings_android, stringResource(R.string.settings_android_subtitle)) {
                     context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 },
+                // Fork: ui/setup/.
+                SettingsRow(R.string.first_again, stringResource(R.string.first_again_about), runtime::setUpAgain),
                 SettingsRow(R.string.settings_licenses, stringResource(R.string.settings_licenses_subtitle), onLicenses),
             )
         Column(Modifier.verticalScroll(rememberScrollState())) {

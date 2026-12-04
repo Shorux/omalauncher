@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork: the first screens (ui/setup/). -->
+<resources>
+    <string name="first_step">Шаг %1$d из %2$d</string>
+    <string name="first_hello">Добро пожаловать</string>
+    <string name="first_hello_about">Omalauncher+ — главный экран, в котором живёт чат с ИИ. Настройка займёт минуту, а поменять потом можно всё.</string>
+    <string name="first_begin">Начать</string>
+    <string name="first_leave">Оставить как есть</string>
+    <string name="first_look">Как будет выглядеть</string>
+    <string name="first_look_about">Цвета, обои и виджеты потом можно поменять.</string>
+    <string name="first_look_ours">Omalauncher+</string>
+    <string name="first_look_ours_about">Погода, папка по кругу и док. Светлый днём, тёмный ночью.</string>
+    <string name="first_look_omarchy">Omarchy</string>
+    <string name="first_look_omarchy_about">Плитки и терминал, как на компьютере с Omarchy.</string>
+    <string name="first_look_now">Как сейчас</string>
+    <string name="first_look_now_about">Главный экран останется твоим.</string>
+    <string name="first_look_kept">Прежние виджеты, меню и раскладка сохранятся, их можно будет вернуть.</string>
+    <string name="first_chat">Кто будет отвечать в чате</string>
+    <string name="first_chat_about">Можно выбрать нескольких. Добавить или убрать потом — в настройках, раздел «ИИ-агенты».</string>
+    <string name="first_who_opencode">Есть бесплатные модели, входить не нужно</string>
+    <string name="first_who_claude">От Anthropic. Нужна платная подписка Claude</string>
+    <string name="first_who_codex">От OpenAI. Нужен вход в ChatGPT</string>
+    <string name="first_who_there">Уже установлен</string>
+    <string name="first_chat_room">Вместе с чатом поставится Linux: скачается около 1 ГБ, займёт 3 ГБ. Это 10–20 минут в фоне, телефоном можно пользоваться.</string>
+    <string name="first_metered">Сейчас мобильный интернет. Лучше подключись к Wi-Fi.</string>
+    <string name="first_chat_none">Без чата</string>
+    <string name="first_home">Сделать главным экраном</string>
+    <string name="first_home_about">Omalauncher+ будет открываться по кнопке или жесту «Домой». Вернуть прежний экран можно в настройках телефона.</string>
+    <string name="first_home_yes">Сделать главным</string>
+    <string name="first_home_later">Позже</string>
+    <string name="first_done">Готово</string>
+    <string name="first_done_about">Вот что пригодится сразу.</string>
+    <string name="first_done_go">На главный экран</string>
+    <string name="first_tip_apps">Проведи вверх</string>
+    <string name="first_tip_apps_about">Откроются все приложения и поиск</string>
+    <string name="first_tip_hold">Удержи пустое место</string>
+    <string name="first_tip_hold_about">Виджеты, страницы и настройки</string>
+    <string name="first_tip_chat">Открой «Чат Claude»</string>
+    <string name="first_tip_chat_about">Он будет в меню приложений</string>
+    <string name="first_linux">Ставится Linux, чат заработает после него</string>
+    <string name="first_linux_at">Шаг %1$d из %2$d: %3$s</string>
+    <string name="first_linux_failed">Linux не установился</string>
+    <string name="first_linux_again">Что случилось</string>
+    <string name="first_linux_show">Подробнее</string>
+    <string name="first_again">Первая настройка</string>
+    <string name="first_again_about">Вид, чат и главный экран по шагам</string>
+    <string name="chat_sign_in">Чтобы Claude отвечал, войди в свой аккаунт Claude. Нужна платная подписка.</string>
+</resources>

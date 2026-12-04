@@ -1,5 +1,9 @@
 package dev.omalauncher
 
+import dev.omalauncher.upgrade.Policy
+import dev.omalauncher.upgrade.Managed
+import dev.omalauncher.ui.setup.LauncherFirstRun
+import dev.omalauncher.ui.setup.FirstRun
 import dev.omalauncher.widgets.AgentCommand
 import dev.omalauncher.linux.agentInvocation
 import dev.omalauncher.chat.ChatTopic
@@ -190,6 +194,8 @@ class Runtime(
                 { deviceSync.managed() },
                 keepAlive::managed,
                 { ChatWho.managed(context, proot) },
+                // Fork: what the look's widget of chats is filled by.
+                { listOf(Managed.asset(context, "files/bin/claude-chats", File(proot.home, ".local/bin/claude-chats"), Policy.Seeded, executable = true)) },
                 proot::managed,
                 pacman::managed,
                 agents::managed,
@@ -323,6 +329,27 @@ class Runtime(
                 }
             }
         }
+    }
+
+    /** Fork: the first screens (ui/setup/). Kept here: becoming the home app may begin the home screen anew. */
+    internal var first: FirstRun? = null
+        get() = field ?: LauncherFirstRun(context, this, again = false).also { field = it }
+
+    /** Fork: once more, from the settings. */
+    fun setUpAgain() {
+        first = LauncherFirstRun(context, this, again = true)
+        launcherReady = false
+        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+    }
+
+    /** Fork: to Linux that's there already. */
+    internal fun addAgents(more: List<Agent>) {
+        scope.launch { for (agent in more) agents.install(agent) }
+    }
+
+    /** Fork: goes on when the screen that began it is gone. */
+    internal fun inBackground(work: suspend () -> Unit) {
+        scope.launch { work() }
     }
 
     fun finishWelcome() {

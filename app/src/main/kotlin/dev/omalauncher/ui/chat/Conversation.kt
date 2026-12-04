@@ -85,7 +85,9 @@ import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.ChatTask
 import dev.omalauncher.chat.SavedChat
+import dev.omalauncher.linux.LinuxState
 import dev.omalauncher.ui.Palette
+import dev.omalauncher.ui.setup.Coming
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -510,6 +512,12 @@ private fun Welcome(
         // Installed just now, too.
         LaunchedEffect(store.there) { store.withWhoIsThere(session) }
         BasicText(if (topic?.title != null) stringResource(topic.title, topic.name) else stringResource(R.string.chat_hello), style = Sans.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold))
+        // On a new phone Linux comes first, and whoever was picked with it.
+        val linux = LocalLinux.current
+        if (store.there.isEmpty() && (linux is LinuxState.Installing || linux is LinuxState.Failed)) {
+            Coming(linux, LocalInstall.current)
+            return@Column
+        }
         // Nothing can be said before that.
         if (!store.hasClaude && session.who == ChatWho.Claude) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -517,6 +525,13 @@ private fun Welcome(
                 Pill(stringResource(R.string.chat_install), filled = true, onClick = LocalInstall.current)
             }
             if (store.there.isEmpty()) return@Column
+        }
+        if (store.hasClaude && !store.signed && session.who == ChatWho.Claude) {
+            val login = LocalLogin.current
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                BasicText(stringResource(R.string.chat_sign_in), style = Sans)
+                Pill(stringResource(R.string.chat_login), filled = true) { login(ChatWho.Claude) }
+            }
         }
         if (topic?.title != null) {
             topic.note?.let { BasicText(stringResource(it), style = Sans.copy(color = Faint)) }

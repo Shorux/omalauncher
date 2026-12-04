@@ -222,6 +222,18 @@ class ChatStore(
 
     val hasClaude get() = ChatWho.Claude in there
 
+    /** Whether Claude Code has an account or a key: without one it's there and can't answer. */
+    var signed by mutableStateOf(true)
+        private set
+
+    private fun isSigned(): Boolean {
+        fun says(
+            file: String,
+            vararg words: String,
+        ) = runCatching { File(proot.home, file).readText().let { text -> words.any { it in text } } }.getOrDefault(false)
+        return File(proot.home, ".claude/.credentials.json").exists() || says(".claude.json", "\"oauthAccount\"", "\"primaryApiKey\"") || says(".claude/settings.json", "ANTHROPIC_", "apiKeyHelper", "CLAUDE_CODE_USE_")
+    }
+
     /** Who can go on with what [who] was at. */
     fun othersThan(who: ChatWho) = there - who
 
@@ -230,7 +242,13 @@ class ChatStore(
     @WorkerThread
     private fun lookForAgents() {
         val now = ChatWho.entries.filter(::isThere)
-        if (now != there) main.post { there = now }
+        val has = ChatWho.Claude !in now || isSigned()
+        if (now != there || has != signed) {
+            main.post {
+                there = now
+                signed = has
+            }
+        }
     }
 
     /** A chat that hasn't begun waits for nobody who isn't there. */
@@ -1035,6 +1053,8 @@ class ChatStore(
                     tookNew = true
                 }
         if (who != null) session.chooseWho(who) else withWhoIsThere(session)
+        // One who answers at once rather than one that asks to sign in first.
+        if (who == null && session.who == ChatWho.Claude && !signed) (there - ChatWho.Claude).firstOrNull()?.let(session::chooseWho)
         show(session)
         return session
     }

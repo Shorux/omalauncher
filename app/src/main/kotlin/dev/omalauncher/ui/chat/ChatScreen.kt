@@ -79,6 +79,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -101,6 +102,7 @@ import dev.omalauncher.chat.ChatQuote
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.SavedChat
+import dev.omalauncher.linux.LinuxState
 import dev.omalauncher.ui.Palette
 
 internal val LocalStore = staticCompositionLocalOf<ChatStore> { error("no chats") }
@@ -111,6 +113,9 @@ internal val LocalOpenFile = staticCompositionLocalOf<(String) -> Unit> { {} }
 internal val LocalOpenFolder = staticCompositionLocalOf<(String) -> Unit> { {} }
 
 internal val LocalLogin = staticCompositionLocalOf<(ChatWho) -> Unit> { {} }
+
+/** What the chat waits for on a new phone. */
+internal val LocalLinux = compositionLocalOf<LinuxState> { LinuxState.Installed }
 
 /** Where Claude Code is installed. */
 internal val LocalInstall = staticCompositionLocalOf<() -> Unit> { {} }
@@ -127,7 +132,9 @@ fun ChatScreen(
     onLogin: (ChatWho) -> Unit,
     onExit: () -> Unit,
     onInstall: () -> Unit = {},
+    linux: LinuxState = LinuxState.Installed,
 ) {
+    LaunchedEffect(linux == LinuxState.Installed) { store.refresh() }
     var pictures by remember { mutableStateOf<ShownPictures?>(null) }
     val showPictures: (ShownPictures) -> Unit = remember { { pictures = it } }
     val context = LocalContext.current
@@ -181,7 +188,7 @@ fun ChatScreen(
     }
     val accent = Palette.accent
     val chosen = remember(accent) { TextSelectionColors(accent, accent.copy(alpha = 0.4f)) }
-    CompositionLocalProvider(LocalTextSelectionColors provides chosen, LocalStore provides store, LocalOpenFile provides openFile, LocalShowPictures provides showPictures, LocalLogin provides onLogin, LocalInstall provides onInstall, LocalOpenSettings provides openSettings, LocalOpenFolder provides onFolder, LocalDensity provides Density(density.density, density.fontScale * store.textScale)) {
+    CompositionLocalProvider(LocalTextSelectionColors provides chosen, LocalStore provides store, LocalOpenFile provides openFile, LocalShowPictures provides showPictures, LocalLogin provides onLogin, LocalInstall provides onInstall, LocalLinux provides linux, LocalOpenSettings provides openSettings, LocalOpenFolder provides onFolder, LocalDensity provides Density(density.density, density.fontScale * store.textScale)) {
         Box(Modifier.fillMaxSize().background(Palette.background)) {
             AnimatedContent(
                 session ?: if (plans) Plans else null,

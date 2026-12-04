@@ -5,6 +5,8 @@ import dev.omalauncher.chat.ChatWho
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.ui.chat.ChatScreen
 import dev.omalauncher.ui.settings.SettingsPage
@@ -28,7 +30,10 @@ class ChatActivity : InstantActivity() {
         // Android brings it back from Recents with the intent it was first opened with.
         val again = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!again) open(intent)
-        setInstantContent { ChatScreen(runtime.chats, onEdit = { runtime.edit(it) }, onFolder = { runtime.openFiles(it) }, onLogin = { runtime.terminal(it.login, it.title) }, onExit = ::backInstantly, onInstall = { runtime.openSettings(SettingsPage.Agents) }) }
+        setInstantContent {
+            val linux by runtime.bootstrap.state.collectAsState()
+            ChatScreen(runtime.chats, onEdit = { runtime.edit(it) }, onFolder = { runtime.openFiles(it) }, onLogin = { runtime.terminal(it.login, it.title) }, onExit = ::backInstantly, onInstall = { runtime.openSettings(if (runtime.bootstrap.isInstalled) SettingsPage.Agents else SettingsPage.Linux) }, linux = linux)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

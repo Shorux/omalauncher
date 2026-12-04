@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork: the first screens (ui/setup/). -->
+<resources>
+    <string name="first_step">Step %1$d of %2$d</string>
+    <string name="first_hello">Welcome</string>
+    <string name="first_hello_about">Omalauncher+ is a home screen with an AI chat in it. Setting it up takes a minute, and all of it can be changed later.</string>
+    <string name="first_begin">Begin</string>
+    <string name="first_leave">Leave it as it is</string>
+    <string name="first_look">How it will look</string>
+    <string name="first_look_about">Colors, wallpaper and widgets can be changed later.</string>
+    <string name="first_look_ours">Omalauncher+</string>
+    <string name="first_look_ours_about">Weather, a round folder and a dock. Light by day, dark by night.</string>
+    <string name="first_look_omarchy">Omarchy</string>
+    <string name="first_look_omarchy_about">Tiles and a terminal, as on a computer with Omarchy.</string>
+    <string name="first_look_now">As it is</string>
+    <string name="first_look_now_about">The home screen stays yours.</string>
+    <string name="first_look_kept">The widgets, drawer and layout there are now are kept and can be put back.</string>
+    <string name="first_chat">Who answers in the chat</string>
+    <string name="first_chat_about">You can pick several. Add or remove them later in the settings, under AI agents.</string>
+    <string name="first_who_opencode">Has free models, no account needed</string>
+    <string name="first_who_claude">By Anthropic. Needs a paid Claude plan</string>
+    <string name="first_who_codex">By OpenAI. Needs a ChatGPT account</string>
+    <string name="first_who_there">Already installed</string>
+    <string name="first_chat_room">Linux comes with the chat: about 1 GB to download, 3 GB of space. It takes 10–20 minutes in the background, and you can use the phone.</string>
+    <string name="first_metered">You\'re on mobile data. Wi-Fi is better for this.</string>
+    <string name="first_chat_none">No chat</string>
+    <string name="first_home">Make it the home screen</string>
+    <string name="first_home_about">Omalauncher+ will open with the Home button or gesture. You can go back to the old one in the phone\'s settings.</string>
+    <string name="first_home_yes">Make it the home app</string>
+    <string name="first_home_later">Later</string>
+    <string name="first_done">All set</string>
+    <string name="first_done_about">What helps right away.</string>
+    <string name="first_done_go">Go to the home screen</string>
+    <string name="first_tip_apps">Swipe up</string>
+    <string name="first_tip_apps_about">All apps and search</string>
+    <string name="first_tip_hold">Hold an empty place</string>
+    <string name="first_tip_hold_about">Widgets, pages and settings</string>
+    <string name="first_tip_chat">Open Claude chat</string>
+    <string name="first_tip_chat_about">It will be among the apps</string>
+    <string name="first_linux">Linux is being installed, then the chat works</string>
+    <string name="first_linux_at">Step %1$d of %2$d: %3$s</string>
+    <string name="first_linux_failed">Linux wasn\'t installed</string>
+    <string name="first_linux_again">What happened</string>
+    <string name="first_linux_show">More</string>
+    <string name="first_again">First setup</string>
+    <string name="first_again_about">Look, chat and home screen, step by step</string>
+    <string name="chat_sign_in">For Claude to answer, sign in to your Claude account. It needs a paid plan.</string>
+</resources>
