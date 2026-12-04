@@ -4214,6 +4214,9 @@ open class ChatShots {
                 screen.pass()
                 assertEquals("installed while it was open", ChatWho.OpenCode, store.current!!.who)
             }
+            store.beginOn(ChatTopic(readOnly = true), ChatWho.Claude, null)
+            store.withWhoIsThere(store.current!!)
+            assertEquals(ChatWho.OpenCode to ChatMode.Plan, store.current!!.who to store.current!!.mode)
         } finally {
             store.open.toList().forEach { it.end() }
             proot.delete()

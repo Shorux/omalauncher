@@ -1209,7 +1209,9 @@ class ChatSession(
 
     fun chooseWho(who: ChatWho) {
         if (who == this.who || id != null || from != null || busy || process != null || items.isNotEmpty()) return
-        beginAs(store.optionsOf(null, who), cwd)
+        val usual = store.optionsOf(null, who)
+        // What's only to look stays so.
+        beginAs(if (topic?.readOnly == true) ChatStore.Options(ChatMode.Plan, usual.model, usual.effort, who) else usual, cwd)
         store.ask(who)
     }
 
