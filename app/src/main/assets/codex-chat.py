@@ -27,6 +27,7 @@ HOME = os.path.expanduser("~")
 KEPT = os.environ.get("CODEX_CHAT_STATE") or os.path.join(HOME, ".local/state/claude-chats/codex")
 PROJECTS = os.environ.get("CODEX_CHAT_PROJECTS") or os.path.join(HOME, ".claude/projects")
 CODEX = os.environ.get("CODEX_CHAT_PROGRAM") or "codex"
+AGENT = "codex"  # acp-chat.py has others
 FILES_MARK = "\n\nВложения (открой и посмотри их):\n"
 PICTURES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 STOPPED = "[Request interrupted by user]"
@@ -218,7 +219,7 @@ class Transcript:
 
     def line(self, type_, message, uuid_=None, **more):
         o = dict(parentUuid=self.last, isSidechain=False, type=type_, message=message, uuid=uuid_ or str(uuid.uuid4()), timestamp=now(), **more)
-        o.update(userType="external", entrypoint="sdk-cli", cwd=self.cwd, sessionId=self.id, version="2.1.332", gitBranch="HEAD", agent="codex")
+        o.update(userType="external", entrypoint="sdk-cli", cwd=self.cwd, sessionId=self.id, version="2.1.332", gitBranch="HEAD", agent=AGENT)
         self.last = o["uuid"]
         self.raw(o)
         return o["uuid"]
