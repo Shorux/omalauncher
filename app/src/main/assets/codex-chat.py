@@ -404,7 +404,7 @@ class Chat:
     def __init__(self, given):
         self.q = queue.Queue()
         self.cwd = given.get("cwd") or HOME
-        if not os.path.isdir(self.cwd):
+        if not os.path.isdir(self.cwd) or not os.access(self.cwd, os.X_OK):
             self.cwd = HOME
         os.chdir(self.cwd)
         self.new = not given.get("id")
