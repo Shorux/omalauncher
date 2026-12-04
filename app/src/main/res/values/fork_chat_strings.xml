@@ -288,7 +288,7 @@
     <string name="chat_ready">Ready requests</string>
     <string name="chat_ready_about">Always over the empty field. Holding one opens its settings.</string>
     <string name="chat_suggest">Suggest what to say</string>
-    <string name="chat_suggest_about">The next message, from what the chat is about. A tap sends it, holding it puts it in the field.</string>
+    <string name="chat_suggest_about">The next message, from what the chat is about. A tap sends it, holding it puts it in the field. It uses a little of the limit, so from 95 % it stops.</string>
     <string name="chat_suggested_change">Change before sending</string>
     <string name="chat_notify_suggested">Suggestion: %1$s</string>
     <string name="chat_notify_send">Send suggestion</string>

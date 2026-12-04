@@ -1352,12 +1352,17 @@ class ChatSession(
         val resume = id?.let { " --resume ${shellQuote(it)}" }.orEmpty() + resumeAt?.let { " --resume-session-at ${shellQuote(it)}" }.orEmpty()
         // Connectors that come after the first message are told of anew at each start, some 15,000 tokens of them: it waits for
         // them, a few seconds that go by as the user writes (warm), and not long for one that doesn't answer.
-        return "export CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1 MCP_CONNECTION_NONBLOCKING=false MCP_TIMEOUT=\${MCP_TIMEOUT:-$CONNECT_MS}; cd ${shellQuote(cwd)} 2>/dev/null || cd; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
+        val suggests = plan == null && store.suggests
+        // Fork: Claude Code stops suggesting once a limit warns; we keep them on until SUGGEST_UNTIL.
+        val now = System.currentTimeMillis()
+        val roomy = store.limits.none { it.percent >= SUGGEST_UNTIL && (it.resetsAt == 0L || it.resetsAt > now) }
+        return "export CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1 MCP_CONNECTION_NONBLOCKING=false MCP_TIMEOUT=\${MCP_TIMEOUT:-$CONNECT_MS}" +
+            (if (suggests && roomy) " CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=1" else "") + "; cd ${shellQuote(cwd)} 2>/dev/null || cd; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
             "--include-partial-messages --replay-user-messages --thinking-display summarized " +
             "--permission-prompt-tool stdio --permission-mode ${mode.flag} " +
             (model?.let { "--model ${shellQuote(it)} " } ?: "") + (effort?.let { "--effort ${shellQuote(it)} " } ?: "") +
             "--append-system-prompt ${shellQuote(prompt)} --allowedTools Read,Glob,Grep${if (topic?.readOnly == true) "" else ",WebSearch"}" +
-            (if (plan == null && store.suggests) " --prompt-suggestions true" else "") + resume
+            (if (suggests) " --prompt-suggestions true" else "") + resume
     }
 
     private var warming = false
@@ -1968,6 +1973,9 @@ class ChatSession(
 
         /** Letters of what Claude asks leave for. */
         const val ASKED = 40_000
+
+        /** Percent of a limit from which suggestions stop, to leave the rest for replies. */
+        const val SUGGEST_UNTIL = 95
 
         const val PROMPT =
             "The user reads your replies in a chat app on their phone, not in a terminal. It renders markdown, but the screen is " +
