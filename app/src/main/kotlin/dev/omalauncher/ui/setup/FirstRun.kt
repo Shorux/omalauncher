@@ -42,6 +42,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -270,11 +271,12 @@ private fun LookCard(
         .padding(12.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
 ) {
-    Canvas(Modifier.fillMaxWidth().aspectRatio(0.56f).clip(RoundedCornerShape(16.dp))) { draw() }
-    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        BasicText(stringResource(title), Modifier.weight(1f), style = Sans.copy(fontWeight = FontWeight.SemiBold))
-        Box(Modifier.size(18.dp)) { if (on) Glyph(Mark.Check, Palette.foreground, 18) }
+    Box {
+        Canvas(Modifier.fillMaxWidth().aspectRatio(0.56f).clip(RoundedCornerShape(16.dp))) { draw() }
+        if (on) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp).clip(CircleShape).background(Palette.accent), contentAlignment = Alignment.Center) { Glyph(Mark.Check, Palette.background, 18) }
     }
+    // A name isn't broken in two, however big the phone's text is.
+    BasicText(stringResource(title), Modifier.padding(top = 4.dp), style = Sans.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = Sans.fontSize, stepSize = 0.5.sp))
     BasicText(stringResource(about), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (on) Palette.foreground.copy(alpha = 0.9f) else Faint))
 }
 

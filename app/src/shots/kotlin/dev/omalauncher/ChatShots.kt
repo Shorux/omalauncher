@@ -3897,6 +3897,7 @@ open class ChatShots {
     }
 
     private fun firstBig() {
+        shadowOf(context.getSystemService(android.app.role.RoleManager::class.java)).addAvailableRole(android.app.role.RoleManager.ROLE_HOME)
         org.robolectric.RuntimeEnvironment.setQualifiers("+w320dp-h700dp")
         org.robolectric.RuntimeEnvironment.setFontScale(1.5f)
         for ((i, step) in listOf(Step.Hello, Step.Look, Step.Chat, Step.Home, Step.Done).withIndex()) {

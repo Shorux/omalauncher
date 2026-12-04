@@ -3,7 +3,7 @@
 <resources>
     <string name="first_step">Шаг %1$d из %2$d</string>
     <string name="first_hello">Добро пожаловать</string>
-    <string name="first_hello_about">Omalauncher+ — главный экран, в котором живёт чат с ИИ. Настройка займёт минуту, а поменять потом можно всё.</string>
+    <string name="first_hello_about">Omalauncher+ — главный экран, в котором живёт чат с ИИ. Настройка займёт минуту, потом всё можно поменять.</string>
     <string name="first_begin">Начать</string>
     <string name="first_leave">Оставить как есть</string>
     <string name="first_look">Как будет выглядеть</string>
@@ -36,7 +36,7 @@
     <string name="first_tip_hold">Удержи пустое место</string>
     <string name="first_tip_hold_about">Виджеты, страницы и настройки</string>
     <string name="first_tip_chat">Открой «Чат Claude»</string>
-    <string name="first_tip_chat_about">Он в меню приложений. Там отвечают все, кого ты выберешь</string>
+    <string name="first_tip_chat_about">Он в меню приложений, и отвечает там не только Claude</string>
     <string name="first_linux">Чат устанавливается</string>
     <string name="first_linux_at">Шаг %1$d из %2$d. %3$s</string>
     <string name="first_linux_failed">Linux не установился</string>

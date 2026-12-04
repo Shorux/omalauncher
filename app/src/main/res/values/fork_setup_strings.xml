@@ -36,7 +36,7 @@
     <string name="first_tip_hold">Hold an empty place</string>
     <string name="first_tip_hold_about">Widgets, pages and settings</string>
     <string name="first_tip_chat">Open Claude chat</string>
-    <string name="first_tip_chat_about">It’s among the apps. Everyone you pick answers there</string>
+    <string name="first_tip_chat_about">It’s among the apps, and not only Claude answers there</string>
     <string name="first_linux">The chat is being installed</string>
     <string name="first_linux_at">Step %1$d of %2$d. %3$s</string>
     <string name="first_linux_failed">Linux wasn\'t installed</string>
