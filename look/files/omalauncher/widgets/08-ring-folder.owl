@@ -15,7 +15,9 @@ widget "круговая папка" {
   let maxApps = 12
   let all = (apps ?? []).sortBy(a => lower(a.name))
   let found = trim(q) == "" ? all : all.filter(a => contains(lower(a.name), lower(trim(q))))
-  let n = max(len(ring), 1)
+  // чего на телефоне нет, в круге не занимает места
+  let shown = len(all) == 0 ? ring : ring.filter(p => find(all, a => a.package == p) != null)
+  let n = max(len(shown), 1)
   let D = min(tileWidth ?? 180, tileHeight ?? 180) - 6
   // иконки уменьшаются, когда приложений больше, чтобы не налезали друг на друга
   let k = 5.3 / n
@@ -42,7 +44,7 @@ widget "круговая папка" {
       }
     }
     // приложения по окружности
-    for p, i in ring {
+    for p, i in shown {
       Box {
         size: icon
         radius: icon / 2

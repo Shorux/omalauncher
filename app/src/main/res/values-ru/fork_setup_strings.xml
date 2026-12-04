@@ -58,4 +58,6 @@
     <string name="home_back_ask">Вернуть прежний экран?</string>
     <string name="home_back_what">Вернутся его виджеты, значки, раскладка и тема. Нынешний экран сохранится вместо него.</string>
     <string name="home_back_go">Вернуть</string>
+    <string name="stand_in_none">На телефоне нет приложения для этого</string>
+    <string name="stand_in_weather">погода</string>
 </resources>

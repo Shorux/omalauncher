@@ -61,8 +61,9 @@ def app(light):
     head, view = parts("07-comic-header.owl", ["lat", "lon", "hour"])
     head = tiled(head, 356, 213)
     well, wellview = parts("09-wellbeing.owl", [])
-    ring, ringview = parts("08-ring-folder.owl", ["q", "maxApps", "all", "found"])
-    ring = re.sub(r"\bicon\b", "ringIcon", ring).replace(" persist", "")
+    well = tiled(well, 356, 63)
+    ring, ringview = parts("08-ring-folder.owl", ["q", "maxApps", "all", "found", "shown"])
+    ring = re.sub(r"\bicon\b", "ringIcon", ring).replace(" persist", "\n  let shown = ring")
     ringview = re.sub(r"\bicon\b(?!:)", "ringIcon", ringview)
     code = 2 if light else 1
     made = f"""

@@ -58,4 +58,6 @@
     <string name="home_back_ask">Bring back the previous home screen?</string>
     <string name="home_back_what">Its widgets, icons, layout and theme come back. The one you have now is kept in its place.</string>
     <string name="home_back_go">Bring back</string>
+    <string name="stand_in_none">There’s no app for this on the phone</string>
+    <string name="stand_in_weather">weather</string>
 </resources>

@@ -67,9 +67,10 @@ widget "шапка манга" {
 
   // что раньше в ближайшие сутки: событие календаря или будильник
   let ev = cal == null || cal.granted != true ? null : first(cal.events.filter(e => !e.allDay && e.start > now && e.start < now + 86400))
-  // только из Alarmy: другие программы ставят системный будильник для себя, чтобы проснуться вовремя (у него app == null)
+  // только из часов и Alarmy: другие программы ставят системный будильник для себя, чтобы проснуться вовремя (у него app == null)
   let alarmy = "droom.sleepIfUCan"
-  let bell = alarm != null && alarm.set == true && alarm.app == alarmy && alarm.time > now && alarm.time < now + 86400 ? alarm.time : null
+  let clocks = [alarmy, "com.google.android.deskclock", "com.android.deskclock", "com.sec.android.app.clockpackage", "com.coloros.alarmclock", "com.oneplus.deskclock", "com.huawei.deskclock"]
+  let bell = alarm != null && alarm.set == true && contains(clocks, alarm.app) && alarm.time > now && alarm.time < now + 86400 ? alarm.time : null
   let evFirst = ev != null && (bell == null || ev.start <= bell)
   let next = evFirst ? fmtTime(ev.start, "HH:mm") + " " + (ev.title == "" ? "событие" : ev.title) : bell != null ? "будильник " + fmtTime(bell, "HH:mm") : "+ будильник"
   // без них строка остаётся входом в Alarmy; «нет будильника» не пишем: Android называет только ближайший, и он может быть чужим

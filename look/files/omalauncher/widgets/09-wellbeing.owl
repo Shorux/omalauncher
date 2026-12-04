@@ -96,7 +96,8 @@ widget "экран и шаги" {
       Dots { }
       Info { kind: "phone"; title: "ЭКРАН"; value: w.usage == true ? timeText : "доступ" }
     }
-    Box {
+    // шаги Android отдаёт с 14-й версии
+    if w.stepsAvailable != false { Box {
       weight: 1
       fill: height
       radius: 20 * corners
@@ -106,6 +107,6 @@ widget "экран и шаги" {
       onTap: if w.stepsGranted == true { androidApp("com.google.android.apps.fitness") } else { wellbeing("steps") }
       Dots { }
       Info { kind: "shoe"; title: "ШАГИ"; value: w.stepsGranted == true ? stepsText : "доступ" }
-    }
+    } }
   }
 }
