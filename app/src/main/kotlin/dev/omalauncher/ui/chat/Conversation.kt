@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,17 +32,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.placeCursorAtEnd
@@ -62,9 +66,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -127,27 +129,43 @@ internal fun Conversation(
     val finding = remember(session.find) { session.find?.let(::Finding) }
     if (finding != null) Find(session, finding)
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground) { store.show(null) }
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(enabled = session.id != null, onClickLabel = stringResource(R.string.chat_details), role = Role.Button) { details = true }.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                    BasicText(session.title.ifEmpty { stringResource(R.string.chat_new) }, style = Sans.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val offline = store.net.absent && !session.busyElsewhere
-                    val full = if (session.context100 >= 0) " · " + stringResource(R.string.chat_context_short, session.context100) else ""
-                    BasicText(
-                        if (session.busyElsewhere) stringResource(R.string.chat_elsewhere) else if (offline) stringResource(R.string.chat_net_none) else folderName(session.cwd) + full,
-                        style = Sans.copy(fontSize = 13.sp, lineHeight = 17.sp, color = if (session.busyElsewhere) Tone.working else if (offline) Tone.waiting else Faint),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+        val ask = session.asks.firstOrNull()
+        Over(
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
+            head = {
+                Heading(
+                    Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)).padding(horizontal = 8.dp, vertical = 4.dp),
+                    before = { RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground) { store.show(null) } },
+                    title = {
+                        Column(
+                            Modifier.clip(RoundedCornerShape(16.dp)).clickable(enabled = session.id != null, onClickLabel = stringResource(R.string.chat_details), role = Role.Button) { details = true }.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            BasicText(session.title.ifEmpty { stringResource(R.string.chat_new) }, style = Sans.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val offline = store.net.absent && !session.busyElsewhere
+                            val full = if (session.context100 >= 0) " · " + stringResource(R.string.chat_context_short, session.context100) else ""
+                            BasicText(
+                                if (session.busyElsewhere) stringResource(R.string.chat_elsewhere) else if (offline) stringResource(R.string.chat_net_none) else folderName(session.cwd) + full,
+                                style = Sans.copy(fontSize = 13.sp, lineHeight = 17.sp, color = if (session.busyElsewhere) Tone.working else if (offline) Tone.waiting else Faint),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    after = {
+                        if (session.who.tellsLimits) LimitsButton(store, session) { limits = true }
+                        if (store.saved.any { it.id == session.id }) RoundButton(Mark.More, stringResource(R.string.chat_menu), Palette.foreground) { menu = true }
+                    },
+                )
+            },
+            foot = {
+                Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime).only(WindowInsetsSides.Bottom))) {
+                    if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, writing, { writing = it }, onOptions = { options = it }, onAttach = { attaching = true }, onContext = { context = true }, onReady = { ready = it }, onTask = onTask)
                 }
-                if (session.who.tellsLimits) LimitsButton(store, session) { limits = true }
-                if (store.saved.any { it.id == session.id }) RoundButton(Mark.More, stringResource(R.string.chat_menu), Palette.foreground) { menu = true }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth().steady(writing && session.asks.isEmpty())) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }, onOther = { other = it }) } }
-            val ask = session.asks.firstOrNull()
-            if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, writing, { writing = it }, onOptions = { options = it }, onAttach = { attaching = true }, onContext = { context = true }, onReady = { ready = it }, onTask = onTask)
-        }
+            },
+            whole = writing && ask == null,
+        ) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }, onOther = { other = it }) } }
         task?.let { TaskSheet(store, session, it) { task = null } }
         agent?.let { AgentSheet(store, session, it, { one -> agent = one }) { agent = null } }
         if (limits) Limits(store, session) { limits = false }
@@ -331,7 +349,7 @@ private fun Transcript(
             .asReversed()
     if (shown.isEmpty()) {
         if (session.loading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { BasicText(stringResource(R.string.chat_loading), style = Sans.copy(color = Faint)) }
+            Box(Modifier.fillMaxSize().padding(top = LocalRoom.current.top, bottom = LocalRoom.current.bottom), contentAlignment = Alignment.Center) { BasicText(stringResource(R.string.chat_loading), style = Sans.copy(color = Faint)) }
         } else {
             Welcome(store, session)
         }
@@ -376,18 +394,18 @@ private fun Transcript(
             repeat(30) { if (finding.y() == null) withFrameNanos {} }
             val y = finding.y()
             val box = window[0]
-            if (y != null && box != null && box.isAttached) list.scrollBy(box.positionInWindow().y + box.size.height / 2f - y)
+            if (y != null && box != null && box.isAttached) list.scrollBy(box.positionInWindow().y + list.layoutInfo.let { it.afterContentPadding + it.seen / 2f } - y)
         }
     }
     // Far in an answer that's longer than the screen is away from its end, too.
-    val away by remember { derivedStateOf { list.layoutInfo.let { info -> info.visibleItemsInfo.firstOrNull()?.let { it.index > 1 || -it.offset > info.viewportSize.height / 2 } == true } } }
+    val away by remember { derivedStateOf { list.firstVisibleItemIndex > 1 || list.firstVisibleItemScrollOffset > list.layoutInfo.seen / 2 } }
     // An answer longer than the screen is read from its beginning, and it's the end that's shown when it comes.
     val tall by remember {
         derivedStateOf {
             val info = list.layoutInfo
             val first = info.visibleItemsInfo.firstOrNull()
             val answer = (rows.firstOrNull() as? TurnRow.One)?.answer == true
-            if (!working && answer && first?.index == 0 && list.firstVisibleItemScrollOffset < END_PX) (first.size - (info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding)).coerceAtLeast(0) else 0
+            if (!working && answer && first?.index == 0 && list.firstVisibleItemScrollOffset < END_PX) (first.size - info.seen).coerceAtLeast(0) else 0
         }
     }
     Box(Modifier.fillMaxSize().onGloballyPositioned {
@@ -395,13 +413,7 @@ private fun Transcript(
         reading.window = it
     }) {
         // From the bottom, so it stays at the newest words while they come, and where the user scrolled to otherwise.
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            state = list,
-            reverseLayout = true,
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
-        ) {
+        Rows(list) {
             if (working) item(key = WORKING) { Working(session) }
             itemsIndexed(shown, key = { _, row -> keyOf(row) }) { i, row -> Placed(reading, keyOf(row), newest = i == 0) {
                 if (row is TurnRow.Fold) {
@@ -437,23 +449,44 @@ private fun Transcript(
             if (session.hasEarlier) item(key = "earlier") { BasicText(stringResource(R.string.chat_loading_earlier), Modifier.fillMaxWidth().padding(vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, color = Faint, textAlign = TextAlign.Center)) }
         }
         if (tall > END_PX) {
-            Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Container.compositeOver(Palette.background))) {
-                RoundButton(Mark.Up, stringResource(R.string.chat_to_start), Palette.foreground) {
-                    reading.follows = false
-                    scope.launch { list.scrollToItem(0, tall) }
-                }
+            Jump(Mark.Up, stringResource(R.string.chat_to_start)) {
+                reading.follows = false
+                scope.launch { list.scrollToItem(0, tall) }
             }
         }
         if (away) {
-            Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Container.compositeOver(Palette.background))) {
-                RoundButton(Mark.Down, stringResource(R.string.chat_to_end), Palette.foreground) {
-                    reading.follows = true
-                    scope.launch { list.scrollToItem(0) }
-                }
+            Jump(Mark.Down, stringResource(R.string.chat_to_end)) {
+                reading.follows = true
+                scope.launch { list.scrollToItem(0) }
             }
         }
     }
 }
+
+/** Where it's laid is read here: the talk above isn't made again as the keyboard comes. */
+@Composable
+private fun Rows(
+    list: LazyListState,
+    content: LazyListScope.() -> Unit,
+) {
+    val room = LocalRoom.current
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        state = list,
+        reverseLayout = true,
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = room.top + FADE, bottom = room.bottom + 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
+        content = content,
+    )
+}
+
+/** To the talk's other end, over the field. */
+@Composable
+private fun BoxScope.Jump(
+    mark: Mark,
+    about: String,
+    onClick: () -> Unit,
+) = Box(Modifier.align(Alignment.BottomCenter).padding(bottom = LocalRoom.current.bottom + 8.dp).raised(22.dp)) { RoundButton(mark, about, Palette.foreground, size = 44, glyph = 18, onClick = onClick) }
 
 private const val WORKING = "working"
 
@@ -507,7 +540,7 @@ private fun Welcome(
     store: ChatStore,
     session: ChatSession,
 ) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = LocalRoom.current.top + FADE, bottom = LocalRoom.current.bottom + FADE), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         val topic = session.topic
         // Installed just now, too.
         LaunchedEffect(store.there) { store.withWhoIsThere(session) }

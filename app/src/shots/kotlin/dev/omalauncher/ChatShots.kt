@@ -233,6 +233,7 @@ open class ChatShots {
             "markdown" to ::markdown,
             "steps" to ::steps,
             "workLines" to ::workLines,
+            "overTalk" to ::overTalk,
             "code" to ::code,
             "manyChanges" to ::manyChanges,
             "pictures" to ::pictures,
@@ -2668,6 +2669,56 @@ open class ChatShots {
             screen.picture("245-work-lines-big-open")
         }
         org.robolectric.RuntimeEnvironment.setFontScale(1f)
+    }
+
+    /** The talk goes on under its heading and the field, and all that's over it is still read. */
+    private fun overTalk() {
+        val s = opened()
+
+        fun answer() {
+            s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"$WORK","permissionMode":"auto"}"""))
+            stream(s, """{"type":"message_start"}""")
+            stream(s, """{"type":"content_block_start","content_block":{"type":"text"}}""")
+        }
+        answer()
+        for (n in 1..14) stream(s, JSONObject().put("type", "content_block_delta").put("delta", JSONObject().put("type", "text_delta").put("text", "Часть $n: виджет берёт погоду раз в час и хранит последнюю, поэтому без интернета на экране остаётся прежняя, а не пустая плитка.\n\n")).toString())
+        s.read(JSONObject().put("type", "result").put("result", "Готово"))
+
+        fun both(
+            name: String,
+            keyboard: Int = 0,
+            by: Float = 700f,
+        ) = LiveScreen(context, out).use { screen ->
+            screen.show(keyboard) { App() }
+            screen.shows("Часть 14")
+            assertTrue("the last words are over the field", screen.y("Часть 14") < screen.y("Сообщение"))
+            screen.picture("$name-end")
+            screen.scroll(by)
+            screen.shows("К последнему")
+            screen.picture("$name-middle")
+            assertEquals(emptyList<String>(), screen.nameless())
+        }
+        both("250-over")
+        both("251-over-keyboard", keyboard = 290)
+        Palette.apply(LIGHT)
+        both("252-over-light")
+        store.keepReady(null, ChatReady("Проверь на узкой плитке", true))
+        store.keepReady(null, ChatReady("Собери сводку по почте и задачам", false))
+        s.suggested = "Сделай и для узкой плитки"
+        both("253-over-light-ready")
+        Palette.apply(DARK)
+        both("254-over-ready")
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        both("255-over-big")
+        org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        answer()
+        s.read(JSONObject("""{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"c1x","description":"Собрать версию для телефона"}]}"""))
+        s.draft.edit { replace(0, length, "И для светлой темы") }
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.scroll(700f)
+            screen.picture("256-over-busy")
+        }
     }
 
     /** What tools were given and gave is for people to read. */

@@ -7,7 +7,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -148,7 +146,7 @@ internal fun Another(
             session.plan == null && session.held.isEmpty() && !session.busy && !session.busyElsewhere && !session.loading && !session.draft.text.startsWith("/")
     val cold = remember(session, session.items.size, fits) { fits && session.items.lastSaid().let { it > 0 && System.currentTimeMillis() - it > COLD_MS } }
     AnimatedVisibility(fits && cold, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().raised().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             BasicText(stringResource(R.string.chat_another), Modifier.weight(1f).padding(vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp))
             Words(stringResource(R.string.chat_another_go)) { store.writeAnew(session) }
             RoundButton(Mark.Close, stringResource(R.string.chat_another_close), Faint, glyph = 14) { store.stay(session) }
@@ -174,7 +172,7 @@ internal fun NearlyFull(
 ) {
     if (session.context100 < FULL || session.id == null || session.busy || session.busyElsewhere || session.loading || session.editing != null) return
     Row(
-        Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onContext).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.raised().clickable(role = Role.Button, onClick = onContext).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

@@ -36,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -78,18 +77,6 @@ internal const val LINES = 7
 
 /** From so many on, the field can take the whole screen. */
 internal const val MANY_LINES = 5
-
-/** While the field has all the room, the talk above it stays as it was laid out, and is where it was afterwards. */
-@Composable
-internal fun Modifier.steady(held: Boolean): Modifier {
-    val kept = remember { IntArray(1) }
-    return clipToBounds().layout { it, limits ->
-        if (!held) kept[0] = limits.maxHeight
-        val height = if (held && kept[0] > 0) kept[0] else limits.maxHeight
-        val drawn = it.measure(limits.copy(minHeight = if (held) height else limits.minHeight, maxHeight = height))
-        layout(drawn.width, if (held) limits.maxHeight else drawn.height) { drawn.place(0, 0) }
-    }
-}
 
 /** Those there is room for, the last of them cut short if need be; the first one always. */
 @Composable
@@ -346,7 +333,7 @@ internal object Picked {
 internal fun Offers(
     modifier: Modifier,
     content: @Composable () -> Unit,
-) = Column(modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(20.dp)).background(Container).verticalScroll(rememberScrollState()).padding(6.dp)) { content() }
+) = Column(modifier.fillMaxWidth().heightIn(max = 260.dp).raised().verticalScroll(rememberScrollState()).padding(6.dp)) { content() }
 
 @Composable
 internal fun Offer(

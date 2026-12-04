@@ -178,9 +178,7 @@ internal fun Composer(
     val large = LocalDensity.current.fontScale > 1.5f
     Column(Modifier.fillMaxWidth().then(if (whole) Modifier.fillMaxHeight() else Modifier).padding(start = 12.dp, end = 12.dp, bottom = 10.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!whole && (session.tasks.isNotEmpty() || session.queued.isNotEmpty())) {
-            // What's in the background is only a line of small text; a card is for what waits to be read.
-            val card = session.queued.isNotEmpty()
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (card) Container else Color.Transparent).heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(vertical = if (card) 4.dp else 0.dp)) {
+            Column(Modifier.fillMaxWidth().raised().heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                 Tasks(session, onTask)
                 for (message in session.queued.toList()) Queued(session, message)
             }
@@ -195,8 +193,8 @@ internal fun Composer(
         if (idle) NearlyFull(session, onContext)
         if (!whole && !speech.listening) Another(store, session, empty)
         ReadyRow(store, session, idle, onReady)
-        speech.error?.let { BasicText(it.replaceFirstChar(Char::uppercase), Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Tone.bad)) }
-        Column((if (whole) Modifier.weight(1f) else Modifier).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Container).padding(6.dp)) {
+        speech.error?.let { BasicText(it.replaceFirstChar(Char::uppercase), Modifier.raised().semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp, vertical = 10.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Tone.bad)) }
+        Column((if (whole) Modifier.weight(1f) else Modifier).fillMaxWidth().raised(28.dp).padding(8.dp)) {
             var lines by remember { mutableIntStateOf(1) }
             val growing = whole || lines >= MANY_LINES
             // Its button has room of its own under it.
@@ -247,10 +245,10 @@ internal fun Composer(
                             if (!large) BasicText(since(began), Modifier.clearAndSetSemantics {}, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 1)
                         }
                     }
-                    RoundButton(Mark.Check, stringResource(R.string.chat_dictate_done), if (finishing) Faint else Palette.foreground, background = Container, enabled = !finishing, onClick = finish)
+                    RoundButton(Mark.Check, stringResource(R.string.chat_dictate_done), if (finishing) Faint else Palette.foreground, background = Container, enabled = !finishing, size = BUTTON, glyph = 18, onClick = finish)
                     Spacer(Modifier.size(6.dp))
                     val ready = !sends && session.copying.isEmpty() && (!empty || speech.text.isNotBlank())
-                    RoundButton(Mark.Send, stringResource(R.string.chat_send), if (ready) Palette.background else Faint, background = if (ready) Palette.accent else Container, enabled = ready) {
+                    RoundButton(Mark.Send, stringResource(R.string.chat_send), if (ready) Palette.background else Faint, background = if (ready) Palette.accent else Container, enabled = ready, size = BUTTON, glyph = 18) {
                         // With what's said last, too.
                         sends = true
                         finish()
@@ -260,27 +258,26 @@ internal fun Composer(
             }
             val options: @Composable (Modifier) -> Unit = {
                 Fitting(it) {
-                    Option(stringResource(session.mode.label), stringResource(R.string.chat_options_mode), if (session.mode == ChatMode.Plan) Tone.thought else Faint) { onOptions(OptionsOf.Mode) }
-                    Option(store.modelName(session.model, session.who), stringResource(R.string.chat_options_model), Faint) { onOptions(OptionsOf.Model) }
+                    Option(stringResource(session.mode.label), stringResource(R.string.chat_options_mode), if (session.mode == ChatMode.Plan) Tone.thought else Palette.foreground) { onOptions(OptionsOf.Mode) }
+                    Option(store.modelName(session.model, session.who), stringResource(R.string.chat_options_model), Palette.foreground) { onOptions(OptionsOf.Model) }
                 }
             }
             // In big letters they need a line of their own.
-            if (large) options(Modifier.fillMaxWidth().padding(horizontal = 4.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(Mark.Plus, stringResource(R.string.chat_attach), Palette.foreground) { onAttach() }
+            if (large) options(Modifier.fillMaxWidth().padding(bottom = 8.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RoundButton(Mark.Plus, stringResource(R.string.chat_attach), Palette.foreground, background = Container, size = BUTTON, glyph = 18) { onAttach() }
                 if (large) Spacer(Modifier.weight(1f)) else options(Modifier.weight(1f))
                 if (speech.available) {
-                    RoundButton(Mark.Mic, stringResource(R.string.chat_dictate), Palette.foreground) {
+                    RoundButton(Mark.Mic, stringResource(R.string.chat_dictate), Palette.foreground, background = Container, size = BUTTON, glyph = 18) {
                         if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) hear() else askMic()
                     }
                 }
                 if (session.busy) {
-                    RoundButton(Mark.Stop, stringResource(R.string.chat_stop), if (session.stopping) Faint else Palette.foreground, background = Container) { session.stop() }
+                    RoundButton(Mark.Stop, stringResource(R.string.chat_stop), if (session.stopping) Faint else Palette.foreground, background = Container, size = BUTTON, glyph = 18) { session.stop() }
                 }
                 if (!session.busy || !empty) {
-                    Spacer(Modifier.size(6.dp))
                     val ready = session.sends
-                    RoundButton(Mark.Send, stringResource(R.string.chat_send), if (ready) Palette.background else Faint, background = if (ready) Palette.accent else Container, enabled = ready) { send() }
+                    RoundButton(Mark.Send, stringResource(R.string.chat_send), if (ready) Palette.background else Faint, background = if (ready) Palette.accent else Container, enabled = ready, size = BUTTON, glyph = 18) { send() }
                 }
             }
         }
@@ -289,13 +286,16 @@ internal fun Composer(
 
 private const val KEEP_MS = 800L
 
+/** Compose takes touches for it from 48 dp around. */
+private const val BUTTON = 40
+
 @Composable
 private fun Option(
     text: String,
     about: String,
     color: Color,
     onClick: () -> Unit,
-) = Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = "$about: $text" }.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+) = Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(20.dp)).background(Container).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = "$about: $text" }.heightIn(min = BUTTON.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
     BasicText(text, Modifier.clearAndSetSemantics {}, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = color), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
@@ -425,7 +425,7 @@ private fun Commands(
 /** A message written anew: what follows it goes. */
 @Composable
 private fun Editing(session: ChatSession) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(top = 4.dp, bottom = 4.dp)) {
+    Column(Modifier.fillMaxWidth().raised().padding(top = 4.dp, bottom = 4.dp)) {
         Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
                 BasicText(stringResource(R.string.chat_editing), style = Sans.copy(fontSize = 12.sp, lineHeight = 17.sp, color = Palette.accent))

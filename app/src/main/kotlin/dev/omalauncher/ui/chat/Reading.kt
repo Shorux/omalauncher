@@ -2,6 +2,7 @@ package dev.omalauncher.ui.chat
 
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,7 +59,7 @@ internal class Reading(
     ) {
         val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return
         // At the very bottom there'd be nothing of them to see.
-        val from = if (by > 0) maxOf(row.offset, list.layoutInfo.viewportSize.height / 8) else row.offset
+        val from = if (by > 0) maxOf(row.offset, list.layoutInfo.seen / 8) else row.offset
         list.requestScrollToItem((row.index + by).coerceAtLeast(0), -from)
     }
 
@@ -75,8 +76,8 @@ internal class Reading(
     suspend fun show(opened: LayoutCoordinates) {
         val box = window?.takeIf { it.isAttached } ?: return
         if (!opened.isAttached) return
-        val seen = box.positionInWindow().y + box.size.height - opened.positionInWindow().y
-        val wanted = minOf(opened.size.height.toFloat(), box.size.height * 0.4f)
+        val seen = box.positionInWindow().y + box.size.height - list.layoutInfo.beforeContentPadding - opened.positionInWindow().y
+        val wanted = minOf(opened.size.height.toFloat(), list.layoutInfo.seen * 0.4f)
         if (seen < wanted) list.animateScrollBy(seen - wanted)
     }
 
@@ -100,6 +101,9 @@ internal class Reading(
         const val OPENS_FRAMES = 30
     }
 }
+
+/** As high as what isn't under the heading and the field. */
+internal val LazyListLayoutInfo.seen get() = (viewportSize.height - beforeContentPadding - afterContentPadding).coerceAtLeast(0)
 
 internal val LocalReading = staticCompositionLocalOf<Reading?> { null }
 

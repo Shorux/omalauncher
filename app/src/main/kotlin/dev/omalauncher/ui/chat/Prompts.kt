@@ -60,9 +60,8 @@ internal fun Card(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(12.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(Container)
+            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp)
+            .raised(28.dp)
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     var early = false
