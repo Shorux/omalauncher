@@ -66,6 +66,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.omalauncher.chat.ChatQueued
 import dev.omalauncher.chat.ChatReader
 import dev.omalauncher.chat.ChatSession
+import dev.omalauncher.chat.ChatConnector.Does
 import dev.omalauncher.chat.ChatLink
 import dev.omalauncher.chat.ChatNet
 import dev.omalauncher.chat.ChatStore
@@ -3422,7 +3423,9 @@ open class ChatShots {
             assertEquals(ChatLink.State.Failed, state("MacroDroid"))
             assertEquals("and one that had said nothing of itself", 3, links.all.first { it.title == "Google Calendar" }.does.size)
             assertFalse("keys aren't kept", context.getSharedPreferences("chat", Context.MODE_PRIVATE).all.values.any { "secret-key" in it.toString() })
-            screen.shows("Ищет, смотрит, создаёт, меняет, отправляет, удаляет")
+            screen.pass()
+            screen.shows("Смотрит, меняет, отправляет")
+            assertEquals("what isn't known isn't harmless", setOf(Does.Look, Does.Edit), links.all.first { it.title == "Railway" }.does)
             screen.picture("192-links")
             assertEquals(emptyList<String>(), screen.nameless())
             // Signing in, by way of the browser.
@@ -3438,8 +3441,9 @@ open class ChatShots {
             screen.back()
             // Off for all chats.
             screen.press("Gmail")
+            screen.shows("Создаёт, меняет, отправляет, удаляет")
             screen.picture("194-link")
-            screen.press("Включено")
+            screen.press("Использовать")
             until("turned off") { screen.pass(1); store.claudeHas.refused() == setOf("claude.ai Gmail") }
             assertEquals(ChatLink.State.Off, state("Gmail"))
             assertEquals("what's there stays", "dark", JSONObject(settings.readText()).getString("theme"))
@@ -3449,7 +3453,7 @@ open class ChatShots {
             until("looked again") { !links.looking && links.ready }
             assertEquals("still there to be turned on", ChatLink.State.Off, state("Gmail"))
             screen.pass()
-            screen.press("Включено")
+            screen.press("Использовать")
             until("turned on") { screen.pass(1); state("Gmail") == ChatLink.State.On && !links.looking }
             assertEquals(emptySet<String>(), store.claudeHas.refused())
             screen.back()

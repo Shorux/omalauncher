@@ -60,7 +60,8 @@ data class ChatLink(
             val does =
                 (0 until (tools?.length() ?: 0)).mapNotNullTo(sortedSetOf<ChatConnector.Does>()) {
                     val tool = tools!!.optJSONObject(it) ?: return@mapNotNullTo null
-                    ChatConnector.doesOf(tool.optString("name")) ?: if (tool.optJSONObject("annotations")?.optBoolean("readOnly") == true) ChatConnector.Does.Look else null
+                    // One that can't be told by its name isn't to pass for harmless.
+                    ChatConnector.doesOf(tool.optString("name")) ?: if (tool.optJSONObject("annotations")?.optBoolean("readOnly") == true) ChatConnector.Does.Look else ChatConnector.Does.Edit
                 }
             return ChatLink(name, stateOf(server.optString("status")), from, address, does)
         }

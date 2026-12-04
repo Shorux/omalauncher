@@ -117,7 +117,7 @@ private fun LinkRow(
     Column(Modifier.weight(1f)) {
         BasicText(link.title, style = Sans.copy(color = if (link.isOn) Palette.foreground else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
         // What's as it should be has no color: those that need a look are to be seen.
-        if (link.state == ChatLink.State.On && link.does.isNotEmpty()) BasicText(does(link.does), style = Small, maxLines = 1, overflow = TextOverflow.Ellipsis) else LinkState(link.state)
+        if (link.state == ChatLink.State.On && link.does.isNotEmpty()) BasicText(inShort(link.does), style = Small, maxLines = 1, overflow = TextOverflow.Ellipsis) else LinkState(link.state)
     }
 }
 
@@ -143,6 +143,13 @@ private fun LinkState(state: ChatLink.State) {
 private fun does(of: Collection<Does>): String {
     val words = SHOWN.filter { it.first in of }.map { stringResource(it.second) }
     return words.joinToString(", ").replaceFirstChar { it.uppercase() }
+}
+
+/** What matters of it, on one line. */
+@Composable
+private fun inShort(of: Set<Does>): String {
+    val some = of.mapTo(HashSet()) { if (it == Does.Find || it == Does.Look) Does.Look else if (it == Does.Send) it else Does.Edit }
+    return if (some == setOf(Does.Look)) stringResource(R.string.chat_link_only_looks) else does(some)
 }
 
 private val READS = listOf(Does.Find to R.string.chat_link_finds, Does.Look to R.string.chat_link_looks)
@@ -318,7 +325,7 @@ private fun ByAddress(
         Field(url, "https://mcp.example.com/mcp", field, lines = 1, plain = true)
         Field(key, stringResource(R.string.chat_link_key), field, lines = 1, plain = true)
     }
-    Meaning(stringResource(R.string.chat_link_trust))
+    Box(Modifier.padding(top = 10.dp)) { Meaning(stringResource(R.string.chat_link_trust)) }
     wrong?.let { BasicText(stringResource(R.string.chat_link_not_added, it), Modifier.padding(horizontal = 14.dp, vertical = 4.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Tone.bad)) }
     Pills(Modifier.padding(top = 10.dp)) {
         Pill(stringResource(R.string.chat_cancel), onClick = onDismiss)

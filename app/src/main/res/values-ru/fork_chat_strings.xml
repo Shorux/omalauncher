@@ -613,6 +613,7 @@
     <string name="chat_link_login">Нужно войти</string>
     <string name="chat_link_failed">Не отвечает</string>
     <string name="chat_link_off">Выключено</string>
+    <string name="chat_link_only_looks">Только смотрит</string>
     <string name="chat_link_finds">ищет</string>
     <string name="chat_link_looks">смотрит</string>
     <string name="chat_link_creates">создаёт</string>
@@ -626,7 +627,7 @@
     <string name="chat_link_failed_about">Сервис не ответил. Чаще всего дело в связи.</string>
     <string name="chat_link_failed_program">Программа на телефоне не запустилась или не ответила.</string>
     <string name="chat_link_again">Подключить заново</string>
-    <string name="chat_link_use">Включено</string>
+    <string name="chat_link_use">Использовать</string>
     <string name="chat_link_use_about">Во всех чатах с Claude на этом телефоне</string>
     <string name="chat_link_manage">Управлять на claude.ai</string>
     <string name="chat_link_manage_about">Доступ, другой аккаунт, отключить совсем</string>
@@ -638,7 +639,7 @@
     <string name="chat_link_catalog">Из каталога Claude</string>
     <string name="chat_link_catalog_about">Откроется claude.ai. Появится и в приложении Claude</string>
     <string name="chat_link_address">По адресу</string>
-    <string name="chat_link_address_about">Если сервис дал адрес MCP. Только на этом телефоне</string>
+    <string name="chat_link_address_about">Если сервис дал адрес MCP</string>
     <string name="chat_link_key">Ключ, если сервис его дал</string>
     <string name="chat_link_trust">Добавляй только то, чему доверяешь: Claude будет читать всё, что ответит сервис.</string>
     <string name="chat_link_add">Добавить</string>
