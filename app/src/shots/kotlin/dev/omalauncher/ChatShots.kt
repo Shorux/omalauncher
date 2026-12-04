@@ -10,6 +10,7 @@ import dev.omalauncher.widgets.newOwlCommand
 import dev.omalauncher.widgets.WidgetSpec
 import dev.omalauncher.chat.ChatTrouble
 import dev.omalauncher.chat.ChatMode
+import dev.omalauncher.chat.ChatTopic
 import dev.omalauncher.chat.ChatWho
 import dev.omalauncher.chat.picked
 import dev.omalauncher.chat.labels
