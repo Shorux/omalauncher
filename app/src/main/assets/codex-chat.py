@@ -420,7 +420,7 @@ class Chat:
         self.waits = []  # said, and not read yet
         self.turn = None
         self.working = False  # from the first words to the result
-        self.steered = {}
+        self.steered = {}  # on its way to it
         self.stopping = None
         self.compacting = False
         self.items = {}
@@ -616,7 +616,7 @@ class Chat:
         if not self.waits:
             return self.over()
         id_, text = self.waits.pop(0)
-        self.steered[id_] = text
+        self.steered[id_] = (id_, text)
         model = self.model_now()
         asked = {
             "threadId": self.thread,
@@ -660,11 +660,11 @@ class Chat:
             return
         while self.waits and self.waits[0][1].strip() != "/compact":
             id_, text = self.waits.pop(0)
-            self.steered[id_] = text
+            one = self.steered[id_] = (id_, text)
 
-            def steered(r, e, one=(id_, text)):
-                # The turn was over by then: it goes with the next one.
-                if e and one[0] in self.steered:
+            def steered(r, e, one=one):
+                # The turn was over by then: it goes with the next one, if it hasn't gone with that yet.
+                if e and self.steered.get(one[0]) is one:
                     self.not_read()
                     if self.waits and not self.working:
                         self.begin()
@@ -673,7 +673,7 @@ class Chat:
 
     def not_read(self):
         """Said while it worked, too late for that: it's still to be read, before what was said after it."""
-        self.waits = [(id_, text) for id_, text in self.steered.items() if not (id_ in self.hidden and text.startswith(NO))] + self.waits
+        self.waits = [(id_, text) for id_, text in self.steered.values() if not (id_ in self.hidden and text.startswith(NO))] + self.waits
         self.steered.clear()
 
     def open(self):
@@ -951,9 +951,9 @@ class Chat:
 
     def read_by_codex(self, item):
         id_ = item.get("clientId")
-        text = self.steered.pop(id_, None)
-        if text is None:
+        if id_ not in self.steered:
             return
+        _, text = self.steered.pop(id_)
         if id_ in self.hidden:
             return self.hidden.discard(id_)
         content = {"role": "user", "content": text}

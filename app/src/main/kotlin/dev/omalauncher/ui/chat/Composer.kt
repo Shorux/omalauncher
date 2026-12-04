@@ -460,7 +460,7 @@ internal fun Options(
     var other by remember { mutableStateOf(false) }
     val begun = session.id != null || session.items.isNotEmpty()
     if (store.hasCodex || session.who != ChatWho.Claude) {
-        FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (who in ChatWho.entries) Chip(who.title, (if (other) session.who.other else session.who) == who) { if (begun) other = who != session.who else session.chooseWho(who) }
         }
     }

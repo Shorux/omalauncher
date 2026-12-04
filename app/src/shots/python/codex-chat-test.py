@@ -115,6 +115,9 @@ is_(s.until()[-1]["result"], "Answer to no, and: call it y")
 s.respond = lambda r: {"behavior": "allow", "updatedInput": r["input"]}
 s.asked.clear()
 
+s.request(subtype="get_usage")
+is_(sum("call it y" in p["input"][0]["text"] for p in calls("turn/start")), 1)
+
 # Just "no" is nothing to go on with once it's done.
 turns = len(calls("turn/start"))
 s.respond = lambda r: {"behavior": "deny", "message": "The user said no to this. Say what you'd do."}
