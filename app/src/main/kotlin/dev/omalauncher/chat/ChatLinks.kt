@@ -279,9 +279,11 @@ class ChatLinks internal constructor(
         val missing = all.filter { old -> old.from == ChatLink.From.Account && links.none { it.name == old.name } }
         val unread = missing.isNotEmpty() && links.none { it.from == ChatLink.From.Account && it.isOn }
         if (unread && (tries > 0 || absent())) links = links + missing.map { it.copy(state = if (tries > 0) ChatLink.State.Connecting else ChatLink.State.Failed) }
+        // It's connected, and then didn't say in time what it can do.
+        val bare = (0 until servers.length()).mapNotNull { servers.optJSONObject(it) }.filter { it.optString("status") == "connected" && (it.optJSONArray("tools")?.length() ?: 0) == 0 }.mapTo(HashSet()) { it.optString("name") }
         // A slow net is the usual reason: once more, before the user has to.
         for (link in links) {
-            if (link.state != ChatLink.State.Failed || link in missing || !again.add(link.name)) continue
+            if (!link.isOn || link.state != ChatLink.State.Failed && link.name !in bare || missing.any { it.name == link.name } || !again.add(link.name)) continue
             links = links.map { if (it.name == link.name) it.copy(state = ChatLink.State.Connecting) else it }
             connecting += link.name
             ask("mcp_reconnect", "serverName" to link.name) { connecting -= link.name }

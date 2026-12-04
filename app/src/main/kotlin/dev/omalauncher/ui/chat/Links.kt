@@ -121,7 +121,7 @@ private fun LinkRow(
     }
 }
 
-private val Small get() = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint)
+private val Small @Composable get() = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint)
 
 @Composable
 private fun LinkState(state: ChatLink.State) {

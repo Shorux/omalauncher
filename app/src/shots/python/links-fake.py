@@ -74,7 +74,8 @@ for line in sys.stdin:
     r, answer = d["request"], {}
     name = r.get("serverName")
     if r["subtype"] == "mcp_status":
-        answer["mcpServers"] = [dict(one, name=n, status=state(n, one)) for n, one in servers().items() if n not in denied]
+        # One of them says what it can do only when it's connected anew.
+        answer["mcpServers"] = [dict(one, name=n, status=state(n, one), tools=[] if one.get("late") and n not in again else one["tools"]) for n, one in servers().items() if n not in denied]
         slow -= 1
     elif r["subtype"] == "mcp_reconnect":
         note("reconnect", name)

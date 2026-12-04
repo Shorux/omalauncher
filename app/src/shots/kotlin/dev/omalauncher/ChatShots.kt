@@ -3391,7 +3391,7 @@ open class ChatShots {
         File(claude, "links.json").writeText(
             JSONObject()
                 .put("claude.ai Gmail", server("connected", "https://gmail.example.com/mcp/v1", "search_threads", "get_message", "create_draft", "update_label", "send_message", "trash_thread"))
-                .put("claude.ai Google Calendar", server("connected", "https://calendar.example.com/mcp", "list_events", "create_event", "delete_event"))
+                .put("claude.ai Google Calendar", server("connected", "https://calendar.example.com/mcp", "list_events", "create_event", "delete_event").put("late", true))
                 .put("claude.ai Notion", server("needs-auth", "https://mcp.notion.com/mcp"))
                 .put("claude.ai Railway", server("slow", "https://mcp.railway.com", "list-projects", "deploy"))
                 .put("claude.ai MacroDroid", server("failed", "https://remote.macrodroid.com/mcp"))
@@ -3420,6 +3420,7 @@ open class ChatShots {
             assertEquals(listOf("Gmail", "Google Calendar", "MacroDroid", "Notion", "Railway", "Telegram"), links.all.map { it.title })
             assertEquals("a slow one was connected anew by itself", ChatLink.State.On, state("Railway"))
             assertEquals(ChatLink.State.Failed, state("MacroDroid"))
+            assertEquals("and one that had said nothing of itself", 3, links.all.first { it.title == "Google Calendar" }.does.size)
             assertFalse("keys aren't kept", context.getSharedPreferences("chat", Context.MODE_PRIVATE).all.values.any { "secret-key" in it.toString() })
             screen.shows("Ищет, смотрит, создаёт, меняет, отправляет, удаляет")
             screen.picture("192-links")
