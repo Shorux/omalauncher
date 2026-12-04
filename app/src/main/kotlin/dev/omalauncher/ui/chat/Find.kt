@@ -20,6 +20,7 @@ import dev.omalauncher.R
 import dev.omalauncher.chat.ChatFind
 import dev.omalauncher.chat.ChatItem
 import dev.omalauncher.chat.ChatPlan
+import dev.omalauncher.chat.ChatQuote
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.ui.Palette
 import kotlinx.coroutines.Dispatchers
@@ -153,20 +154,39 @@ internal fun Find(
     LaunchedEffect(finding, session.items.size, session.hasEarlier, session.loading) {
         if (finding.at != null) return@LaunchedEffect
         val what = finding.what
-        val items = session.items.toList().let { all -> if (what.before == null) all else all.takeWhile { it.key != what.before } }.filter { what.own == null || (it is ChatItem.User) == what.own }
-        finding.at = withContext(Dispatchers.Default) { find(items, finding.words, finding.texts) }.firstOrNull()
+        val quote = what.quote
+        val items = session.items.toList().let { all -> if (what.before == null) all else all.takeWhile { it.key != what.before } }.filter { quote == null || (it is ChatItem.User) == quote.own }
+        val places = withContext(Dispatchers.Default) { find(items, finding.words, finding.texts) }
+        // The same words elsewhere are only for when it isn't there.
+        finding.at = if (quote == null) places.firstOrNull() else placeOf(quote, items, places, finding.texts)
         if (finding.at != null) return@LaunchedEffect
         if (session.hasEarlier) return@LaunchedEffect session.loadAll()
         if (session.loading) return@LaunchedEffect
+        finding.at = places.firstOrNull()
+        if (finding.at != null) return@LaunchedEffect
         session.find = null
         // Of a quote one knows that it was there.
-        if (what.own != null) Toast.makeText(context, R.string.chat_quote_gone, Toast.LENGTH_SHORT).show()
+        if (quote != null) Toast.makeText(context, R.string.chat_quote_gone, Toast.LENGTH_SHORT).show()
     }
     LaunchedEffect(finding.at) {
         if (finding.at == null) return@LaunchedEffect
         delay(MARKED_MS)
         session.find = null
     }
+}
+
+/** Of the [places] with its words, the one a quote is from: by what's around it there, or by its time. */
+internal fun placeOf(
+    quote: ChatQuote,
+    items: List<ChatItem>,
+    places: List<FoundAt>,
+    texts: Map<Long, Pair<ChatItem, List<String>>>,
+): FoundAt? {
+    val near = quote.near
+    if (near.isNotEmpty()) return places.firstOrNull { near in texts[it.key]?.second?.getOrNull(it.block).orEmpty() } ?: places.firstOrNull { at -> texts[at.key]?.second.orEmpty().any { near in it } }
+    if (quote.from.isEmpty()) return places.firstOrNull()
+    val then = items.filter { quote.from == ChatQuote.time((it as? ChatItem.User)?.at ?: (it as? ChatItem.Reply)?.at ?: 0) }.mapTo(HashSet()) { it.key }
+    return places.firstOrNull { it.key in then }
 }
 
 private const val MARKED_MS = 8_000L

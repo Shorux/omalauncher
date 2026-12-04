@@ -39,6 +39,7 @@ import dev.omalauncher.chat.LineDiff
 import dev.omalauncher.chat.FileChange
 import dev.omalauncher.ui.chat.chosenWords
 import dev.omalauncher.ui.chat.find
+import dev.omalauncher.ui.chat.placeOf
 import dev.omalauncher.ui.chat.quoteOf
 import dev.omalauncher.ui.chat.Details
 import dev.omalauncher.ui.chat.Limits
@@ -919,17 +920,43 @@ open class ChatShots {
         assertEquals(part.before("/root/a.txt посмотри"), ChatQuote.said(part, "/root/a.txt посмотри"))
         assertEquals("Вступление\n- раз\n- два\n3. три", chosenWords(listOf("Вступление", "•", "раз", "•", "два", "", "3.", "три")))
 
+        // Where it's from goes with it, and comes back out of it.
+        val at = java.util.Calendar.getInstance().apply { set(2026, 11, 4, 12, 20, 0) }.timeInMillis
+        val around = "Что проверить:\n\n1. Готово.\n2. Не готово."
+        val placed = ChatQuote.of("Готово.", own = false, part = true, at = at, around = around)!!
+        assertEquals(
+            "В ответ на слова из твоего сообщения:\n> Готово.\nСообщение от 04.12.2026, 12:20, это место в нём:\n| Что проверить:\n|\n| 1. Готово.\n| 2. Не готово.\n\nТочно?",
+            placed.before("Точно?"),
+        )
+        for (one in listOf(placed, placed.copy(from = ""), placed.copy(around = ""), placed.copy(from = "", around = ""), ChatQuote.of("Готово.", own = true, at = at)!!)) {
+            for (words in listOf("Точно?", "", "| таблица", "> своё\n\n| и ещё")) assertEquals(one to words, ChatQuote.split(one.before(words)))
+            val whole = one.before("Точно?")
+            for (n in 0 until whole.length - 8) assertFalse(whole.take(n), n > 45 && ChatThread.ownWords(whole.take(n)).isNotBlank())
+        }
+        assertEquals("", ChatQuote.of("Готово.", own = false, part = true, around = " Готово.\n")!!.around)
+
+        val list = listOf("Что проверить:", "1.", "Готово.", "2.", "Не Готово.", "Остальное я уже посмотрел на снимках, там всё ровно, и на телефоне тоже, в светлой теме и в тёмной, на узком экране и на широком.")
+        assertEquals(list.last(), placeOf(list, listOf("ровно"), list.last().indexOf("ровно")))
+        assertTrue(placeOf(list, listOf("Готово."), 3).let { "2. Не Готово." in it && "Что проверить" !in it.lines().last() })
+        assertEquals("- раз и ещё много слов, чтобы этого одного хватило: ${"слово ".repeat(20)}", placeOf(listOf("до", "•", "раз и ещё много слов, чтобы этого одного хватило: ${"слово ".repeat(20)}", "после"), listOf("раз"), 0))
+        val huge = "слово ".repeat(1000)
+        assertTrue(placeOf(listOf(huge), listOf("слово"), 3000).let { it.length in 900..902 && it.startsWith("…") && it.endsWith("…") })
+        assertEquals("мало", placeOf(listOf(huge, "мало", huge), listOf("мал"), 0))
+        assertEquals("", placeOf(listOf("а"), listOf("б"), 0))
+
         val answer = "Сделал: было 28, стало 36. Виджет уже обновился на главном экране."
         val written = "А на узкой плитке поместится?"
         val own = ChatQuote("Отлично, а температуру сделай крупнее", own = true)
         val nameless = ArrayList<String>()
         val s = opened()
-        assertEquals(ChatQuote(answer, own = false), quoteOf(s.items.last()))
+        fun ChatQuote?.bare() = this?.copy(from = "", around = "")
+        assertEquals(ChatQuote(answer, own = false), quoteOf(s.items.last()).bare())
+        assertEquals(ChatQuote.time((s.items.last() as ChatItem.Reply).at), quoteOf(s.items.last())!!.from)
         LiveScreen(context, out).use { screen ->
             screen.show(keyboard = 290) { App() }
             // The whole answer.
             screen.press("Ответить")
-            assertEquals(ChatQuote(answer, own = false), s.quote)
+            assertEquals(ChatQuote(answer, own = false), s.quote.bare())
             screen.type(written)
             screen.shows("Убрать цитату")
             nameless += screen.nameless()
@@ -941,7 +968,7 @@ open class ChatShots {
             settle { !s.busy }
             screen.pass()
             assertEquals(written, s.draft.text.toString())
-            assertEquals(ChatQuote(answer, own = false), s.quote)
+            assertEquals(ChatQuote(answer, own = false), s.quote.bare())
             screen.press("Убрать цитату")
             assertNull(s.quote)
             assertEquals(written, s.draft.text.toString())
@@ -952,14 +979,15 @@ open class ChatShots {
             assertEquals(menu.toString(), "Ответить", menu.firstOrNull())
             assertEquals("and the usual ones: $menu", 3, menu.size)
             screen.pick("Ответить")
-            assertEquals(ChatQuote("Сделал", own = false, part = true), s.quote)
+            assertEquals(ChatQuote("Сделал", own = false, part = true), s.quote.bare())
+            assertEquals(answer, s.quote!!.around)
 
             // Pulled a little it's only looked at.
             s.quote = null
             screen.pull("Отлично, а температуру", 0.1f)
             assertNull(s.quote)
             screen.pull("Отлично, а температуру", 0.4f) { screen.picture("207-quote-pull") }
-            assertEquals(own, s.quote)
+            assertEquals(own, s.quote.bare())
             screen.picture("203-quote-own")
         }
         // Kept while the chat is closed, and in the list it's the draft's own words that are seen.
@@ -968,7 +996,7 @@ open class ChatShots {
         store.open.clear()
         val again = opened()
         assertEquals(written, again.draft.text.toString())
-        assertEquals(own, again.quote)
+        assertEquals(own, again.quote.bare())
         again.rewrite("")
         assertNull(again.quote)
         store.show(null)
@@ -1010,6 +1038,16 @@ open class ChatShots {
             screen.shows("должна пропасть")
             screen.picture("206-quote-place")
         }
+        // The same words are said again later: what's around them, or their time, tells which are meant.
+        val items = quoted.items.toList()
+        val replies = items.filterIsInstance<ChatItem.Reply>()
+        val known = HashMap<Long, Pair<ChatItem, List<String>>>()
+
+        fun meant(quote: ChatQuote) = placeOf(quote, items, find(items, quote.mark, known), known)?.key
+        assertEquals(replies.last().key, meant(ChatQuote("значки", own = false, part = true)))
+        assertEquals(replies.first().key, meant(ChatQuote("значки", own = false, part = true, around = marks)))
+        assertNull(meant(ChatQuote("значки", own = false, part = true, around = "Такого здесь нет")))
+        assertEquals(replies[3].key, meant(ChatQuote("Ответ", own = false, from = ChatQuote.time(replies[3].at))))
         // Changed, it still answers the same.
         quoted.edit(last[0])
         assertEquals(last[0].quote, quoted.quote)

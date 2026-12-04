@@ -167,7 +167,7 @@ internal fun Reply(
     Column(Modifier.fillMaxWidth()) {
         val pictures = remember(words, given) { ((if ("![" in words) blocks(words).mapNotNull { (it as? Block.Picture)?.path } else emptyList()) + given.filter(::isImage)).distinct() }
         CompositionLocalProvider(LocalPictures provides pictures) {
-            Selectable({ words -> ChatQuote.of(words, own = false, part = true)?.let(onReply) }) { Markdown(if (live) remember(words) { settled(words) } else words, Sans, item.key) }
+            Selectable({ some, around -> ChatQuote.of(some, own = false, part = true, at = item.at, around = around)?.let(onReply) }) { Markdown(if (live) remember(words) { settled(words) } else words, Sans, item.key) }
             Given(given, words)
         }
         if (changes.isNotEmpty()) Changed(changes, onChanges)

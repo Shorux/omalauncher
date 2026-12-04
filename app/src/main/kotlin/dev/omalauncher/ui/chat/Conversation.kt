@@ -409,7 +409,7 @@ private fun Transcript(
                     return@Placed
                 }
                 when (val item = (row as TurnRow.One).item) {
-                    is ChatItem.User -> Pulled({ quoteOf(item)?.let(session::reply) }) { UserBubble(item, session.who, { session.find = ChatFind(it.mark, it.own, item.key) }) { onHold(item) } }
+                    is ChatItem.User -> Pulled({ quoteOf(item)?.let(session::reply) }) { UserBubble(item, session.who, { session.find = ChatFind(it.mark, it, item.key) }) { onHold(item) } }
                     is ChatItem.Reply -> {
                         val made = made(store, session, row)
                         if (shownWords(item).isNotEmpty()) Pulled({ quoteOf(item)?.let(session::reply) }) { Reply(item, row.answer, live = i == 0 && session.busy, made, row.given + createdFor(made).filter { it !in row.seen }, { onChanges(row.asked) }, session::reply) { onMore(item) } }

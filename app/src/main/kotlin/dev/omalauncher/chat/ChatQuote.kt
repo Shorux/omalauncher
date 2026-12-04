@@ -1,6 +1,9 @@
 package dev.omalauncher.chat
 
 import androidx.compose.runtime.Immutable
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Fork: what a message answers: one said before, or some words of it. It's said to Claude before the message's own words. */
 @Immutable
@@ -10,19 +13,46 @@ data class ChatQuote(
     val own: Boolean,
     /** Only these words of it are meant. */
     val part: Boolean = false,
+    /** When that was said. */
+    val from: String = "",
+    /** What's around those words: the same ones may be in many places, and Claude may have only a summary of the chat by now. */
+    val around: String = "",
 ) {
     fun before(words: String): String {
-        val said = HEADS.getValue(own to part) + "\n" + text.lines().joinToString("\n") { if (it.isEmpty()) ">" else "> $it" }
+        val place =
+            when {
+                around.isNotEmpty() -> "\n" + (if (from.isEmpty()) PLACE else "$FROM$from, $PLACE_IN") + "\n" + lined("|", around)
+                from.isNotEmpty() -> "\n$FROM$from."
+                else -> ""
+            }
+        val said = HEADS.getValue(own to part) + "\n" + lined(">", text) + place
         return if (words.isEmpty()) said else "$said\n\n$words"
     }
 
     /** By what the message it's from is found: a line of it without what isn't in its text. */
-    val mark: String get() = text.lines().map { it.replace(BULLET, "").removeSuffix("…").trim() }.maxBy { it.length }.take(80)
+    val mark: String get() = longest(text)
+
+    /** And a line of what's around it. */
+    val near: String get() = longest(around)
+
+    private fun longest(of: String) = of.lines().map { it.replace(BULLET, "").removePrefix("…").removeSuffix("…").trim() }.maxBy { it.length }.take(80)
+
+    private fun lined(
+        sign: String,
+        words: String,
+    ) = words.lines().joinToString("\n") { if (it.isEmpty()) sign else "$sign $it" }
 
     companion object {
         /** A whole message is named by how it begins: Claude has the rest. */
         private const val WHOLE = 300
         private const val PART = 3000
+
+        private const val FROM = "Сообщение от "
+        private const val PLACE = "Это место:"
+        private const val PLACE_IN = "это место в нём:"
+        private val WHERE = Regex("(?:$FROM(\\d\\d\\.\\d\\d\\.\\d{4}, \\d\\d:\\d\\d)(?:\\.|, $PLACE_IN)|$PLACE)")
+
+        fun time(at: Long): String = if (at <= 0) "" else SimpleDateFormat("dd.MM.yyyy, HH:mm", Locale.ROOT).format(Date(at))
 
         private val HEADS =
             mapOf(
@@ -39,13 +69,16 @@ data class ChatQuote(
             text: String,
             own: Boolean,
             part: Boolean = false,
+            at: Long = 0,
+            around: String = "",
         ): ChatQuote? {
             val words = text.lines().joinToString("\n") { it.trimEnd() }.replace(Regex("\n{3,}"), "\n\n").trim()
             if (words.isEmpty()) return null
             val most = if (part) PART else WHOLE
-            if (words.length <= most) return ChatQuote(words, own, part)
+            val place = around.trim().takeIf { it != words }.orEmpty()
+            if (words.length <= most) return ChatQuote(words, own, part, time(at), place)
             val cut = words.take(most)
-            return ChatQuote(cut.take(cut.indexOfLast { it.isWhitespace() }.takeIf { it > most / 2 } ?: most).trimEnd() + "…", own, part)
+            return ChatQuote(cut.take(cut.indexOfLast { it.isWhitespace() }.takeIf { it > most / 2 } ?: most).trimEnd() + "…", own, part, time(at), place)
         }
 
         /** A message's quote, and the words said to it. */
@@ -53,9 +86,16 @@ data class ChatQuote(
             val (how, head) = HEADS.entries.firstOrNull { message.startsWith(it.value + "\n>") } ?: return null to message
             val rest = message.substring(head.length + 1).lines()
             val lines = rest.takeWhile { it.startsWith(">") }
-            val quote = ChatQuote(lines.joinToString("\n") { it.removePrefix(">").removePrefix(" ") }, how.first, how.second)
-            return quote to rest.drop(lines.size).joinToString("\n").trimStart('\n')
+            val where = rest.getOrNull(lines.size)?.let(WHERE::matchEntire)
+            val after = rest.drop(lines.size + if (where == null) 0 else 1)
+            val around = if (where == null) emptyList() else after.takeWhile { it.startsWith("|") }
+            val quote = ChatQuote(plain(lines), how.first, how.second, where?.groupValues?.get(1).orEmpty(), plain(around))
+            val words = after.drop(around.size)
+            // Claude Code keeps only the beginning of a message in some places, and that can end within this.
+            return quote to if (words.firstOrNull().isNullOrEmpty()) words.joinToString("\n").trimStart('\n') else ""
         }
+
+        private fun plain(lines: List<String>) = lines.joinToString("\n") { it.drop(1).removePrefix(" ") }
 
         /** The user's words of a message, without its quote and files. */
         fun without(message: String) = split(message.substringBefore(ChatThread.FILES_MARK)).second
@@ -70,9 +110,9 @@ data class ChatQuote(
 
 internal fun ChatQuote?.with(words: String) = this?.before(words) ?: words
 
-/** What's looked for in a chat: anywhere, or in what was said before the message [before], by the user or not. */
+/** What's looked for in a chat: anywhere, or what [quote] is from, said before the message [before]. */
 class ChatFind(
     val words: String,
-    val own: Boolean? = null,
+    val quote: ChatQuote? = null,
     val before: Long? = null,
 )

@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
 import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
 import androidx.compose.foundation.text.contextmenu.modifier.filterTextContextMenuComponents
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,6 +35,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,8 +64,8 @@ import dev.omalauncher.ui.Palette
 /** Fork: answering one message, or some words of it. */
 internal fun quoteOf(item: ChatItem): ChatQuote? =
     when (item) {
-        is ChatItem.User -> ChatQuote.of(item.text.ifBlank { item.files.joinToString { shownName(it) } }, own = true)
-        is ChatItem.Reply -> ChatQuote.of(seen(shownWords(item)), own = false)
+        is ChatItem.User -> ChatQuote.of(item.text.ifBlank { item.files.joinToString { shownName(it) } }, own = true, at = item.at)
+        is ChatItem.Reply -> ChatQuote.of(seen(shownWords(item)), own = false, at = item.at)
         else -> null
     }
 
@@ -102,6 +104,52 @@ internal fun chosenWords(texts: List<String>): String {
     return out.toString()
 }
 
+/** Less than that says little of where it is. */
+private const val ENOUGH = 120
+private const val MOST = 900
+
+/** Where the words [chosen] are, of [all] that's there: their whole paragraph, and those beside it when it's short. [at]: how far into the first one they begin. */
+internal fun placeOf(
+    all: List<String>,
+    chosen: List<String>,
+    at: Int,
+): String {
+    val texts = all.filter { it.isNotEmpty() }
+    val words = chosen.filter { it.isNotEmpty() }
+    if (words.isEmpty()) return ""
+
+    fun fits(
+        i: Int,
+        here: Boolean,
+    ) = (if (here) texts[i].startsWith(words[0], at) else words[0] in texts[i]) && (1 until words.size).all { texts.getOrNull(i + it)?.startsWith(words[it]) == true }
+    val first = texts.indices.firstOrNull { fits(it, true) } ?: texts.indices.firstOrNull { fits(it, false) } ?: return ""
+    var from = first
+    var to = first + words.size - 1
+    if (from == to && texts[from].length > MOST) {
+        val text = texts[from]
+        val start = (at - MOST / 2).coerceIn(0, text.length - MOST)
+        return (if (start > 0) "…" else "") + text.substring(start, start + MOST) + (if (start + MOST < text.length) "…" else "")
+    }
+
+    fun size() = (from..to).sumOf { texts[it].length }
+    while (size() < ENOUGH) {
+        val before = texts.getOrNull(from - 1)?.takeIf { it.length < MOST }
+        val after = texts.getOrNull(to + 1)?.takeIf { it.length < MOST }
+        if (before == null && after == null) break
+        if (before != null) from--
+        if (after != null) to++
+    }
+    if (from > 0 && MARK.matches(texts[from - 1])) from--
+    return chosenWords(texts.subList(from, to + 1)).let { if (it.length <= MOST * 3) it else "" }
+}
+
+/** How far into its first text what's chosen begins. Only what's kept of it tells. */
+private fun beginOf(state: SelectionState): Int =
+    runCatching {
+        val kept = with(SelectionState.Saver) { SaverScope { true }.save(state) } as List<*>
+        (if (kept[7] == true) kept[4] else kept[1]) as Int
+    }.getOrDefault(0)
+
 private data object ReplyKey
 
 private data object CopyKey
@@ -115,7 +163,8 @@ private data class AppKey(
 /** What's chosen in it can be answered. That comes first in the menu: added to Android's own items it'd be behind the dots, after other apps. */
 @Composable
 internal fun Selectable(
-    onReply: (String) -> Unit,
+    /** The words, and what's around them. */
+    onReply: (String, String) -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -132,7 +181,7 @@ internal fun Selectable(
                     val words = chosenWords(texts.map { it.text })
                     if (words.isBlank()) return@appendTextContextMenuComponents
                     item(ReplyKey, reply) {
-                        answer(words)
+                        answer(words, placeOf(state.getSelectableTexts().map { it.text }, texts.map { it.text }, beginOf(state)))
                         state.clear()
                         close()
                     }
@@ -238,6 +287,6 @@ internal fun Answering(
     session: ChatSession,
     quote: ChatQuote,
 ) = Row(Modifier.fillMaxWidth().padding(6.dp).clip(RoundedCornerShape(18.dp)).background(Container), verticalAlignment = Alignment.CenterVertically) {
-    Box(Modifier.weight(1f).clickable(onClickLabel = stringResource(R.string.chat_quote_open), role = Role.Button) { session.find = ChatFind(quote.mark, quote.own) }.padding(start = 12.dp, top = 8.dp, bottom = 8.dp)) { Quoted(quote, session.who, 2) }
+    Box(Modifier.weight(1f).clickable(onClickLabel = stringResource(R.string.chat_quote_open), role = Role.Button) { session.find = ChatFind(quote.mark, quote) }.padding(start = 12.dp, top = 8.dp, bottom = 8.dp)) { Quoted(quote, session.who, 2) }
     RoundButton(Mark.Close, stringResource(R.string.chat_quote_drop), Faint, glyph = 14) { session.quote = null }
 }

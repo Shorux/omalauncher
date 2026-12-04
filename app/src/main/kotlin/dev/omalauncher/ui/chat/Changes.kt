@@ -477,7 +477,7 @@ internal fun MessageMenu(
         }
         val scroll = rememberScrollState()
         Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp).heightIn(max = 184.dp).then(if (scroll.canScrollForward) Modifier.fadeOut() else Modifier).verticalScroll(scroll)) {
-            Selectable({ answer(ChatQuote.of(it, own = true, part = true)) }) { BasicText(item.text, style = Sans.copy(color = Faint)) }
+            Selectable({ words, around -> answer(ChatQuote.of(words, own = true, part = true, at = item.at, around = around)) }) { BasicText(item.text, style = Sans.copy(color = Faint)) }
         }
         Action(stringResource(R.string.chat_reply), icon = ChatIcons.Reply) { answer(quoteOf(item)) }
         Action(stringResource(R.string.chat_copy), icon = ChatIcons.Copy) {
