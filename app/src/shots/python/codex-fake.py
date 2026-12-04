@@ -45,6 +45,7 @@ for line in sys.stdin:
     elif m == "account/rateLimits/read": yes(rateLimits={"primary": {"usedPercent": 7, "windowDurationMins": 10080, "resetsAt": 1900000000}, "secondary": None})
     elif m == "thread/start": yes(thread={"id": thread}, model="gpt-x")
     elif m == "thread/resume": thread = p["threadId"]; yes(thread={"id": thread}, model="gpt-x")
+    elif m == "turn/steer" and turn is None: out({"id": id_, "error": {"code": -32600, "message": "no active turn"}})
     elif m == "turn/steer":
         yes(turnId=turn); item("userMessage", "u", clientId=p["clientUserMessageId"], content=[])
     elif m == "turn/interrupt":

@@ -269,11 +269,12 @@ open class ChatShots {
             user("Собери конспект", 60 * 24 * 20 + 1)
             say("Собрал.", 60 * 24 * 20)
         }
-        store.learned(JSONObject().put("models", JSONArray(MODELS)).put("commands", JSONArray(COMMANDS)))
+        store.learned(JSONObject().put("models", JSONArray(MODELS)).put("commands", JSONArray(COMMANDS)), ChatWho.Claude)
         store.limited(
             JSONObject()
                 .put("five_hour", JSONObject().put("utilization", 37).put("resets_at", Instant.ofEpochMilli(now + 2 * 3_600_000L + 60_000).toString()))
                 .put("seven_day", JSONObject().put("utilization", 88).put("resets_at", Instant.ofEpochMilli(now + 50 * 3_600_000L).toString())),
+            ChatWho.Claude,
         )
         store.pin(WORK, true)
         store.shown = true
@@ -775,7 +776,7 @@ open class ChatShots {
         val usage = """{"input_tokens":2,"cache_creation_input_tokens":12000,"cache_read_input_tokens":187998,"output_tokens":0}"""
         val line = file.readLines().last { "\"type\":\"assistant\"" in it }
         file.appendText(JSONObject(line).put("parentUuid", JSONObject(line).getString("uuid")).put("uuid", "context-1").apply { getJSONObject("message").put("model", "claude-opus-5-5").put("usage", JSONObject(usage)) }.toString() + "\n")
-        store.learnRoom("claude-opus-5-5[1m]", 1_000_000)
+        store.learnRoom("claude-opus-5-5[1m]", 1_000_000, ChatWho.Claude)
         store.refresh()
         val s = opened()
         settle { s.context100 == 20 }
@@ -2737,7 +2738,7 @@ open class ChatShots {
         val file = store.saved.first { it.id == WORK }.file
         val line = JSONObject(file.readLines().last { "\"type\":\"assistant\"" in it })
         file.appendText(line.put("parentUuid", line.getString("uuid")).put("uuid", "context-$tokens").apply { getJSONObject("message").put("model", "claude-opus-5-5").put("usage", JSONObject("""{"input_tokens":$tokens,"output_tokens":0}""")) }.toString() + "\n")
-        store.learnRoom("claude-opus-5-5[1m]", 1_000_000)
+        store.learnRoom("claude-opus-5-5[1m]", 1_000_000, ChatWho.Claude)
         store.refresh()
         return opened().also { s -> settle { s.context100 == tokens / 10_000 } }
     }
@@ -3441,7 +3442,7 @@ open class ChatShots {
             until("asks of a file") { s.asks.size == 1 }
             assertEquals("Edit", s.asks.single().tool)
             s.deny(s.asks.single(), "call it y")
-            until("not edited") { !s.busy && last(s) == "edited decline" }
+            until("not edited") { !s.busy && last(s) == "Answer to The user said no to this, and: call it y" }
             s.measure()
             until("measured") { s.context100 == 50 }
             say(s, "no net")

@@ -110,8 +110,18 @@ is_(s.until()[-1]["result"], "touched accept")
 is_(s.asked.pop()["input"], {"command": "touch x"})
 s.respond = lambda r: {"behavior": "deny", "message": "no, and: call it y"}
 s.say("touch")
+# It was done before it could hear why, so that's a turn of its own.
+is_(s.until()[-1]["result"], "Answer to no, and: call it y")
+s.respond = lambda r: {"behavior": "allow", "updatedInput": r["input"]}
+s.asked.clear()
+
+# Just "no" is nothing to go on with once it's done.
+turns = len(calls("turn/start"))
+s.respond = lambda r: {"behavior": "deny", "message": "The user said no to this. Say what you'd do."}
+s.say("touch late")
 is_(s.until()[-1]["result"], "touched decline")
-is_([p["input"][0]["text"] for p in calls("turn/steer")], ["no, and: call it y"])
+s.request(subtype="get_usage")
+is_(len(calls("turn/start")), turns + 1)
 s.respond = lambda r: {"behavior": "allow", "updatedInput": r["input"]}
 s.asked.clear()
 

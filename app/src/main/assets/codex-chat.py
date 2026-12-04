@@ -30,6 +30,8 @@ CODEX = os.environ.get("CODEX_CHAT_PROGRAM") or "codex"
 FILES_MARK = "\n\nВложения (открой и посмотри их):\n"
 PICTURES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 STOPPED = "[Request interrupted by user]"
+# With nothing said besides: no news once it's done.
+NO = "The user said no to this. "
 MODES = ("default", "acceptEdits", "plan")
 
 # How much of a chat that Codex hasn't seen goes to it, in letters.
@@ -590,11 +592,9 @@ class Chat:
 
     def say(self, id_, text):
         self.waits.append((id_, text))
+        # While it works, it's read between two steps.
         if not self.working:
             self.begin()
-        elif self.plan_ask:
-            pass
-        # The rest is read between two steps.
 
     def begin(self):
         """What waits is said now, as a new turn."""
@@ -665,12 +665,16 @@ class Chat:
             def steered(r, e, one=(id_, text)):
                 # The turn was over by then: it goes with the next one.
                 if e and one[0] in self.steered:
-                    del self.steered[one[0]]
-                    self.waits.insert(0, one)
-                    if not self.working:
+                    self.not_read()
+                    if self.waits and not self.working:
                         self.begin()
 
             self.codex.call("turn/steer", {"threadId": self.thread, "expectedTurnId": self.turn, "clientUserMessageId": id_, "input": self.input(text)}, steered)
+
+    def not_read(self):
+        """Said while it worked, too late for that: it's still to be read, before what was said after it."""
+        self.waits = [(id_, text) for id_, text in self.steered.items() if not (id_ in self.hidden and text.startswith(NO))] + self.waits
+        self.steered.clear()
 
     def open(self):
         """Its thread for this chat: the one it had, if nothing was said without it since, or a new one told of the chat so far."""
@@ -1051,6 +1055,7 @@ class Chat:
     def over(self, error=None, stopped=False):
         stopped = stopped or bool(self.stopping)
         self.stopping = None
+        self.not_read()
         self.compacting, was_compacting = False, self.compacting
         for id_ in list(self.asks):
             self.drop_ask(id_, "cancel")
