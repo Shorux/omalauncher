@@ -403,7 +403,7 @@ private fun ThemeSection(
 internal fun ModeOption(
     mode: String,
     onPick: (String) -> Unit,
-) {
+) = Column {
     val modes = listOf(LightPair.SYSTEM to R.string.fork_mode_system, LightPair.LIGHT to R.string.fork_mode_light, LightPair.DARK to R.string.fork_mode_dark)
     StyleOption(R.string.fork_mode, modes.map { stringResource(it.second) }, modes.indexOfFirst { it.first == mode }, mode) { onPick(modes[it].first) }
     if (mode == LightPair.SYSTEM) OptionHint(stringResource(R.string.fork_mode_system_about))
