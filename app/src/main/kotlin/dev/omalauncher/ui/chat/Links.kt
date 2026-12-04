@@ -74,7 +74,7 @@ internal sealed interface LinkScreen {
 @Composable
 internal fun LinksLooking(store: ChatStore) {
     if (!store.links.looking) return
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+    Row(Modifier.padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         Pulse(Tone.working, 8)
         BasicText(stringResource(R.string.chat_links_checking), style = Small.copy(color = Tone.working))
     }
