@@ -42,6 +42,7 @@ import dev.omalauncher.ui.chat.Details
 import dev.omalauncher.ui.chat.Limits
 import dev.omalauncher.ui.chat.TurnRows
 import dev.omalauncher.chat.changes
+import dev.omalauncher.chat.namedIn
 import dev.omalauncher.chat.ChatThread
 import dev.omalauncher.chat.ChatItem
 import androidx.compose.ui.Modifier
@@ -1067,6 +1068,22 @@ open class ChatShots {
         undo.back(setOf(token), again, false) { _, t -> last = t }
         settle { last.isNotEmpty() }
         assertEquals(did, tree())
+        // While it only waits for something in the background, what comes may be anybody's.
+        begin("m2b")
+        put("mine.txt", "1")
+        undo.pause(this, false)
+        assertEquals("what it did", 1, since("m2b").size)
+        put("somebody's.png", "2")
+        begin("m2b")
+        put("mine too.txt", "3")
+        undo.end(this, false)
+        assertEquals(mapOf("mine.txt" to false, "somebody's.png" to true, "mine too.txt" to false), since("m2b").associate { it.path.removePrefix("/root/") to it.shared })
+        var made: Set<String>? = null
+        undo.did(setOf("m2b"), { it.endsWith("nothing") }) { list, _, _ -> made = list.mapTo(HashSet()) { it.path.removePrefix("/root/") } }
+        settle { made != null }
+        assertEquals(setOf("mine.txt", "mine too.txt"), made)
+        val named = namedIn(listOf(ChatItem.Tools(1, listOf(dev.omalauncher.chat.ChatStep("n1", null, "python3 draw.py --out /sdcard/Download/Отчёт/", "ok"))), ChatItem.Reply(2, "Вот: ![Итог](/sdcard/Pictures/итог.png)")))
+        assertEquals(listOf(true, true, false, false), listOf("/sdcard/Download/Отчёт/1/стр 2.png", "/sdcard/Pictures/итог.png", "/sdcard/Download/Мозг/R-1/чужое.png", "/sdcard/Download/чужое.png").map(named))
         // Changed by somebody else since, and read by another launcher.
         begin("m3")
         put("a.txt", "Claude's")
