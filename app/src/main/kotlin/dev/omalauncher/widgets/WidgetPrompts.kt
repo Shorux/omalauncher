@@ -82,7 +82,7 @@ fun editWidgetCommand(
     agentBin: String,
     spec: WidgetSpec,
     problem: String? = null,
-): String {
+): AgentCommand {
     val file = spec.file.name
     val what = spec.kind.noun()
     val prompt =
@@ -134,7 +134,7 @@ fun editByVoicePrompt(spec: WidgetSpec): String {
 fun publishWidgetCommand(
     agentBin: String,
     spec: WidgetSpec,
-): String {
+): AgentCommand {
     val file = spec.file.name
     val (what, place) =
         when (spec.kind) {
@@ -166,7 +166,7 @@ fun publishWidgetCommand(
 fun checkSecretsCommand(
     agentBin: String,
     spec: WidgetSpec,
-): String {
+): AgentCommand {
     val file = spec.file.name
     val prompt =
         "I'm about to share my ${spec.kind.noun()} \"${spec.name}\" in $file: as a link or QR code that holds the whole file " +
@@ -185,7 +185,7 @@ fun checkSecretsCommand(
 fun reviewSharedWidgetCommand(
     agentBin: String,
     path: String,
-): String {
+): AgentCommand {
     val prompt =
         "Someone shared a home-screen widget with me and I haven't added it yet; it's at $path. Read README.md for the widget " +
             "language (and the files in docs/ it points to as you need them), then review the widget for me: what each command does, " +
