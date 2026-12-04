@@ -176,7 +176,7 @@ internal fun Composer(
     BackHandler(whole) { onWhole(false) }
     val hint = stringResource(session.topic?.hint?.takeIf { session.unused } ?: if (session.busy) R.string.chat_message_queue else if (session.busyElsewhere) R.string.chat_message_elsewhere else R.string.chat_message)
     val large = LocalDensity.current.fontScale > 1.5f
-    Column(Modifier.fillMaxWidth().then(if (whole) Modifier.fillMaxHeight() else Modifier).padding(start = 12.dp, end = 12.dp, bottom = 10.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().then(if (whole) Modifier.fillMaxHeight() else Modifier).padding(start = 12.dp, end = 12.dp, bottom = FOOT, top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!whole && (session.tasks.isNotEmpty() || session.queued.isNotEmpty())) {
             Column(Modifier.fillMaxWidth().raised().heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                 Tasks(session, onTask)

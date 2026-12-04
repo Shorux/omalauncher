@@ -3,6 +3,10 @@ package dev.omalauncher.ui.chat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -52,11 +56,12 @@ internal fun Over(
 ) {
     val kept = remember { IntArray(1) }
     val ground = Palette.background
+    val bottom = WindowInsets.systemBars.union(WindowInsets.ime)
     SubcomposeLayout(modifier) { limits ->
         val wide = Constraints(minWidth = limits.maxWidth, maxWidth = limits.maxWidth, maxHeight = limits.maxHeight)
         val above = subcompose(Part.Head) { Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }.fadesBelow(ground)) { head() } }.single().measure(wide)
         val below =
-            subcompose(Part.Foot) { Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = 1f }.fadesAround(ground, whole)) { foot() } }
+            subcompose(Part.Foot) { Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = 1f }.fadesAround(ground, whole, bottom)) { foot() } }
                 .single()
                 .measure(wide.copy(maxHeight = (limits.maxHeight - above.height).coerceAtLeast(0)))
         if (!whole || kept[0] == 0) kept[0] = below.height
@@ -85,16 +90,24 @@ private fun Modifier.fadesBelow(ground: Color) =
         drawRect(brush, Offset(0f, size.height), Size(size.width, fade))
     }.pointerInput(Unit) {}
 
+/** Nothing is to be seen between the cards, where only scraps of lines would be; the talk comes out again below the field. */
 private fun Modifier.fadesAround(
     ground: Color,
     whole: Boolean,
+    bottom: WindowInsets,
 ) = drawBehind {
     if (whole) return@drawBehind drawRect(ground)
     val from = -FADE.toPx()
-    val to = size.height
-    val brush = Brush.verticalGradient(0f to ground.copy(alpha = 0f), (2 * FADE.toPx() / (to - from)).coerceAtMost(0.5f) to ground.copy(alpha = 0.55f), 1f to ground.copy(alpha = 0.8f), startY = from, endY = to)
-    drawRect(brush, Offset(0f, from), Size(size.width, to - from))
+    val solid = 16.dp.toPx()
+    // Behind the field, where its going isn't seen.
+    val out = (size.height - bottom.getBottom(this) - FOOT.toPx() - 28.dp.toPx()).coerceAtLeast(solid)
+    drawRect(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.55f to ground.copy(alpha = 0.6f), 1f to ground, startY = from, endY = solid), Offset(0f, from), Size(size.width, solid - from))
+    drawRect(ground, Offset(0f, solid), Size(size.width, out - solid))
+    drawRect(Brush.verticalGradient(0f to ground.copy(alpha = 0.55f), 1f to ground.copy(alpha = 0.85f), startY = out, endY = size.height), Offset(0f, out), Size(size.width, size.height - out))
 }
+
+/** Under the field, and what's in its place. */
+internal val FOOT = 10.dp
 
 /** Of what lies over the talk. In a light theme it's lighter than the ground, as paper on paper is. */
 internal val Raised: Color
