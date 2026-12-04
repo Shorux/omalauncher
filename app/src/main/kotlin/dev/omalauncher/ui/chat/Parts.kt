@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -532,6 +533,10 @@ internal fun Dots(color: Color = Palette.accent) {
     )
 }
 
+/** So large that words need the room others would share with them. */
+internal val largeText: Boolean
+    @Composable get() = LocalDensity.current.fontScale > 1.3f
+
 /** For how long it has gone on, in words: 4 с, 2 мин 48 с. */
 @Composable
 internal fun lasts(at: Long): String {
@@ -543,7 +548,7 @@ internal fun lasts(at: Long): String {
         }
     }
     val seconds = ((now - at) / 1000).coerceAtLeast(0).toInt()
-    return if (seconds < 60) stringResource(R.string.chat_seconds, seconds) else if (seconds < 3600) stringResource(R.string.chat_minutes_seconds, seconds / 60, seconds % 60) else duration(now - at)
+    return if (seconds < 60) stringResource(R.string.chat_seconds, seconds) else if (seconds < 3600 && !largeText) stringResource(R.string.chat_minutes_seconds, seconds / 60, seconds % 60) else duration(now - at)
 }
 
 /** A line that goes out softly where there's no more room for it. */
@@ -553,6 +558,7 @@ internal fun OneLine(
     modifier: Modifier,
     style: TextStyle,
 ) {
+    if (largeText) return BasicText(text, modifier, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
     var cut by remember { mutableStateOf(false) }
     BasicText(
         text,

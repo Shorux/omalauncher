@@ -2659,6 +2659,15 @@ open class ChatShots {
             screen.press("Изменён weather.owl")
             screen.picture("243-work-lines-light")
         }
+        Palette.apply(DARK)
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.picture("244-work-lines-big")
+            screen.press("Изменён weather.owl")
+            screen.picture("245-work-lines-big-open")
+        }
+        org.robolectric.RuntimeEnvironment.setFontScale(1f)
     }
 
     /** What tools were given and gave is for people to read. */

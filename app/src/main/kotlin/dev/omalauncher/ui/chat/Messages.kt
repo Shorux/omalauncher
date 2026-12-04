@@ -284,7 +284,7 @@ internal fun WorkRun(
             }
         // One that isn't the last was gone on from: it's told, not shouted.
         val failed = tools.count { it.failed && !it.refused }
-        val pictures = if (open || live) emptyList() else tools.mapNotNull(::lookedAt).distinct()
+        val pictures = if (open || live || largeText) emptyList() else tools.mapNotNull(::lookedAt).distinct()
         WorkLine(open, { tap(); open = !open }, after = { if (pictures.isNotEmpty()) CompositionLocalProvider(LocalPictures provides pictures) { for (one in pictures.takeLast(2)) Mini(one) } }) { room ->
             if (live) Dots()
             OneLine(words, room, Work)
