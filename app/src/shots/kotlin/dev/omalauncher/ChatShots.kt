@@ -56,6 +56,7 @@ import dev.omalauncher.chat.changes
 import dev.omalauncher.chat.namedIn
 import dev.omalauncher.chat.ChatThread
 import dev.omalauncher.chat.ChatFind
+import dev.omalauncher.chat.ChatFill
 import dev.omalauncher.chat.ChatItem
 import dev.omalauncher.chat.ChatQuote
 import androidx.compose.ui.Modifier
@@ -807,6 +808,33 @@ open class ChatShots {
         settle { s.context100 == 20 }
         assertEquals(200_000, s.contextTokens)
         shot("79-context", LIMITS) { App() }
+        // And with what, as Claude Code tells it.
+        s.fill =
+            ChatFill.of(
+                JSONObject(
+                    """{"categories":[{"id":"system_prompt","tokens":3100,"kind":"used"},{"id":"system_tools","tokens":5000,"kind":"used"},{"id":"mcp_tools","tokens":700,"kind":"used"},
+                    {"id":"mcp_instructions","tokens":3400,"kind":"used"},{"id":"mcp_tools_deferred","tokens":244000,"kind":"deferred"},{"id":"memory_files","tokens":4690,"kind":"used"},
+                    {"id":"skills","tokens":7550,"kind":"used"},{"id":"messages","tokens":175560,"kind":"used"},{"id":"something_new","tokens":300,"kind":"used"},{"id":"free_space","tokens":800000,"kind":"free"}],
+                    "memoryFiles":[{"path":"/root/.claude/CLAUDE.md","tokens":630},{"path":"/root/.claude/projects/-root-claude/memory/MEMORY.md","tokens":4060}],
+                    "mcpTools":[{"name":"mcp__claude_ai_Notes__read","serverName":"claude_ai_Notes","tokens":700,"isLoaded":true},{"name":"mcp__claude_ai_Mail__send","serverName":"claude_ai_Mail","tokens":900,"isLoaded":false}],
+                    "mcpInstructions":[{"serverName":"claude.ai Notes","tokens":2900},{"serverName":"claude.ai Mail","tokens":500}],
+                    "skills":{"skillFrontmatter":[{"name":"pdf","tokens":250},{"name":"weather","path":"/root/.claude/skills/weather/SKILL.md","tokens":7300}]}}""",
+                ),
+            )
+        assertEquals(listOf(ChatFill.What.Talk, ChatFill.What.Itself, ChatFill.What.Skills, ChatFill.What.Rules, ChatFill.What.Connectors, ChatFill.What.Rest), s.fill.map { it.what })
+        assertEquals(listOf("Notes" to 3600, "Mail" to 500), s.fill.first { it.what == ChatFill.What.Connectors }.parts.map { it.name to it.tokens })
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("Отступы в виджете погоды")
+            screen.press("Контекст")
+            screen.shows("20%, 200 тыс. из 1 млн токенов")
+            screen.shows("175 тыс.")
+            screen.picture("224-context-fill")
+            screen.press("Правила и память")
+            screen.shows("~/.claude/CLAUDE.md")
+            screen.picture("225-context-fill-open")
+            assertEquals(emptyList<String>(), screen.nameless())
+        }
         // Since it was compacted there's less.
         assertEquals(17_000, ChatThread.filled(listOf(line, """{"type":"system","subtype":"compact_boundary","compactMetadata":{"postTokens":17000}}"""))!!.first)
         // What Claude said last is in the list.

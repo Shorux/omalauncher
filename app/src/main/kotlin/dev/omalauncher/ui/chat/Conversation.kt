@@ -596,7 +596,7 @@ internal fun Details(
 ) = Sheet(session.title.ifEmpty { stringResource(R.string.chat_new) }, onDismiss) {
     val openFolder = LocalOpenFolder.current
     val full = session.context100
-    Action(stringResource(R.string.chat_context), icon = ChatIcons.Compress, about = if (full < 0) wordsOf(session.who, R.string.chat_context_unknown) else stringResource(R.string.chat_context_value, session.contextTokens / 1000, full, session.contextRoom / 1000), onClick = onContext)
+    Action(stringResource(R.string.chat_context), icon = ChatIcons.Compress, about = if (full < 0) wordsOf(session.who, R.string.chat_context_unknown) else contextValue(session), onClick = onContext)
     Action(stringResource(R.string.chat_changes), icon = ChatIcons.Changes, about = wordsOf(session.who, R.string.chat_changes_about), onClick = onChanges)
     Action(stringResource(R.string.chat_folder), icon = ChatIcons.Folder, about = folderName(session.cwd)) { openFolder(session.cwd) }
 }

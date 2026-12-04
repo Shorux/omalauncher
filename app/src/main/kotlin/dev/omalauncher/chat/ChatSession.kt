@@ -280,6 +280,10 @@ class ChatSession(
     var contextRoom by mutableIntStateOf(0)
         private set
 
+    /** What it's filled with; empty before Claude tells. */
+    var fill by mutableStateOf<List<ChatFill>>(emptyList())
+        internal set
+
     private val main = Handler(Looper.getMainLooper())
     private val talk = ChatThread(items)
     private val writer = Executors.newSingleThreadExecutor { Thread(it, "chat-write").apply { isDaemon = true } }
@@ -1321,6 +1325,7 @@ class ChatSession(
             context100 = it.optInt("percentage", -1)
             contextTokens = it.optInt("totalTokens")
             contextRoom = it.optInt("maxTokens")
+            fill = ChatFill.of(it)
             store.learnRoom(it.optString("model"), it.optInt("maxTokens"), who)
         }
         request(json("subtype" to "get_usage")) { it?.optJSONObject("rate_limits")?.let { limits -> store.limited(limits, who) } }

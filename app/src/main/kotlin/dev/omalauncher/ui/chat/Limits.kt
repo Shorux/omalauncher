@@ -101,12 +101,13 @@ internal fun ContextSheet(
     session: ChatSession,
     onDismiss: () -> Unit,
 ) = Sheet(stringResource(R.string.chat_context), onDismiss) {
-    LaunchedEffect(session) { session.measure() }
+    // Only a running one tells what it's filled with, and that asks nothing of the model.
+    LaunchedEffect(session, session.running) { if (session.running) session.measure() else session.warm() }
     val full = session.context100
     if (full < 0) {
         Meaning(wordsOf(session.who, R.string.chat_context_later))
     } else {
-        Meter(stringResource(R.string.chat_limits_here), stringResource(R.string.chat_context_value, session.contextTokens / 1000, full, session.contextRoom / 1000), full)
+        Meter(stringResource(R.string.chat_limits_here), contextValue(session), full)
         Meaning(wordsOf(session.who, R.string.chat_context_is) + " " + wordsOf(session.who, if (full >= FULL) R.string.chat_context_full else if (full >= FILLING) R.string.chat_context_filling else R.string.chat_context_free))
     }
     if (session.id == null) return@Sheet
@@ -120,6 +121,7 @@ internal fun ContextSheet(
         full >= FILLING -> Pill(stringResource(R.string.chat_compact), Modifier.fillMaxWidth().padding(top = 6.dp), filled = true, onClick = compact)
         else -> Action(stringResource(R.string.chat_compact), icon = ChatIcons.Compress, onClick = compact)
     }
+    Filled(session.fill, onDismiss)
 }
 
 private const val FILLING = 60
