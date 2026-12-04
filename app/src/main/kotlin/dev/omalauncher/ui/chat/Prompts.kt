@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.Dp
 import dev.omalauncher.chat.ChatMode
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -216,10 +217,16 @@ internal fun Questions(
                 ) {
                     Column(Modifier.weight(1f)) {
                         BasicText(label, style = Sans.copy(fontWeight = FontWeight.Medium))
+                        if (label in q.advised) BasicText(stringResource(R.string.chat_question_advised), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = if (on) Palette.foreground else Palette.accent))
                         if (about.isNotEmpty() && about != label) BasicText(about, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (on) Palette.foreground.copy(alpha = 0.9f) else Faint))
                     }
                     // Its place is kept, so the words don't move.
-                    Box(Modifier.size(18.dp)) { if (on) Glyph(Mark.Check, Palette.foreground, 18) }
+                    if (q.many) {
+                        val box = RoundedCornerShape(6.dp)
+                        Box(Modifier.size(22.dp).clip(box).then(if (on) Modifier.background(Palette.accent) else Modifier.border(2.dp, Faint, box)), contentAlignment = Alignment.Center) { if (on) Glyph(Mark.Check, Palette.background, 14) }
+                    } else {
+                        Box(Modifier.size(18.dp)) { if (on) Glyph(Mark.Check, Palette.foreground, 18) }
+                    }
                 }
             }
             key(at) { Field(other, stringResource(R.string.chat_other), Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Container).padding(horizontal = 16.dp, vertical = 14.dp)) }

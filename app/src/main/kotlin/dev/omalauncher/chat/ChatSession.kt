@@ -47,7 +47,27 @@ data class ChatQuestion(
     val question: String,
     val options: List<Pair<String, String>>,
     val many: Boolean,
-)
+    /** Those Claude would pick. */
+    val advised: Set<String> = emptySet(),
+) {
+    internal companion object {
+        /** Claude Code has it written after an option's name, in English whatever the chat's language. */
+        private val ADVISED = Regex("\\s*\\((recommended|рекомендуется|рекомендую|советую)\\)\\s*$", RegexOption.IGNORE_CASE)
+
+        fun of(q: JSONObject): ChatQuestion {
+            val options = q.optJSONArray("options")?.objects().orEmpty().map { it.optString("label") to it.optString("description") }
+            // Two options that only differ in this stay as they are.
+            val plain = options.map { it.first.replace(ADVISED, "") }
+            val told = plain.distinct().size == plain.size && plain.none { it.isEmpty() }
+            return ChatQuestion(
+                q.optString("question"),
+                if (told) options.mapIndexed { i, (_, about) -> plain[i] to about } else options,
+                q.optBoolean("multiSelect"),
+                if (told) plain.filterIndexedTo(LinkedHashSet()) { i, label -> label != options[i].first } else emptySet(),
+            )
+        }
+    }
+}
 
 /** Something Claude waits for: leave to use a tool, or an answer. */
 class ChatAsk(
@@ -1797,13 +1817,7 @@ class ChatSession(
             if (tool != "AskUserQuestion") {
                 emptyList()
             } else {
-                input.optJSONArray("questions")?.objects().orEmpty().map { q ->
-                    ChatQuestion(
-                        q.optString("question"),
-                        q.optJSONArray("options")?.objects().orEmpty().map { it.optString("label") to it.optString("description") },
-                        q.optBoolean("multiSelect"),
-                    )
-                }
+                input.optJSONArray("questions")?.objects().orEmpty().map(ChatQuestion::of)
             }
         val agent = req.optString("agent_id")
         // Nothing is agreed to unseen.
@@ -1995,7 +2009,7 @@ class ChatSession(
                 "in the reply, and a full path in backticks opens when it's tapped. What you make for the user to keep goes to /sdcard/Download, " +
                 "/sdcard/Documents or /sdcard/Pictures. When something you left in the background ends and the user needs to know or do nothing because of it, begin that " +
                 "message with ${ChatPlan.QUIET}: they then get no notification. When you need the user to pick between a few clear choices, " +
-                "ask with the AskUserQuestion tool where you have it, your recommendation first: they tap an answer instead of typing it. " +
+                "ask with the AskUserQuestion tool where you have it, your recommendation first, and multiSelect when several may go together: they tap an answer instead of typing it. " +
                 "Ask open questions in plain text. " + ChatPlan.HOW
     }
 }

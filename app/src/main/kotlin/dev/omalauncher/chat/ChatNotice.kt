@@ -75,8 +75,9 @@ internal data class ChatNotice(
                 listOfNotNull(said?.ifEmpty { null }, attached, suggestion?.let { context.getString(R.string.chat_notify_suggested, it) }).joinToString("\n\n").ifEmpty { first }
             }
             q != null -> {
-                val whole = q.options.mapIndexed { i, (label, about) -> "${i + 1}. $label" + if (about.isEmpty() || about == label) "" else " — $about" }
-                val options = if (whole.sumOf { it.length } <= NOTIFIED) whole else q.options.mapIndexed { i, (label, _) -> "${i + 1}. $label" }
+                val named = { i: Int, label: String -> "${i + 1}. $label" + if (label in q.advised) " (${context.getString(R.string.chat_question_advised).lowercase()})" else "" }
+                val whole = q.options.mapIndexed { i, (label, about) -> named(i, label) + if (about.isEmpty() || about == label) "" else " — $about" }
+                val options = if (whole.sumOf { it.length } <= NOTIFIED) whole else q.options.mapIndexed { i, (label, _) -> named(i, label) }
                 val count = if (ask!!.questions.size > 1) context.getString(R.string.chat_notify_of, ask.told.size + 1, ask.questions.size) else first
                 (listOf(count, q.question) + options).joinToString("\n")
             }

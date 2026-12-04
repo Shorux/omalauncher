@@ -428,8 +428,11 @@ open class ChatShots {
         asks(
             s,
             "AskUserQuestion",
-            JSONObject("""{"questions":[{"question":"Какой размер плитки сделать основным?","header":"Размер","options":[{"label":"4×2","description":"Шире, влезает прогноз на три дня"},{"label":"2×2","description":"Только температура и значок"}],"multiSelect":false}]}"""),
+            JSONObject("""{"questions":[{"question":"Какой размер плитки сделать основным?","header":"Размер","options":[{"label":"4×2 (Recommended)","description":"Шире, влезает прогноз на три дня"},{"label":"2×2","description":"Только температура и значок"}],"multiSelect":false}]}"""),
         )
+        val q = s.asks.single().questions.single()
+        assertEquals(listOf("4×2", "2×2"), q.options.map { it.first })
+        assertEquals(setOf("4×2"), q.advised)
         shot("09-question") { App() }
     }
 

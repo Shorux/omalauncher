@@ -457,6 +457,7 @@
     <string name="chat_asks_more">После этого ждут ещё: %1$d</string>
     <string name="chat_ask_unseen">Слишком длинно, здесь показано не всё. Осталось знаков: %1$d</string>
     <string name="chat_question">Вопрос Claude</string>
+    <string name="chat_question_advised">Советую</string>
     <string name="chat_question_many">Можно выбрать несколько</string>
     <string name="chat_code">Код</string>
     <string name="chat_code_wrap">Переносить строки</string>
