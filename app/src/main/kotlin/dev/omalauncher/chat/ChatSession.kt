@@ -188,6 +188,15 @@ class ChatSession(
 
     private val kept = if (plan != null && (plan.chat == null || plan.chat != id)) ChatStore.Options(plan.mode, plan.model, plan.effort) else store.optionsOf(id)
 
+    /** Can change until the chat begins; after that it goes on with the other in a chat of its own, see [ChatStore.goOnWith]. */
+    var who by mutableStateOf(kept.who)
+        private set
+
+    private fun words(
+        id: Int,
+        vararg with: Any,
+    ) = who.words(context, id, *with)
+
     /** Each chat has its own; a new one begins with what was chosen last. */
     var mode by mutableStateOf(kept.mode)
         private set
@@ -302,7 +311,7 @@ class ChatSession(
     private fun hold(message: ChatQueued) {
         items.removeAll { it.key == heldNote }
         talk.user(message.message, message.uuid)
-        talk.note(context.getString(R.string.chat_net_held), error = true, canContinue = true)
+        talk.note(words(R.string.chat_net_held), error = true, canContinue = true)
         heldNote = items.last().key
         held += message
     }
@@ -391,23 +400,33 @@ class ChatSession(
     /** Goes on from [at] in [old], which stays as it is: from the end of an answer of Claude's, or from before a message of the user's. */
     internal fun goOnFrom(
         old: ChatSession,
-        at: ChatItem,
+        /** Null for all of it, to go on with [with]. */
+        at: ChatItem?,
+        with: ChatWho = old.who,
     ) {
-        val i = old.items.indexOfFirst { it.key == at.key }
+        val i = if (at == null) -1 else old.items.indexOfFirst { it.key == at.key }
         val end = if (i >= 0 && at is ChatItem.User) i else if (i < 0) old.items.size else (i + 1 until old.items.size).firstOrNull { old.items[it] is ChatItem.User || old.items[it] is ChatItem.Woke } ?: old.items.size
         val after = old.lastBefore(end)
         from = old.id ?: old.from
         branched = true
-        resumeAt = after
-        mode = old.mode
-        model = old.model
-        effort = old.effort
+        resumeAt = after.takeIf { at != null }
+        who = with
+        if (with == old.who) {
+            mode = old.mode
+            model = old.model
+            effort = old.effort
+        } else {
+            val usual = store.optionsOf(null, with)
+            mode = old.mode.takeIf { it in with.modes } ?: ChatMode.Ask
+            model = usual.model
+            effort = usual.effort
+        }
         file = old.file
         start = old.start
         follows = old.follows
         hasEarlier = old.hasEarlier
         talk.goOn(old.items.subList(0, end).map { if (it is ChatItem.Note) it.copy(undo = null, canContinue = false) else it }, after)
-        talk.note(context.getString(R.string.chat_branched))
+        talk.note(if (at == null) words(R.string.chat_went_on) else words(R.string.chat_branched))
     }
 
     private fun lastBefore(end: Int) = if (end < items.size) items[end].let { if (it is ChatItem.Woke) it.after else (it as ChatItem.User).after } else talk.lastAssistant
@@ -454,7 +473,7 @@ class ChatSession(
         loading = true
         val at = from.lastModified()
         val upTo = start
-        val stopped = context.getString(R.string.chat_stopped)
+        val stopped = words(R.string.chat_stopped)
         val id = id
         thread(name = "chat-load", isDaemon = true) {
             val page = runCatching { ChatTimes.of("open", about = { p: ChatPage -> "${(from.length() - p.start) shr 10} KB, ${p.items.size} items" }) { ChatThread.page(from, stopped, upTo = upTo) } }.onFailure { Log.w(TAG, "can't read the chat", it) }.getOrNull()
@@ -489,10 +508,10 @@ class ChatSession(
                 explainLimit()
                 // It ends with a question or a step and nobody's at it: the launcher was updated, or Android took Claude.
                 val last = saved.lastOrNull()
-                if (!windowed && !busy && held.isEmpty() && (last is ChatItem.User || last is ChatItem.Tools)) talk.note(context.getString(R.string.chat_cut), error = true, canContinue = true)
+                if (!windowed && !busy && held.isEmpty() && (last is ChatItem.User || last is ChatItem.Tools)) talk.note(words(R.string.chat_cut), error = true, canContinue = true)
                 val lost = id?.let(store::lostIn)
                 if (lost != null) behindLost = lost
-                if (!windowed && !busy && held.isEmpty() && last is ChatItem.Reply && lost != null) talk.note(context.getString(R.string.chat_behind_lost, lost), error = true, canContinue = true)
+                if (!windowed && !busy && held.isEmpty() && last is ChatItem.Reply && lost != null) talk.note(words(R.string.chat_behind_lost, lost), error = true, canContinue = true)
                 goOnToAll()
             }
         }
@@ -500,7 +519,7 @@ class ChatSession(
 
     private fun inWords(item: ChatItem): ChatItem = if (item is ChatItem.Note && item.error) item.copy(text = inWords(item.text)) else item
 
-    private fun inWords(error: String) = ChatTrouble.of(error)?.let { context.getString(it.words) } ?: error
+    private fun inWords(error: String) = ChatTrouble.of(error)?.let { words(it.words) } ?: error
 
     /** [then] when there's nothing earlier left to read. */
     fun loadAll(then: () -> Unit = {}) {
@@ -522,7 +541,7 @@ class ChatSession(
         val end = start
         if (loading || loadingEarlier || end <= 0) return
         loadingEarlier = true
-        val stopped = context.getString(R.string.chat_stopped)
+        val stopped = words(R.string.chat_stopped)
         val follows = follows
         thread(name = "chat-load", isDaemon = true) {
             val page = runCatching { ChatTimes.of("earlier", about = { p: ChatPage -> "${(end - p.start) shr 10} KB, ${p.items.size} items" }) { ChatThread.page(f, stopped, end, follows = follows) } }.onFailure { Log.w(TAG, "can't read the chat", it) }.getOrNull()
@@ -804,7 +823,7 @@ class ChatSession(
         items.indexOfFirst { it.key == note.key }.takeIf { it >= 0 }?.let { items[it] = note.copy(undo = null) }
         store.undo.since(setOf(token), false) { found, _ ->
             store.undo.back(setOf(token), found.mapTo(HashSet()) { it.path }, false) { count, _ ->
-                talk.note(context.getString(if (count > 0) R.string.chat_files_back_undone else R.string.chat_files_back_none))
+                talk.note(words(if (count > 0) R.string.chat_files_back_undone else R.string.chat_files_back_none))
             }
         }
     }
@@ -955,7 +974,7 @@ class ChatSession(
         val closing = arrayListOf(message)
         waiting = closing
         thread(name = "chat-branch", isDaemon = true) {
-            val made = runCatching { store.copyUpTo(old, last!!, title) }.onFailure { Log.w(TAG, "can't branch the chat", it) }
+            val made = runCatching { store.copyUpTo(old, last, title) }.onFailure { Log.w(TAG, "can't branch the chat", it) }
             main.post {
                 made.onSuccess {
                     id = it
@@ -970,7 +989,7 @@ class ChatSession(
                     store.working(this, true)
                     closing.forEach(::tell)
                 } else {
-                    made.onFailure { talk.note(context.getString(R.string.chat_cant_start, it.message.orEmpty()), error = true) }
+                    made.onFailure { talk.note(words(R.string.chat_cant_start, it.message.orEmpty()), error = true) }
                     notBegun()
                 }
             }
@@ -1019,7 +1038,7 @@ class ChatSession(
             waiting = null
             val back = unheard != null
             notBegun(ChatSchedule.Run.How.Stopped)
-            if (!back) talk.note(context.getString(R.string.chat_stopped))
+            if (!back) talk.note(words(R.string.chat_stopped))
             return
         }
         val p = process ?: return
@@ -1076,7 +1095,7 @@ class ChatSession(
         run: ChatSchedule.RunOf? = null,
     ) {
         if (text.isBlank()) return
-        val own = listOf(R.string.chat_continue_message, R.string.chat_updated_message).none { text.startsWith(context.getString(it)) }
+        val own = listOf(R.string.chat_continue_message, R.string.chat_updated_message).none { text.startsWith(words(it)) }
         if (say(text.trim(), run, own)) return store.keepDrafts()
         if (run != null) store.schedule.ended(run, ChatSchedule.Run.How.Failed, lastNote(), id) else if (own) putBack(emptyList(), text.trim())
     }
@@ -1151,7 +1170,14 @@ class ChatSession(
         mode = options.mode
         model = options.model
         effort = options.effort
+        who = options.who
         this.cwd = cwd
+    }
+
+    fun chooseWho(who: ChatWho) {
+        if (who == this.who || id != null || from != null || busy || process != null || items.isNotEmpty()) return
+        beginAs(store.optionsOf(null, who), cwd)
+        if (who == ChatWho.Codex) store.askCodex()
     }
 
     fun chooseMode(mode: ChatMode) {
@@ -1164,7 +1190,7 @@ class ChatSession(
             if (it != null || this.mode != mode) return@request
             this.mode = before
             store.keepOptions(this)
-            Toast.makeText(context, context.getString(R.string.chat_mode_refused, context.getString(mode.label)), Toast.LENGTH_LONG).show()
+            Toast.makeText(context, words(R.string.chat_mode_refused, words(mode.label)), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1251,9 +1277,9 @@ class ChatSession(
             it ?: return@request
             context100 = it.optInt("percentage", -1)
             contextTokens = it.optInt("totalTokens")
-            store.learnRoom(it.optString("model"), it.optInt("maxTokens"))
+            store.learnRoom(it.optString("model"), it.optInt("maxTokens"), who)
         }
-        request(json("subtype" to "get_usage")) { it?.optJSONObject("rate_limits")?.let(store::limited) }
+        request(json("subtype" to "get_usage")) { it?.optJSONObject("rate_limits")?.let { limits -> store.limited(limits, who) } }
     }
 
     /** Files on their way here: a message waits for them, or the user for none of them. */
@@ -1283,6 +1309,11 @@ class ChatSession(
 
 
     internal fun command(): String {
+        val prompt = PROMPT + (if (plan == null) "" else ChatPlan.PROMPT + (if (plan.quiet) ChatPlan.QUIET_PROMPT else ""))
+        if (who == ChatWho.Codex) {
+            val how = json("id" to id, "at" to resumeAt, "cwd" to cwd, "mode" to mode.flag, "model" to model, "effort" to effort, "prompt" to prompt)
+            return "cd ${shellQuote(cwd)} 2>/dev/null || cd; exec python3 ${ChatWho.BRIDGE} run ${shellQuote(how.toString())}"
+        }
         val resume = id?.let { " --resume ${shellQuote(it)}" }.orEmpty() + resumeAt?.let { " --resume-session-at ${shellQuote(it)}" }.orEmpty()
         // Connectors that come after the first message are told of anew at each start, some 15,000 tokens of them: it waits for
         // them, a few seconds that go by as the user writes (warm), and not long for one that doesn't answer.
@@ -1290,7 +1321,7 @@ class ChatSession(
             "--include-partial-messages --replay-user-messages --thinking-display summarized " +
             "--permission-prompt-tool stdio --permission-mode ${mode.flag} " +
             (model?.let { "--model ${shellQuote(it)} " } ?: "") + (effort?.let { "--effort ${shellQuote(it)} " } ?: "") +
-            "--append-system-prompt ${shellQuote(PROMPT + (if (plan == null) "" else ChatPlan.PROMPT + (if (plan.quiet) ChatPlan.QUIET_PROMPT else "")))} --allowedTools Read,Glob,Grep,WebSearch" +
+            "--append-system-prompt ${shellQuote(prompt)} --allowedTools Read,Glob,Grep,WebSearch" +
             (if (plan == null && store.suggests) " --prompt-suggestions true" else "") + resume
     }
 
@@ -1319,7 +1350,7 @@ class ChatSession(
     private fun start(quietly: Boolean = false): Boolean {
         val p =
             runCatching { proot.process(command()).redirectErrorStream(false).start() }.getOrElse {
-                if (!quietly) talk.note(context.getString(R.string.chat_cant_start, it.message.orEmpty()), error = true)
+                if (!quietly) talk.note(words(R.string.chat_cant_start, it.message.orEmpty()), error = true)
                 return false
             }
         process = p
@@ -1352,7 +1383,7 @@ class ChatSession(
                 }
             }
         }
-        request(json("subtype" to "initialize")) { it?.let(store::learned) }
+        request(json("subtype" to "initialize")) { it?.let { init -> store.learned(init, who) } }
         return true
     }
 
@@ -1474,7 +1505,7 @@ class ChatSession(
                 val asked = ev.optJSONArray("user_message_uuids")
                 if (asked == null || (0 until asked.length()).any { asked.optString(it) == unheard?.uuid }) gotIt()
             } else if (ev.optString("status") == "compacting") doing = ChatDoing.Compacting else if (doing == ChatDoing.Compacting) doing = ChatDoing.Waiting
-            "compact_boundary" -> talk.note(context.getString(R.string.chat_compacted))
+            "compact_boundary" -> talk.note(words(R.string.chat_compacted))
             "task_started" -> {
                 begun[ev.optString("task_id")] = System.currentTimeMillis()
                 if (ev.optString("task_type") == "local_agent") {
@@ -1597,10 +1628,10 @@ class ChatSession(
         if (!note.error || !note.text.startsWith("You've hit your ")) return
         val now = System.currentTimeMillis()
         // Said again only when it changes, and not in a chat that's just opened.
-        val full = store.limits.filter { it.percent >= 100 && it.resetsAt > now }.maxByOrNull { it.resetsAt }
+        val full = store.limitsOf(who).filter { it.percent >= 100 && it.resetsAt > now }.maxByOrNull { it.resetsAt }
         val until = if (refusedUntil > now) refusedUntil else full?.resetsAt ?: return
         val name = if (refusedUntil <= now) full!!.label else if (refusedFor == "five_hour") R.string.chat_limit_5h else if (refusedFor.startsWith("seven_day")) R.string.chat_limit_7d else R.string.chat_limit_any
-        items[items.lastIndex] = note.copy(text = context.getString(R.string.chat_limit_out, context.getString(name), soon(context, until)), until = until)
+        items[items.lastIndex] = note.copy(text = words(R.string.chat_limit_out, words(name), soon(context, until)), until = until)
     }
 
     private fun done(ev: JSONObject) {
@@ -1621,7 +1652,7 @@ class ChatSession(
         // An agent in the background goes on, and waits for its answer. Claude Code takes back what nobody waits for.
         if (asks.removeAll { ask -> ask.agentId.isEmpty() }) tellNext()
         when {
-            wasStopped -> talk.note(context.getString(R.string.chat_stopped))
+            wasStopped -> talk.note(words(R.string.chat_stopped))
             limit != null -> {
                 talk.note(limit, error = true, canContinue = true)
                 explainLimit()
@@ -1630,7 +1661,7 @@ class ChatSession(
                 // Also when there's half an answer: the rest isn't coming by itself.
                 if (!answered || trouble != null) {
                     val why = trouble ?: said.ifEmpty { ev.optJSONArray("errors")?.optString(0).orEmpty() }.ifEmpty { ev.optString("subtype") }
-                    talk.note(inWords(why) + if (unread) "\n\n" + context.getString(R.string.chat_unheard) else "", error = true, canContinue = true)
+                    talk.note(inWords(why) + if (unread) "\n\n" + words(R.string.chat_unheard) else "", error = true, canContinue = true)
                 }
             // A command such as /context answers only here.
             !answered && said.isNotBlank() -> {
@@ -1761,7 +1792,7 @@ class ChatSession(
         // It's as if it hadn't been said.
         val back = unheard != null
         settle()
-        if (cut && !back) talk.note(context.getString(R.string.chat_stopped))
+        if (cut && !back) talk.note(words(R.string.chat_stopped))
         bury(p)
         sayAfterStop()
     }
@@ -1836,9 +1867,9 @@ class ChatSession(
         settle(goesOn, if (killed) "" else why.takeLast(300))
         if (!cut) return
         val crowded = killed && crowded(context)
-        val text = if (goesOn) context.getString(R.string.chat_killed_goes_on) else (if (killed) context.getString(R.string.chat_killed) else why.takeLast(500)) + if (lost) "\n\n" + context.getString(R.string.chat_unheard) else ""
-        talk.note(if (crowded) text + "\n\n" + context.getString(R.string.chat_killed_crowded) else text, error = true, canContinue = !goesOn, crowded = crowded)
-        if (!goesOn) return store.tell(this, ChatNotice.What.Cut, if (crowded) context.getString(R.string.chat_killed_crowded) else if (killed) context.getString(R.string.chat_killed) else why.takeLast(300))
+        val text = if (goesOn) words(R.string.chat_killed_goes_on) else (if (killed) words(R.string.chat_killed) else why.takeLast(500)) + if (lost) "\n\n" + words(R.string.chat_unheard) else ""
+        talk.note(if (crowded) text + "\n\n" + words(R.string.chat_killed_crowded) else text, error = true, canContinue = !goesOn, crowded = crowded)
+        if (!goesOn) return store.tell(this, ChatNotice.What.Cut, if (crowded) words(R.string.chat_killed_crowded) else if (killed) words(R.string.chat_killed) else why.takeLast(300))
         wentOnAt = System.currentTimeMillis()
         val before = said
         goingOn = true

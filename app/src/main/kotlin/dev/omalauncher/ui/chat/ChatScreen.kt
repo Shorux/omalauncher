@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.chat
 
+import dev.omalauncher.chat.ChatWho
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.mutableIntStateOf
@@ -106,7 +107,7 @@ internal val LocalOpenFile = staticCompositionLocalOf<(String) -> Unit> { {} }
 
 internal val LocalOpenFolder = staticCompositionLocalOf<(String) -> Unit> { {} }
 
-internal val LocalLogin = staticCompositionLocalOf<() -> Unit> { {} }
+internal val LocalLogin = staticCompositionLocalOf<(ChatWho) -> Unit> { {} }
 
 /**
  * Fork: chats with Claude Code. What it looks like follows Orca's mobile chat (MIT): replies on the page itself, the
@@ -117,7 +118,7 @@ fun ChatScreen(
     store: ChatStore,
     onEdit: (String) -> Unit,
     onFolder: (String) -> Unit,
-    onLogin: () -> Unit,
+    onLogin: (ChatWho) -> Unit,
     onExit: () -> Unit,
 ) {
     var pictures by remember { mutableStateOf<ShownPictures?>(null) }
@@ -310,6 +311,7 @@ internal fun ChatList(
             }
         }
         val begin = stringResource(R.string.chat_new)
+        var asksWho by remember { mutableStateOf(false) }
         Row(
             Modifier
                 .align(Alignment.BottomEnd)
@@ -317,7 +319,8 @@ internal fun ChatList(
                 .padding(20.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .background(Palette.accent)
-                .clickable(role = Role.Button) { store.openNew() }
+                // Fork: held, it asks with whom.
+                .combinedClickable(role = Role.Button, onLongClickLabel = stringResource(R.string.chat_who), onLongClick = if (store.hasCodex) ({ asksWho = true }) else null) { store.openNew() }
                 // Its words go away as the list is scrolled.
                 .semantics { contentDescription = begin }
                 .padding(20.dp),
@@ -328,6 +331,16 @@ internal fun ChatList(
             val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 40 } }
             AnimatedVisibility(atTop, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
                 BasicText(begin, Modifier.padding(start = 10.dp), style = Sans.copy(color = Palette.background, fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
+            }
+        }
+        if (asksWho) {
+            Sheet(begin, { asksWho = false }) {
+                for (who in ChatWho.entries) {
+                    WhoAction(who) {
+                        asksWho = false
+                        store.openNew(who)
+                    }
+                }
             }
         }
         menu?.let { chat ->
@@ -547,6 +560,8 @@ private fun ChatRow(
                     session != null && session.tasks.isNotEmpty() -> Spot(Tone.working)
                 }
             }
+            // Fork: most are with Claude, and need no sign of it.
+            if ((session?.who ?: store.whoOf(id)) == ChatWho.Codex) WhoMark(ChatWho.Codex, 18)
             BasicText(
                 lit(found ?: state?.first ?: last, if (found == null && state != null) "" else word),
                 style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (found == null) state?.second ?: Faint else Faint),

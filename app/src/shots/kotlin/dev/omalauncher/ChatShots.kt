@@ -2,6 +2,8 @@ package dev.omalauncher
 
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
+import dev.omalauncher.chat.ChatMode
+import dev.omalauncher.chat.ChatWho
 import dev.omalauncher.chat.picked
 import dev.omalauncher.chat.labels
 import dev.omalauncher.chat.ChatQuestion
@@ -201,6 +203,7 @@ open class ChatShots {
             "pictures" to ::pictures,
             "writing" to ::writing,
             "offline" to ::offline,
+            "codex" to ::codex,
             "toldRight" to ::toldRight,
             "behindLong" to ::behindLong,
             "settings" to ::settings,
@@ -3368,6 +3371,140 @@ open class ChatShots {
         }
     }
 
+    /** With the bridge as it is (assets/codex-chat.py) and a made-up Codex under it. */
+    private fun codex() {
+        val root = File(context.filesDir, "arch/root")
+        val log = File(context.filesDir, "codex.log").apply { delete() }
+        val proot = File(context.filesDir, "native/libproot.so")
+        proot.parentFile!!.mkdirs()
+        proot.writeText(PROOT_OF_CODEX.replace("ROOT", root.path).replace("LOG", log.path).replace("BRIDGE", File("src/main/assets/codex-chat.py").absolutePath).replace("FAKE", File("src/shots/python/codex-fake.py").absolutePath))
+        assertTrue(proot.setExecutable(true))
+        assertTrue(File("src/shots/python/codex-fake.py").setExecutable(true))
+
+        fun sent(method: String) = if (log.isFile) log.readLines().map(::JSONObject).filter { it.optString("method") == method }.map { it.getJSONObject("params") } else emptyList()
+
+        fun until(
+            what: String,
+            done: () -> Boolean,
+        ) = runCatching { settle(done) }.getOrElse { throw AssertionError("$what: ${store.current?.items?.lastOrNull()} ${log.takeIf { it.isFile }?.readText()?.takeLast(1500)}") }
+
+        fun say(
+            s: ChatSession,
+            words: String,
+        ) {
+            s.draft.edit { replace(0, length, words) }
+            s.send()
+        }
+
+        fun last(s: ChatSession) = (s.items.lastOrNull() as? ChatItem.Reply)?.text
+        // Without Codex there's nothing of it to see.
+        assertFalse(store.hasCodex)
+        File(root, ".codex").mkdirs()
+        File(root, ".codex/auth.json").writeText("{}")
+        File(root.parentFile, "usr/bin").mkdirs()
+        File(root.parentFile, "usr/bin/python3").writeText("")
+        store.refresh()
+        until("there") { store.hasCodex }
+        try {
+            store.show(null)
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                screen.hold("Новый чат")
+                screen.shows("Codex")
+                screen.picture("184-who-new")
+                screen.press("Codex")
+                screen.shows("Кто отвечает")
+                assertEquals(ChatWho.Codex, store.current!!.who)
+                screen.press("Claude")
+                assertEquals(ChatWho.Claude, store.current!!.who)
+                screen.press("Codex")
+                until("models") { store.modelsOf(ChatWho.Codex).isNotEmpty() && store.limitsOf(ChatWho.Codex).isNotEmpty() }
+                screen.pass()
+                screen.picture("185-who-welcome")
+                screen.press("GPT-X")
+                screen.shows("По умолчанию")
+                screen.picture("186-codex-models")
+                screen.back()
+            }
+            val s = store.current!!
+            assertEquals(listOf(ChatMode.Ask, ChatMode.Edits, ChatMode.Plan), s.who.modes)
+            s.chooseMode(ChatMode.Ask)
+            say(s, "hello")
+            until("answered") { !s.busy && last(s) == "Answer to hello" }
+            assertEquals(ChatWho.Codex, store.whoOf(s.id))
+            say(s, "touch")
+            until("asks") { s.asks.size == 1 }
+            shot("187-codex-asks") { App() }
+            s.allow(s.asks.single(), always = false)
+            until("touched") { !s.busy && last(s) == "touched accept" }
+            say(s, "edit")
+            until("asks of a file") { s.asks.size == 1 }
+            assertEquals("Edit", s.asks.single().tool)
+            s.deny(s.asks.single(), "call it y")
+            until("not edited") { !s.busy && last(s) == "edited decline" }
+            s.measure()
+            until("measured") { s.context100 == 50 }
+            say(s, "no net")
+            until("no net") { !s.busy && (s.items.lastOrNull() as? ChatItem.Note)?.text?.startsWith("Нет связи с Codex") == true }
+            say(s, "limit")
+            until("out of it") { !s.busy && (s.items.lastOrNull() as? ChatItem.Note)?.let { it.until > 0 } == true }
+            shot("188-codex-limit") { App() }
+            // What's chosen for a chat with Codex isn't for the next with Claude.
+            assertEquals(ChatWho.Claude, store.openNew().who)
+            store.refresh()
+            until("listed") { store.saved.any { it.id == s.id } }
+            store.show(null)
+            shot("189-codex-list") { App() }
+
+            // A chat with Claude goes on with Codex, which is told all of it, and stays as it was.
+            val old = opened()
+            val before = store.transcript(WORK)!!.readText()
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                screen.press(store.modelName(null))
+                screen.press("Codex")
+                screen.shows("OpenAI")
+                screen.picture("190-go-on-with")
+                screen.press("Продолжить в Codex")
+                screen.shows("продолжает Codex")
+                screen.picture("191-went-on")
+            }
+            val on = store.current!!
+            assertTrue(on !== old && on.who == ChatWho.Codex && on.title == old.title)
+            say(on, "hello")
+            until("answered there") { !on.busy && last(on) == "Answer to hello" }
+            val told = sent("thread/inject_items").last().toString()
+            assertTrue(told, "текст прилипает к краю" in told && "Виджет уже обновился" in told && "owl-check weather.owl" in told)
+            assertEquals(before, store.transcript(WORK)!!.readText())
+            // Changed by the user, a message goes on from before it.
+            val first = on.items.last { it is ChatItem.User } as ChatItem.User
+            on.edit(first)
+            on.draft.edit { replace(0, length, "hello instead") }
+            on.send()
+            until("instead") { !on.busy && last(on) == "Answer to hello instead" }
+            assertEquals(1, on.items.count { it is ChatItem.User && it.text.startsWith("hello") })
+
+            // Opened again it's as it was, and with Codex.
+            val id = on.id!!
+            on.end()
+            store.show(null)
+            store.open.clear()
+            store.refresh()
+            until("there again") { store.saved.any { it.id == id } }
+            store.openSaved(store.saved.first { it.id == id })
+            val again = store.current!!
+            until("read") { !again.loading && last(again) == "Answer to hello instead" }
+            assertEquals(ChatWho.Codex, again.who)
+            assertEquals(1, again.items.count { it is ChatItem.User && it.text.startsWith("hello") })
+            val deleted = sent("thread/delete").size
+            store.delete(store.saved.first { it.id == id })
+            until("deleted") { sent("thread/delete").size > deleted }
+        } finally {
+            store.open.toList().forEach { it.end() }
+            proot.delete()
+        }
+    }
+
     /** Notifications that say what's so now, are heard when that's of use, and let nothing be agreed to unseen. */
     private fun toldRight() {
         val nm = context.getSystemService(android.app.NotificationManager::class.java)
@@ -3827,6 +3964,15 @@ open class ChatShots {
                 "> Виджет лежит в `~/.config/omalauncher/widgets/weather.owl`."
 
         /** Claude Code's part of the talk, as far as messages go: in what order it says that it has one, and what it does with those that wait. */
+        val PROOT_OF_CODEX =
+            """
+            #!/usr/bin/python3
+            import os, shlex, sys
+            said = next(a for a in sys.argv if "codex-chat.py " in a)
+            os.environ.update(HOME="ROOT", PATH="/usr/bin:/bin", FAKE_LOG="LOG", CODEX_CHAT_PROGRAM="FAKE", PYTHONDONTWRITEBYTECODE="1")
+            os.execv("/usr/bin/python3", ["python3", "BRIDGE"] + shlex.split(said.split("codex-chat.py ", 1)[1]))
+            """.trimIndent()
+
         val CLAUDE =
             """
             #!/usr/bin/python3

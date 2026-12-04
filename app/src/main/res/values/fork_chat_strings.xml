@@ -569,4 +569,17 @@
     <string name="chat_set_net_about">The chat goes on by itself once there is one</string>
     <string name="chat_set_ready_about">Buttons over the empty field in each chat</string>
     <string name="chat_changes_earlier">looking further back…</string>
+    <!-- Codex in the chat. -->
+    <string name="chat_who">Who answers</string>
+    <string name="chat_went_on">A new chat begins here, and Claude goes on in it, knowing all that was said. The old one stays as it is; they share the files.</string>
+    <string name="chat_go_on_with">Go on with %1$s</string>
+    <string name="chat_go_on_with_about">A new chat opens, and %1$s learns all that was said in this one, so the conversation goes to %2$s. This chat stays as it is.</string>
+    <string name="chat_go_on_with_busy">You can once %1$s is done.</string>
+    <string name="chat_models_coming">The list is on its way.</string>
+    <string name="chat_model_astra">The most capable, for hard tasks</string>
+    <string name="chat_model_sol">Fast, for everyday work</string>
+    <string name="chat_model_terra">Good with pictures and screens</string>
+    <string name="chat_model_luna">Light, for simple tasks</string>
+    <string name="chat_effort_ultra">Ultra</string>
+    <string name="chat_limits_of">%1$s limits</string>
 </resources>

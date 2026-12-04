@@ -18,6 +18,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import dev.omalauncher.chat.ChatWho
 import dev.omalauncher.linux.AGENTS
 import dev.omalauncher.linux.Agent
 import dev.omalauncher.linux.AgentStore
@@ -185,6 +186,7 @@ class Runtime(
                 { computerLink.managed() },
                 { deviceSync.managed() },
                 keepAlive::managed,
+                { ChatWho.managed(context, proot) },
                 proot::managed,
                 pacman::managed,
                 agents::managed,

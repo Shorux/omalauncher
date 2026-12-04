@@ -41,10 +41,10 @@ internal fun NetNote(
     val offline = store.net.absent
     // Nothing is broken once it's known how it goes on.
     val tone = if (waits) Tone.waiting else Tone.bad
-    val gone = waits && !unsaid && item.text == stringResource(R.string.chat_trouble_net)
+    val gone = waits && !unsaid && item.text == wordsOf(session.who, R.string.chat_trouble_net)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(tone.copy(alpha = 0.14f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            BasicText(if (gone) stringResource(R.string.chat_net_gone) else item.text, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp))
+            BasicText(if (gone) wordsOf(session.who, R.string.chat_net_gone) else item.text, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp))
             if (waits && !unsaid) BasicText(stringResource(R.string.chat_net_planned), style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium))
         }
         Pills {

@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.chat
 
+import dev.omalauncher.chat.ChatWho
 import android.content.Intent
 import android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
 import android.provider.Settings.EXTRA_APP_PACKAGE
@@ -184,7 +185,7 @@ internal fun SettingsScreen(
                             Group {
                                 Switch(stringResource(R.string.chat_set_net), store.goesOnByNet, stringResource(R.string.chat_set_net_about)) { store.goesOnByNet = it }
                                 Action(stringResource(R.string.chat_set_rules), about = stringResource(R.string.chat_set_rules_about)) { scope.launch { openFile(withContext(Dispatchers.IO) { store.claudeHas.rules() }) } }
-                                Action(stringResource(R.string.chat_set_account), about = account?.let { stringResource(R.string.chat_set_account_again, it) } ?: stringResource(R.string.chat_login), onClick = login)
+                                Action(stringResource(R.string.chat_set_account), about = account?.let { stringResource(R.string.chat_set_account_again, it) } ?: stringResource(R.string.chat_login)) { login(ChatWho.Claude) }
                             }
                         Page.Kept ->
                             Group {

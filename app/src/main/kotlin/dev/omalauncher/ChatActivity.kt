@@ -1,5 +1,6 @@
 package dev.omalauncher
 
+import dev.omalauncher.chat.ChatWho
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -24,7 +25,7 @@ class ChatActivity : InstantActivity() {
         // Android brings it back from Recents with the intent it was first opened with.
         val again = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!again) open(intent)
-        setInstantContent { ChatScreen(runtime.chats, onEdit = { runtime.edit(it) }, onFolder = { runtime.openFiles(it) }, onLogin = { runtime.terminal("claude /login", "Claude") }, onExit = ::backInstantly) }
+        setInstantContent { ChatScreen(runtime.chats, onEdit = { runtime.edit(it) }, onFolder = { runtime.openFiles(it) }, onLogin = { if (it == ChatWho.Codex) runtime.terminal("codex login", "Codex") else runtime.terminal("claude /login", "Claude") }, onExit = ::backInstantly) }
     }
 
     override fun onNewIntent(intent: Intent) {

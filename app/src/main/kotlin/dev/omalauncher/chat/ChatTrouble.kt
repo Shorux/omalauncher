@@ -28,7 +28,7 @@ internal enum class ChatTrouble(
         /** Null for what's best told as it is. The words are the same in the stream and in a transcript. */
         fun of(said: String): ChatTrouble? =
             when {
-                "run /login" in said || said.startsWith("Failed to authenticate. API Error: 401") -> Login
+                "run /login" in said || said.startsWith("Failed to authenticate. API Error: 401") || said.startsWith("Codex: not logged in") -> Login
                 said.startsWith("Prompt is too long") -> Full
                 said.startsWith("Request too large") -> Big
                 !said.startsWith("API Error: ") -> null
@@ -42,7 +42,7 @@ internal enum class ChatTrouble(
         fun told(
             context: Context,
             text: String,
-        ): ChatTrouble? = entries.firstOrNull { text.startsWith(context.getString(it.words)) }
+        ): ChatTrouble? = entries.firstOrNull { one -> context.getString(one.words).let { words -> ChatWho.entries.any { text.startsWith(it.said(words)) } } }
 
         /** While it tries again by itself. */
         fun again(retry: JSONObject): Int =

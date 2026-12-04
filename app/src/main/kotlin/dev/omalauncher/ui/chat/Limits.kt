@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.chat
 
+import dev.omalauncher.chat.ChatWho
 import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,15 +38,19 @@ import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.ui.Palette
 
 /** Those that haven't begun anew since they were asked for. */
-internal fun limitsNow(store: ChatStore) = store.limits.filter { it.resetsAt == 0L || it.resetsAt > System.currentTimeMillis() }
+internal fun limitsNow(
+    store: ChatStore,
+    session: ChatSession,
+) = store.limitsOf(session.who).filter { it.resetsAt == 0L || it.resetsAt > System.currentTimeMillis() }
 
 /** Fork: how much of the plan's nearest limit is used, and a way to all of them. */
 @Composable
 internal fun LimitsButton(
     store: ChatStore,
+    session: ChatSession,
     onClick: () -> Unit,
 ) {
-    val used = limitsNow(store).maxOfOrNull { it.percent.coerceIn(0, 100) }
+    val used = limitsNow(store, session).maxOfOrNull { it.percent.coerceIn(0, 100) }
     val about = stringResource(R.string.chat_limits) + if (used != null) ", $used%" else ""
     val track = Palette.foreground.copy(alpha = 0.22f)
     val color = fullness(used ?: 0)
@@ -72,14 +77,14 @@ internal fun Limits(
     store: ChatStore,
     session: ChatSession,
     onDismiss: () -> Unit,
-) = Sheet(stringResource(R.string.chat_limits), onDismiss) {
-    LaunchedEffect(session) { session.measure() }
-    val limits = limitsNow(store)
+) = Sheet(if (session.who == ChatWho.Claude) stringResource(R.string.chat_limits) else stringResource(R.string.chat_limits_of, session.who.title), onDismiss) {
+    LaunchedEffect(session) { if (session.who == ChatWho.Codex && !session.running) store.askCodex() else session.measure() }
+    val limits = limitsNow(store, session)
     for (limit in limits) {
         val reset = if (limit.resetsAt > 0) DateUtils.getRelativeTimeSpanString(limit.resetsAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString().replaceFirstChar { it.lowercase() } else ""
         Meter(stringResource(limit.label), stringResource(R.string.chat_limit_value, limit.percent, reset), limit.percent)
     }
-    if (limits.isEmpty()) Meaning(stringResource(R.string.chat_limits_later))
+    if (limits.isEmpty()) Meaning(wordsOf(session.who, R.string.chat_limits_later))
 }
 
 /** How full this chat is, and what to do about it. The plan's limits are all chats' and have their own sheet. */
@@ -91,10 +96,10 @@ internal fun ContextSheet(
     LaunchedEffect(session) { session.measure() }
     val full = session.context100
     if (full < 0) {
-        Meaning(stringResource(R.string.chat_context_later))
+        Meaning(wordsOf(session.who, R.string.chat_context_later))
     } else {
         Meter(stringResource(R.string.chat_limits_here), stringResource(R.string.chat_context_value, session.contextTokens / 1000, full), full)
-        Meaning(stringResource(R.string.chat_context_is) + " " + stringResource(if (full >= FULL) R.string.chat_context_full else if (full >= FILLING) R.string.chat_context_filling else R.string.chat_context_free))
+        Meaning(wordsOf(session.who, R.string.chat_context_is) + " " + wordsOf(session.who, if (full >= FULL) R.string.chat_context_full else if (full >= FILLING) R.string.chat_context_filling else R.string.chat_context_free))
     }
     if (session.id == null) return@Sheet
     val compact = {
@@ -102,7 +107,7 @@ internal fun ContextSheet(
         session.compact()
     }
     when {
-        session.busy || session.busyElsewhere -> Meaning(stringResource(R.string.chat_compact_busy))
+        session.busy || session.busyElsewhere -> Meaning(wordsOf(session.who, R.string.chat_compact_busy))
         // When it's time for it, it's the thing to do here.
         full >= FILLING -> Pill(stringResource(R.string.chat_compact), Modifier.fillMaxWidth().padding(top = 6.dp), filled = true, onClick = compact)
         else -> Action(stringResource(R.string.chat_compact), icon = ChatIcons.Compress, onClick = compact)

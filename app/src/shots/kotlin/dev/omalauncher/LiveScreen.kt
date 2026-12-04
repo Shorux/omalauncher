@@ -122,6 +122,13 @@ internal class LiveScreen(
     }
 
     /** By a finger, in parts of the screen; nowhere is a touch. */
+    /** Keeps a finger on it. */
+    fun hold(words: String) {
+        val one = find(words).flatMap { generateSequence(it) { n -> n.parent } }.firstOrNull { SemanticsActions.OnLongClick in it.config } ?: throw AssertionError("can't hold \"$words\"")
+        one.config[SemanticsActions.OnLongClick].action!!.invoke()
+        pass()
+    }
+
     fun drag(
         x: Float,
         y: Float,

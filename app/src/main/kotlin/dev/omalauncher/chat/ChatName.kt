@@ -118,7 +118,7 @@ internal class ChatName(
                     putBoolean("again", again)
                     putString("chat", chat)
                     putString("title", title)
-                    putParcelable("person", face.claude(avatar))
+                    putParcelable("person", face.claude(avatar, chat))
                     putParcelable("icon", Icon.createWithAdaptiveBitmap(avatar))
                     putParcelable("summary", ChatNotice.summary(context, face))
                 }
@@ -141,7 +141,7 @@ internal class ChatName(
                     id,
                     Bundle().apply {
                         putString("title", title)
-                        putParcelable("person", face.claude(avatar))
+                        putParcelable("person", face.claude(avatar, id))
                         putParcelable("icon", Icon.createWithAdaptiveBitmap(avatar))
                     },
                 )

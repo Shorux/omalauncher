@@ -87,7 +87,7 @@ internal data class ChatNotice(
                 listOfNotNull(first, step, detail.takeUnless { it.isEmpty() || it.equals(step, ignoreCase = true) }).joinToString("\n")
             }
             what == What.Limit -> listOfNotNull(text ?: first, if (planned) context.getString(R.string.chat_go_on_planned, soon(context, until + LATER_MS)) else null).joinToString("\n")
-            planned -> listOf(first, (if (trouble(context) == ChatTrouble.Net) context.getString(R.string.chat_net_gone) else plainStart(text.orEmpty(), NOTIFIED)), context.getString(R.string.chat_net_planned)).filter { it.isNotEmpty() }.joinToString("\n")
+            planned -> listOf(first, (if (trouble(context) == ChatTrouble.Net) (if (ChatWho.Codex.title in text.orEmpty()) ChatWho.Codex else ChatWho.Claude).words(context, R.string.chat_net_gone) else plainStart(text.orEmpty(), NOTIFIED)), context.getString(R.string.chat_net_planned)).filter { it.isNotEmpty() }.joinToString("\n")
             else -> listOfNotNull(first, text?.let { plainStart(it, NOTIFIED) }?.ifEmpty { null }).joinToString("\n")
         }
     }
@@ -218,7 +218,7 @@ internal data class ChatNotice(
     ): Notification {
         val name = title.ifEmpty { context.getString(R.string.chat_new) }
         val now = System.currentTimeMillis()
-        val claude = face.claude(face.avatar(id, name))
+        val claude = face.claude(face.avatar(id, name), id)
         val style = Notification.MessagingStyle(face.user).setConversationTitle(name).setGroupConversation(false)
         // Before the words: folded, Android shows the last one.
         if (picture != null) style.addMessage(Notification.MessagingStyle.Message(files.single().substringAfterLast('/'), now, claude).setData(mimeOf(files.single()) ?: "image/*", picture))

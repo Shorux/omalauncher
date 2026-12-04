@@ -27,6 +27,7 @@ private const val TAG = "chat-face"
  */
 internal class ChatFace(
     private val context: Context,
+    private val whoOf: (String?) -> ChatWho,
 ) {
     private val picture by lazy { context.assets.open("icons/agent-claude.png").use(BitmapFactory::decodeStream) }
 
@@ -79,7 +80,10 @@ internal class ChatFace(
     }
 
     /** Who says it in the chat with [avatar]. */
-    fun claude(avatar: Bitmap): Person = Person.Builder().setName("Claude").setKey("claude").setIcon(Icon.createWithAdaptiveBitmap(avatar)).build()
+    fun claude(
+        avatar: Bitmap,
+        id: String?,
+    ): Person = whoOf(id).let { Person.Builder().setName(it.title).setKey(it.name.lowercase()) }.setIcon(Icon.createWithAdaptiveBitmap(avatar)).build()
 
     val user: Person by lazy { Person.Builder().setName(context.getString(R.string.chat_you)).setKey("user").build() }
 
@@ -98,7 +102,7 @@ internal class ChatFace(
                     .Builder(context, id)
                     .setShortLabel(title)
                     .setLongLived(true)
-                    .setPerson(claude(avatar))
+                    .setPerson(claude(avatar, id))
                     .setIcon(Icon.createWithAdaptiveBitmap(avatar))
                     .setIntent(ChatActivity.intent(context, id).setAction(Intent.ACTION_VIEW))
                     .build(),

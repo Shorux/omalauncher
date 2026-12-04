@@ -1,5 +1,7 @@
 package dev.omalauncher.ui.chat
 
+import dev.omalauncher.chat.ChatWho
+import dev.omalauncher.chat.ChatTrouble
 import androidx.compose.foundation.layout.FlowRow
 import dev.omalauncher.chat.ChatThoughts
 import dev.omalauncher.chat.FileChange
@@ -177,10 +179,10 @@ internal fun AnswerMenu(
     item: ChatItem.Reply,
     onBranch: () -> Unit,
     onDismiss: () -> Unit,
-) = Sheet(stringResource(R.string.chat_answer_menu), onDismiss) {
+) = Sheet(wordsOf(LocalStore.current.current?.who ?: ChatWho.Claude, R.string.chat_answer_menu), onDismiss) {
     val context = LocalContext.current
     val words = shownWords(item)
-    Action(stringResource(R.string.chat_branch), icon = ChatIcons.Branch, about = stringResource(R.string.chat_branch_about), onClick = onBranch)
+    Action(stringResource(R.string.chat_branch), icon = ChatIcons.Branch, about = wordsOf(LocalStore.current.current?.who ?: ChatWho.Claude, R.string.chat_branch_about), onClick = onBranch)
     val reader = LocalStore.current.reader
     val reading = reader.reading == words
     Action(stringResource(if (reading) R.string.chat_aloud_stop else R.string.chat_aloud), icon = ChatIcons.Sound) {
@@ -335,6 +337,9 @@ internal fun Note(
     onContinue: (() -> Unit)?,
     /** Goes on by itself once the limit begins anew; null when it isn't to. */
     later: ChatLater?,
+    /** Who isn't out of its limit. */
+    other: ChatWho? = null,
+    onOther: () -> Unit = {},
     onUndo: () -> Unit,
 ) {
     if (!item.error) {
@@ -350,9 +355,11 @@ internal fun Note(
         SelectionContainer { BasicText(item.text, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp)) }
         val login = LocalLogin.current
         // Fork: signed in again, it goes on from here.
-        val out = item.text.startsWith(stringResource(R.string.chat_trouble_login))
-        if (out) Pill(stringResource(R.string.chat_login), filled = true, onClick = login)
-        if (out && onContinue != null) Pill(stringResource(R.string.chat_continue), onClick = onContinue) else if ("/login" in item.text) Pill(stringResource(R.string.chat_login), filled = true, onClick = login) else if (later != null) Later(item.until, later) else if (onContinue != null) Pill(stringResource(R.string.chat_continue), filled = true, onClick = onContinue)
+        val out = ChatTrouble.told(LocalContext.current, item.text) == ChatTrouble.Login
+        val who = if (item.text.startsWith(ChatWho.Codex.said(stringResource(R.string.chat_trouble_login)))) ChatWho.Codex else ChatWho.Claude
+        if (out) Pill(stringResource(R.string.chat_login), filled = true) { login(who) }
+        if (out && onContinue != null) Pill(stringResource(R.string.chat_continue), onClick = onContinue) else if ("/login" in item.text) Pill(stringResource(R.string.chat_login), filled = true) { login(who) } else if (later != null) Later(item.until, later) else if (onContinue != null) Pill(stringResource(R.string.chat_continue), filled = true, onClick = onContinue)
+        if (other != null) Pill(stringResource(R.string.chat_go_on_with, other.title), onClick = onOther)
         if (item.crowded) {
             val context = LocalContext.current
             Pill(stringResource(R.string.chat_developer)) { runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }.onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) } } }

@@ -2,6 +2,8 @@
 
 package dev.omalauncher.ui.chat
 
+import dev.omalauncher.chat.ChatWho
+import dev.omalauncher.chat.ChatModel
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -164,7 +166,8 @@ internal fun Composer(
         }
         // The field with its buttons comes first when there's little room.
         val offers = if (whole) Modifier else Modifier.weight(1f, fill = false)
-        Commands(store, session.draft, offers)
+        // They're Claude Code's own.
+        if (session.who == ChatWho.Claude) Commands(store, session.draft, offers)
         Paths(store, session, offers)
         session.editing?.let { Editing(session) }
         val idle = empty && !speech.listening
@@ -234,7 +237,7 @@ internal fun Composer(
             val options: @Composable (Modifier) -> Unit = {
                 Fitting(it) {
                     Option(stringResource(session.mode.label), stringResource(R.string.chat_options_mode), if (session.mode == ChatMode.Plan) Tone.thought else Faint) { onOptions(OptionsOf.Mode) }
-                    Option(store.modelName(session.model), stringResource(R.string.chat_options_model), Faint) { onOptions(OptionsOf.Model) }
+                    Option(store.modelName(session.model, session.who), stringResource(R.string.chat_options_model), Faint) { onOptions(OptionsOf.Model) }
                 }
             }
             // In big letters they need a line of their own.
@@ -290,7 +293,8 @@ private fun Queued(
             maxLines = if (more) 8 else 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (!message.urgent) {
+        // Codex reads it at its next step in any case.
+        if (!message.urgent && session.who == ChatWho.Claude) {
             Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) { session.readNow(message) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                 BasicText(stringResource(R.string.chat_now), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
             }
@@ -449,16 +453,41 @@ internal fun Options(
     onDismiss: () -> Unit,
 ) = Sheet(stringResource(if (of == OptionsOf.Mode) R.string.chat_options_mode else R.string.chat_options_model), onDismiss) {
     if (of == OptionsOf.Mode) {
-        for (mode in ChatMode.entries) Choice(stringResource(mode.label), stringResource(mode.about), session.mode == mode, one = true) { session.chooseMode(mode) }
+        for (mode in session.who.modes) Choice(stringResource(mode.label), stringResource(mode.about), session.mode == mode, one = true) { session.chooseMode(mode) }
         return@Sheet
     }
-    Models(store, session.model, true, session.effort, session::chooseModel, session::chooseEffort)
+    // Fork: in a chat that has begun the other is a way to go on.
+    var other by remember { mutableStateOf(false) }
+    val begun = session.id != null || session.items.isNotEmpty()
+    if (store.hasCodex || session.who != ChatWho.Claude) {
+        FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (who in ChatWho.entries) Chip(who.title, (if (other) session.who.other else session.who) == who) { if (begun) other = who != session.who else session.chooseWho(who) }
+        }
+    }
+    if (other) return@Sheet GoOnWith(store, session, onDismiss)
+    Models(store, session.model, true, session.effort, session::chooseModel, session::chooseEffort, session.who)
+}
+
+@Composable
+private fun GoOnWith(
+    store: ChatStore,
+    session: ChatSession,
+    onDismiss: () -> Unit,
+) {
+    val who = session.who.other
+    Meaning(stringResource(R.string.chat_go_on_with_about, who.title, who.server))
+    if (session.busy || session.busyElsewhere) return Meaning(stringResource(R.string.chat_go_on_with_busy, session.who.title))
+    Pill(stringResource(R.string.chat_go_on_with, who.title), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), filled = true) {
+        onDismiss()
+        store.goOnWith(session, who)
+    }
 }
 
 internal fun effortsOf(
     store: ChatStore,
     model: String?,
-) = store.models.firstOrNull { it.id == (model ?: "default") }?.efforts.orEmpty()
+    who: ChatWho = ChatWho.Claude,
+) = store.modelsOf(who).firstOrNull { it.id == (model ?: "default") }?.efforts.orEmpty()
 
 /** [model] null is Claude Code's own choice; [chosen]: whether it's any of them. */
 @Composable
@@ -469,27 +498,30 @@ internal fun Models(
     effort: String?,
     onModel: (String?) -> Unit,
     onEffort: (String?) -> Unit,
+    who: ChatWho = ChatWho.Claude,
 ) {
-    if (store.models.isEmpty()) Meaning(stringResource(R.string.chat_models_later))
-    // The newest go by short names; older ones by their whole.
-    val (older, newest) = store.models.partition { it.id.startsWith("claude-") }
+    val models = store.modelsOf(who)
+    if (who == ChatWho.Codex) LaunchedEffect(Unit) { store.askCodex() }
+    if (models.isEmpty()) Meaning(stringResource(if (who == ChatWho.Codex) R.string.chat_models_coming else R.string.chat_models_later))
+    // The newest go by short names; older ones by their whole. Codex's come the newest first.
+    val (older, newest) = if (who == ChatWho.Claude) models.partition { it.id.startsWith("claude-") } else models.drop(CODEX_NEWEST) to models.take(CODEX_NEWEST)
     var all by remember { mutableStateOf(older.any { it.id == model }) }
     for (one in if (all) newest + older else newest) {
         val id = one.id.takeIf { it != "default" }
         val about =
             when (one.id) {
-                "default" -> store.modelName(null) + " · " + stringResource(R.string.chat_model_default_about)
+                "default" -> store.modelName(null, who) + " · " + wordsOf(who, R.string.chat_model_default_about)
                 "opus" -> stringResource(R.string.chat_model_opus)
                 "fable" -> stringResource(R.string.chat_model_fable)
                 "sonnet" -> stringResource(R.string.chat_model_sonnet)
                 "haiku" -> stringResource(R.string.chat_model_haiku)
-                else -> one.about
+                else -> codexModelAbout(one) ?: one.about
             }
         Choice(if (id == null) stringResource(R.string.chat_model_default) else one.name, about, chosen && model == id, one = true) { onModel(id) }
     }
     if (!all && older.isNotEmpty()) Action(stringResource(R.string.chat_models_older), Faint) { all = true }
     // Under the models: not each has them, and what's over them would move from under the finger.
-    val efforts = if (chosen) effortsOf(store, model) else emptyList()
+    val efforts = if (chosen) effortsOf(store, model, who) else emptyList()
     if (efforts.isEmpty()) return
     SheetHeading(stringResource(R.string.chat_options_effort))
     Meaning(stringResource(R.string.chat_effort_about))
@@ -499,6 +531,21 @@ internal fun Models(
     }
 }
 
+/** With what it's chosen by first: its own choice, and those three. */
+private const val CODEX_NEWEST = 4
+
+/** By its family: Codex says it in English. */
+@Composable
+private fun codexModelAbout(model: ChatModel): String? =
+    when {
+        !model.id.startsWith("gpt-") -> null
+        model.id.endsWith("-astra") -> stringResource(R.string.chat_model_astra)
+        model.id.endsWith("-sol") -> stringResource(R.string.chat_model_sol)
+        model.id.endsWith("-terra") -> stringResource(R.string.chat_model_terra)
+        model.id.endsWith("-luna") -> stringResource(R.string.chat_model_luna)
+        else -> null
+    }
+
 @Composable
 internal fun effortName(effort: String) =
     when (effort) {
@@ -507,6 +554,7 @@ internal fun effortName(effort: String) =
         "high" -> stringResource(R.string.chat_effort_high)
         "xhigh" -> stringResource(R.string.chat_effort_xhigh)
         "max" -> stringResource(R.string.chat_effort_max)
+        "ultra" -> stringResource(R.string.chat_effort_ultra)
         else -> effort
     }
 

@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.chat
 
+import dev.omalauncher.chat.ChatWho
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import dev.omalauncher.chat.ChatPlan
@@ -132,7 +133,7 @@ internal fun Conversation(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                LimitsButton(store) { limits = true }
+                LimitsButton(store, session) { limits = true }
                 if (store.saved.any { it.id == session.id }) RoundButton(Mark.More, stringResource(R.string.chat_menu), Palette.foreground) { menu = true }
             }
             Box(Modifier.weight(1f).fillMaxWidth().steady(writing && session.asks.isEmpty())) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }) } }
@@ -418,7 +419,8 @@ private fun Transcript(
                             return@Placed
                         }
                         val later = if (goesOn && session.id != null && limited(item.until)) ChatLater(store.schedule.goOnOf(session.id) != null, { store.schedule.goOnAt(session, item.until) }, { session.id?.let(store.schedule::dropGoOn) }) else null
-                        Note(item, if (goesOn) session::goOn else null, later) { session.undoBack(item) }
+                        val other = if (goesOn && item.until > 0 && store.hasCodex && !session.busyElsewhere) session.who.other else null
+                        Note(item, if (goesOn) session::goOn else null, later, other, { store.goOnWith(session, session.who.other, on = true) }) { session.undoBack(item) }
                     }
                 }
             } }
@@ -499,6 +501,12 @@ private fun Welcome(
             )
         }
         if (session.id == null) {
+            if (store.hasCodex) {
+                BasicText(stringResource(R.string.chat_who), Modifier.padding(top = 8.dp), style = Sans.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (who in ChatWho.entries) Chip(who.title, session.who == who) { session.chooseWho(who) }
+                }
+            }
             BasicText(stringResource(R.string.chat_folder), Modifier.padding(top = 8.dp), style = Sans.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (folder in store.folders.take(8)) Chip(if (folder == "/root") stringResource(R.string.chat_home) else folderName(folder), session.cwd == folder) { session.cwd = folder }
@@ -549,8 +557,8 @@ internal fun Details(
 ) = Sheet(session.title.ifEmpty { stringResource(R.string.chat_new) }, onDismiss) {
     val openFolder = LocalOpenFolder.current
     val full = session.context100
-    Action(stringResource(R.string.chat_context), icon = ChatIcons.Compress, about = if (full < 0) stringResource(R.string.chat_context_unknown) else stringResource(R.string.chat_context_value, session.contextTokens / 1000, full), onClick = onContext)
-    Action(stringResource(R.string.chat_changes), icon = ChatIcons.Changes, about = stringResource(R.string.chat_changes_about), onClick = onChanges)
+    Action(stringResource(R.string.chat_context), icon = ChatIcons.Compress, about = if (full < 0) wordsOf(session.who, R.string.chat_context_unknown) else stringResource(R.string.chat_context_value, session.contextTokens / 1000, full), onClick = onContext)
+    Action(stringResource(R.string.chat_changes), icon = ChatIcons.Changes, about = wordsOf(session.who, R.string.chat_changes_about), onClick = onChanges)
     Action(stringResource(R.string.chat_folder), icon = ChatIcons.Folder, about = folderName(session.cwd)) { openFolder(session.cwd) }
 }
 

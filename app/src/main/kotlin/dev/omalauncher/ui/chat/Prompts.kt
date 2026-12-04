@@ -131,7 +131,7 @@ internal fun Permission(
         Head(session) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!plan) Spot(Tone.waiting, 10)
-                BasicText(stringResource(if (plan) R.string.chat_ask_plan else R.string.chat_ask), style = if (plan) Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Tone.thought) else Sans.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold))
+                BasicText(wordsOf(session.who, if (plan) R.string.chat_ask_plan else R.string.chat_ask), style = if (plan) Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Tone.thought) else Sans.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold))
             }
         }
         val telegram = telegramAct(ask.tool) != null
@@ -188,7 +188,7 @@ internal fun Questions(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Spot(Tone.waiting, 10)
                 BasicText(
-                    if (ask.questions.size > 1) stringResource(R.string.chat_notify_of, at + 1, ask.questions.size) else stringResource(R.string.chat_question),
+                    if (ask.questions.size > 1) stringResource(R.string.chat_notify_of, at + 1, ask.questions.size) else wordsOf(session.who, R.string.chat_question),
                     style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint),
                 )
             }

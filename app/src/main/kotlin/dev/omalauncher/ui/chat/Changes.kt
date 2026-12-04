@@ -169,7 +169,7 @@ internal fun Changes(
     Sheet(stringResource(R.string.chat_changes), onDismiss, tall = many) {
         if (!many) {
             state?.let { Git(session, it, onDismiss) }
-            if (changes.isNullOrEmpty()) BasicText(stringResource(if (changes == null) R.string.chat_files_back_looking else R.string.chat_changes_none), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(color = Faint))
+            if (changes.isNullOrEmpty()) BasicText(wordsOf(session.who, if (changes == null) R.string.chat_files_back_looking else R.string.chat_changes_none), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(color = Faint))
             for (change in inOrder) row(change, null)
             return@Sheet
         }
@@ -228,7 +228,7 @@ private fun Git(
     )
     if (git.changed > 0 && !session.busy) {
         val ask = stringResource(R.string.chat_git_commit_message)
-        Pill(stringResource(R.string.chat_git_commit), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), filled = true) {
+        Pill(wordsOf(session.who, R.string.chat_git_commit), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), filled = true) {
             onDismiss()
             session.sendWords(ask)
         }
@@ -506,7 +506,7 @@ internal fun FilesBack(
     val rows = back?.files.orEmpty().map { it.first }
     val edited = back?.edited.orEmpty()
     BasicText(
-        stringResource(if (!known) R.string.chat_files_back_looking else if (rows.isEmpty() && edited.isEmpty()) R.string.chat_files_back_none else R.string.chat_files_back_about),
+        wordsOf(session.who, if (!known) R.string.chat_files_back_looking else if (rows.isEmpty() && edited.isEmpty()) R.string.chat_files_back_none else R.string.chat_files_back_about),
         Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
         style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint),
     )

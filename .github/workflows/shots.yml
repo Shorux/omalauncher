@@ -60,6 +60,7 @@ jobs:
         env:
           SAID: ${{ github.event.head_commit.message }}
         run: |
+          python3 -B app/src/shots/python/codex-chat-test.py
           rm -rf app/build/shots app/build/reports/tests app/build/test-results
           # "[only offline undo]" in what the commit says: just those checks.
           only=$(printf '%s' "$SAID" | sed -n 's/.*\[only \([A-Za-z ,]*\)\].*/\1/p' | head -1)

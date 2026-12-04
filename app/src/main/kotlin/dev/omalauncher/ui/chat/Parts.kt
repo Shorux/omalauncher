@@ -1,5 +1,11 @@
 package dev.omalauncher.ui.chat
 
+import dev.omalauncher.chat.ChatWho
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.foundation.Image
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
@@ -540,3 +546,35 @@ internal fun Meter(
 }
 
 internal fun folderName(cwd: String) = cwd.replaceFirst("/root", "~")
+
+/** Fork: the app's words, which name Claude, about [who]. */
+@Composable
+internal fun wordsOf(
+    who: ChatWho,
+    id: Int,
+) = who.said(stringResource(id))
+
+/** Its picture, as Linux's apps have it, for where its name is known or said. */
+@Composable
+internal fun WhoMark(
+    who: ChatWho,
+    size: Int,
+    said: String? = who.title,
+) {
+    val context = LocalContext.current
+    val picture = remember(who) { context.assets.open("icons/agent-${who.name.lowercase()}.png").use(BitmapFactory::decodeStream).asImageBitmap() }
+    Image(picture, said, Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.28f).dp)), filterQuality = FilterQuality.High)
+}
+
+@Composable
+internal fun WhoAction(
+    who: ChatWho,
+    onClick: () -> Unit,
+) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(18.dp),
+) {
+    WhoMark(who, 32, null)
+    BasicText(who.title, style = Sans)
+}

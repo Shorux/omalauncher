@@ -585,4 +585,17 @@
     <string name="chat_set_net_about">Чат сам продолжит работу, когда связь появится</string>
     <string name="chat_set_ready_about">Кнопки над пустым полем в каждом чате</string>
     <string name="chat_changes_earlier">смотрю, что было раньше…</string>
+    <!-- Codex in the chat. -->
+    <string name="chat_who">Кто отвечает</string>
+    <string name="chat_went_on">Отсюда новый чат: продолжает Claude. Всё, что здесь было, ему известно. Прежний чат остался как есть, файлы у них общие.</string>
+    <string name="chat_go_on_with">Продолжить в %1$s</string>
+    <string name="chat_go_on_with_about">Откроется новый чат, и %1$s узнает всё, что было в этом. Для этого переписка уйдёт в %2$s. Этот чат останется как есть.</string>
+    <string name="chat_go_on_with_busy">Это можно, когда %1$s закончит.</string>
+    <string name="chat_models_coming">Список сейчас появится.</string>
+    <string name="chat_model_astra">Самая сильная, для сложных задач</string>
+    <string name="chat_model_sol">Для повседневной работы, быстрая</string>
+    <string name="chat_model_terra">Хорошо разбирает картинки и экраны</string>
+    <string name="chat_model_luna">Лёгкая, для простых задач</string>
+    <string name="chat_effort_ultra">Ультра</string>
+    <string name="chat_limits_of">Лимиты %1$s</string>
 </resources>
