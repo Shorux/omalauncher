@@ -423,8 +423,12 @@ private fun Transcript(
             val info = list.layoutInfo
             val first = info.visibleItemsInfo.firstOrNull()
             val answer = (rows.firstOrNull() as? TurnRow.One)?.answer == true
-            if (!working && answer && first?.index == 0 && list.firstVisibleItemScrollOffset < END_PX) (first.size - info.seen).coerceAtLeast(0) else 0
+            if (!working && answer && first?.index == 0) (first.size - info.seen).coerceAtLeast(0) else 0
         }
+    }
+    val toStart: () -> Unit = {
+        reading.follows = false
+        scope.launch { list.scrollToItem(0, tall) }
     }
     Box(Modifier.fillMaxSize().onGloballyPositioned {
         window[0] = it
@@ -448,7 +452,7 @@ private fun Transcript(
                     is ChatItem.User -> Pulled({ quoteOf(item)?.let(session::reply) }) { UserBubble(item, session.who, { session.find = ChatFind(it.mark, it, item.key) }) { onHold(item) } }
                     is ChatItem.Reply -> {
                         val made = made(store, session, row)
-                        if (shownWords(item).isNotEmpty()) Pulled({ quoteOf(item)?.let(session::reply) }) { Reply(item, row.answer, live = i == 0 && session.busy, made, row.given + createdFor(made).filter { it !in row.seen } + fresh(store, session, item, live = i == 0 && session.busy), { onChanges(row.asked) }, session::reply) { onMore(item) } }
+                        if (shownWords(item).isNotEmpty()) Pulled({ quoteOf(item)?.let(session::reply) }) { Reply(item, row.answer, live = i == 0 && session.busy, made, row.given + createdFor(made).filter { it !in row.seen } + fresh(store, session, item, live = i == 0 && session.busy), { onChanges(row.asked) }, session::reply, toStart.takeIf { i == 0 && tall > END_PX }) { onMore(item) } }
                     }
                     is ChatItem.Woke -> WokeLine(item, onTask)
                     is ChatItem.Tools -> if (item.ofAgents) AgentRun(session, item, onAgent) else WorkRun(item, live = i == 0 && session.busy && !session.retrying, showThoughts = store.thoughts)
@@ -465,13 +469,6 @@ private fun Transcript(
                 }
             } }
             if (session.hasEarlier) item(key = "earlier") { BasicText(stringResource(R.string.chat_loading_earlier), Modifier.fillMaxWidth().padding(vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, color = Faint, textAlign = TextAlign.Center)) }
-        }
-        if (tall > END_PX) {
-            // Where the answer's own buttons, which are beside it, aren't.
-            Jump(Mark.Up, stringResource(R.string.chat_to_start), Alignment.BottomEnd) {
-                reading.follows = false
-                scope.launch { list.scrollToItem(0, tall) }
-            }
         }
         if (away) {
             Jump(Mark.Down, stringResource(R.string.chat_to_end)) {
@@ -499,14 +496,13 @@ private fun Rows(
     )
 }
 
-/** To the talk's other end, over the field. */
+/** To the talk's end, over the field. */
 @Composable
 private fun BoxScope.Jump(
     mark: Mark,
     about: String,
-    where: Alignment = Alignment.BottomCenter,
     onClick: () -> Unit,
-) = Box(Modifier.align(where).padding(start = 16.dp, end = 16.dp, bottom = LocalRoom.current.bottom + 8.dp).raised(22.dp)) { RoundButton(mark, about, Palette.foreground, size = 44, glyph = 18, onClick = onClick) }
+) = Box(Modifier.align(Alignment.BottomCenter).padding(bottom = LocalRoom.current.bottom + 8.dp).raised(22.dp)) { RoundButton(mark, about, Palette.foreground, size = 44, glyph = 18, onClick = onClick) }
 
 private const val WORKING = "working"
 

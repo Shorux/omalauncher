@@ -213,6 +213,8 @@ internal fun Reply(
     given: List<String>,
     onChanges: () -> Unit,
     onReply: (ChatQuote) -> Unit,
+    /** Of one that's longer than the screen. */
+    onStart: (() -> Unit)?,
     onMore: () -> Unit,
 ) {
     val words = shownWords(item)
@@ -243,6 +245,7 @@ internal fun Reply(
                 }
                 Small(ChatIcons.Reply, stringResource(R.string.chat_reply)) { quoteOf(item)?.let(onReply) }
                 Small(ChatIcons.More, stringResource(R.string.chat_more), onClick = onMore)
+                if (onStart != null) Small(ChatIcons.ToStart, stringResource(R.string.chat_to_start), onClick = onStart)
                 val reader = LocalStore.current.reader
                 if (reader.reading == words) Small(ChatIcons.Sound, stringResource(R.string.chat_aloud_stop), Palette.accent, reader::stop)
                 if (item.at > 0) BasicText(clock(item.at), Modifier.padding(start = 8.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
