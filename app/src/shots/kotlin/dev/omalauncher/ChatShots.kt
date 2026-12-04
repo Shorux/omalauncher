@@ -1670,7 +1670,7 @@ open class ChatShots {
 
         asks(s, "Bash", JSONObject().put("command", "rm -r ~/.cache/old-widgets").put("description", "Удалить старый кеш"))
         assertEquals(listOf("Отклонить", "Разрешить", "Иначе"), titles())
-        words("Просит разрешения", "Удалить старый кеш", "rm -r")
+        words("Ждёт разрешения", "Удалить старый кеш", "rm -r")
         val waits = now().color
         type("Сначала покажи, что там")
         settle { s.asks.isEmpty() && nm.activeNotifications.isEmpty() }
@@ -4264,7 +4264,7 @@ open class ChatShots {
         val middling = "cp -r ~/claude/widgets/weather ~/claude/widgets/old && rm -r ~/claude/widgets/weather/cache ~/claude/widgets/weather/tmp"
         ask(s, "n2", middling)
         assertEquals(listOf("Отклонить", "Разрешить", "Иначе"), titles())
-        assertFalse(s.asks.last().fits("Просит разрешения\nУбрать старое", 2f))
+        assertFalse(s.asks.last().fits("Ждёт разрешения\nУбрать старое", 2f))
         // No longer asked, the other is told of, and then nothing is.
         cancel(s, "n2")
         assertTrue("Прочитать целиком" in titles())
