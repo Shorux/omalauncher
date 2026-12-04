@@ -91,7 +91,7 @@ internal fun Modifier.steady(held: Boolean): Modifier {
     }
 }
 
-/** Those that fit whole; the first one always. */
+/** Those there is room for, the last of them cut short if need be; the first one always. */
 @Composable
 internal fun Fitting(
     modifier: Modifier,
@@ -102,7 +102,7 @@ internal fun Fitting(
         all
             .asSequence()
             .withIndex()
-            .takeWhile { (i, one) -> i == 0 || one.maxIntrinsicWidth(Constraints.Infinity) <= left }
+            .takeWhile { (i, one) -> i == 0 || left >= 88.dp.roundToPx() || one.maxIntrinsicWidth(Constraints.Infinity) <= left }
             .map { (_, one) -> one.measure(Constraints(maxWidth = left.coerceAtLeast(0), maxHeight = limits.maxHeight)).also { left -= it.width } }
             .toList()
     val height = (drawn.maxOfOrNull { it.height } ?: 0).coerceIn(limits.minHeight, limits.maxHeight)

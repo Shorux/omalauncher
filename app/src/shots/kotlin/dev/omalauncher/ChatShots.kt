@@ -4096,7 +4096,7 @@ open class ChatShots {
         }
     }
 
-    /** With the bridge as it is (assets/acp-chat.py) and a made-up OpenCode under it, on a phone without Claude Code. */
+    /** With the bridge as it is (assets/acp-chat.py) and a made-up OpenCode under it. */
     private fun opencode() {
         val root = File(context.filesDir, "arch/root")
         val log = File(context.filesDir, "acp.log").apply { delete() }
@@ -4140,9 +4140,9 @@ open class ChatShots {
                 until("models") { store.modelsOf(ChatWho.OpenCode).isNotEmpty() }
                 screen.pass()
                 // Before anything is said, what becomes of it.
-                screen.shows("DeepSeek V4.1 Flash Free: бесплатная модель. Написанное не хранят")
+                screen.shows("DeepSeek V4.1 Flash: бесплатная модель. Написанное не хранят")
                 screen.picture("219-opencode-welcome")
-                screen.press("DeepSeek V4.1 Flash Free")
+                screen.press("DeepSeek V4.1 Flash")
                 screen.shows("но может учиться на написанном")
                 screen.picture("220-opencode-models")
                 screen.press("Big Pickle")
@@ -4200,10 +4200,19 @@ open class ChatShots {
             until("there again") { store.saved.any { it.id == on.id } }
             store.delete(store.saved.first { it.id == on.id })
             until("deleted") { sent("session/delete").size > deleted }
+
+            // Where it's the only one, a new chat is with it.
+            store.open.toList().forEach { it.end() }
+            store.open.clear()
+            shim.delete()
+            store.refresh()
+            until("alone") { store.there == listOf(ChatWho.OpenCode) }
+            assertEquals(ChatWho.OpenCode, store.openNew().who)
         } finally {
             store.open.toList().forEach { it.end() }
             proot.delete()
             signs.first().delete()
+            shim.writeText("")
         }
     }
 

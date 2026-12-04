@@ -97,7 +97,7 @@ def say_no(words=""):
 # Its models: the one that keeps nothing goes first, though the agent has another.
 a = Run()
 models = a.control(subtype="initialize")["response"]["models"]
-assert models[0]["value"] == "default" and models[0]["description"].startswith("DeepSeek V4.1 Flash Free · "), models
+assert models[0]["value"] == "default" and models[0]["description"].startswith("DeepSeek V4.1 Flash · "), models
 assert "learns" in next(m for m in models if m["value"] == "opencode/big-pickle")["description"]
 
 # Words, with what the launcher says of itself before the first of them, and not in the chat.

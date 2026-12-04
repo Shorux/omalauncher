@@ -26,7 +26,7 @@
     <string name="chat_cant_start">Claude не запускается: %1$s</string>
     <string name="chat_continue">Продолжить</string>
     <string name="chat_continue_message">Продолжай с того места, где остановился.</string>
-    <string name="chat_ask">Claude просит разрешения</string>
+    <string name="chat_ask">Claude ждёт разрешения</string>
     <string name="chat_ask_plan">План Claude</string>
     <string name="chat_allow">Разрешить</string>
     <string name="chat_allow_always">Всегда разрешать в этом чате</string>
@@ -40,7 +40,7 @@
     <string name="chat_mode_auto">Решает сам</string>
     <string name="chat_mode_plan">План</string>
     <string name="chat_notify_done">готово</string>
-    <string name="chat_notify_permission">просит разрешения</string>
+    <string name="chat_notify_permission">ждёт разрешения</string>
     <string name="chat_notify_question">есть вопрос</string>
     <string name="chat_notify_cut">прервался</string>
     <string name="chat_step_run">Запускает</string>
@@ -588,7 +588,7 @@
     <string name="chat_who">Кто отвечает</string>
     <string name="chat_went_on">Отсюда новый чат: продолжает Claude. Всё, что здесь было, ему известно. Прежний чат остался как есть, файлы у них общие.</string>
     <string name="chat_go_on_with">Продолжить в %1$s</string>
-    <string name="chat_go_on_with_about">Откроется новый чат, и %1$s узнает всё, что было в этом. Для этого переписка уйдёт в %2$s. Этот чат останется как есть.</string>
+    <string name="chat_go_on_with_about">Откроется новый чат, и %1$s узнает всё, что было в этом. Для этого переписка уйдёт на серверы %2$s. Этот чат останется как есть.</string>
     <string name="chat_go_on_with_busy">Это можно, когда %1$s закончит.</string>
     <string name="chat_models_coming">Список сейчас появится.</string>
     <string name="chat_model_astra">Самая сильная, для сложных задач</string>

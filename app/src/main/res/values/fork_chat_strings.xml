@@ -572,7 +572,7 @@
     <string name="chat_who">Who answers</string>
     <string name="chat_went_on">A new chat begins here, and Claude goes on in it, knowing all that was said. The old one stays as it is; they share the files.</string>
     <string name="chat_go_on_with">Go on with %1$s</string>
-    <string name="chat_go_on_with_about">A new chat opens, and %1$s learns all that was said in this one, so the conversation goes to %2$s. This chat stays as it is.</string>
+    <string name="chat_go_on_with_about">A new chat opens, and %1$s learns all that was said in this one, so the conversation goes to %2$s\'s servers. This chat stays as it is.</string>
     <string name="chat_go_on_with_busy">You can once %1$s is done.</string>
     <string name="chat_models_coming">The list is on its way.</string>
     <string name="chat_model_astra">The most capable, for hard tasks</string>

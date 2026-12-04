@@ -191,7 +191,11 @@ class Chat(base.Chat):
 
         def called(value, name):
             # "OpenCode / Big Pickle": whose it is, when there are several.
-            return name.split(" / ", 1)[1] if " / " in name and len({n.split(" / ", 1)[0] for _, n, _ in all_}) == 1 else name
+            if " / " in name and len({n.split(" / ", 1)[0] for _, n, _ in all_}) == 1:
+                name = name.split(" / ", 1)[1]
+            # Said under it anyway, unless there's another that's paid for.
+            short = name.removesuffix(" Free")
+            return name if any(n.endswith(short) for _, n, _ in all_) else short
 
         self.models = [{"value": value, "displayName": called(value, name), "description": about(value, said), "supportedEffortLevels": []} for value, name, said in all_]
         mine = next((m for m in self.models if m["value"] == self.own), None)
