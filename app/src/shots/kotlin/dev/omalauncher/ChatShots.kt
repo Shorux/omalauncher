@@ -3378,7 +3378,7 @@ open class ChatShots {
         val log = File(context.filesDir, "codex.log").apply { delete() }
         val proot = File(context.filesDir, "native/libproot.so")
         proot.parentFile!!.mkdirs()
-        proot.writeText(PROOT_OF_CODEX.replace("ROOT", root.path).replace("LOG", log.path).replace("BRIDGE", File("src/main/assets/codex-chat.py").absolutePath).replace("FAKE", File("src/shots/python/codex-fake.py").absolutePath))
+        proot.writeText(PROOT_OF_CODEX.replace("@ROOT", root.path).replace("@LOG", log.path).replace("@BRIDGE", File("src/main/assets/codex-chat.py").absolutePath).replace("@FAKE", File("src/shots/python/codex-fake.py").absolutePath))
         assertTrue(proot.setExecutable(true))
         assertTrue(File("src/shots/python/codex-fake.py").setExecutable(true))
 
@@ -3970,8 +3970,8 @@ open class ChatShots {
             #!/usr/bin/python3
             import os, shlex, sys
             said = next(a for a in sys.argv if "codex-chat.py " in a)
-            os.environ.update(HOME="ROOT", PATH="/usr/bin:/bin", FAKE_LOG="LOG", CODEX_CHAT_PROGRAM="FAKE", PYTHONDONTWRITEBYTECODE="1")
-            os.execv("/usr/bin/python3", ["python3", "BRIDGE"] + shlex.split(said.split("codex-chat.py ", 1)[1]))
+            os.environ.update(HOME="@ROOT", PATH="/usr/bin:/bin", FAKE_LOG="@LOG", CODEX_CHAT_PROGRAM="@FAKE", PYTHONDONTWRITEBYTECODE="1")
+            os.execv("/usr/bin/python3", ["python3", "@BRIDGE"] + shlex.split(said.split("codex-chat.py ", 1)[1]))
             """.trimIndent()
 
         val CLAUDE =
