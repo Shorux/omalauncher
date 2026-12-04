@@ -412,7 +412,7 @@ class Chat:
         self.mode = given.get("mode") if given.get("mode") in MODES else "default"
         self.model, self.effort = given.get("model") or None, given.get("effort") or None
         self.prompt = given.get("prompt") or ""
-        self.said = Transcript(self.id, self.cwd)
+        self.said = Transcript(self.id, os.environ.get("CODEX_CHAT_CWD") or self.cwd)
         if given.get("at"):
             self.said.last = given["at"]
         self.thread = None  # known to Codex

@@ -3971,7 +3971,7 @@ open class ChatShots {
             #!/usr/bin/python3
             import os, shlex, sys
             said = next(a for a in sys.argv if "codex-chat.py " in a)
-            os.environ.update(HOME="@ROOT", PATH="/usr/bin:/bin", FAKE_LOG="@LOG", CODEX_CHAT_PROGRAM="@FAKE", PYTHONDONTWRITEBYTECODE="1")
+            os.environ.update(HOME="@ROOT", PATH="/usr/bin:/bin", FAKE_LOG="@LOG", CODEX_CHAT_PROGRAM="@FAKE", CODEX_CHAT_CWD="/root", PYTHONDONTWRITEBYTECODE="1")
             os.execv("/usr/bin/python3", ["python3", "@BRIDGE"] + shlex.split(said.split("codex-chat.py ", 1)[1]))
             """.trimIndent()
 
