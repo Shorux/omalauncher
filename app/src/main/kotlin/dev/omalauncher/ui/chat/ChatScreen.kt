@@ -70,6 +70,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -173,7 +175,9 @@ fun ChatScreen(
             else -> onExit()
         }
     }
-    CompositionLocalProvider(LocalStore provides store, LocalOpenFile provides openFile, LocalShowPictures provides showPictures, LocalLogin provides onLogin, LocalOpenSettings provides openSettings, LocalOpenFolder provides onFolder, LocalDensity provides Density(density.density, density.fontScale * store.textScale)) {
+    val accent = Palette.accent
+    val chosen = remember(accent) { TextSelectionColors(accent, accent.copy(alpha = 0.4f)) }
+    CompositionLocalProvider(LocalTextSelectionColors provides chosen, LocalStore provides store, LocalOpenFile provides openFile, LocalShowPictures provides showPictures, LocalLogin provides onLogin, LocalOpenSettings provides openSettings, LocalOpenFolder provides onFolder, LocalDensity provides Density(density.density, density.fontScale * store.textScale)) {
         Box(Modifier.fillMaxSize().background(Palette.background)) {
             AnimatedContent(
                 session ?: if (plans) Plans else null,

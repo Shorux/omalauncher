@@ -134,21 +134,7 @@ internal class LiveScreen(
         val usual = window.callback
         window.callback =
             object : Window.Callback by usual {
-                override fun onWindowFocusChanged(has: Boolean) {
-                    println("CHOOSE focus $has")
-                    usual.onWindowFocusChanged(has)
-                }
-
-                override fun onWindowStartingActionMode(
-                    callback: ActionMode.Callback?,
-                    type: Int,
-                ): ActionMode? {
-                    println("CHOOSE starting $type")
-                    return usual.onWindowStartingActionMode(callback, type)
-                }
-
                 override fun onActionModeStarted(mode: ActionMode?) {
-                    println("CHOOSE started ${mode?.menu?.size()}")
                     menu = mode
                     usual.onActionModeStarted(mode)
                 }
@@ -162,18 +148,12 @@ internal class LiveScreen(
                 it.recycle()
             }
         send(MotionEvent.ACTION_DOWN)
-        println("CHOOSE at $text, ${view.width}")
-        repeat(30) { n ->
-            pass(1)
-            val now = frame()
-            val x = (text.left + 4 * density).toInt()
-            val y = (text.top + 3 * density).toInt()
-            println("CHOOSE $n ${Integer.toHexString(now.getPixel(x, y))} ${SystemClock.uptimeMillis() - down} focus ${view.findFocus()} touch ${view.isInTouchMode} " + nodes().filter { it.config.getOrNull(SemanticsProperties.Focused) == true }.map { it.config.getOrNull(SemanticsProperties.EditableText) ?: it.boundsInWindow })
-        }
-        picture("202a-down")
-        send(MotionEvent.ACTION_UP)
+        // Chosen, the word is on another color; how long that takes isn't the same each time.
+        val (atX, atY) = (text.left + 4 * density).toInt() to (text.top + 3 * density).toInt()
         pass(1)
-        picture("202b-up")
+        val before = frame().getPixel(atX, atY)
+        for (n in 1..200) if (frame().getPixel(atX, atY) == before) pass(1)
+        send(MotionEvent.ACTION_UP)
         pass()
         window.callback = usual
         val shown = menu?.menu ?: return emptyList()
@@ -192,9 +172,11 @@ internal class LiveScreen(
     fun pull(
         words: String,
         by: Float,
+        /** While the finger is still there. */
+        during: () -> Unit = {},
     ) {
         val place = find(words).first { it.boundsInWindow.height > 0 }.boundsInWindow
-        drag(place.center.x / view.width, (place.top + 12) / view.height, byX = -by)
+        drag(place.center.x / view.width, (place.top + 12) / view.height, byX = -by, during = during)
         pass()
     }
 
@@ -211,6 +193,7 @@ internal class LiveScreen(
         y: Float,
         byX: Float = 0f,
         byY: Float = 0f,
+        during: () -> Unit = {},
     ) {
         val down = SystemClock.uptimeMillis()
 
@@ -229,6 +212,7 @@ internal class LiveScreen(
             }
         }
         pass(1)
+        during()
         send(MotionEvent.ACTION_UP, 1f)
         pass(2)
     }

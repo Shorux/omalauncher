@@ -76,8 +76,8 @@ internal fun UserBubble(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item.quote?.let { quote ->
-                val open = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = stringResource(R.string.chat_quote_open), role = Role.Button) { onQuote(quote) }
-                Quoted(quote, who, 3, open.padding(vertical = 2.dp))
+                val open = Modifier.clip(RoundedCornerShape(14.dp)).background(Container).clickable(onClickLabel = stringResource(R.string.chat_quote_open), role = Role.Button) { onQuote(quote) }
+                Box(open.padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) { Quoted(quote, who, 3) }
             }
             if (item.text.isNotEmpty()) {
                 val long = item.text.length > 700 || item.text.count { it == '\n' } > 12

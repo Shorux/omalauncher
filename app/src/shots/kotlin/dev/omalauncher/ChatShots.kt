@@ -947,7 +947,6 @@ open class ChatShots {
             assertEquals(written, s.draft.text.toString())
 
             // Some words of it.
-            println("CHOOSE note " + screen.choose("Claude не запускается"))
             val menu = screen.choose("Сделал: было 28")
             screen.picture("202-quote-chosen")
             assertEquals(menu.toString(), "Ответить", menu.firstOrNull())
@@ -959,7 +958,7 @@ open class ChatShots {
             s.quote = null
             screen.pull("Отлично, а температуру", 0.1f)
             assertNull(s.quote)
-            screen.pull("Отлично, а температуру", 0.4f)
+            screen.pull("Отлично, а температуру", 0.4f) { screen.picture("207-quote-pull") }
             assertEquals(own, s.quote)
             screen.picture("203-quote-own")
         }
