@@ -3450,7 +3450,14 @@ open class ChatShots {
             until("no net") { !s.busy && (s.items.lastOrNull() as? ChatItem.Note)?.text?.startsWith("Нет связи с Codex") == true }
             say(s, "limit")
             until("out of it") { !s.busy && (s.items.lastOrNull() as? ChatItem.Note)?.let { it.until > 0 } == true }
-            shot("188-codex-limit") { App() }
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                screen.picture("188-codex-limit")
+                screen.press("Продолжить в Claude")
+                screen.shows("Anthropic")
+                screen.back()
+                assertFalse(screen.sees("Anthropic"))
+            }
             // What's chosen for a chat with Codex isn't for the next with Claude.
             assertEquals(ChatWho.Claude, store.openNew().who)
             store.refresh()

@@ -96,6 +96,7 @@ internal fun Conversation(
     var limits by remember { mutableStateOf(false) }
     var context by remember { mutableStateOf(false) }
     var attaching by remember { mutableStateOf(false) }
+    var other by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<ChatItem.User?>(null) }
     var answered by remember { mutableStateOf<ChatItem.Reply?>(null) }
     var filesBack by remember { mutableStateOf<ChatItem.User?>(null) }
@@ -136,7 +137,7 @@ internal fun Conversation(
                 LimitsButton(store, session) { limits = true }
                 if (store.saved.any { it.id == session.id }) RoundButton(Mark.More, stringResource(R.string.chat_menu), Palette.foreground) { menu = true }
             }
-            Box(Modifier.weight(1f).fillMaxWidth().steady(writing && session.asks.isEmpty())) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }) } }
+            Box(Modifier.weight(1f).fillMaxWidth().steady(writing && session.asks.isEmpty())) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }, onOther = { other = true }) } }
             val ask = session.asks.firstOrNull()
             if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, writing, { writing = it }, onOptions = { options = it }, onAttach = { attaching = true }, onContext = { context = true }, onReady = { ready = it }, onTask = onTask)
         }
@@ -145,6 +146,7 @@ internal fun Conversation(
         if (limits) Limits(store, session) { limits = false }
         if (context) ContextSheet(session) { context = false }
         options?.let { Options(store, session, it) { options = null } }
+        if (other) Sheet(stringResource(R.string.chat_go_on_with, session.who.other.title), { other = false }) { GoOnWith(store, session, on = true) { other = false } }
         if (attaching) Attach(session) { attaching = false }
         changed?.let { Changes(store, session, it) { changed = null } }
         if (allChanged) Changes(store, session, null) { allChanged = false }
@@ -311,6 +313,7 @@ private fun Transcript(
     onChanges: (String) -> Unit,
     onTask: (ChatTask) -> Unit,
     onAgent: (String) -> Unit,
+    onOther: () -> Unit,
 ) {
     val opened = remember { mutableStateMapOf<String, Boolean>() }
     val turnRows = remember { TurnRows() }
@@ -420,7 +423,7 @@ private fun Transcript(
                         }
                         val later = if (goesOn && session.id != null && limited(item.until)) ChatLater(store.schedule.goOnOf(session.id) != null, { store.schedule.goOnAt(session, item.until) }, { session.id?.let(store.schedule::dropGoOn) }) else null
                         val other = if (goesOn && item.until > 0 && store.hasCodex && !session.busyElsewhere) session.who.other else null
-                        Note(item, if (goesOn) session::goOn else null, later, other, { store.goOnWith(session, session.who.other, on = true) }) { session.undoBack(item) }
+                        Note(item, if (goesOn) session::goOn else null, later, other, onOther) { session.undoBack(item) }
                     }
                 }
             } }

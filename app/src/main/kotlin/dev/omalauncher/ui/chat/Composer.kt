@@ -464,14 +464,16 @@ internal fun Options(
             for (who in ChatWho.entries) Chip(who.title, (if (other) session.who.other else session.who) == who) { if (begun) other = who != session.who else session.chooseWho(who) }
         }
     }
-    if (other) return@Sheet GoOnWith(store, session, onDismiss)
+    if (other) return@Sheet GoOnWith(store, session, onDismiss = onDismiss)
     Models(store, session.model, true, session.effort, session::chooseModel, session.who, session::chooseEffort)
 }
 
+/** [on]: what it was at goes on at once. */
 @Composable
-private fun GoOnWith(
+internal fun GoOnWith(
     store: ChatStore,
     session: ChatSession,
+    on: Boolean = false,
     onDismiss: () -> Unit,
 ) {
     val who = session.who.other
@@ -479,7 +481,7 @@ private fun GoOnWith(
     if (session.busy || session.busyElsewhere) return Meaning(stringResource(R.string.chat_go_on_with_busy, session.who.title))
     Pill(stringResource(R.string.chat_go_on_with, who.title), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), filled = true) {
         onDismiss()
-        store.goOnWith(session, who)
+        store.goOnWith(session, who, on)
     }
 }
 
