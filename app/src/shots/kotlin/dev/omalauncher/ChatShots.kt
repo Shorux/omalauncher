@@ -2647,7 +2647,7 @@ open class ChatShots {
         LiveScreen(context, out).use { screen ->
             screen.show { App() }
             screen.shows("Выполнено 2 команды, прочитано 2 файла")
-            screen.shows("Изменён weather.owl, прочитан weather.owl, 1 поиск по файлам, Notion")
+            screen.shows("Изменён weather.owl, 1 поиск по файлам, Notion")
             screen.picture("241-work-lines")
             screen.press("Выполнено 2 команды")
             screen.shows("Прочитан temnaya.png")
@@ -2691,7 +2691,7 @@ open class ChatShots {
 
         fun path(name: String) = JSONObject().put("file_path", "/root/$name").put("old_string", "a").put("new_string", "b").put("content", "c")
         val ran = step("Bash", JSONObject().put("command", "x"))
-        assertEquals("Создан [b.kt], изменено 2 файла, прочитан [kr.jpg], выполнено 2 команды", did(step("Read", path("kr.jpg")), ran, step("Edit", path("a.kt")), step("Edit", path("a.kt")), step("Edit", path("c.kt")), step("Write", path("b.kt")), step("Edit", path("b.kt")), ran))
+        assertEquals("Создан [b.kt], изменено 2 файла, прочитан [kr.jpg], выполнено 2 команды", did(step("Read", path("kr.jpg")), step("Read", path("a.kt")), ran, step("Edit", path("a.kt")), step("Edit", path("a.kt")), step("Edit", path("c.kt")), step("Write", path("b.kt")), step("Edit", path("b.kt")), ran))
         assertEquals("Прочитано 2 сайта, 1 поиск в интернете", did(step("WebFetch", JSONObject().put("url", "https://a.b/c")), step("WebSearch", JSONObject().put("query", "q")), step("WebFetch", JSONObject().put("url", "https://d.e/c")), step("ToolSearch", JSONObject().put("query", "q"))))
         assertEquals("Выполнена 1 команда, Notion", did(ran, step("Edit", path("a.kt"), failed = true), step("mcp__claude_ai_Notion__search", JSONObject()), step("mcp__claude_ai_Notion__fetch", JSONObject())))
 

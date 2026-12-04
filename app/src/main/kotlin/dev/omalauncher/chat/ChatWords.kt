@@ -118,15 +118,17 @@ internal fun runDone(
     // One that went wrong changed nothing.
     fun changed(verb: Act.Verb) = of(verb).filter { !it.failed }.map { it.detail.substringBefore('\n') to it.act!!.what }.distinct()
     val made = changed(Act.Verb.Write)
+    val edited = changed(Act.Verb.Edit)
     files(R.string.chat_did_write, R.plurals.chat_did_writes, made.map { it.second })
-    files(R.string.chat_did_edit, R.plurals.chat_did_edits, (changed(Act.Verb.Edit) - made.toSet()).map { it.second })
+    files(R.string.chat_did_edit, R.plurals.chat_did_edits, (edited - made.toSet()).map { it.second })
     files(R.string.chat_did_delete, R.plurals.chat_did_deletes, changed(Act.Verb.Delete).map { it.second })
     for (verb in did.map { it.act!!.verb }.distinct()) {
         val these = of(verb)
         when (verb) {
             Act.Verb.Run -> some(R.plurals.chat_did_runs, these.size)
             Act.Verb.Read -> {
-                val (sites, files) = these.map { it.detail to it.act!!.what }.distinct().partition { it.first.startsWith("http") }
+                // What was changed was read for that.
+                val (sites, files) = (these.map { it.detail to it.act!!.what }.distinct() - (made + edited).toSet()).partition { it.first.startsWith("http") }
                 files(R.string.chat_did_read, R.plurals.chat_did_reads, files.map { it.second })
                 files(R.string.chat_did_read, R.plurals.chat_did_sites, sites.map { it.second }.distinct())
             }
