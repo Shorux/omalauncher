@@ -46,6 +46,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -149,11 +150,13 @@ internal val LocalPictures = compositionLocalOf<Beside?> { null }
 internal val LocalShowPictures = staticCompositionLocalOf<(ShownPictures) -> Unit> { {} }
 
 @Composable
-private fun Modifier.shows(
+internal fun Modifier.shows(
     path: String,
     corner: Dp,
     inside: Boolean = false,
     enabled: Boolean = true,
+    label: String? = null,
+    before: () -> Unit = {},
 ): Modifier {
     val show = LocalShowPictures.current
     val beside = LocalPictures.current?.takeIf { path in it.paths }
@@ -165,7 +168,8 @@ private fun Modifier.shows(
     }.graphicsLayer { alpha = if (place.away) 0f else 1f }
         .clip(RoundedCornerShape(corner))
         .background(Container)
-        .clickable(enabled = enabled) {
+        .clickable(enabled = enabled, onClickLabel = label) {
+            before()
             beside?.places?.put(path, place)
             show(if (beside != null) ShownPictures(beside.paths, beside.paths.indexOf(path), beside.places) else ShownPictures(listOf(path), 0, mapOf(path to place)))
         }
@@ -248,7 +252,7 @@ private val sizes = LruCache<String, IntSize>(200)
 private val seenPictures = LruCache<String, ImageBitmap>(32)
 
 @Composable
-private fun small(path: String): ImageBitmap? {
+internal fun small(path: String): ImageBitmap? {
     val store = LocalStore.current
     val image by produceState(seenPictures[path], path) {
         value =
@@ -298,6 +302,21 @@ internal fun Mini(path: String) {
     }
 }
 
+/** The user's own, in their message: they know what's on them, so it's enough to tell them apart. What's gone is said as of any file. */
+@Composable
+internal fun OwnPictures(paths: List<String>) {
+    val store = LocalStore.current
+    val (there, gone) = remember(paths) { paths.partition { path -> (sizes[path] ?: pictureSize(store.file(path))?.also { sizes.put(path, it) }) != null } }
+    if (there.isNotEmpty()) {
+        CompositionLocalProvider(LocalPictures provides remember(there) { Beside(there) }) {
+            LazyRow(Modifier.clip(RoundedCornerShape(16.dp)), horizontalArrangement = Arrangement.spacedBy(8.dp)) { itemsIndexed(there) { _, path -> Tile(path, OWN, OWN) } }
+        }
+    }
+    for (path in gone) FileCard(path)
+}
+
+private val OWN = 80.dp
+
 /** Beside each other, all as big, whatever their shapes are; the last one in sight is cut, so it's plain there are more. */
 @Composable
 internal fun PictureRow(paths: List<String>) {
@@ -312,12 +331,13 @@ internal fun PictureRow(paths: List<String>) {
 private fun Tile(
     path: String,
     width: Dp,
+    height: Dp = width * 4 / 3,
 ) {
     val store = LocalStore.current
     val size = remember(path) { sizes[path] ?: pictureSize(store.file(path))?.also { sizes.put(path, it) } }
     val image = small(path)
-    if (size == null) goneButSeen(path)?.let { return Tile(it, width) }
-    Box(Modifier.size(width, width * 4 / 3).shows(path, 16.dp, enabled = size != null), contentAlignment = Alignment.Center) {
+    if (size == null) goneButSeen(path)?.let { return Tile(it, width, height) }
+    Box(Modifier.size(width, height).shows(path, 16.dp, enabled = size != null), contentAlignment = Alignment.Center) {
         if (image != null) {
             // Of a page the top says what it is.
             Image(image, shownName(path), Modifier.fillMaxSize(), alignment = if (image.height > image.width) Alignment.TopCenter else Alignment.Center, contentScale = ContentScale.Crop)

@@ -3152,6 +3152,12 @@ open class ChatShots {
             screen.pass()
             assertFalse(screen.has("2 из 4"))
             screen.picture("268-picture-back")
+            // One's own are small, and one that's gone is said as any file.
+            asked.items.add(ChatItem.User(-41, "И ещё один снимок, тут съехало", listOf("/root/claude/Экран (1).png")))
+            asked.items.add(ChatItem.User(-42, "", listOf("/root/claude/b.png", "/root/claude/нет.png")))
+            asked.files += "/root/claude/c.png"
+            screen.pass()
+            screen.picture("269-own-pictures")
         }
     }
 

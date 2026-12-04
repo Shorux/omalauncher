@@ -41,8 +41,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
@@ -66,7 +64,6 @@ import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.ui.Palette
-import dev.omalauncher.ui.decodeSampled
 import dev.omalauncher.voice.isImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -240,7 +237,6 @@ private fun Attached(
     val focus = LocalFocusManager.current
     val name = shownName(path)
     val size by produceState(0L, path) { value = withContext(Dispatchers.IO) { store.file(path)?.length() ?: 0L } }
-    val image by produceState<ImageBitmap?>(null, path) { if (isImage(path)) value = withContext(Dispatchers.IO) { store.file(path)?.let { f -> runCatching { decodeSampled(f, 160, maxBytes = 8L * 1024 * 1024) }.getOrNull()?.asImageBitmap() } } }
     Row(Modifier.heightIn(min = 64.dp).clip(RoundedCornerShape(18.dp)).background(Container), verticalAlignment = Alignment.CenterVertically) {
         val opens =
             Modifier.clickable(onClickLabel = stringResource(R.string.chat_look), role = Role.Button) {
@@ -249,7 +245,10 @@ private fun Attached(
                 open(path)
             }
         if (isImage(path)) {
-            Box(Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(Container).then(opens).semantics { contentDescription = name }) { image?.let { Image(it, null, Modifier.size(64.dp), contentScale = ContentScale.Crop) } }
+            val image = small(path)
+            Box(Modifier.size(64.dp).shows(path, 18.dp, label = stringResource(R.string.chat_look), before = { focus.clearFocus() }).semantics { contentDescription = name }) {
+                image?.let { Image(it, null, Modifier.size(64.dp), alignment = if (it.height > it.width) Alignment.TopCenter else Alignment.Center, contentScale = ContentScale.Crop) }
+            }
         } else {
             Row(opens.heightIn(min = 64.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Image(ChatIcons.File, null, Modifier.size(22.dp), colorFilter = ColorFilter.tint(toneOfFile(path)))

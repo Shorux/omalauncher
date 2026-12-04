@@ -110,7 +110,7 @@ internal fun UserBubble(
                 }
             }
             val pictures = item.files.filter(::isImage)
-            if (pictures.isNotEmpty()) CompositionLocalProvider(LocalPictures provides remember(pictures) { Beside(pictures) }) { PictureRow(pictures) }
+            if (pictures.isNotEmpty()) OwnPictures(pictures)
             for (file in item.files.filterNot(::isImage)) FileCard(file)
         }
         if (item.at > 0) BasicText(clock(item.at), Modifier.padding(end = 6.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
