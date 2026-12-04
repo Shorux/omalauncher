@@ -16,12 +16,14 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -29,15 +31,19 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,19 +56,29 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
@@ -80,7 +96,8 @@ import dev.omalauncher.ui.chat.Sans
 import dev.omalauncher.ui.chat.Spot
 import dev.omalauncher.ui.chat.Tone
 import dev.omalauncher.ui.chat.WhoMark
-import androidx.compose.ui.graphics.ColorFilter
+import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 internal enum class Step { Hello, Look, Chat, Home, Done }
 
@@ -207,7 +224,7 @@ private fun Hello(
         Box(Modifier.size(112.dp).clip(RoundedCornerShape(32.dp))) {
             for (layer in listOf(R.drawable.ic_launcher_background, R.drawable.ic_launcher_foreground)) Image(painterResource(layer), null, Modifier.requiredSize(160.dp))
         }
-        val middle = Sans.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        val middle = Sans.copy(textAlign = TextAlign.Center)
         BasicText(stringResource(R.string.first_hello), Modifier.padding(top = 8.dp).semantics { heading() }, style = middle.copy(fontSize = 34.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold))
         BasicText(stringResource(R.string.first_hello_about), style = middle.copy(color = Faint))
     }
@@ -217,20 +234,93 @@ private fun Hello(
     }
 }
 
+/** One home at a time, as large as there's room for: the other one is a swipe, a tap on its edge or its name away. */
 @Composable
 private fun LookStep(
     run: FirstRun,
     next: () -> Unit,
-) = Page(
-    stringResource(R.string.first_look),
-    stringResource(R.string.first_look_about),
-    { Pill(stringResource(R.string.chat_next), Modifier.fillMaxWidth(), filled = true, onClick = next) },
-) {
-    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        LookCard(Looks.Ours, R.string.first_look_ours, R.string.first_look_ours_about, run, Modifier.weight(1f).fillMaxHeight())
-        LookCard(Looks.Omarchy, R.string.first_look_omarchy, R.string.first_look_omarchy_about, run, Modifier.weight(1f).fillMaxHeight())
+) = Column(Modifier.fillMaxSize()) {
+    val homes = rememberPagerState(run.look.ordinal) { Looks.entries.size }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(homes) { snapshotFlow { homes.currentPage }.collect { run.look = Looks.entries[it] } }
+
+    fun show(look: Looks) {
+        scope.launch { homes.animateScrollToPage(look.ordinal) }
     }
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        // With large text the words take the room, and the page scrolls.
+        val large = LocalDensity.current.fontScale > 1.3f || maxHeight < 420.dp
+        Column(if (large) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                BasicText(stringResource(R.string.first_look), Modifier.semantics { heading() }, style = Sans.copy(fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold))
+                BasicText(stringResource(R.string.first_look_about), style = Sans.copy(color = Faint))
+            }
+            BoxWithConstraints(if (large) Modifier.fillMaxWidth().height(360.dp) else Modifier.fillMaxWidth().weight(1f)) {
+                val width = minOf((maxHeight - 24.dp) * HOME_SHAPE, maxWidth - 96.dp)
+                HorizontalPager(
+                    homes,
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = (maxWidth - width) / 2),
+                    pageSize = PageSize.Fixed(width),
+                    pageSpacing = 16.dp,
+                    beyondViewportPageCount = 1,
+                ) { at ->
+                    val shape = RoundedCornerShape(28.dp)
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        HomePicture(
+                            Looks.entries[at],
+                            Modifier
+                                .width(width)
+                                .graphicsLayer {
+                                    val off = abs(homes.currentPage - at + homes.currentPageOffsetFraction).coerceAtMost(1f)
+                                    alpha = 1f - 0.5f * off
+                                    scaleX = 1f - 0.08f * off
+                                    scaleY = scaleX
+                                }.clip(shape)
+                                .border(2.dp, Palette.foreground.copy(alpha = 0.4f), shape)
+                                // Its name below is what's read out and pressed by those who don't see it.
+                                .pointerInput(at) { detectTapGestures { show(Looks.entries[at]) } },
+                        )
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp).clip(CircleShape).background(Container).padding(4.dp).selectableGroup()) {
+                LookName(R.string.first_look_ours, run.look == Looks.Ours, Modifier.weight(1f)) { show(Looks.Ours) }
+                LookName(R.string.first_look_omarchy, run.look == Looks.Omarchy, Modifier.weight(1f)) { show(Looks.Omarchy) }
+            }
+            // As tall as the longer one, so the home doesn't change its size.
+            Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.TopCenter) {
+                for ((look, about) in listOf(Looks.Ours to R.string.first_look_ours_about, Looks.Omarchy to R.string.first_look_omarchy_about)) {
+                    val there = run.look == look
+                    BasicText(stringResource(about), if (there) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint, textAlign = TextAlign.Center))
+                }
+            }
+        }
+    }
+    Pill(stringResource(R.string.chat_next), Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 16.dp), filled = true, onClick = next)
 }
+
+@Composable
+private fun LookName(
+    name: Int,
+    on: Boolean,
+    modifier: Modifier,
+    show: () -> Unit,
+) = Box(
+    modifier.heightIn(min = 48.dp).clip(CircleShape).background(if (on) Palette.accent else Color.Transparent).selectable(on, role = Role.RadioButton, onClick = show).padding(horizontal = 12.dp),
+    contentAlignment = Alignment.Center,
+) {
+    // A name isn't broken in two, however big the phone's text is.
+    BasicText(
+        stringResource(name),
+        style = Sans.copy(fontWeight = FontWeight.SemiBold, color = if (on) Palette.background else Palette.foreground),
+        maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = Sans.fontSize, stepSize = 0.5.sp),
+    )
+}
+
+/** Of the pictures: a whole phone's, as look/snimki.py makes them. */
+private const val HOME_SHAPE = 540f / 1198f
 
 /** Pictures by look/snimki.py: the launcher's own, of its widgets with made-up data. */
 @Composable
@@ -244,34 +334,7 @@ private fun HomePicture(
             isSystemInDarkTheme() -> R.drawable.first_ours
             else -> R.drawable.first_ours_light
         }
-    Image(painterResource(picture), null, modifier.aspectRatio(0.5f), contentScale = ContentScale.Crop)
-}
-
-@Composable
-private fun LookCard(
-    look: Looks,
-    title: Int,
-    about: Int,
-    run: FirstRun,
-    modifier: Modifier,
-) = Column(
-    modifier
-        .clip(RoundedCornerShape(24.dp))
-        .background(if (run.look == look) Palette.accent.copy(alpha = 0.22f) else Container)
-        .then(if (run.look == look) Modifier.border(2.dp, Palette.accent, RoundedCornerShape(24.dp)) else Modifier)
-        .selectable(run.look == look, role = Role.RadioButton) { run.look = look }
-        .padding(12.dp),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-) {
-    val on = run.look == look
-    Box {
-        HomePicture(look, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)))
-        // In the corner, where there's nothing of the home to hide.
-        if (on) Box(Modifier.align(Alignment.TopEnd).offset(6.dp, (-6).dp).size(24.dp).clip(CircleShape).background(Palette.accent), contentAlignment = Alignment.Center) { Glyph(Mark.Check, Palette.background, 16) }
-    }
-    // A name isn't broken in two, however big the phone's text is.
-    BasicText(stringResource(title), Modifier.padding(top = 4.dp), style = Sans.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = Sans.fontSize, stepSize = 0.5.sp))
-    BasicText(stringResource(about), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (on) Palette.foreground.copy(alpha = 0.9f) else Faint))
+    Image(painterResource(picture), null, modifier.aspectRatio(HOME_SHAPE), contentScale = ContentScale.Crop)
 }
 
 @Composable
@@ -371,16 +434,9 @@ private fun HomeStep(
             Pill(stringResource(R.string.first_home_later), Modifier.fillMaxWidth(), onClick = next)
         },
     ) {
-        // What will be seen there, and the bar at the bottom one swipes up for it.
-        val shape = RoundedCornerShape(28.dp)
-        Column(
-            Modifier.padding(top = 12.dp).align(Alignment.CenterHorizontally).width(172.dp).clip(shape).background(Container).border(2.dp, Palette.foreground.copy(alpha = 0.24f), shape).padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            HomePicture(look, Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)))
-            Box(Modifier.size(64.dp, 5.dp).clip(CircleShape).background(Palette.accent))
-        }
+        // What will be seen there, with the bar at the bottom one swipes up for it.
+        val shape = RoundedCornerShape(24.dp)
+        HomePicture(look, Modifier.padding(top = 12.dp).align(Alignment.CenterHorizontally).width(172.dp).clip(shape).border(2.dp, Palette.foreground.copy(alpha = 0.4f), shape))
     }
 }
 

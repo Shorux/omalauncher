@@ -6,21 +6,23 @@
 """
 import re, subprocess, sys
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageDraw
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / "app/src/main/res/drawable-nodpi"
 WIDGETS = Path.home() / ".config/omalauncher/widgets"
-# Как у карточки выбора: вдвое выше ширины.
-W, H = 384, 768
+# Весь экран, как у телефона на снимке автора.
+W, H = 384, 852
 # Суббота, 12 сентября 2026: 14:05 и 22:40 по Ташкенту.
 DAY, NIGHT = 1789203900, 1789234800
-APPS = ["com.google.android.dialer", "com.google.android.apps.messaging", "com.google.android.GoogleCamera", "com.android.chrome"]
+# Первые из закреплённых в strip.owl набора.
+APPS = ["com.google.android.dialer", "com.google.android.apps.messaging", "org.telegram.messenger", "com.android.chrome"]
 
 
 def colors(theme):
     text = (HERE / f"files/omarchy/themes/{theme}/colors.toml").read_text()
-    return {k: re.search(rf'^{k} = "(.*)"', text, re.M)[1] for k in ("background", "foreground", "accent")}
+    names = {"background": "background", "foreground": "foreground", "accent": "accent", "muted": "dark_foreground"}
+    return {k: re.search(rf'^{name} = "(.*)"', text, re.M)[1] for k, name in names.items()}
 
 
 def parts(name, drop):
@@ -77,17 +79,27 @@ def app(light):
   let w = {{usage: true, screenTime: 7500, stepsGranted: true, steps: 6240}}
 """
     dock = " ".join(f'Box {{ weight: 1; align: center; Image {{ src: "app:{a}"; size: 60 }} }}' for a in APPS)
+    # Строка ввода и строка состояния — не виджеты: их рисует сам лаунчер (ui/home/PromptBar.kt) и телефон.
+    bars = "; ".join(f"line({x}, {12 - h}, {x}, {12 + h}, stroke: foreground, width: 2.4, cap: round)" for x, h in ((4.5, 2), (8.25, 5), (12, 8.5), (15.75, 5), (19.5, 2)))
     body = f"""
   Box {{
     width: {W}; height: {H}; background: "{paper}"
-    Box {{ width: 356; height: 213; offset: [14, 44]; radius: 32; clip: true; background: {ground}
+    Box {{ width: 356; height: 213; offset: [14, 75]; radius: 32; clip: true; background: {ground}
 {tiled(view, 356, 213)} }}
-    Box {{ width: 356; height: 63; offset: [14, 269]
+    Box {{ width: 356; height: 63; offset: [14, 300]
 {tiled(wellview, 356, 63)} }}
-    Box {{ width: 178; height: 213; offset: [103, 385]
+    Box {{ width: 178; height: 213; offset: [103, 450]
 {tiled(ringview, 172, 213)} }}
-    Box {{ width: 356; height: 84; offset: [14, 640]; radius: 26; background: {ground}
+    Box {{ width: 356; height: 84; offset: [14, 675]
       Row {{ fill: true; align: center; gap: 12; {dock} }} }}
+    Box {{ width: 356; height: 48; offset: [14, 771]; radius: 25.6; background: {ground}
+      Text {{ text: "claude"; offset: [12, 16]; fontSize: 14; color: accent }}
+      Canvas {{ width: 10; height: 10; offset: [51, 20]; line(2, 3.5, 5, 6.5, stroke: muted, width: 1.3, cap: round); line(5, 6.5, 8, 3.5, stroke: muted, width: 1.3, cap: round) }}
+      Text {{ text: "открыть или спросить claude…"; offset: [70, 15]; fontSize: 15; color: muted }}
+      Canvas {{ width: 24; height: 24; offset: [320, 12]; {bars} }} }}
+    Text {{ text: "{'14:05' if light else '22:40'}"; offset: [32, 22]; fontSize: 15; color: foreground }}
+    Box {{ width: 24; height: 12; radius: 4; offset: [328, 25]; background: alpha(foreground, 0.35)
+      Box {{ width: 18; height: 12; radius: 4; background: foreground }} }}
   }}
 """
     text = made + head + well + ring + body
@@ -114,10 +126,17 @@ def main():
             # Над видом приложения его имя.
             paper = image.getpixel((2, image.height // 3))
             top = next(y for y in range(image.height) if image.getpixel((2, y)) == paper)
-            image.crop((0, top, image.width, top + round(H * k))).resize((540, round(540 * H / W)), Image.LANCZOS).save(OUT / f"{name}.webp", quality=88, method=6)
+            # И нижний край вида из-за него не виден: там только обои и полоска жестов.
+            whole = Image.new("RGB", (image.width, round(H * k)), paper)
+            whole.paste(image.crop((0, top, image.width, min(image.height, top + round(825 * k)))), (0, 0))
+            bar = Image.new("L", (round(108 * k) * 4, round(4 * k) * 4))
+            ImageDraw.Draw(bar).rounded_rectangle((0, 0, bar.width - 1, bar.height - 1), bar.height // 2, fill=190)
+            bar = bar.resize((bar.width // 4, bar.height // 4), Image.LANCZOS)
+            whole.paste(colors("ristretto-light" if light else "ristretto")["foreground"], ((whole.width - bar.width) // 2, round(838 * k)), bar)
+            whole.resize((540, round(540 * H / W)), Image.LANCZOS).save(OUT / f"{name}.webp", quality=88, method=6)
         # Вид автора — с его снимка для магазина, с эмулятора.
         shot = Image.open(HERE.parent / "fastlane/metadata/android/en-US/images/phoneScreenshots/01.png").convert("RGB")
-        shot.crop((168, 345, 912, 1833)).resize((540, 1080), Image.LANCZOS).save(OUT / "first_omarchy.webp", quality=88, method=6)
+        shot.crop((172, 241, 910, 1879)).resize((540, round(540 * H / W)), Image.LANCZOS).save(OUT / "first_omarchy.webp", quality=88, method=6)
     finally:
         file.unlink(missing_ok=True)
 

@@ -9,7 +9,7 @@ widget "круговая папка" {
   meta { owl: 23 }
 
   source apps = android.apps
-  state ring = ["com.google.android.youtube", "com.google.android.apps.photos", "com.google.android.apps.maps", "com.android.chrome", "com.google.android.gm", "com.android.vending"] persist
+  state ring = ["com.google.android.youtube", "com.google.android.apps.photos", "com.google.android.apps.maps", "com.google.android.calendar", "com.google.android.gm", "com.android.vending"] persist
   state q = ""
 
   let maxApps = 12

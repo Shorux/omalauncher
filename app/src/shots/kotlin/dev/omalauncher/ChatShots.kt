@@ -3843,7 +3843,9 @@ open class ChatShots {
             screen.press("Начать")
             screen.picture("231-first-again")
             screen.press("Omarchy")
-            assertEquals(Looks.Omarchy, again.look)
+            settle { screen.pass(); again.look == Looks.Omarchy }
+            screen.pass(20)
+            screen.picture("231-first-again-omarchy")
             screen.press("Дальше")
             screen.shows("Уже установлен")
             screen.picture("232-first-again-chat")
