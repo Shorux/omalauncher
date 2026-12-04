@@ -72,8 +72,9 @@ internal fun Over(
                 .measure(Constraints.fixed(limits.maxWidth, limits.maxHeight))
         layout(limits.maxWidth, limits.maxHeight) {
             under.place(0, 0)
-            below.place(0, limits.maxHeight - below.height)
             above.place(0, 0)
+            // A card as high as the screen isn't faded by the heading.
+            below.place(0, limits.maxHeight - below.height)
         }
     }
 }

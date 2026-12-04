@@ -194,7 +194,7 @@ internal fun Composer(
         if (!whole && !speech.listening) Another(store, session, empty)
         ReadyRow(store, session, idle, onReady)
         speech.error?.let { BasicText(it.replaceFirstChar(Char::uppercase), Modifier.raised().semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp, vertical = 10.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Tone.bad)) }
-        Column((if (whole) Modifier.weight(1f) else Modifier).fillMaxWidth().raised(28.dp).padding(8.dp)) {
+        Column((if (whole) Modifier.weight(1f) else Modifier).fillMaxWidth().raised(28.dp).padding(6.dp)) {
             var lines by remember { mutableIntStateOf(1) }
             val growing = whole || lines >= MANY_LINES
             // Its button has room of its own under it.
@@ -259,12 +259,12 @@ internal fun Composer(
             val options: @Composable (Modifier) -> Unit = {
                 Fitting(it) {
                     Option(stringResource(session.mode.label), stringResource(R.string.chat_options_mode), if (session.mode == ChatMode.Plan) Tone.thought else Palette.foreground) { onOptions(OptionsOf.Mode) }
-                    Option(store.modelName(session.model, session.who), stringResource(R.string.chat_options_model), Palette.foreground) { onOptions(OptionsOf.Model) }
+                    Option(store.modelName(session.model, session.who), stringResource(R.string.chat_options_model), Palette.foreground, Modifier.padding(start = 4.dp)) { onOptions(OptionsOf.Model) }
                 }
             }
             // In big letters they need a line of their own.
             if (large) options(Modifier.fillMaxWidth().padding(bottom = 8.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 RoundButton(Mark.Plus, stringResource(R.string.chat_attach), Palette.foreground, background = Container, size = BUTTON, glyph = 18) { onAttach() }
                 if (large) Spacer(Modifier.weight(1f)) else options(Modifier.weight(1f))
                 if (speech.available) {
@@ -294,8 +294,9 @@ private fun Option(
     text: String,
     about: String,
     color: Color,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
-) = Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(20.dp)).background(Container).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = "$about: $text" }.heightIn(min = BUTTON.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+) = Box(modifier.clip(RoundedCornerShape(20.dp)).background(Container).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = "$about: $text" }.heightIn(min = BUTTON.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
     BasicText(text, Modifier.clearAndSetSemantics {}, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = color), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
