@@ -229,11 +229,12 @@ internal fun OrderSheet(
                 ) { Image(ChatIcons.Handle, null, Modifier.size(22.dp), colorFilter = ColorFilter.tint(Faint)) }
                 deviceOf(project)?.let { Box(Modifier.padding(end = 8.dp)) { DeviceMark(it) } }
                 BasicText(name, Modifier.weight(1f), style = Sans, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                RoundButton(Mark.Up, stringResource(R.string.chat_move_up) + " · " + name, Faint, enabled = i > 0) {
+                // As M3 has one that does nothing now: faint, not gone, so the rows don't move.
+                RoundButton(Mark.Up, stringResource(R.string.chat_move_up) + " · " + name, if (i > 0) Faint else Palette.foreground.copy(alpha = 0.3f), enabled = i > 0) {
                     move(project, i - 1)
                     onKeep(list.toList())
                 }
-                RoundButton(Mark.Down, stringResource(R.string.chat_move_down) + " · " + name, Faint, enabled = i < list.size - 1) {
+                RoundButton(Mark.Down, stringResource(R.string.chat_move_down) + " · " + name, if (i < list.size - 1) Faint else Palette.foreground.copy(alpha = 0.3f), enabled = i < list.size - 1) {
                     move(project, i + 1)
                     onKeep(list.toList())
                 }
