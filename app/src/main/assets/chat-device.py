@@ -20,7 +20,6 @@
 import base64
 import json
 import os
-import re
 import subprocess
 import sys
 import time
@@ -112,33 +111,11 @@ def cwd_of(path):
     m = re.search(rb'"cwd":\s*"((?:[^"\\]|\\.)*)"', head)
     return json.loads(b'"' + m.group(1) + b'"') if m else ""
 
-def main_of(cwd):
-    """The repository a git worktree (or a folder in one) is of; None for a folder that isn't in one."""
-    home, d = os.path.expanduser("~"), cwd
-    while d not in ("/", "", home):
-        git = os.path.join(d, ".git")
-        if os.path.isdir(git):
-            return None
-        if os.path.isfile(git):
-            try:
-                with open(git) as f:
-                    gitdir = f.read().strip()
-            except OSError:
-                return None
-            if not gitdir.startswith("gitdir:"):
-                return None
-            gitdir = os.path.normpath(os.path.join(d, gitdir[len("gitdir:"):].strip()))
-            return gitdir.split("/.git/worktrees/")[0] if "/.git/worktrees/" in gitdir else None
-        d = os.path.dirname(d)
-    return None
-
-folders, worktrees = [], {}
+folders = []
 print(json.dumps({"home": os.path.expanduser("~")}), flush=True)
 for mtime, size, rel in picked:
     path = os.path.join(root, rel)
     cwd = cwd_of(path)
-    if cwd and cwd not in worktrees:
-        worktrees[cwd] = main_of(cwd)
     if cwd and cwd not in folders and not cwd.startswith(("/tmp", "/private")):
         folders.append(cwd)
     had = known.get(rel, -1)
@@ -171,20 +148,8 @@ for mtime, size, rel in picked:
                 break
             kept.append(line)
         got = kept[::-1]
-        # Its folder as the phone reads it, from the part brought: a chat may have gone into a worktree later.
-        for line in got[:50]:
-            m = re.search(r'"cwd":\s*"((?:[^"\\]|\\.)*)"', line)
-            if m:
-                there = json.loads('"' + m.group(1) + '"')
-                if there not in worktrees:
-                    worktrees[there] = main_of(there)
-                break
     print(json.dumps({"rel": rel, "mtime": mtime, "size": consumed, "reset": reset, "lines": got}, ensure_ascii=False), flush=True)
 print(json.dumps({"folders": folders}), flush=True)
-for there in ask.get("cwds", []):
-    if there not in worktrees:
-        worktrees[there] = main_of(there)
-print(json.dumps({"worktrees": {k: v for k, v in worktrees.items() if v}}), flush=True)
 
 # A chat run from the phone shows in the Claude app's Code tab there too, to go on with in it: the app lists the chats it
 # has a card of, each naming its transcript (cliSessionId). One it has a card of already (begun in it) is left as it is.
@@ -276,19 +241,9 @@ def known_devices():
         was = old.get(d["ssh"], {})
         out.append({"name": d["name"], "ssh": d["ssh"], "vpn": d.get("vpn", ""), "home": was.get("home", d.get("home", "")),
                     "folders": was.get("folders", []), "ok": was.get("ok", 0), "error": was.get("error", ""),
-                    "total": was.get("total", 0), "have": was.get("have", 0), "worktrees": was.get("worktrees", {})})
+                    "total": was.get("total", 0), "have": was.get("have", 0)})
     write("devices.json", {"devices": out})
     return out
-
-
-def local_cwd(path):
-    try:
-        with open(path, "rb") as f:
-            head = f.read(65536)
-    except OSError:
-        return ""
-    m = re.search(rb'"cwd":\s*"((?:[^"\\]|\\.)*)"', head)
-    return json.loads(b'"' + m.group(1) + b'"') if m else ""
 
 
 def sync(device, chat="", more=False, find=""):
@@ -301,9 +256,7 @@ def sync(device, chat="", more=False, find=""):
             gone.add(rel)
             del offsets[rel]
     code = base64.b64encode(json.dumps(offsets).encode()).decode()
-    # The folders the phone has its chats in (as it reads them: the first of the part here), for the worktrees among them.
-    cwds = sorted({c for c in (local_cwd(os.path.join(PROJECTS, rel)) for rel in offsets) if c} - set(device.get("worktrees") or {}))
-    ask = base64.b64encode(json.dumps({"more": more, "find": find, "skip": sorted(gone), "cwds": cwds}).encode()).decode()
+    ask = base64.b64encode(json.dumps({"more": more, "find": find, "skip": sorted(gone)}).encode()).decode()
     found = []
     try:
         p = subprocess.run([SSH, "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", device["ssh"], "python3 - " + code + " " + (chat or "''") + " " + str(NEWEST) + " " + ask],
@@ -326,8 +279,6 @@ def sync(device, chat="", more=False, find=""):
             device["home"] = o["home"]
         elif "folders" in o:
             device["folders"] = o["folders"][:12]
-        elif "worktrees" in o:
-            device["worktrees"] = dict(device.get("worktrees") or {}, **o["worktrees"])
         elif "total" in o:
             device["total"] = o["total"]
         elif "found" in o:

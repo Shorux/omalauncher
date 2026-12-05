@@ -294,31 +294,6 @@ class ChatStore(
     /** Fork: the services Claude can reach. */
     val links by lazy { ChatLinks(proot, prefs, claudeHas, { net.absent }) { open.toList().forEach { it.beginAnew() } } }
 
-    private val worktrees = HashMap<String, String?>()
-
-    /** Fork: the repository a git worktree here or on another computer is of; null for a folder that isn't one. */
-    fun mainOf(cwd: String): String? {
-        devices.of(cwd)?.let { return it.worktrees[cwd] }
-        return worktrees.getOrPut(cwd) {
-            // Up from it to the .git, as it may be a folder in one.
-            var d = cwd
-            while (d.length > 1 && d != Proot.GUEST_HOME) {
-                val git = proot.guestFile("$d/.git")
-                if (git?.isDirectory == true) return@getOrPut null
-                if (git?.isFile == true) {
-                    val dir = runCatching { git.readText() }.getOrNull()?.trim()?.takeIf { it.startsWith("gitdir:") }?.removePrefix("gitdir:")?.trim() ?: return@getOrPut null
-                    val abs = if (dir.startsWith("/")) dir else java.io.File(d, dir).normalize().path
-                    return@getOrPut abs.substringBefore("/.git/worktrees/", "").ifEmpty { null }
-                }
-                d = d.substringBeforeLast('/')
-            }
-            null
-        }
-    }
-
-    /** Fork: the homes, here and there; a folder in one isn't of it. */
-    val homes get() = setOf(Proot.GUEST_HOME, "/") + devices.all.map { it.home }.filter { it.isNotEmpty() }
-
     /** Fork: the user's other computers, where a chat may run (chat-devices.toml). */
     val devices by lazy { ChatDevices(context, proot) { refresh() } }
 

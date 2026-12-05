@@ -116,23 +116,6 @@ class ChatListView(
         const val NAMES = "listFolderNames"
         const val NAME_MAX = 60
 
-        /**
-         * The project of each folder, as the Claude app has them: a git worktree is of its repository, and a folder in one where
-         * chats were held too is of that (a repository in a folder of several, a part of a notes vault); not of a home, though.
-         */
-        fun projects(
-            folders: Collection<String>,
-            mainOf: (String) -> String?,
-            homes: Set<String>,
-        ): Map<String, String> {
-            val held = folders.filter { it !in homes }.toSet()
-            return folders.associateWith { f ->
-                if (f in homes) return@associateWith f
-                val main = mainOf(f) ?: f
-                held.filter { main == it || main.startsWith("$it/") }.minByOrNull { it.length } ?: main
-            }
-        }
-
         /** In a project, as many chats are shown before «more». */
         const val SHOWN = 5
 
