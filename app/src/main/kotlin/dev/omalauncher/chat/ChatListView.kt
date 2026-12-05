@@ -26,6 +26,15 @@ class ChatListView(
     var who by mutableStateOf(prefs.getString(WHO, null)?.let { name -> ChatWho.entries.firstOrNull { it.name == name } })
         private set
 
+    /** Where the chats shown are: null, all; "", this phone; else a computer, by its ssh. */
+    var where by mutableStateOf(prefs.getString(WHERE, null))
+        private set
+
+    fun where(where: String?) {
+        this.where = where
+        prefs.edit { if (where == null) remove(WHERE) else putString(WHERE, where) }
+    }
+
     /** Projects shown by their header alone. */
     var folded by mutableStateOf(prefs.getStringSet(FOLDED, null)?.toSet().orEmpty())
         private set
@@ -114,6 +123,7 @@ class ChatListView(
         const val FOLDED = "listFolded"
         const val PROJECT_ORDER = "listProjectOrder"
         const val NAMES = "listFolderNames"
+        const val WHERE = "listWhere"
         const val NAME_MAX = 60
 
         /** In a project, as many chats are shown before «more». */

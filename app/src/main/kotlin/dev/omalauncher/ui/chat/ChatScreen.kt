@@ -254,12 +254,16 @@ internal fun ChatList(
     }
     val word = search.text.toString().trim()
     val past = store.schedule.past
-    val folders = store.saved.filter { it.id !in past }.map { it.cwd }.distinct().sorted()
+    // Fork: the quick filter by where chats are: all, this phone, or a computer (ChatListView.where).
+    val devices = store.devices.all.filter { it.home.isNotEmpty() }
+    val where = view.where?.takeIf { w -> w.isEmpty() || devices.any { it.ssh == w } }?.takeIf { devices.isNotEmpty() }
+    val there = { cwd: String -> where == null || (store.devices.of(cwd)?.ssh ?: "") == where }
+    val folders = store.saved.filter { it.id !in past && there(it.cwd) }.map { it.cwd }.distinct().sorted()
     // The last chat of the chosen one may be gone, and the chips with it.
     // Fork: a search finds what's there whatever is shown, and lists what it found by time.
     val byProjects = view.byProjects && word.isEmpty()
     val folder = chosen.value?.takeIf { !byProjects && it in folders && folders.size > 1 }
-    val shown = { c: SavedChat -> word.isNotEmpty() || (!view.unreadOnly || c.id in store.unread) && (view.who == null || store.whoOf(c.id) == view.who) }
+    val shown = { c: SavedChat -> there(c.cwd) && (word.isNotEmpty() || (!view.unreadOnly || c.id in store.unread) && (view.who == null || store.whoOf(c.id) == view.who)) }
     val found = store.saved.filter { (word.isNotEmpty() || it.id !in past) && (folder == null || it.cwd == folder) && shown(it) && (word.isEmpty() || it.title.contains(word, ignoreCase = true) || it.last.contains(word, ignoreCase = true) || it.id in store.hits || it.id in store.devices.hits[word].orEmpty() || it.cwd.contains(word, ignoreCase = true)) }
     LaunchedEffect(word) {
         if (word.isNotEmpty()) delay(400)
@@ -267,7 +271,7 @@ internal fun ChatList(
     }
     val (pinned, others) = found.partition { it.id in store.pins }
     // Not in the list of saved ones yet, so they're put where they'll be in it.
-    val fresh = if (word.isEmpty()) store.open.filter { s -> (s.running || s.busy || s.unsent || s.held.isNotEmpty()) && (folder == null || s.cwd == folder) && store.saved.none { it.id == s.id } } else emptyList()
+    val fresh = if (word.isEmpty()) store.open.filter { s -> (s.running || s.busy || s.unsent || s.held.isNotEmpty()) && (folder == null || s.cwd == folder) && there(s.cwd) && store.saved.none { it.id == s.id } } else emptyList()
     val (begun, quiet) = fresh.partition { it.busy || it.asks.isNotEmpty() || it.tasks.isNotEmpty() }
     val waits = store.open.filter { it.asks.isNotEmpty() }.mapNotNull { it.id }
     val busy = store.open.filter { it.busy || it.asks.isNotEmpty() || it.tasks.isNotEmpty() }.mapNotNull { it.id } + store.elsewhere
@@ -318,6 +322,15 @@ internal fun ChatList(
                 }
             }
             if (word.isEmpty() && store.name.offered) item(key = "name") { NameOffer(store.name) }
+            if (devices.isNotEmpty()) {
+                item(key = "where") {
+                    Row(Modifier.toEdges(12.dp).horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Chip(stringResource(R.string.chat_all), where == null) { view.where(null) }
+                        Chip(stringResource(R.string.chat_this_phone), where == "") { view.where("") }
+                        for (d in devices) Chip(d.name, where == d.ssh) { view.where(d.ssh) }
+                    }
+                }
+            }
             if (folders.size > 1 && !byProjects) {
                 item(key = "folders") {
                     Row(Modifier.toEdges(12.dp).horizontalScroll(rememberScrollState()).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -397,7 +410,7 @@ internal fun ChatList(
                 }
             } else if (folder == null && store.found(word) && (word.length >= 3 || word.isEmpty() && !view.filters)) {
                 // Fork: only the newest of another computer's chats are here; the older come when asked, or those with the words sought.
-                for (d in store.devices.all.filter { it.home.isNotEmpty() }) {
+                for (d in devices.filter { where == null || where == it.ssh }) {
                     val looked = word.isNotEmpty() && word in store.devices.hits
                     val more = word.isEmpty() && (d.total == 0 || d.have < d.total)
                     if (d.ssh !in store.devices.asking && !more && word.isEmpty()) continue

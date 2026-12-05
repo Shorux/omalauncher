@@ -517,7 +517,20 @@ open class ChatShots {
         LiveScreen(context, out).use { screen ->
             screen.show { App() }
             assertTrue(screen.has("Ещё чаты: Мак"))
+            // The quick filter: this phone's alone, then the Mac's, then all again.
+            assertTrue(screen.has("Сборка на маке"))
+            screen.press("Телефон")
+            screen.pass()
+            assertFalse(screen.has("Сборка на маке"))
+            assertFalse(screen.has("Ещё чаты: Мак"))
+            screen.picture("272b-device-filter")
+            screen.press("Мак")
+            screen.pass()
+            assertTrue(screen.has("Сборка на маке"))
+            screen.press("Все")
+            screen.pass()
         }
+        assertNull(store.view.where)
 
         // A new one there: where it runs is chosen before the folder.
         store.openNew()
