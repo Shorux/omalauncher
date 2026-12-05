@@ -296,7 +296,7 @@ class ChatStore(
 
     private val worktrees = HashMap<String, String?>()
 
-    /** Fork: the repository a git worktree here or on another computer is of; null for a folder that isn't one. */
+    /** Fork: the repository a folder here or on another computer is of (a git worktree's main one, or the one it's in); null for one that's a repository or in none. */
     fun mainOf(cwd: String): String? {
         devices.of(cwd)?.let { return it.worktrees[cwd] }
         return worktrees.getOrPut(cwd) {
@@ -304,7 +304,7 @@ class ChatStore(
             var d = cwd
             while (d.length > 1 && d != Proot.GUEST_HOME) {
                 val git = proot.guestFile("$d/.git")
-                if (git?.isDirectory == true) return@getOrPut null
+                if (git?.isDirectory == true) return@getOrPut d.takeIf { it != cwd }
                 if (git?.isFile == true) {
                     val dir = runCatching { git.readText() }.getOrNull()?.trim()?.takeIf { it.startsWith("gitdir:") }?.removePrefix("gitdir:")?.trim() ?: return@getOrPut null
                     val abs = if (dir.startsWith("/")) dir else java.io.File(d, dir).normalize().path

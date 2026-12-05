@@ -123,8 +123,13 @@ with open(os.path.join(project, "w2.jsonl"), "w") as f:
     f.write(json.dumps({"type": "user", "cwd": tree + "/tools", "message": {"content": "Её папка"}}) + "\n")
 got = json.loads(run("sync"))["devices"][0]
 assert got["worktrees"] == {tree: repo, tree + "/tools": repo}, got
+# A folder in a repository is of it.
+os.makedirs(os.path.join(repo, "docs"))
+with open(os.path.join(project, "w3.jsonl"), "w") as f:
+    f.write(json.dumps({"type": "user", "cwd": repo + "/docs", "message": {"content": "Её документы"}}) + "\n")
+assert json.loads(run("sync"))["devices"][0]["worktrees"][repo + "/docs"] == repo
 os.remove(os.path.join(tree, ".git"))
-assert json.loads(run("sync"))["devices"][0]["worktrees"] == {tree: repo, tree + "/tools": repo}
+assert json.loads(run("sync"))["devices"][0]["worktrees"] == {tree: repo, tree + "/tools": repo, repo + "/docs": repo}
 
 # A file given to it goes there.
 given = os.path.join(here, "фото 1.png")
