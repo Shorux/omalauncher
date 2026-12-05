@@ -768,4 +768,12 @@
     <string name="chat_behind_count_over">Закончилось: %1$d</string>
     <string name="chat_waited_for">Ждал %1$s</string>
     <string name="chat_waited">Ждал</string>
+    <!-- Fork: чаты на других компьютерах пользователя (ChatDevices). -->
+    <string name="chat_where">Где</string>
+    <string name="chat_this_phone">Телефон</string>
+    <string name="chat_on_device">На устройстве «%1$s»</string>
+    <string name="chat_device_away">%1$s не отвечает. Включён ли он и в сети, которую видит телефон? Потом продолжи отсюда.</string>
+    <string name="chat_device_away_vpn">%1$s не отвечает. Включён ли он, не спит ли и вошёл ли в нём Tailscale? Потом продолжи отсюда.</string>
+    <string name="chat_device_no_vpn">%1$s доступен через Tailscale: поставь его на телефон из Google Play и войди в ту же учётную запись, что там. Потом продолжи отсюда.</string>
+    <string name="chat_device_login">Claude на устройстве «%1$s» не вошёл для чатов с телефона. Там выполни claude setup-token и сохрани export CLAUDE_CODE_OAUTH_TOKEN=… в ~/.claude/%2$s, потом продолжи отсюда.</string>
 </resources>

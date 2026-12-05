@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+# Fork: Omarchat's chats on the user's other computers (FORK.md, "Claude на другом компьютере").
+# The devices are in ~/.config/omalauncher/chat-devices.toml:
+#
+#   [[device]]
+#   name = "Мак"          # as the chat shows it
+#   ssh = "mac"           # what `ssh <this>` reaches, a Host of ~/.ssh/config
+#   vpn = "tailscale"     # optional: the chat turns Tailscale on for it, and off after
+#
+# Claude Code runs there over ssh; its transcripts are mirrored into ~/.claude/projects here, so the list, the chat
+# widget and the reading of old messages work as for a chat of this phone. A mirror keeps the newest part of each
+# (BUDGET), without the pictures' data; it only grows after that.
+#
+#   chat-device.py list                  what's known, from the file and the last sync (JSON)
+#   chat-device.py sync [SSH [CHAT]]     brings the newest chats of each device (or of one, and that chat) here
+#   chat-device.py put SSH FILE...       copies files there, into ~/Downloads/Omarchat; prints where they went
+import base64
+import json
+import os
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+CONFIG = os.path.join(HOME, ".config/omalauncher/chat-devices.toml")
+STATE = os.path.join(HOME, ".local/state/omarchat")
+PROJECTS = os.path.join(HOME, ".claude/projects")
+SSH = os.environ.get("OMARCHAT_SSH", "ssh")
+NEWEST = 24
+WAIT = 25
+
+# Runs there, with python3 of that computer: what changed since the offsets it's given, as one JSON a line.
+REMOTE = r'''
+import base64, json, os, re, sys
+known = json.loads(base64.b64decode(sys.argv[1]))
+want = sys.argv[2] + ".jsonl" if len(sys.argv) > 2 and sys.argv[2] else None
+NEWEST, BUDGET, LINE = int(sys.argv[3]), 1500000, 1000000
+root = os.path.expanduser("~/.claude/projects")
+files = []
+for d in os.listdir(root) if os.path.isdir(root) else []:
+    p = os.path.join(root, d)
+    if d.startswith(("-tmp", "-private-tmp", "-private-var")) or not os.path.isdir(p):
+        continue
+    for f in os.listdir(p):
+        if f.endswith(".jsonl"):
+            try:
+                st = os.stat(os.path.join(p, f))
+            except OSError:
+                continue
+            files.append((st.st_mtime, st.st_size, d + "/" + f))
+files.sort(reverse=True)
+picked = files[:NEWEST] + [x for x in files[NEWEST:] if x[2] in known or (want and x[2].endswith("/" + want))]
+
+def bare(o):
+    if isinstance(o, dict):
+        return {k: ("" if k == "data" and isinstance(v, str) and len(v) > 1000 else bare(v)) for k, v in o.items()}
+    if isinstance(o, list):
+        return [bare(v) for v in o]
+    return o
+
+def lines(data):
+    out = []
+    for line in data.split(b"\n"):
+        if not line.strip():
+            continue
+        if len(line) > 20000:
+            try:
+                line = json.dumps(bare(json.loads(line)), ensure_ascii=False, separators=(",", ":")).encode()
+            except ValueError:
+                continue
+        if len(line) <= LINE:
+            out.append(line.decode("utf-8", "replace"))
+    return out
+
+def cwd_of(path):
+    with open(path, "rb") as f:
+        head = f.read(65536)
+    m = re.search(rb'"cwd":\s*"((?:[^"\\]|\\.)*)"', head)
+    return json.loads(b'"' + m.group(1) + b'"') if m else ""
+
+folders = []
+print(json.dumps({"home": os.path.expanduser("~")}), flush=True)
+for mtime, size, rel in picked:
+    path = os.path.join(root, rel)
+    cwd = cwd_of(path)
+    if cwd and cwd not in folders and not cwd.startswith(("/tmp", "/private")):
+        folders.append(cwd)
+    had = known.get(rel, -1)
+    if had == size:
+        continue
+    with open(path, "rb") as f:
+        if 0 <= had < size:
+            f.seek(had)
+            data = f.read()
+            reset = False
+            start = had
+        else:
+            start = max(0, size - BUDGET * 3)
+            f.seek(start)
+            data = f.read()
+            reset = True
+    end = data.rfind(b"\n") + 1
+    if end == 0:
+        continue
+    consumed = start + end
+    data = data[:end]
+    if reset and start > 0:
+        data = data[data.find(b"\n") + 1:]
+    got = lines(data)
+    if reset:
+        kept, total = [], 0
+        for line in reversed(got):
+            total += len(line)
+            if total > BUDGET and kept:
+                break
+            kept.append(line)
+        got = kept[::-1]
+    print(json.dumps({"rel": rel, "mtime": mtime, "size": consumed, "reset": reset, "lines": got}, ensure_ascii=False), flush=True)
+print(json.dumps({"folders": folders}), flush=True)
+'''
+
+
+def config():
+    try:
+        import tomllib
+
+        with open(CONFIG, "rb") as f:
+            return [d for d in tomllib.load(f).get("device", []) if d.get("ssh") and d.get("name")]
+    except (OSError, ValueError, ImportError):
+        return []
+
+
+def state_file(name):
+    return os.path.join(STATE, name)
+
+
+def read(name, default):
+    try:
+        with open(state_file(name)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def write(name, value):
+    os.makedirs(STATE, exist_ok=True)
+    tmp = state_file(name + ".tmp")
+    with open(tmp, "w") as f:
+        json.dump(value, f, ensure_ascii=False)
+    os.replace(tmp, state_file(name))
+
+
+def known_devices():
+    """The file's, with what the last sync learned of each."""
+    old = {d.get("ssh"): d for d in read("devices.json", {}).get("devices", [])}
+    out = []
+    for d in config():
+        was = old.get(d["ssh"], {})
+        out.append({"name": d["name"], "ssh": d["ssh"], "vpn": d.get("vpn", ""), "home": was.get("home", d.get("home", "")),
+                    "folders": was.get("folders", []), "ok": was.get("ok", 0), "error": was.get("error", "")})
+    write("devices.json", {"devices": out})
+    return out
+
+
+def sync(device, chat=""):
+    offsets_name = "offsets-" + device["ssh"].replace("/", "_") + ".json"
+    offsets = read(offsets_name, {})
+    # One deleted here stays deleted: it isn't brought again.
+    gone = set(read("gone.json", []))
+    for rel in list(offsets):
+        if not os.path.exists(os.path.join(PROJECTS, rel)):
+            gone.add(rel)
+            del offsets[rel]
+    code = base64.b64encode(json.dumps(offsets).encode()).decode()
+    try:
+        p = subprocess.run([SSH, "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", device["ssh"], "python3 - " + code + " " + (chat or "''") + " " + str(NEWEST)],
+                           input=REMOTE.encode(), capture_output=True, timeout=WAIT * 4)
+    except subprocess.TimeoutExpired:
+        device["error"] = "timeout"
+        return device
+    except OSError as e:
+        device["error"] = str(e)
+        return device
+    if p.returncode != 0:
+        device["error"] = p.stderr.decode("utf-8", "replace").strip()[-300:] or "exit %d" % p.returncode
+        return device
+    for raw in p.stdout.decode("utf-8", "replace").splitlines():
+        try:
+            o = json.loads(raw)
+        except ValueError:
+            continue
+        if "home" in o:
+            device["home"] = o["home"]
+        elif "folders" in o:
+            device["folders"] = o["folders"][:12]
+        elif "rel" in o:
+            rel = o["rel"]
+            if rel in gone or ".." in rel or rel.startswith("/"):
+                continue
+            path = os.path.join(PROJECTS, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            text = "".join(line + "\n" for line in o["lines"])
+            with open(path, "w" if o["reset"] else "a", encoding="utf-8") as f:
+                f.write(text)
+            os.utime(path, (o["mtime"], o["mtime"]))
+            offsets[rel] = o["size"]
+    write(offsets_name, offsets)
+    write("gone.json", sorted(gone))
+    device["ok"] = int(time.time())
+    device["error"] = ""
+    return device
+
+
+def put(device, files):
+    there = []
+    for f in files:
+        name = os.path.basename(f)
+        try:
+            data = open(f, "rb")
+        except OSError:
+            there.append("")
+            continue
+        with data:
+            p = subprocess.run([SSH, "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", device["ssh"],
+                                "mkdir -p ~/Downloads/Omarchat && cat > ~/Downloads/Omarchat/" + quote(name) + " && echo ~/Downloads/Omarchat/" + quote(name)],
+                               stdin=data, capture_output=True, timeout=WAIT * 4)
+        there.append(p.stdout.decode().strip() if p.returncode == 0 else "")
+    print(json.dumps(there, ensure_ascii=False))
+
+
+def quote(s):
+    return "'" + s.replace("'", "'\\''") + "'"
+
+
+def main():
+    what = sys.argv[1] if len(sys.argv) > 1 else "list"
+    devices = known_devices()
+    if what == "list":
+        print(json.dumps({"devices": devices}, ensure_ascii=False))
+    elif what == "sync":
+        which = sys.argv[2] if len(sys.argv) > 2 else ""
+        chat = sys.argv[3] if len(sys.argv) > 3 else ""
+        for d in devices:
+            if not which or d["ssh"] == which:
+                sync(d, chat)
+        write("devices.json", {"devices": devices})
+        print(json.dumps({"devices": devices}, ensure_ascii=False))
+    elif what == "put" and len(sys.argv) > 3:
+        d = next((d for d in devices if d["ssh"] == sys.argv[2]), None)
+        if d:
+            put(d, sys.argv[3:])
+    else:
+        print(__doc__ or "list | sync [SSH [CHAT]] | put SSH FILE...", file=sys.stderr)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

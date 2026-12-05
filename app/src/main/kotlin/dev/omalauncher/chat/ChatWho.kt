@@ -73,7 +73,7 @@ enum class ChatWho(
         fun managed(
             context: Context,
             proot: Proot,
-        ) = entries.mapNotNull { it.bridge }.map { Managed.asset(context, it, File(proot.rootfs, "${LIB.drop(1)}/$it"), Policy.Owned, executable = true) }
+        ) = (entries.mapNotNull { it.bridge } + ChatDevices.SCRIPT).map { Managed.asset(context, it, File(proot.rootfs, "${LIB.drop(1)}/$it"), Policy.Owned, executable = true) }
 
         fun named(name: String?) = entries.firstOrNull { it.name == name } ?: Claude
 

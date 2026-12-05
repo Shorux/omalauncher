@@ -327,6 +327,12 @@ class ChatSession(
 
     val running get() = process != null
 
+    /** Fork: the computer it runs on, over ssh; null for this phone (ChatDevices). */
+    val device get() = if (who == ChatWho.Claude) store.devices.of(cwd) else null
+
+    /** Fork: its VPN was just asked for, and the start waits for it. */
+    private var vpnAsked = false
+
     /** It goes on by itself in a moment. */
     private var goingOn = false
 
@@ -592,7 +598,19 @@ class ChatSession(
         return note.copy(text = words, until = until)
     }
 
-    private fun inWords(error: String) = ChatTrouble.of(error)?.let { words(it.words) } ?: error
+    private fun inWords(error: String) =
+        ChatTrouble.of(error)?.let { trouble -> device?.takeIf { trouble == ChatTrouble.Login }?.let { context.getString(R.string.chat_device_login, it.name, ChatDevices.TOKEN_FILE) } ?: words(trouble.words) } ?: error
+
+    /** Fork: what keeps a chat on another computer from it, in the user's words; null when it isn't that. */
+    private fun deviceWords(why: String): String? {
+        val device = device ?: return null
+        return when {
+            !store.devices.hasVpn(device) -> context.getString(R.string.chat_device_no_vpn, device.name)
+            ChatDevices.away(why) -> context.getString(if (device.vpn == ChatDevices.TAILSCALE) R.string.chat_device_away_vpn else R.string.chat_device_away, device.name)
+            ChatTrouble.of(why) == ChatTrouble.Login -> context.getString(R.string.chat_device_login, device.name, ChatDevices.TOKEN_FILE)
+            else -> null
+        }
+    }
 
     /** [then] when there's nothing earlier left to read. */
     fun loadAll(then: () -> Unit = {}) {
@@ -1011,7 +1029,16 @@ class ChatSession(
         val p = process
 
         fun send(one: ChatQueued) {
-            if (process === p) write(json("type" to "user", "uuid" to one.uuid, "message" to json("role" to "user", "content" to one.message)))
+            if (process !== p) return
+            val device = device
+            val files = filesOf(one.message)
+            if (device == null || files.isEmpty()) return write(json("type" to "user", "uuid" to one.uuid, "message" to json("role" to "user", "content" to one.message)))
+            // Fork: files given to a chat on another computer go there first, and are named as they are there.
+            thread(name = "chat-put", isDaemon = true) {
+                val there = store.devices.put(device, files)
+                val text = files.foldIndexed(one.message) { i, words, path -> there[i]?.let { words.replace(path, it) } ?: words }
+                main.post { if (process === p) write(json("type" to "user", "uuid" to one.uuid, "message" to json("role" to "user", "content" to text))) }
+            }
         }
         // What's read later is looked at when it's read.
         if (queued.any { it.uuid == message.uuid }) {
@@ -1388,7 +1415,8 @@ class ChatSession(
 
 
     internal fun command(): String {
-        val prompt = PROMPT + (if (about == null) "" else "\n\n" + about) + (if (plan == null) "" else ChatPlan.PROMPT + (if (plan.quiet) ChatPlan.QUIET_PROMPT else ""))
+        val device = device
+        val prompt = (if (device == null) PROMPT else devicePrompt(device)) + (if (about == null) "" else "\n\n" + about) + (if (plan == null) "" else ChatPlan.PROMPT + (if (plan.quiet) ChatPlan.QUIET_PROMPT else ""))
         who.run(json("id" to id, "at" to resumeAt, "cwd" to cwd, "mode" to mode.flag, "model" to model, "effort" to effort, "prompt" to prompt))?.let { return "cd ${shellQuote(cwd)} 2>/dev/null || cd; $it" }
         val resume = id?.let { " --resume ${shellQuote(it)}" }.orEmpty() + resumeAt?.let { " --resume-session-at ${shellQuote(it)}" }.orEmpty()
         // Connectors that come after the first message are told of anew at each start, some 15,000 tokens of them: it waits for
@@ -1398,14 +1426,23 @@ class ChatSession(
         val now = System.currentTimeMillis()
         val roomy = store.limits.none { it.percent >= SUGGEST_UNTIL && (it.resetsAt == 0L || it.resetsAt > now) }
         Log.i(TAG, "starting with suggestions " + if (!suggests) "off" else if (roomy) "forced on" else "as Claude Code decides")
-        return "export CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1 MCP_CONNECTION_NONBLOCKING=false MCP_TIMEOUT=\${MCP_TIMEOUT:-$CONNECT_MS}" +
-            (if (suggests && roomy) " CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=1" else "") + "; cd ${shellQuote(cwd)} 2>/dev/null || cd; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
+        val claude = "export CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1 MCP_CONNECTION_NONBLOCKING=false MCP_TIMEOUT=\${MCP_TIMEOUT:-$CONNECT_MS}" +
+            (if (suggests && roomy) " CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=1" else "") + (if (device == null) "; cd ${shellQuote(cwd)} 2>/dev/null || cd" else "") + "; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
             "--include-partial-messages --replay-user-messages --thinking-display summarized " +
             "--permission-prompt-tool stdio --permission-mode ${mode.flag} " +
             (model?.let { "--model ${shellQuote(it)} " } ?: "") + (effort?.let { "--effort ${shellQuote(it)} " } ?: "") +
             "--append-system-prompt ${shellQuote(prompt)} --allowedTools Read,Glob,Grep${if (topic?.readOnly == true) "" else ",WebSearch"}" +
             (if (suggests) " --prompt-suggestions true" else "") + resume
+        return if (device == null) claude else store.devices.command(device, cwd, claude, vpnAsked)
     }
+
+    /** Fork: there the phone's folders aren't, and files are shown by fetching them. */
+    private fun devicePrompt(device: ChatDevice) =
+        "You run on the user's computer \"${device.name}\" over ssh; the user reads your replies in a chat app on their phone, not at this computer. " +
+            "The screen is narrow: keep tables to two or three short columns and code lines short where you can. It also shows the description of each " +
+            "command and task you run: write those in the user's language. A picture on a line of its own, ![what it is](/full/path.png), is fetched to the " +
+            "phone and shown, as long as it's in ${device.home}; files the user sends are copied to ${device.home}/Downloads/Omarchat. The user is away " +
+            "from this computer: what's to be done at it by hand, say so plainly."
 
     private var warming = false
     private var warmedAt = 0L
@@ -1430,6 +1467,7 @@ class ChatSession(
     }
 
     private fun start(quietly: Boolean = false): Boolean {
+        vpnAsked = device?.let(store.devices::wantVpn) == true
         val p =
             runCatching { proot.process(command()).redirectErrorStream(false).start() }.getOrElse {
                 if (!quietly) talk.note(words(R.string.chat_cant_start, it.message.orEmpty()), error = true)
@@ -1729,6 +1767,8 @@ class ChatSession(
     }
 
     private fun done(ev: JSONObject) {
+        // Fork: what was said there comes here, for the list and to read again.
+        device?.let { d -> id?.let { store.devices.sync(d, it) } }
         flush()
         val limit = refused
         refused = null
@@ -1934,6 +1974,7 @@ class ChatSession(
     ) {
         if (process !== p) return
         process = null
+        if (device != null) store.devices.ended { store.open.any { it.device != null && it.running } }
         val why = complaints.joinToString("\n").trim()
         Log.i(TAG, "Claude exited $code, ${why.length} chars of complaints")
         ended(code, why)
@@ -1965,9 +2006,9 @@ class ChatSession(
         settle(goesOn, if (killed) "" else why.takeLast(300))
         if (!cut) return
         val crowded = killed && crowded(context)
-        val text = if (goesOn) words(R.string.chat_killed_goes_on) else (if (killed) words(R.string.chat_killed) else inWords(why.takeLast(500))) + if (lost) "\n\n" + words(R.string.chat_unheard) else ""
+        val text = if (goesOn) words(R.string.chat_killed_goes_on) else (if (killed) words(R.string.chat_killed) else deviceWords(why) ?: inWords(why.takeLast(500))) + if (lost) "\n\n" + words(R.string.chat_unheard) else ""
         talk.note(if (crowded) text + "\n\n" + words(R.string.chat_killed_crowded) else text, error = true, canContinue = !goesOn, crowded = crowded)
-        if (!goesOn) return store.tell(this, ChatNotice.What.Cut, if (crowded) words(R.string.chat_killed_crowded) else if (killed) words(R.string.chat_killed) else inWords(why.takeLast(300)))
+        if (!goesOn) return store.tell(this, ChatNotice.What.Cut, if (crowded) words(R.string.chat_killed_crowded) else if (killed) words(R.string.chat_killed) else deviceWords(why) ?: inWords(why.takeLast(300)))
         wentOnAt = System.currentTimeMillis()
         val before = said
         goingOn = true

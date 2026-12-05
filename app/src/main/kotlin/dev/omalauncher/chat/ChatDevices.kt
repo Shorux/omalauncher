@@ -1,0 +1,231 @@
+package dev.omalauncher.chat
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import androidx.annotation.MainThread
+import androidx.annotation.WorkerThread
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.omalauncher.linux.Proot
+import dev.omalauncher.linux.shellQuote
+import dev.omalauncher.voice.objects
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import kotlin.concurrent.thread
+
+/** Fork: another computer of the user's, where Claude Code runs over ssh (assets/chat-device.py, FORK.md). */
+@Immutable
+data class ChatDevice(
+    val name: String,
+    val ssh: String,
+    /** "tailscale": the chat turns it on for a chat there, and off after. */
+    val vpn: String,
+    /** Its home; a chat whose folder is in it is a chat there. Empty until it has once answered. */
+    val home: String,
+    /** Where its chats were held, the latest first. */
+    val folders: List<String>,
+)
+
+/** Fork: the devices of chat-devices.toml, their chats mirrored here, and the VPN that reaches them. */
+@MainThread
+class ChatDevices(
+    private val context: Context,
+    private val proot: Proot,
+    /** Its chats came anew. */
+    private val onSynced: () -> Unit,
+) {
+    private val main = Handler(Looper.getMainLooper())
+    private val state get() = File(proot.rootfs, "root/.local/state/omarchat/devices.json")
+    private val config get() = File(proot.rootfs, "root/.config/omalauncher/chat-devices.toml")
+
+    var all by mutableStateOf(emptyList<ChatDevice>())
+        internal set
+
+    init {
+        thread(name = "chat-devices", isDaemon = true) { if (config.isFile) read().let { main.post { all = it } } }
+    }
+
+    /** The device a chat in [cwd] runs on; null for this phone. */
+    fun of(cwd: String?): ChatDevice? = cwd?.let { c -> all.firstOrNull { it.home.isNotEmpty() && it.home != Proot.GUEST_HOME && (c == it.home || c.startsWith(it.home + "/")) } }
+
+    private var syncedAt = 0L
+    private var syncing = false
+    private var again: Pair<ChatDevice, String?>? = null
+
+    /** The newest chats of each, now and then; of one device and [chat] at once. */
+    fun sync(
+        device: ChatDevice? = null,
+        chat: String? = null,
+    ) {
+        val now = System.currentTimeMillis()
+        if (syncing && device != null) again = device to chat
+        if (syncing || device == null && now - syncedAt < SYNC_EVERY) return
+        syncing = true
+        thread(name = "chat-devices-sync", isDaemon = true) {
+            // Without the file there's nothing to ask, and nothing is started.
+            val there = config.isFile
+            if (there) {
+                val reachable = if (device != null) listOf(device) else read().filter { it.vpn.isEmpty() || vpnUp() }
+                for (d in reachable) run("sync ${shellQuote(d.ssh)}" + (chat?.let { " " + shellQuote(it) } ?: ""))
+                if (reachable.isEmpty()) run("list")
+            }
+            val got = if (there) read() else all
+            main.post {
+                syncing = false
+                syncedAt = System.currentTimeMillis()
+                if (there) {
+                    all = got
+                    onSynced()
+                }
+                again?.let { (d, c) ->
+                    again = null
+                    sync(d, c)
+                }
+            }
+        }
+    }
+
+    /** Files given to a chat there go there too; where each is, or null for one that didn't. */
+    @WorkerThread
+    fun put(
+        device: ChatDevice,
+        files: List<String>,
+    ): List<String?> {
+        val said = run("put ${shellQuote(device.ssh)} " + files.joinToString(" ") { shellQuote(it) }) ?: return files.map { null }
+        val there = runCatching { JSONArray(said.trim()) }.getOrNull() ?: return files.map { null }
+        return files.indices.map { i -> there.optString(i).takeIf { it.isNotEmpty() } }
+    }
+
+    private val missing = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** A file Claude names there, brought here to be shown. */
+    @WorkerThread
+    fun fetch(path: String): File? {
+        val device = all.firstOrNull { it.home.isNotEmpty() && path.startsWith(it.home + "/") } ?: return null
+        val local = File(context.cacheDir, "share/devices/${device.ssh}/${path.trimStart('/')}")
+        if (local.isFile) return local
+        if (System.currentTimeMillis() - (missing[path] ?: 0L) < SYNC_EVERY) return null
+        local.parentFile?.mkdirs()
+        val part = File(local.path + ".part")
+        val ok =
+            runCatching {
+                val p = proot.process("exec ssh -T -o BatchMode=yes -o ConnectTimeout=10 ${shellQuote(device.ssh)} ${shellQuote("cat " + shellQuote(path))}").redirectErrorStream(false).start()
+                p.outputStream.close()
+                part.outputStream().use { p.inputStream.copyTo(it) }
+                p.waitFor() == 0 && part.length() > 0
+            }.getOrDefault(false)
+        if (ok) part.renameTo(local) else part.delete().also { missing[path] = System.currentTimeMillis() }
+        return local.takeIf { it.isFile }
+    }
+
+    @WorkerThread
+    private fun run(what: String): String? =
+        runCatching {
+            val p = proot.process("exec python3 $LIB/$SCRIPT $what").redirectErrorStream(false).start()
+            p.outputStream.close()
+            val said = p.inputStream.bufferedReader().readText()
+            p.waitFor()
+            said
+        }.onFailure { Log.w(TAG, "can't $what", it) }.getOrNull()
+
+    @WorkerThread
+    private fun read(): List<ChatDevice> =
+        runCatching {
+            JSONObject(state.readText()).optJSONArray("devices")?.objects().orEmpty().map {
+                ChatDevice(it.optString("name"), it.optString("ssh"), it.optString("vpn"), it.optString("home"), it.optJSONArray("folders")?.let { a -> (0 until a.length()).map(a::optString) }.orEmpty())
+            }
+        }.getOrDefault(emptyList())
+
+    /** What starts Claude Code there, with [claude] as it would start here. */
+    fun command(
+        device: ChatDevice,
+        cwd: String,
+        claude: String,
+        waitForVpn: Boolean,
+    ): String {
+        // Its own shell, as at its terminal, where Claude Code is found; the Keychain is shut over ssh, so the login is a token's.
+        val there = "export PATH=\"\$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:\$PATH\"; [ -f ~/.claude/$TOKEN_FILE ] && . ~/.claude/$TOKEN_FILE; " +
+            "cd ${shellQuote(cwd)} 2>/dev/null || cd; $claude"
+        val ssh = "exec ssh -T -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 ${shellQuote(device.ssh)} " +
+            shellQuote("exec \"\${SHELL:-/bin/sh}\" -lc " + shellQuote(there))
+        // A VPN just asked for takes a moment, and its names longer.
+        if (!waitForVpn) return ssh
+        val host = "\$(ssh -G ${shellQuote(device.ssh)} 2>/dev/null | sed -n 's/^hostname //p' | head -1)"
+        return "h=$host; i=0; while [ \$i -lt ${VPN_WAIT_MS / 500} ] && ! getent hosts \"\$h\" >/dev/null 2>&1; do sleep 0.5; i=\$((i+1)); done; $ssh"
+    }
+
+    // The VPN: on for a chat there when it's off, and off again once none has needed it for a while, if it was this that turned it on.
+
+    private var vpnOurs = false
+
+    fun vpnUp(): Boolean {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        @Suppress("DEPRECATION")
+        return connectivity.allNetworks.any { connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
+    }
+
+    /** Whether its VPN app is there at all. */
+    fun hasVpn(device: ChatDevice) = device.vpn != TAILSCALE || runCatching { context.packageManager.getPackageInfo(TAILSCALE_APP, 0) }.isSuccess
+
+    /** Before a chat there begins; true when it was just asked for and is yet to come up. */
+    fun wantVpn(device: ChatDevice): Boolean {
+        main.removeCallbacks(letGo)
+        if (device.vpn != TAILSCALE || vpnUp() || !hasVpn(device)) return false
+        tell(CONNECT)
+        vpnOurs = true
+        return true
+    }
+
+    /** A chat there ended: if none runs [LET_GO_MS] from now, what this turned on is turned off. */
+    fun ended(running: () -> Boolean) {
+        if (!vpnOurs) return
+        main.removeCallbacks(letGo)
+        stillRunning = running
+        main.postDelayed(letGo, LET_GO_MS)
+    }
+
+    private var stillRunning: () -> Boolean = { false }
+
+    private val letGo =
+        Runnable {
+            if (!vpnOurs || stillRunning()) return@Runnable
+            tell(DISCONNECT)
+            vpnOurs = false
+        }
+
+    /** Tailscale takes these from any app (its IPNReceiver), as tasker apps do. */
+    internal var tell: (String) -> Unit = { action ->
+        runCatching { context.sendBroadcast(Intent(action).setComponent(ComponentName(TAILSCALE_APP, "$TAILSCALE_APP.IPNReceiver"))) }
+            .onFailure { Log.w(TAG, "can't tell Tailscale $action", it) }
+    }
+
+    companion object {
+        private const val TAG = "chat-devices"
+        const val SCRIPT = "chat-device.py"
+        private const val LIB = "/usr/local/lib/omalauncher"
+
+        /** Where a device keeps the token Claude Code logs in with over ssh (`claude setup-token`). */
+        const val TOKEN_FILE = "omarchat.env"
+        const val TAILSCALE = "tailscale"
+        const val TAILSCALE_APP = "com.tailscale.ipn"
+        const val CONNECT = "$TAILSCALE_APP.CONNECT_VPN"
+        const val DISCONNECT = "$TAILSCALE_APP.DISCONNECT_VPN"
+        const val SYNC_EVERY = 60_000L
+        const val VPN_WAIT_MS = 10_000L
+        const val LET_GO_MS = 10 * 60_000L
+
+        /** ssh's own words when it doesn't get there, before anything of Claude's. */
+        private val AWAY = Regex("^ssh: |^kex_exchange_identification|^Connection (closed|reset) by|Could not resolve hostname|Connection timed out|No route to host|Host is down|Network is unreachable|Operation timed out", RegexOption.MULTILINE)
+
+        fun away(said: String) = AWAY.containsMatchIn(said.take(400))
+    }
+}

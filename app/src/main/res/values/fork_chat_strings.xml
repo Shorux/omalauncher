@@ -736,4 +736,12 @@
     <string name="chat_behind_count_over">Ended: %1$d</string>
     <string name="chat_waited_for">Waited %1$s</string>
     <string name="chat_waited">Waited</string>
+    <!-- Fork: chats on the user's other computers (ChatDevices). -->
+    <string name="chat_where">Where</string>
+    <string name="chat_this_phone">Phone</string>
+    <string name="chat_on_device">On %1$s</string>
+    <string name="chat_device_away">%1$s doesn\'t answer. Is it on and awake, and on a network the phone reaches? Then go on from here.</string>
+    <string name="chat_device_away_vpn">%1$s doesn\'t answer. Is it on and awake, with Tailscale on it signed in? Then go on from here.</string>
+    <string name="chat_device_no_vpn">%1$s is reached through Tailscale: install it on the phone from Google Play and sign in with the same account as there, then go on from here.</string>
+    <string name="chat_device_login">Claude isn\'t logged in on %1$s for chats from the phone. There, run claude setup-token and save export CLAUDE_CODE_OAUTH_TOKEN=… in ~/.claude/%2$s, then go on from here.</string>
 </resources>

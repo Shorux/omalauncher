@@ -1185,6 +1185,13 @@ class WidgetEngine(
             one that scans. `omalauncher-sync call <request>…` sends one request to a device this phone follows and
             prints its JSON answer (`omalauncher-sync --help` lists them: its widgets, a widget's file or values, its
             theme…); `--device=<name>` picks one when there are several.
+
+            The launcher's chat can run Claude Code on the user's own computers over SSH: each is a `[[device]]` in
+            ~/.config/omalauncher/chat-devices.toml, with `name` (as the chat shows it), `ssh` (a Host of ~/.ssh/config that
+            `ssh` reaches with a key, without a password) and `vpn = "tailscale"` where it's reached through Tailscale, which
+            the chat then turns on for it and off after. Over SSH Claude Code there can't use the Mac's Keychain: it logs in
+            with `claude setup-token`, saved there as `export CLAUDE_CODE_OAUTH_TOKEN=…` in ~/.claude/omarchat.env. The newest
+            chats of each are copied into ~/.claude/projects here, without the pictures' data.
             """.trimIndent() + "\n"
 
         internal fun agentGuide(limits: BuildLimits) = AGENT_GUIDE + limits.guide

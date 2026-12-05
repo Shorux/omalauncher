@@ -254,6 +254,19 @@ git diff            # решить, сохранив и правку автор�
 - Настройки чата (`ui/chat/Settings.kt`, только шестерёнка в списке): то, что действует на все чаты. Лежат поверх списка, поэтому под ними ничего
   не сбивается. Новый выбор для всех чатов: `Kept` в `ChatStore` и строка на экране, а не в меню одного чата. Что хранит сам Claude Code (`chat/ChatHeld.kt`): срок
   чатов (`cleanupPeriodDays` в `~/.claude/settings.json`, без него он стирает чаты через 30 дней), аккаунт, общие правила, занятое место. Проверка: `settings` в `ChatShots`.
+- Claude на другом компьютере пользователя (`chat/ChatDevices.kt`, `assets/chat-device.py`; сделано 05.12.2026 по просьбе владельца, его Мак).
+  Устройства — `[[device]]` в `~/.config/omalauncher/chat-devices.toml` (`name`, `ssh` — Host из `~/.ssh/config`, `vpn = "tailscale"`); без файла
+  ничего не запускается и не видно, так что у друга всё как было. Чат на устройстве — тот же Claude Code по ssh с тем же stream-json: устройство
+  определяется по папке чата (`home` устройства — начало `cwd`, узнаётся при первой связи), `ChatSession.command()` оборачивает запуск в
+  `ssh … "$SHELL" -lc '…'` с `PATH` до `~/.local/bin` и токеном из `~/.claude/omarchat.env` (Связка ключей по ssh закрыта, вход — `claude setup-token`).
+  История: `chat-device.py sync` раз в минуту при обновлении списка и после каждого ответа копирует 24 свежих чата в `~/.claude/projects` здесь
+  (свежие 1,5 МБ каждого, без данных картинок, дальше только дописывает; удалённый на телефоне больше не приходит — `~/.local/state/omarchat/gone.json`).
+  Поэтому список, виджет «ЧАТЫ», чтение и продолжение работают сами. Вложения копируются туда (`put`, `~/Downloads/Omarchat`), картинки из ответа
+  берутся оттуда по ssh (`ChatStore.file` → `ChatDevices.fetch`), отмена правок для таких чатов выключена (`ChatUndo.begin`). Tailscale: если VPN
+  нет, чат шлёт `com.tailscale.ipn.CONNECT_VPN` в `IPNReceiver` (в манифесте `<queries>`), команда ждёт имени хоста до 10 с; выключает
+  (`DISCONNECT_VPN`) только включённый им самим, через 10 минут после последнего чата там. Мак не отвечает — `chat_device_away(_vpn)`, нет
+  Tailscale — `chat_device_no_vpn`, нет входа — `chat_device_login`. Проверки: `devices` в `ChatShots` (картинки 272–274), `chat-device-test.py`.
+  Чаты Codex и OpenCode на устройстве пока не запускаются, ветка чата с правкой старого сообщения там не проверена.
 - Codex в том же чате (`chat/ChatWho.kt`): вместо `claude` запускается `assets/codex-chat.py` (ставится в `/usr/local/lib/omalauncher`), внутри него
   `codex app-server`, а наружу он говорит как Claude Code. Поэтому `ChatSession` про Codex почти не знает, а переписка лежит в формате и на месте Claude:
   список, поиск, изменения и откат работают сами, и Claude может такой чат продолжить. Нитка Codex чата — `~/.local/state/claude-chats/codex/<номер>.json`;

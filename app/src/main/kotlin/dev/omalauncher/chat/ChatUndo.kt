@@ -150,6 +150,8 @@ class ChatUndo(
         others: Boolean,
         then: () -> Unit = {},
     ) {
+        // Fork: a chat on another computer changes files there, which aren't these.
+        if (who is ChatSession && who.device != null) return then()
         val sent = AtomicBoolean()
 
         fun send() {

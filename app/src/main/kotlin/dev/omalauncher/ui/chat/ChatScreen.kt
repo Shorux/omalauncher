@@ -578,6 +578,8 @@ private fun ChatRow(
             }
             // Fork: most are with Claude, and need no sign of it.
             (session?.who ?: store.whoOf(id)).let { if (it != ChatWho.Claude) WhoMark(it, 18) }
+            // Fork: a chat on another computer, quietly.
+            (session?.cwd ?: store.saved.firstOrNull { it.id == id }?.cwd)?.let(store.devices::of)?.let { DeviceMark(it) }
             BasicText(
                 lit(found ?: state?.first ?: last, if (found == null && state != null) "" else word),
                 style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (found == null) state?.second ?: Faint else Faint),

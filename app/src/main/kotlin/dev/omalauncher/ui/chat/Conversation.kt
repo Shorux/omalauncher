@@ -616,9 +616,20 @@ private fun Welcome(
                 Whos(store, session, session.who, onChoose = session::chooseWho)
             }
             Privacy(store, session.model, session.who)
+            // Fork: on this phone, or on another computer of the user's (ChatDevices).
+            val devices = store.devices.all.filter { it.home.isNotEmpty() }
+            val device = store.devices.of(session.cwd)
+            if (devices.isNotEmpty() && session.who == ChatWho.Claude) {
+                BasicText(stringResource(R.string.chat_where), Modifier.padding(top = 8.dp), style = Sans.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip(stringResource(R.string.chat_this_phone), device == null) { if (device != null) session.cwd = store.home() }
+                    for (d in devices) Chip(d.name, device?.ssh == d.ssh) { if (device?.ssh != d.ssh) session.cwd = d.folders.firstOrNull() ?: d.home }
+                }
+            }
             BasicText(stringResource(R.string.chat_folder), Modifier.padding(top = 8.dp), style = Sans.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (folder in store.folders.take(8)) Chip(if (folder == "/root") stringResource(R.string.chat_home) else folderName(folder), session.cwd == folder) { session.cwd = folder }
+                val folders = if (device == null) store.folders else (device.folders + device.home).distinct()
+                for (folder in folders.take(8)) Chip(if (folder == "/root" || folder == device?.home) stringResource(R.string.chat_home) else folderName(folder), session.cwd == folder) { session.cwd = folder }
             }
         }
     }

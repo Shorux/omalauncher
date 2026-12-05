@@ -237,6 +237,7 @@ open class ChatShots {
             "overTalk" to ::overTalk,
             "behindMenu" to ::behindMenu,
             "seenPictures" to ::seenPictures,
+            "devices" to ::devices,
             "code" to ::code,
             "manyChanges" to ::manyChanges,
             "pictures" to ::pictures,
@@ -484,6 +485,78 @@ open class ChatShots {
     private fun attach() {
         opened()
         shot("12-attach", PLUS) { App() }
+    }
+
+    /** A chat on the user's Mac: in the list with a laptop, begun there over ssh with Tailscale turned on, and when it doesn't answer. */
+    private fun devices() {
+        val mac = dev.omalauncher.chat.ChatDevice("Мак", "mac", dev.omalauncher.chat.ChatDevices.TAILSCALE, "/Users/demo", listOf("/Users/demo/work/app", "/Users/demo"))
+        store.devices.all = listOf(mac)
+        val told = ArrayList<String>()
+        store.devices.tell = { told += it }
+        val there = "/Users/demo/work/app"
+        val dir = File(context.filesDir, "arch/root/.claude/projects/-Users-demo-work-app").apply { mkdirs() }
+        val lines = Lines().apply {
+            user("Почему падает сборка приложения?", 6)
+            say("Не хватало ключа подписи в local.properties. Добавил, сборка проходит.", 5)
+        }.lines + JSONObject().put("type", "custom-title").put("customTitle", "Сборка на маке").toString()
+        File(dir, "${id(8)}.jsonl").apply {
+            writeText(lines.joinToString("\n", postfix = "\n").replace("\"SESSION\"", "\"${id(8)}\"").replace("\"/root/claude\"", "\"$there\"").replace("\"\\/root\\/claude\"", "\"$there\""))
+            setLastModified(now - 5 * 60_000L)
+        }
+        store.refresh()
+        settle { store.saved.size == 6 }
+        val saved = store.saved.first { it.id == id(8) }
+        assertEquals(there, saved.cwd)
+        assertEquals(mac, store.devices.of(saved.cwd))
+        assertNull(store.devices.of("/root/claude"))
+        // The phone's own folders don't take the Mac's.
+        assertFalse(store.folders.any { it.startsWith("/Users/") })
+        shot("272-device-list") { App() }
+
+        // A new one there: where it runs is chosen before the folder.
+        store.openNew()
+        settle { store.current != null }
+        val fresh = store.current!!
+        fresh.cwd = there
+        assertEquals(mac, fresh.device)
+        shot("273-device-new") { App() }
+        val command = fresh.command()
+        assertTrue(command, command.startsWith("exec ssh -T -o BatchMode=yes") && "'mac'" in command && "omarchat.env" in command && "exec claude -p" in command)
+        assertFalse("the phone's folders aren't there", "/sdcard" in command)
+        assertTrue(store.devices.command(mac, there, "claude", waitForVpn = true).contains("getent hosts"))
+
+        // Tailscale: turned on for it, and off ten minutes after the last chat there, as it was this that turned it on.
+        shadowOf(context.packageManager).installPackage(
+            android.content.pm.PackageInfo().apply {
+                packageName = dev.omalauncher.chat.ChatDevices.TAILSCALE_APP
+                applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = dev.omalauncher.chat.ChatDevices.TAILSCALE_APP }
+            },
+        )
+        assertTrue(store.devices.wantVpn(mac))
+        assertEquals(listOf(dev.omalauncher.chat.ChatDevices.CONNECT), told)
+        store.devices.ended { false }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(9))
+        assertEquals(1, told.size)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(2))
+        assertEquals(listOf(dev.omalauncher.chat.ChatDevices.CONNECT, dev.omalauncher.chat.ChatDevices.DISCONNECT), told)
+        // One the user turned on is theirs: nothing is said to it after.
+        store.devices.ended { false }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(11))
+        assertEquals(2, told.size)
+
+        // The Mac doesn't answer: said in the chat's words, to go on from once it does.
+        store.openSaved(saved)
+        settle { store.current?.id == id(8) && store.current!!.items.size >= 2 }
+        val s = store.current!!
+        s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"${id(8)}","permissionMode":"default"}"""))
+        stream(s, """{"type":"message_start"}""")
+        assertTrue(s.busy)
+        s.ended(255, "ssh: Could not resolve hostname macbook-pro: Name or service not known")
+        val away = context.getString(R.string.chat_device_away_vpn, "Мак")
+        assertTrue(s.items.any { it is ChatItem.Note && it.text == away && it.canContinue })
+        shot("274-device-away") { App() }
+        assertTrue(dev.omalauncher.chat.ChatDevices.away("ssh: connect to host macbook-pro port 22: Operation timed out"))
+        assertFalse(dev.omalauncher.chat.ChatDevices.away("API Error: 500"))
     }
 
     private fun fresh() {

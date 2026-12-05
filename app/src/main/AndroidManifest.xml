@@ -51,6 +51,8 @@
 
     <queries>
         <package android:name="dev.omalauncher.my.claude" />
+        <!-- Fork: the VPN a chat on another computer is reached through (ChatDevices). -->
+        <package android:name="com.tailscale.ipn" />
         <!-- Fork: players' media button receivers, so play can wake a chosen player (Spotify) directly. -->
         <intent>
             <action android:name="android.intent.action.MEDIA_BUTTON" />

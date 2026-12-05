@@ -291,6 +291,9 @@ class ChatStore(
     /** Fork: the services Claude can reach. */
     val links by lazy { ChatLinks(proot, prefs, claudeHas, { net.absent }) { open.toList().forEach { it.beginAnew() } } }
 
+    /** Fork: the user's other computers, where a chat may run (chat-devices.toml). */
+    val devices by lazy { ChatDevices(context, proot) { refresh() } }
+
     /** Fork: chats that go on with the connection. */
     internal val net by lazy { ChatNet(context, this) }
 
@@ -426,7 +429,7 @@ class ChatStore(
     internal val seen = ChatSeen(File(context.cacheDir, "share/seen"))
 
     @WorkerThread
-    fun file(guestPath: String): File? = (if (guestPath.startsWith(ChatSeen.SEEN)) seen.file(guestPath) else proot.guestFile(guestPath))?.takeIf { it.isFile }
+    fun file(guestPath: String): File? = (if (guestPath.startsWith(ChatSeen.SEEN)) seen.file(guestPath) else proot.guestFile(guestPath))?.takeIf { it.isFile } ?: devices.fetch(guestPath)
 
     private var savedThoughts by mutableStateOf(
         prefs.getString(SHOW_THOUGHTS, null)?.let { kept -> ChatThoughts.entries.firstOrNull { it.name == kept } } ?: if (prefs.getBoolean(THOUGHTS, false)) ChatThoughts.Always else ChatThoughts.Live,
@@ -621,7 +624,7 @@ class ChatStore(
         }.getOrElse { emptyList() }
 
     /** Where chats were held, the latest first, for a new one to begin in. */
-    val folders get() = (listOf(home(), usualHome(), Proot.GUEST_HOME) + saved.map { it.cwd }).distinct()
+    val folders get() = (listOf(home(), usualHome(), Proot.GUEST_HOME) + saved.map { it.cwd }.filter { devices.of(it) == null }).distinct()
 
     fun rename(
         chat: SavedChat,
@@ -1278,6 +1281,8 @@ class ChatStore(
     }
 
     fun refresh(then: () -> Unit = {}) {
+        // Fork: the chats of the user's other computers come into the list now and then (ChatDevices).
+        devices.sync()
         files.execute {
             lookForAgents()
             // A chat that moved to another folder has a transcript in each, the newest with all of it.
