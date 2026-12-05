@@ -62,13 +62,14 @@ files.sort(reverse=True)
 # Without the app, all.
 import glob
 cards = os.path.expanduser("~/Library/Application Support/Claude/claude-code-sessions")
-listed = set()
+listed, titles = set(), {}
 for c in glob.glob(os.path.join(cards, "*", "*", "local_*.json")):
     try:
         with open(c, encoding="utf-8") as f:
             card = json.load(f)
         if not card.get("isArchived"):
             listed.add(card.get("cliSessionId"))
+            titles[card.get("cliSessionId")] = card.get("title") or ""
     except (OSError, ValueError):
         pass
 if listed:
@@ -127,6 +128,23 @@ def lines(data):
             out.append(line.decode("utf-8", "replace"))
     return out
 
+def first_of(path):
+    """What the user began it with: the part brought may not have it, and the list shows a chat by it."""
+    with open(path, "rb") as f:
+        for n, raw in enumerate(f):
+            if n > 400:
+                break
+            if not re.search(rb'"type":\s*"user"', raw):
+                continue
+            try:
+                c = (json.loads(raw).get("message") or {}).get("content")
+            except ValueError:
+                continue
+            text = c if isinstance(c, str) else " ".join(x.get("text", "") for x in c or [] if isinstance(x, dict) and x.get("type") == "text")
+            if text.strip() and not text.lstrip().startswith("<"):
+                return " ".join(text.split())[:200]
+    return ""
+
 def cwd_of(path):
     # Its first lines may be long (what it began with, pasted): looked for further, a part at a time.
     head = b""
@@ -147,7 +165,8 @@ for mtime, size, rel in picked:
     path = os.path.join(root, rel)
     cwd = cwd_of(path)
     # The Claude app's chats begun without a folder are each in one of their own: all one project, as there.
-    origins[rel] = cwd.split("/scratch-workspaces/")[0] + "/scratch-workspaces" if "/Claude/scratch-workspaces/" in cwd else cwd
+    origins[rel] = {"cwd": cwd.split("/scratch-workspaces/")[0] + "/scratch-workspaces" if "/Claude/scratch-workspaces/" in cwd else cwd,
+                    "first": first_of(path), "title": titles.get(rel.rsplit("/", 1)[-1][:-len(".jsonl")], "")}
     if cwd and cwd not in folders and not cwd.startswith(("/tmp", "/private")):
         folders.append(cwd)
     had = known.get(rel, -1)
@@ -294,12 +313,12 @@ def known_devices():
 ORIGIN = "omarchat-origin"
 
 
-def begun_in(path, cwd, bump):
+def begun_in(path, origin, bump):
     """
     The folder it was begun in, as its first line: the part brought here may be of later, when Claude had gone elsewhere, and the
     list puts a chat in the project it was begun in, as Claude Code does. Claude reads no line of a type it doesn't know.
     """
-    line = json.dumps({"type": ORIGIN, "cwd": cwd}, ensure_ascii=False)
+    line = json.dumps(dict({"type": ORIGIN}, **{k: v for k, v in origin.items() if v}), ensure_ascii=False)
     try:
         with open(path, encoding="utf-8") as f:
             first = f.readline()
@@ -380,9 +399,9 @@ def sync(device, chat="", more=False, find=""):
             os.utime(path, (o["mtime"], o["mtime"]))
             offsets[rel] = o["size"]
             written.add(rel)
-    for rel, cwd in origins.items():
-        if rel in offsets and cwd:
-            begun_in(os.path.join(PROJECTS, rel), cwd, rel not in written)
+    for rel, origin in origins.items():
+        if rel in offsets and origin.get("cwd"):
+            begun_in(os.path.join(PROJECTS, rel), origin, rel not in written)
     write(offsets_name, offsets)
     write("gone.json", sorted(gone))
     device["have"] = len(offsets)

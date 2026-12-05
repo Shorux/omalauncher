@@ -55,7 +55,7 @@ assert got["home"] == there and got["folders"] == ["/Users/demo/app"] and got["e
 mirror = os.path.join(here, ".claude/projects/-Users-demo-app/c1.jsonl")
 kept = [json.loads(line) for line in open(mirror)]
 # First, the folder it was begun in: what's here may be only its end, of somewhere else.
-assert kept[0] == {"type": "omarchat-origin", "cwd": "/Users/demo/app"}, kept[0]
+assert kept[0] == {"type": "omarchat-origin", "cwd": "/Users/demo/app", "first": "Почему падает сборка?"}, kept[0]
 kept = kept[1:]
 assert len(kept) == 3 and kept[2]["customTitle"] == "Сборка", kept
 # The picture's data stays there; the rest of it comes.

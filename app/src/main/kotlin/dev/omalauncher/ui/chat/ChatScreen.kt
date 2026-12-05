@@ -810,7 +810,8 @@ private fun MoveChat(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val folders = if (to != null) (to.folders + to.home).distinct() else store.folders
+    // Not the Claude app's own folders of chats begun without one: a long path that no one chose.
+    val folders = if (to != null) (to.folders + to.home).distinct().filterNot { "/Claude/scratch-workspaces/" in it } else store.folders
     val went = stringResource(R.string.chat_moved, to?.name ?: stringResource(R.string.chat_this_phone))
     val from = to ?: store.devices.of(chat.cwd)
     val failed = if (from == null) "" else stringResource(if (from.vpn.isNotEmpty()) R.string.chat_device_unreached_vpn else R.string.chat_device_unreached, from.name)
