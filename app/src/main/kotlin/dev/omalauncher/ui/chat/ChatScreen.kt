@@ -102,6 +102,9 @@ import dev.omalauncher.chat.ChatQuote
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.SavedChat
+import dev.omalauncher.chat.ChatListView
+import dev.omalauncher.linux.Proot
+import dev.omalauncher.linux.shellQuote
 import dev.omalauncher.linux.LinuxState
 import dev.omalauncher.ui.Palette
 
@@ -226,6 +229,14 @@ internal fun ChatList(
     var menu by remember { mutableStateOf<SavedChat?>(null) }
     var renaming by remember { mutableStateOf<SavedChat?>(null) }
     var deleting by remember { mutableStateOf<SavedChat?>(null) }
+    // Fork: how it's laid out (ChatListView), and what's open of the list by projects.
+    var viewing by remember { mutableStateOf(false) }
+    var project by remember { mutableStateOf<String?>(null) }
+    var ordering by remember { mutableStateOf(false) }
+    var whole by remember { mutableStateOf(emptySet<String>()) }
+    val view = store.view
+    val context = LocalContext.current
+    val openFolder = LocalOpenFolder.current
     LaunchedEffect(Unit) {
         while (true) {
             if (store.shown) store.refresh()
@@ -240,8 +251,11 @@ internal fun ChatList(
     val past = store.schedule.past
     val folders = store.saved.filter { it.id !in past }.map { it.cwd }.distinct().sorted()
     // The last chat of the chosen one may be gone, and the chips with it.
-    val folder = chosen.value?.takeIf { it in folders && folders.size > 1 }
-    val found = store.saved.filter { (word.isNotEmpty() || it.id !in past) && (folder == null || it.cwd == folder) && (word.isEmpty() || it.title.contains(word, ignoreCase = true) || it.last.contains(word, ignoreCase = true) || it.id in store.hits || it.cwd.contains(word, ignoreCase = true)) }
+    // Fork: a search finds what's there whatever is shown, and lists what it found by time.
+    val byProjects = view.byProjects && word.isEmpty()
+    val folder = chosen.value?.takeIf { !byProjects && it in folders && folders.size > 1 }
+    val shown = { c: SavedChat -> word.isNotEmpty() || (!view.unreadOnly || c.id in store.unread) && (view.who == null || store.whoOf(c.id) == view.who) }
+    val found = store.saved.filter { (word.isNotEmpty() || it.id !in past) && (folder == null || it.cwd == folder) && shown(it) && (word.isEmpty() || it.title.contains(word, ignoreCase = true) || it.last.contains(word, ignoreCase = true) || it.id in store.hits || it.cwd.contains(word, ignoreCase = true)) }
     LaunchedEffect(word) {
         if (word.isNotEmpty()) delay(400)
         store.search(word)
@@ -255,11 +269,27 @@ internal fun ChatList(
     val row: @Composable (SavedChat) -> Unit = { chat ->
         ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, store.drafts[chat.id], word, { menu = chat }) { store.openSaved(chat, word.takeIf { chat.id in store.hits }) }
     }
+    // Fork: the list by projects: each folder's chats, newest first, the projects in the user's order.
+    val home = stringResource(R.string.chat_home)
+    val names = remember(folders) { folderNames(folders) }
+    val nameOf = { p: String -> if (p == Proot.GUEST_HOME || store.devices.of(p)?.home == p) home else names[p] ?: p.substringAfterLast('/') }
+    val groups = if (byProjects) others.filter { it.id !in busy }.groupBy { it.cwd }.mapValues { (_, c) -> c.sortedByDescending { it.at } } else emptyMap()
+    val latest = groups.mapValues { (_, c) -> c.first().at }
+    val order = view.sorted(latest)
+    val newIn = { p: String ->
+        val device = store.devices.of(p)
+        store.openNew(if (device != null) ChatWho.Claude else null).cwd = p
+    }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.ime)), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 128.dp)) {
             item(key = "title") {
                 Row(Modifier.padding(start = 12.dp, top = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     BasicText(stringResource(R.string.chat_title), Modifier.weight(1f), style = Sans.copy(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold))
+                    // Fork: a dot on it while some chats are left out of sight.
+                    Box {
+                        TopButton(ChatIcons.Sort, stringResource(R.string.chat_view) + if (view.filters) ", " + stringResource(if (view.unreadOnly) R.string.chat_unread_only else R.string.chat_view_who) else "") { viewing = true }
+                        if (view.filters) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(8.dp).clip(CircleShape).background(Palette.accent))
+                    }
                     TopButton(ChatIcons.Clock, stringResource(R.string.chat_plans), onPlans)
                     TopButton(ChatIcons.Gear, stringResource(R.string.chat_set), LocalOpenSettings.current)
                 }
@@ -274,7 +304,7 @@ internal fun ChatList(
                 }
             }
             if (word.isEmpty() && store.name.offered) item(key = "name") { NameOffer(store.name) }
-            if (folders.size > 1) {
+            if (folders.size > 1 && !byProjects) {
                 item(key = "folders") {
                     val names = remember(folders) { folderNames(folders) }
                     Row(Modifier.toEdges(12.dp).horizontalScroll(rememberScrollState()).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -293,8 +323,15 @@ internal fun ChatList(
                         EmptyNote(stringResource(R.string.chat_none), stringResource(R.string.chat_none_about))
                     } else {
                         Column {
-                            EmptyNote(stringResource(R.string.chat_not_found), null)
-                            if (folder != null) Pill(stringResource(R.string.chat_search_all), Modifier.padding(start = 12.dp)) { chosen.value = null }
+                            EmptyNote(stringResource(if (word.isEmpty() && view.unreadOnly) R.string.chat_no_unread else R.string.chat_not_found), null)
+                            if (folder != null) {
+                                Pill(stringResource(R.string.chat_search_all), Modifier.padding(start = 12.dp)) { chosen.value = null }
+                            } else if (word.isEmpty() && view.filters) {
+                                Pill(stringResource(R.string.chat_show_all), Modifier.padding(start = 12.dp)) {
+                                    view.unreadOnly(false)
+                                    view.who(null)
+                                }
+                            }
                         }
                     }
                 }
@@ -306,16 +343,37 @@ internal fun ChatList(
             if (begun.isNotEmpty() || working.isNotEmpty()) item(key = "working") { Heading(stringResource(R.string.chat_now)) }
             items(begun) { s -> ChatRow(store, null, s.title, "", null, s, null, word, null) { store.show(s) } }
             items(working, key = { it.id }) { row(it) }
-            val days = LinkedHashMap<Any, List<SavedChat>>()
-            if (quiet.isNotEmpty() || new != null) days[R.string.chat_today] = emptyList()
-            days += others.filter { it.id !in busy }.groupBy { sectionOf(it.at) }
-            for ((day, chats) in days) {
-                item(key = "day$day") { Heading(if (day is YearMonth) monthName(day) else stringResource(day as Int)) }
-                if (day == R.string.chat_today) {
+            if (byProjects) {
+                // Fork: what's begun and not saved yet has no project to be in: it's of now.
+                if (quiet.isNotEmpty() || new != null) {
+                    if (begun.isEmpty() && working.isEmpty()) item(key = "working") { Heading(stringResource(R.string.chat_now)) }
                     if (new != null) item(key = "new") { ChatRow(store, null, "", "", null, null, new, word, null) { store.openNew() } }
                     items(quiet) { s -> ChatRow(store, null, s.title, "", null, s, null, word, null) { store.show(s) } }
                 }
-                items(chats, key = { it.id }) { row(it) }
+                for (p in order) {
+                    val chats = groups.getValue(p)
+                    val folded = p in view.folded
+                    item(key = "project$p") {
+                        ProjectHeader(nameOf(p), store.devices.of(p), chats.size, folded, p == order.first(), p == order.last(), { view.fold(p, !folded) }, { project = p }, { newIn(p) }) { view.move(latest, p, it) }
+                    }
+                    if (!folded) {
+                        val all = p in whole || chats.size <= ChatListView.SHOWN + 1
+                        items(if (all) chats else chats.take(ChatListView.SHOWN), key = { it.id }) { row(it) }
+                        if (chats.size > ChatListView.SHOWN + 1) item(key = "more$p") { MoreOf(if (all) 0 else chats.size - ChatListView.SHOWN) { whole = if (all) whole - p else whole + p } }
+                    }
+                }
+            } else {
+                val days = LinkedHashMap<Any, List<SavedChat>>()
+                if (quiet.isNotEmpty() || new != null) days[R.string.chat_today] = emptyList()
+                days += others.filter { it.id !in busy }.groupBy { sectionOf(it.at) }
+                for ((day, chats) in days) {
+                    item(key = "day$day") { Heading(if (day is YearMonth) monthName(day) else stringResource(day as Int)) }
+                    if (day == R.string.chat_today) {
+                        if (new != null) item(key = "new") { ChatRow(store, null, "", "", null, null, new, word, null) { store.openNew() } }
+                        items(quiet) { s -> ChatRow(store, null, s.title, "", null, s, null, word, null) { store.show(s) } }
+                    }
+                    items(chats, key = { it.id }) { row(it) }
+                }
             }
             if (store.hasOlder) {
                 item(key = "older") {
@@ -375,6 +433,19 @@ internal fun ChatList(
                     renaming = chat
                     menu = null
                 }
+                // Fork: to go on with it in a terminal, here or on the computer it's on, as Orca's history offers.
+                if (store.whoOf(chat.id) == ChatWho.Claude) {
+                    Action(stringResource(R.string.chat_copy_resume), icon = ChatIcons.Copy) {
+                        copyText(context, resumeCommand(chat))
+                        menu = null
+                    }
+                }
+                if (store.devices.of(chat.cwd) == null) {
+                    Action(stringResource(R.string.chat_open_folder), icon = ChatIcons.Folder) {
+                        openFolder(chat.cwd)
+                        menu = null
+                    }
+                }
                 Action(stringResource(R.string.chat_delete), Palette.red, ChatIcons.Delete) {
                     deleting = chat
                     menu = null
@@ -383,8 +454,41 @@ internal fun ChatList(
         }
         renaming?.let { Rename(store, it) { renaming = null } }
         deleting?.let { Delete(store, it) { deleting = null } }
+        val allFolded = order.isNotEmpty() && order.all { it in view.folded }
+        val foldAll = { view.foldAll(if (allFolded) view.folded - order.toSet() else view.folded + order) }
+        if (viewing) ViewSheet(view, store.saved.map { store.whoOf(it.id) }.distinct().sortedBy { it.ordinal }) { viewing = false }
+        project?.takeIf { it in order }?.let { p ->
+            ProjectSheet(
+                nameOf(p),
+                order.indexOf(p),
+                order.size,
+                allFolded,
+                onMove = {
+                    view.move(latest, p, it)
+                    project = null
+                },
+                onTop = {
+                    view.toTop(latest, p)
+                    project = null
+                },
+                onOrder = {
+                    project = null
+                    ordering = true
+                },
+                onFoldAll = {
+                    foldAll()
+                    project = null
+                },
+            ) { project = null }
+        }
+        if (ordering) {
+            OrderSheet(order, nameOf, store.devices::of, view.order.isNotEmpty(), allFolded, view::keep, { view.keep(emptyList()) }, foldAll) { ordering = false }
+        }
     }
 }
+
+/** Fork: what goes on with [chat] in a terminal, where it is. */
+internal fun resumeCommand(chat: SavedChat) = "cd ${shellQuote(chat.cwd)} && claude --resume ${chat.id}"
 
 /** The app the notifications could be from: its name and icon instead of the launcher's. */
 @Composable

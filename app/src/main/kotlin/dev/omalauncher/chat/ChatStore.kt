@@ -127,6 +127,9 @@ class ChatStore(
     var pins by mutableStateOf(prefs.getStringSet(PINS, null)?.toSet().orEmpty())
         private set
 
+    /** Fork: how the list is laid out (ChatListView). */
+    val view = ChatListView(prefs)
+
     private val pinsFile get() = File(proot.rootfs, "root/.local/state/claude-chats/pins")
 
     /** Pins chosen here and not in the file yet. */

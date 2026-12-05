@@ -744,4 +744,31 @@
     <string name="chat_device_away_vpn">%1$s doesn\'t answer. Is it on and awake, with Tailscale on it signed in? Then go on from here.</string>
     <string name="chat_device_no_vpn">%1$s is reached through Tailscale: install it on the phone from Google Play and sign in with the same account as there, then go on from here.</string>
     <string name="chat_device_login">Claude isn\'t logged in on %1$s for chats from the phone. There, run claude setup-token and save export CLAUDE_CODE_OAUTH_TOKEN=… in ~/.claude/%2$s, then go on from here.</string>
+    <string name="chat_view">List view</string>
+    <string name="chat_view_order">Order</string>
+    <string name="chat_by_time">By time</string>
+    <string name="chat_by_time_about">Newest first, by day</string>
+    <string name="chat_by_projects">By project</string>
+    <string name="chat_by_projects_about">Each folder on its own, in the order you give them</string>
+    <string name="chat_unread_only">Unread only</string>
+    <string name="chat_view_who">Whose chats</string>
+    <string name="chat_no_unread">Nothing unread</string>
+    <string name="chat_show_all">Show all</string>
+    <string name="chat_project_more">%1$d more</string>
+    <string name="chat_project_less">Fewer</string>
+    <string name="chat_project_new">New chat in %1$s</string>
+    <string name="chat_project_count">%1$s, %2$d chats</string>
+    <string name="chat_fold">Fold</string>
+    <string name="chat_unfold">Unfold</string>
+    <string name="chat_move_up">Move up</string>
+    <string name="chat_move_down">Move down</string>
+    <string name="chat_move_top">To the top</string>
+    <string name="chat_project_order">Project order</string>
+    <string name="chat_project_order_about">Drag one by its handle, or move it with the arrows.</string>
+    <string name="chat_fold_all">Fold all</string>
+    <string name="chat_unfold_all">Unfold all</string>
+    <string name="chat_order_by_activity">Newest first again</string>
+    <string name="chat_copy_resume">Copy the command to go on</string>
+    <string name="chat_open_folder">Open the folder</string>
+    <string name="chat_drag">Drag %1$s</string>
 </resources>

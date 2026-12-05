@@ -238,6 +238,7 @@ open class ChatShots {
             "behindMenu" to ::behindMenu,
             "seenPictures" to ::seenPictures,
             "devices" to ::devices,
+            "projects" to ::projects,
             "code" to ::code,
             "manyChanges" to ::manyChanges,
             "pictures" to ::pictures,
@@ -557,6 +558,123 @@ open class ChatShots {
         shot("274-device-away") { App() }
         assertTrue(dev.omalauncher.chat.ChatDevices.away("ssh: connect to host macbook-pro port 22: Operation timed out"))
         assertFalse(dev.omalauncher.chat.ChatDevices.away("API Error: 500"))
+    }
+
+    /** A chat in [cwd], [minutesAgo] old. */
+    private fun chatIn(
+        id: String,
+        cwd: String,
+        title: String,
+        minutesAgo: Int,
+    ) {
+        val dir = File(context.filesDir, "arch/root/.claude/projects/" + cwd.replace('/', '-')).apply { mkdirs() }
+        val lines = Lines().apply {
+            user("Вопрос про $title", minutesAgo + 1)
+            say("Ответ про $title.", minutesAgo)
+        }.lines + JSONObject().put("type", "custom-title").put("customTitle", title).toString()
+        File(dir, "$id.jsonl").apply {
+            writeText(lines.joinToString("\n", postfix = "\n").replace("\"SESSION\"", "\"$id\"").replace("\"/root/claude\"", "\"$cwd\"").replace("\"\\/root\\/claude\"", "\"$cwd\""))
+            setLastModified(now - minutesAgo * 60_000L)
+        }
+    }
+
+    /** The list by projects (ChatListView): pinned ones above, projects in the user's order, folded, a few of each, filters. */
+    private fun projects() {
+        // The order: by the latest chat until one is moved, then as put, and a new one on top.
+        val latest = mapOf("a" to 3L, "b" to 2L, "c" to 1L)
+        assertEquals(listOf("a", "b", "c"), dev.omalauncher.chat.ChatListView.sorted(latest, emptyList()))
+        assertEquals(listOf("a", "c", "b"), dev.omalauncher.chat.ChatListView.sorted(latest, listOf("c", "b", "gone")))
+        val site = "/root/projects/site"
+        val sites = (1..7).map { "00000000-0000-0000-0000-0000000001%02d".format(it) }
+        for ((i, id) in sites.withIndex()) chatIn(id, site, "Сайт, задача ${i + 1}", 30 + i)
+        chatIn("00000000-0000-0000-0000-000000000201", "/root/notes", "Заметки к экзамену", 60 * 48)
+        store.refresh()
+        settle { store.saved.size == 13 }
+        val view = store.view
+        assertFalse(view.byProjects)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            assertFalse(screen.has("site, чатов"))
+            screen.press("Вид списка")
+            screen.picture("278-view")
+            screen.press("По проектам")
+            assertTrue(view.byProjects)
+            screen.back()
+            // Only what's on the screen is there to find: the list is lazy.
+            assertTrue(screen.has("claude, чатов: 3") && screen.has("site, чатов: 7"))
+            // Pinned ones are above all projects, whichever they're of.
+            assertTrue(screen.y("Закреплённые") < screen.y("claude, чатов"))
+            assertTrue(screen.y("Отступы в виджете погоды") < screen.y("claude, чатов"))
+            assertTrue(screen.y("claude, чатов") < screen.y("site, чатов"))
+            screen.picture("275-projects")
+            // Folded, its header alone, kept.
+            screen.press("claude, чатов")
+            assertTrue("/root/claude" in view.folded)
+            assertFalse(screen.has("Учебные заметки"))
+            // Five of a project, then the rest on asking.
+            assertTrue(screen.has("Сайт, задача 5") && !screen.has("Сайт, задача 6"))
+            screen.press("Ещё 2")
+            assertTrue(screen.has("Сайт, задача 6"))
+            screen.press("site, чатов")
+            assertFalse(screen.has("Сайт, задача 1"))
+            // The latest first, until moved.
+            assertTrue(screen.y("site, чатов") < screen.y("Домашняя, чатов: 1") && screen.y("Домашняя, чатов") < screen.y("notes, чатов: 1"))
+            // Moved by its sheet: to the top, then one down.
+            screen.hold("notes, чатов")
+            screen.press("Наверх")
+            assertTrue(screen.y("notes, чатов") < screen.y("claude, чатов"))
+            assertEquals("/root/notes", view.order.first())
+            screen.hold("claude, чатов")
+            screen.press("Ниже")
+            assertTrue(screen.y("site, чатов") < screen.y("claude, чатов"))
+            // Still under the pinned ones.
+            assertTrue(screen.y("Закреплённые") < screen.y("notes, чатов"))
+            // The order sheet: arrows beside each, and a drag by the handle.
+            screen.hold("notes, чатов")
+            screen.press("Порядок проектов")
+            screen.picture("277-order")
+            screen.press("Ниже · notes")
+            assertEquals(listOf(site, "/root/notes"), view.order.take(2))
+            val handle = screen.y("Перетащить «Домашняя»")
+            val density = context.resources.displayMetrics.density
+            val tall = 857 * density
+            // From the last place to the first, by the middle of its handle.
+            screen.drag(40f / 384, (handle + 24 * density) / tall, byY = -3 * 56 * density / tall)
+            assertEquals("Домашняя on top: ${view.order}", "/root", view.order.first())
+            screen.press("Снова по свежести")
+            assertTrue(view.order.isEmpty())
+            screen.press("Свернуть все")
+            assertTrue(view.folded.containsAll(listOf(site, "/root/notes", "/root", "/root/claude")))
+            screen.press("Развернуть все")
+            assertTrue(view.folded.isEmpty())
+            screen.back()
+
+            // A chat's own: the command to go on with it, its folder.
+            screen.hold("Учебные заметки")
+            assertTrue(screen.has("Открыть папку"))
+            screen.press("Скопировать команду продолжения")
+            val copied = context.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
+            assertEquals(dev.omalauncher.ui.chat.resumeCommand(store.saved.first { it.id == id(5) }), copied)
+            assertTrue(copied, copied.startsWith("cd ") && copied.endsWith("claude --resume ${id(5)}"))
+
+            // Unread only: the rest out of sight, and the button says so.
+            store.unread = setOf(id(3))
+            view.unreadOnly(true)
+            screen.pass()
+            assertTrue(screen.has("Расходы за ноябрь") && !screen.has("Учебные заметки") && !screen.has("Отступы в виджете погоды"))
+            assertTrue(screen.has("Вид списка, Только непрочитанные"))
+            store.unread = emptySet()
+            screen.pass()
+            assertTrue(screen.has("Непрочитанных нет"))
+            screen.press("Показать все")
+            assertFalse(view.unreadOnly)
+            assertTrue(screen.has("Учебные заметки"))
+            // The view itself stays as chosen.
+            assertTrue(view.byProjects)
+        }
+        Palette.apply(LIGHT)
+        shot("276-projects-light") { App() }
+        Palette.apply(DARK)
     }
 
     private fun fresh() {

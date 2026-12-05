@@ -776,4 +776,31 @@
     <string name="chat_device_away_vpn">%1$s не отвечает. Включён ли он, не спит ли и вошёл ли в нём Tailscale? Потом продолжи отсюда.</string>
     <string name="chat_device_no_vpn">%1$s доступен через Tailscale: поставь его на телефон из Google Play и войди в ту же учётную запись, что там. Потом продолжи отсюда.</string>
     <string name="chat_device_login">Claude на устройстве «%1$s» не вошёл для чатов с телефона. Там выполни claude setup-token и сохрани export CLAUDE_CODE_OAUTH_TOKEN=… в ~/.claude/%2$s, потом продолжи отсюда.</string>
+    <string name="chat_view">Вид списка</string>
+    <string name="chat_view_order">Порядок</string>
+    <string name="chat_by_time">По времени</string>
+    <string name="chat_by_time_about">Свежие сверху, по дням</string>
+    <string name="chat_by_projects">По проектам</string>
+    <string name="chat_by_projects_about">Каждая папка отдельно, в вашем порядке</string>
+    <string name="chat_unread_only">Только непрочитанные</string>
+    <string name="chat_view_who">Чьи чаты</string>
+    <string name="chat_no_unread">Непрочитанных нет</string>
+    <string name="chat_show_all">Показать все</string>
+    <string name="chat_project_more">Ещё %1$d</string>
+    <string name="chat_project_less">Меньше</string>
+    <string name="chat_project_new">Новый чат в «%1$s»</string>
+    <string name="chat_project_count">%1$s, чатов: %2$d</string>
+    <string name="chat_fold">Свернуть</string>
+    <string name="chat_unfold">Развернуть</string>
+    <string name="chat_move_up">Выше</string>
+    <string name="chat_move_down">Ниже</string>
+    <string name="chat_move_top">Наверх</string>
+    <string name="chat_project_order">Порядок проектов</string>
+    <string name="chat_project_order_about">Перетащите за ручку или двигайте стрелками.</string>
+    <string name="chat_fold_all">Свернуть все</string>
+    <string name="chat_unfold_all">Развернуть все</string>
+    <string name="chat_order_by_activity">Снова по свежести</string>
+    <string name="chat_copy_resume">Скопировать команду продолжения</string>
+    <string name="chat_open_folder">Открыть папку</string>
+    <string name="chat_drag">Перетащить «%1$s»</string>
 </resources>
