@@ -1332,14 +1332,16 @@ class ChatStore(
         return all.asSequence().flatMap { it.listFiles { f -> f.isDirectory }.orEmpty().asSequence() }.map { File(it, "subagents/$name") }.firstOrNull { it.isFile }
     }
 
-    private val described = ConcurrentHashMap<String, Pair<Long, SavedChat?>>()
+    private val described = ConcurrentHashMap<String, Pair<Pair<Long, Long>, SavedChat?>>()
 
     @WorkerThread
     private fun describe(file: File): SavedChat? {
         val at = file.lastModified()
-        described[file.path]?.let { (then, chat) -> if (then == at) return chat }
+        // Fork: and its size, as a mirror of another computer's chat gets a first line (where it was begun) with its time kept.
+        val now = at to file.length()
+        described[file.path]?.let { (then, chat) -> if (then == now) return chat }
         val chat = runCatching { read(file, at) }.getOrNull()
-        described[file.path] = at to chat
+        described[file.path] = now to chat
         return chat
     }
 

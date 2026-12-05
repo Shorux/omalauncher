@@ -111,11 +111,12 @@ def cwd_of(path):
     m = re.search(rb'"cwd":\s*"((?:[^"\\]|\\.)*)"', head)
     return json.loads(b'"' + m.group(1) + b'"') if m else ""
 
-folders = []
+folders, origins = [], {}
 print(json.dumps({"home": os.path.expanduser("~")}), flush=True)
 for mtime, size, rel in picked:
     path = os.path.join(root, rel)
     cwd = cwd_of(path)
+    origins[rel] = cwd
     if cwd and cwd not in folders and not cwd.startswith(("/tmp", "/private")):
         folders.append(cwd)
     had = known.get(rel, -1)
@@ -150,6 +151,7 @@ for mtime, size, rel in picked:
         got = kept[::-1]
     print(json.dumps({"rel": rel, "mtime": mtime, "size": consumed, "reset": reset, "lines": got}, ensure_ascii=False), flush=True)
 print(json.dumps({"folders": folders}), flush=True)
+print(json.dumps({"origins": origins}, ensure_ascii=False), flush=True)
 
 # A chat run from the phone shows in the Claude app's Code tab there too, to go on with in it: the app lists the chats it
 # has a card of, each naming its transcript (cliSessionId). One it has a card of already (begun in it) is left as it is.
@@ -246,6 +248,32 @@ def known_devices():
     return out
 
 
+ORIGIN = "omarchat-origin"
+
+
+def begun_in(path, cwd):
+    """
+    The folder it was begun in, as its first line: the part brought here may be of later, when Claude had gone elsewhere, and the
+    list puts a chat in the project it was begun in, as Claude Code does. Claude reads no line of a type it doesn't know.
+    """
+    line = json.dumps({"type": ORIGIN, "cwd": cwd}, ensure_ascii=False)
+    try:
+        with open(path, encoding="utf-8") as f:
+            first = f.readline()
+            if first.rstrip("\n") == line:
+                return
+            rest = f.read()
+        if ORIGIN not in first:
+            rest = first + rest
+        at = os.path.getmtime(path)
+        with open(path + ".part", "w", encoding="utf-8") as f:
+            f.write(line + "\n" + rest)
+        os.replace(path + ".part", path)
+        os.utime(path, (at, at))
+    except OSError:
+        pass
+
+
 def sync(device, chat="", more=False, find=""):
     offsets_name = "offsets-" + device["ssh"].replace("/", "_") + ".json"
     offsets = read(offsets_name, {})
@@ -257,7 +285,7 @@ def sync(device, chat="", more=False, find=""):
             del offsets[rel]
     code = base64.b64encode(json.dumps(offsets).encode()).decode()
     ask = base64.b64encode(json.dumps({"more": more, "find": find, "skip": sorted(gone)}).encode()).decode()
-    found = []
+    found, origins = [], {}
     try:
         p = subprocess.run([SSH, "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", device["ssh"], "python3 - " + code + " " + (chat or "''") + " " + str(NEWEST) + " " + ask],
                            input=REMOTE.encode(), capture_output=True, timeout=WAIT * 4)
@@ -279,6 +307,8 @@ def sync(device, chat="", more=False, find=""):
             device["home"] = o["home"]
         elif "folders" in o:
             device["folders"] = o["folders"][:12]
+        elif "origins" in o:
+            origins = o["origins"]
         elif "total" in o:
             device["total"] = o["total"]
         elif "found" in o:
@@ -294,6 +324,9 @@ def sync(device, chat="", more=False, find=""):
                 f.write(text)
             os.utime(path, (o["mtime"], o["mtime"]))
             offsets[rel] = o["size"]
+    for rel, cwd in origins.items():
+        if rel in offsets and cwd:
+            begun_in(os.path.join(PROJECTS, rel), cwd)
     write(offsets_name, offsets)
     write("gone.json", sorted(gone))
     device["have"] = len(offsets)

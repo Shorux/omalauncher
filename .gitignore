@@ -27,3 +27,4 @@ app/src/foss/assets/claude.apk
 .claude/skills/*/evals/
 .claude/skills/*-workspace/
 .claude/worktrees/
+__pycache__/

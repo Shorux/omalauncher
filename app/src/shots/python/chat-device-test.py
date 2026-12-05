@@ -54,6 +54,9 @@ got = json.loads(run("sync"))["devices"][0]
 assert got["home"] == there and got["folders"] == ["/Users/demo/app"] and got["error"] == "", got
 mirror = os.path.join(here, ".claude/projects/-Users-demo-app/c1.jsonl")
 kept = [json.loads(line) for line in open(mirror)]
+# First, the folder it was begun in: what's here may be only its end, of somewhere else.
+assert kept[0] == {"type": "omarchat-origin", "cwd": "/Users/demo/app"}, kept[0]
+kept = kept[1:]
 assert len(kept) == 3 and kept[2]["customTitle"] == "Сборка", kept
 # The picture's data stays there; the rest of it comes.
 assert kept[1]["message"]["content"][0]["source"]["data"] == "" and kept[1]["message"]["content"][0]["source"]["media_type"] == "image/png"
@@ -65,11 +68,11 @@ with open(chat, "a") as f:
     f.write(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "Готово"}]}}) + "\n" + '{"type":"assis')
 run("sync", "mac", "c1")
 kept = [json.loads(line) for line in open(mirror)]
-assert len(kept) == 4 and kept[3]["message"]["content"][0]["text"] == "Готово", kept
+assert len(kept) == 5 and kept[4]["message"]["content"][0]["text"] == "Готово", kept
 with open(chat, "a") as f:
     f.write('tant"}\n')
 run("sync")
-assert len(open(mirror).readlines()) == 5
+assert len(open(mirror).readlines()) == 6 and open(mirror).readline().startswith('{"type": "omarchat-origin"')
 
 # A chat run from here gets a card in the Claude app there (its Code tab lists those), once; without the app, nothing.
 cards = os.path.join(there, "Library/Application Support/Claude/claude-code-sessions/acc/org")
