@@ -113,12 +113,12 @@ def cwd_of(path):
     return json.loads(b'"' + m.group(1) + b'"') if m else ""
 
 def main_of(cwd):
-    """The repository a folder is of: a git worktree's main one, or the one it's in; None for one that's a repository or in none."""
+    """The repository a git worktree (or a folder in one) is of; None for a folder that isn't in one."""
     home, d = os.path.expanduser("~"), cwd
     while d not in ("/", "", home):
         git = os.path.join(d, ".git")
         if os.path.isdir(git):
-            return d if d != cwd else None
+            return None
         if os.path.isfile(git):
             try:
                 with open(git) as f:
