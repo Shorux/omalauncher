@@ -148,7 +148,7 @@ internal fun Conversation(
                             val offline = store.net.absent && !session.busyElsewhere
                             val full = if (session.context100 >= 0) " · " + stringResource(R.string.chat_context_short, session.context100) else ""
                             BasicText(
-                                if (session.busyElsewhere) stringResource(R.string.chat_elsewhere) else if (offline) stringResource(R.string.chat_net_none) else folderName(session.cwd) + full,
+                                if (session.busyElsewhere) stringResource(R.string.chat_elsewhere) else if (offline) stringResource(R.string.chat_net_none) else (store.devices.of(session.cwd)?.let { d -> d.name + " · " + session.cwd.replaceFirst(d.home, "~") } ?: folderName(session.cwd)) + full,
                                 style = Sans.copy(fontSize = 13.sp, lineHeight = 17.sp, color = if (session.busyElsewhere) Tone.working else if (offline) Tone.waiting else Faint),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -593,7 +593,8 @@ private fun Welcome(
             return@Column
         }
         // For whoever is new to it.
-        for (idea in if (store.saved.size > KNOWS) emptyList() else listOf(R.string.chat_idea_phone, R.string.chat_idea_widget, R.string.chat_idea_files)) {
+        // Fork: they're of this phone, not of another computer.
+        for (idea in if (store.saved.size > KNOWS || store.devices.of(session.cwd) != null) emptyList() else listOf(R.string.chat_idea_phone, R.string.chat_idea_widget, R.string.chat_idea_files)) {
             val text = stringResource(idea)
             BasicText(
                 text,
@@ -629,7 +630,7 @@ private fun Welcome(
             BasicText(stringResource(R.string.chat_folder), Modifier.padding(top = 8.dp), style = Sans.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val folders = if (device == null) store.folders else (device.folders + device.home).distinct()
-                for (folder in folders.take(8)) Chip(if (folder == "/root" || folder == device?.home) stringResource(R.string.chat_home) else folderName(folder), session.cwd == folder) { session.cwd = folder }
+                for (folder in folders.take(8)) Chip(if (folder == "/root" || folder == device?.home) stringResource(R.string.chat_home) else if (device != null) folder.replaceFirst(device.home, "~") else folderName(folder), session.cwd == folder) { session.cwd = folder }
             }
         }
     }
