@@ -74,6 +74,14 @@ with open(chat, "a") as f:
 run("sync")
 assert len(open(mirror).readlines()) == 6 and open(mirror).readline().startswith('{"type": "omarchat-origin"')
 
+# One a bot ran there, brought while there was no Claude app to say which it lists.
+bot = os.path.join(project, "bot.jsonl")
+with open(bot, "w") as f:
+    f.write(json.dumps({"type": "user", "cwd": "/Users/demo/app", "message": {"content": "Задача из очереди"}}, ensure_ascii=False) + "\n")
+run("sync")
+bot_here = os.path.join(here, ".claude/projects/-Users-demo-app/bot.jsonl")
+assert os.path.exists(bot_here)
+
 # A chat run from here gets a card in the Claude app there (its Code tab lists those), once; without the app, nothing.
 cards = os.path.join(there, "Library/Application Support/Claude/claude-code-sessions/acc/org")
 os.makedirs(cards)
@@ -88,6 +96,12 @@ assert len(os.listdir(cards)) == 2
 # A plain sync, as the list's, makes none.
 run("sync")
 assert len(os.listdir(cards)) == 2
+# Only those the Claude app lists come, as the user sees them there: the bot's isn't, and its mirror here went.
+assert not os.path.exists(bot_here) and os.path.exists(mirror)
+assert json.loads(run("list"))["devices"][0]["have"] == 1
+os.remove(bot)
+import shutil
+shutil.rmtree(os.path.join(there, "Library"))
 
 # One deleted on the phone isn't brought again.
 os.remove(mirror)

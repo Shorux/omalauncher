@@ -740,6 +740,7 @@
     <string name="chat_where">Where</string>
     <string name="chat_this_phone">Phone</string>
     <string name="chat_on_device">On %1$s</string>
+    <string name="chat_no_folder">No folder</string>
     <string name="chat_device_more">More chats: %1$s</string>
     <string name="chat_device_find">Look in older chats: %1$s</string>
     <string name="chat_device_bringing">%1$s: bringing chats…</string>

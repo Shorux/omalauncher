@@ -55,6 +55,23 @@ for d in os.listdir(root) if os.path.isdir(root) else []:
             if d + "/" + f not in skip:
                 files.append((st.st_mtime, st.st_size, d + "/" + f))
 files.sort(reverse=True)
+# Those the Claude app there lists (it has a card of), as the user sees them there, and this one; not those bots and queues ran.
+# Without the app, all.
+import glob
+cards = os.path.expanduser("~/Library/Application Support/Claude/claude-code-sessions")
+listed = set()
+for c in glob.glob(os.path.join(cards, "*", "*", "local_*.json")):
+    try:
+        with open(c, encoding="utf-8") as f:
+            listed.add(json.load(f).get("cliSessionId"))
+    except (OSError, ValueError):
+        pass
+if listed:
+    if want:
+        listed.add(want[:-len(".jsonl")])
+    shown = [x for x in files if x[2].rsplit("/", 1)[-1][:-len(".jsonl")] in listed]
+    print(json.dumps({"hidden": [x[2] for x in files if x[2] in known and x not in shown]}), flush=True)
+    files = shown
 picked = files[:NEWEST] + [x for x in files[NEWEST:] if x[2] in known or (want and x[2].endswith("/" + want))]
 extra = []
 if ask.get("more"):
@@ -124,7 +141,8 @@ print(json.dumps({"home": os.path.expanduser("~")}), flush=True)
 for mtime, size, rel in picked:
     path = os.path.join(root, rel)
     cwd = cwd_of(path)
-    origins[rel] = cwd
+    # The Claude app's chats begun without a folder are each in one of their own: all one project, as there.
+    origins[rel] = cwd.split("/scratch-workspaces/")[0] + "/scratch-workspaces" if "/Claude/scratch-workspaces/" in cwd else cwd
     if cwd and cwd not in folders and not cwd.startswith(("/tmp", "/private")):
         folders.append(cwd)
     had = known.get(rel, -1)
@@ -163,10 +181,9 @@ print(json.dumps({"origins": origins}, ensure_ascii=False), flush=True)
 
 # A chat run from the phone shows in the Claude app's Code tab there too, to go on with in it: the app lists the chats it
 # has a card of, each naming its transcript (cliSessionId). One it has a card of already (begun in it) is left as it is.
-cards = os.path.expanduser("~/Library/Application Support/Claude/claude-code-sessions")
 mine = [x for x in files if want and x[2].endswith("/" + want)]
 if mine and os.path.isdir(cards):
-    import glob, time, uuid
+    import time, uuid
     cli = want[:-len(".jsonl")]
     have = glob.glob(os.path.join(cards, "*", "*", "local_*.json"))
     def names(c):
@@ -315,6 +332,16 @@ def sync(device, chat="", more=False, find=""):
             device["home"] = o["home"]
         elif "folders" in o:
             device["folders"] = o["folders"][:12]
+        elif "hidden" in o:
+            # Not listed there: its mirror goes, and comes again if it ever is.
+            for rel in o["hidden"]:
+                if ".." in rel or rel.startswith("/"):
+                    continue
+                try:
+                    os.remove(os.path.join(PROJECTS, rel))
+                except OSError:
+                    pass
+                offsets.pop(rel, None)
         elif "origins" in o:
             origins = o["origins"]
         elif "total" in o:

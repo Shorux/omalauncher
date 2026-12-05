@@ -273,7 +273,15 @@ internal fun ChatList(
     // Fork: the list by projects: each folder's chats, newest first, the projects in the user's order.
     val home = stringResource(R.string.chat_home)
     val names = remember(folders) { folderNames(folders) }
-    val pathNameOf = { p: String -> if (p == Proot.GUEST_HOME || store.devices.of(p)?.home == p) home else names[p] ?: p.substringAfterLast('/') }
+    val loose = stringResource(R.string.chat_no_folder)
+    val pathNameOf = { p: String ->
+        when {
+            p == Proot.GUEST_HOME || store.devices.of(p)?.home == p -> home
+            // Fork: the Claude app's chats begun without a folder (chat-device.py puts them all in this one).
+            p.endsWith("/Claude/scratch-workspaces") -> loose
+            else -> names[p] ?: p.substringAfterLast('/')
+        }
+    }
     val nameOf = { p: String -> view.names[p] ?: pathNameOf(p) }
     val groups = if (byProjects) others.filter { it.id !in busy }.groupBy { it.cwd }.mapValues { (_, c) -> c.sortedByDescending { it.at } } else emptyMap()
     val latest = groups.mapValues { (_, c) -> c.first().at }
@@ -308,10 +316,9 @@ internal fun ChatList(
             if (word.isEmpty() && store.name.offered) item(key = "name") { NameOffer(store.name) }
             if (folders.size > 1 && !byProjects) {
                 item(key = "folders") {
-                    val names = remember(folders) { folderNames(folders) }
                     Row(Modifier.toEdges(12.dp).horizontalScroll(rememberScrollState()).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Chip(stringResource(R.string.chat_all), folder == null) { chosen.value = null }
-                        for (f in folders) Chip(view.names[f] ?: if (f == "/root") stringResource(R.string.chat_home) else names.getValue(f), folder == f) { chosen.value = f }
+                        for (f in folders) Chip(view.names[f] ?: pathNameOf(f), folder == f) { chosen.value = f }
                     }
                 }
             }
