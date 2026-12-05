@@ -599,6 +599,8 @@ open class ChatShots {
         val latest = mapOf("a" to 3L, "b" to 2L, "c" to 1L)
         assertEquals(listOf("a", "b", "c"), dev.omalauncher.chat.ChatListView.sorted(latest, emptyList()))
         assertEquals(listOf("a", "c", "b"), dev.omalauncher.chat.ChatListView.sorted(latest, listOf("c", "b", "gone")))
+        // One older than all those put, brought later from another computer, goes after them.
+        assertEquals(listOf("a", "c", "b", "d"), dev.omalauncher.chat.ChatListView.sorted(latest + ("d" to 0L), listOf("c", "b")))
         val site = "/root/projects/site"
         val sites = (1..7).map { "00000000-0000-0000-0000-0000000001%02d".format(it) }
         for ((i, id) in sites.withIndex()) chatIn(id, site, "Сайт, задача ${i + 1}", 30 + i)

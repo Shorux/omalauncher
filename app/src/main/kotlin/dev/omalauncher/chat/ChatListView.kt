@@ -119,14 +119,20 @@ class ChatListView(
         /** In a project, as many chats are shown before «more». */
         const val SHOWN = 5
 
-        /** Until one was moved, the latest first; then as the user put them, and one that's new since on top. */
+        /**
+         * Until one was moved, the latest first; then as the user put them, and one that's new since on top. One not in the order
+         * that's older than all in it (an old one of another computer's, brought when asked) goes after them, not over them all.
+         */
         fun sorted(
             projects: Map<String, Long>,
             order: List<String>,
         ): List<String> {
             val latest = projects.keys.sortedByDescending { projects.getValue(it) }
             if (order.isEmpty()) return latest
-            return latest.filter { it !in order } + order.filter { it in projects }
+            val kept = order.filter { it in projects }
+            val newest = kept.maxOfOrNull { projects.getValue(it) } ?: Long.MIN_VALUE
+            val (fresh, old) = latest.filter { it !in order }.partition { projects.getValue(it) > newest }
+            return fresh + kept + old
         }
 
         private fun readNames(json: String?): Map<String, String> = runCatching { JSONObject(json ?: return emptyMap()).let { o -> o.keys().asSequence().associateWith(o::getString) } }.getOrDefault(emptyMap())
