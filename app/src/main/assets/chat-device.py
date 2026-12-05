@@ -17,9 +17,12 @@
 #   chat-device.py more SSH              brings NEWEST more of its chats, the newest of those not here yet
 #   chat-device.py find SSH WORDS        brings the newest NEWEST of its chats that have WORDS anywhere; "found" names them
 #   chat-device.py put SSH FILE...       copies files there, into ~/Downloads/Omarchat; prints where they went
+#   chat-device.py move-to SSH FILE CWD  a chat of here goes on there, in CWD: its transcript goes there (this one is kept aside)
+#   chat-device.py move-from SSH ID CWD  a chat of there goes on here, in CWD: all of it comes, and the Claude app there puts it away
 import base64
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -63,7 +66,9 @@ listed = set()
 for c in glob.glob(os.path.join(cards, "*", "*", "local_*.json")):
     try:
         with open(c, encoding="utf-8") as f:
-            listed.add(json.load(f).get("cliSessionId"))
+            card = json.load(f)
+        if not card.get("isArchived"):
+            listed.add(card.get("cliSessionId"))
     except (OSError, ValueError):
         pass
 if listed:
@@ -192,6 +197,19 @@ if mine and os.path.isdir(cards):
                 return json.load(f).get("cliSessionId")
         except (OSError, ValueError):
             return None
+    # One put away when it went on elsewhere, and back here now: out again.
+    for c in have:
+        if names(c) == cli:
+            try:
+                with open(c, encoding="utf-8") as f:
+                    card = json.load(f)
+                if card.get("isArchived"):
+                    card["isArchived"] = False
+                    with open(c + ".part", "w", encoding="utf-8") as f:
+                        json.dump(card, f, ensure_ascii=False, indent=2)
+                    os.replace(c + ".part", c)
+            except (OSError, ValueError):
+                pass
     if have and not any(names(c) == cli for c in have):
         path = os.path.join(root, mine[0][2])
         cwd = cwd_of(path) or os.path.expanduser("~")
@@ -392,6 +410,108 @@ def put(device, files):
     print(json.dumps(there, ensure_ascii=False))
 
 
+def encoded(cwd):
+    """The folder of ~/.claude/projects Claude Code keeps a chat begun in [cwd] in."""
+    return re.sub(r"[^A-Za-z0-9]", "-", cwd)
+
+
+def moved(lines, cwd):
+    """A chat's lines, all in [cwd]: the folders it was in are of the other computer."""
+    out = []
+    for line in lines.splitlines():
+        if not line.strip():
+            continue
+        if '"cwd"' in line:
+            try:
+                o = json.loads(line)
+            except ValueError:
+                out.append(line)
+                continue
+            if o.get("type") == ORIGIN:
+                continue
+            if "cwd" in o:
+                o["cwd"] = cwd
+                line = json.dumps(o, ensure_ascii=False, separators=(",", ":"))
+        out.append(line)
+    return "".join(line + "\n" for line in out)
+
+
+# There: a chat's whole transcript, and the Claude app's card of it put away (it went on elsewhere).
+TAKE = r'''
+import glob, json, os, sys
+cli = sys.argv[1]
+found = glob.glob(os.path.expanduser("~/.claude/projects/*/" + cli + ".jsonl"))
+if not found:
+    sys.exit(3)
+with open(max(found, key=os.path.getmtime), "rb") as f:
+    sys.stdout.buffer.write(f.read())
+for c in glob.glob(os.path.expanduser("~/Library/Application Support/Claude/claude-code-sessions/*/*/local_*.json")):
+    try:
+        with open(c, encoding="utf-8") as f:
+            card = json.load(f)
+    except (OSError, ValueError):
+        continue
+    if card.get("cliSessionId") == cli and not card.get("isArchived"):
+        card["isArchived"] = True
+        with open(c + ".part", "w", encoding="utf-8") as f:
+            json.dump(card, f, ensure_ascii=False, indent=2)
+        os.replace(c + ".part", c)
+'''
+
+
+def move_to(device, path, cwd):
+    cli = os.path.basename(path)[:-len(".jsonl")]
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = moved(f.read(), cwd)
+    except OSError:
+        return False
+    into = "~/.claude/projects/" + encoded(cwd)
+    p = subprocess.run([SSH, "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", device["ssh"],
+                        "mkdir -p " + into + " && cat > " + into + "/" + quote(cli + ".jsonl")],
+                       input=text.encode(), capture_output=True, timeout=WAIT * 4)
+    if p.returncode != 0:
+        return False
+    # Kept aside, not deleted: it's the user's.
+    aside = os.path.join(STATE, "moved")
+    os.makedirs(aside, exist_ok=True)
+    os.replace(path, os.path.join(aside, cli + ".jsonl"))
+    # Once brought here from there, it was kept from coming again; it's of there now.
+    write("gone.json", sorted(r for r in read("gone.json", []) if not r.endswith("/" + cli + ".jsonl")))
+    sync(device, cli)
+    return True
+
+
+def move_from(device, cli, cwd):
+    if not re.fullmatch(r"[0-9a-fA-F-]{8,64}", cli):
+        return False
+    p = subprocess.run([SSH, "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", device["ssh"], "python3 - " + cli],
+                       input=(TAKE + "\n").encode(), capture_output=True, timeout=WAIT * 8)
+    if p.returncode != 0 or not p.stdout:
+        return False
+    into = os.path.join(PROJECTS, encoded(cwd))
+    os.makedirs(into, exist_ok=True)
+    target = os.path.join(into, cli + ".jsonl")
+    with open(target + ".part", "w", encoding="utf-8") as f:
+        f.write(moved(p.stdout.decode("utf-8", "replace"), cwd))
+    os.replace(target + ".part", target)
+    # Its mirror goes, and isn't brought again: it's a chat of here now.
+    offsets_name = "offsets-" + device["ssh"].replace("/", "_") + ".json"
+    offsets = read(offsets_name, {})
+    gone = set(read("gone.json", []))
+    for rel in [r for r in offsets if r.endswith("/" + cli + ".jsonl")]:
+        if os.path.join(PROJECTS, rel) != target:
+            try:
+                os.remove(os.path.join(PROJECTS, rel))
+            except OSError:
+                pass
+            gone.add(rel)
+        del offsets[rel]
+    write(offsets_name, offsets)
+    write("gone.json", sorted(gone))
+    return True
+
+
 def quote(s):
     return "'" + s.replace("'", "'\\''") + "'"
 
@@ -416,6 +536,11 @@ def main():
             found = d.pop("found", [])
             write("devices.json", {"devices": devices})
             print(json.dumps({"devices": devices, "found": found}, ensure_ascii=False))
+    elif what in ("move-to", "move-from") and len(sys.argv) > 4:
+        d = next((d for d in devices if d["ssh"] == sys.argv[2]), None)
+        ok = bool(d) and (move_to(d, sys.argv[3], sys.argv[4]) if what == "move-to" else move_from(d, sys.argv[3], sys.argv[4]))
+        write("devices.json", {"devices": devices})
+        print(json.dumps({"ok": ok, "devices": devices}, ensure_ascii=False))
     elif what == "put" and len(sys.argv) > 3:
         d = next((d for d in devices if d["ssh"] == sys.argv[2]), None)
         if d:

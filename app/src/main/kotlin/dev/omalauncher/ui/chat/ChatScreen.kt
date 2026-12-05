@@ -1,5 +1,7 @@
 package dev.omalauncher.ui.chat
 
+import android.widget.Toast
+import dev.omalauncher.chat.ChatDevice
 import dev.omalauncher.chat.ChatWho
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.input.clearText
@@ -235,6 +237,8 @@ internal fun ChatList(
     var ordering by remember { mutableStateOf(false) }
     var whole by remember { mutableStateOf(emptySet<String>()) }
     var naming by remember { mutableStateOf<String?>(null) }
+    // Fork: a chat to go on elsewhere, and where: a computer, or this phone (null).
+    var moving by remember { mutableStateOf<Pair<SavedChat, ChatDevice?>?>(null) }
     val view = store.view
     val context = LocalContext.current
     val openFolder = LocalOpenFolder.current
@@ -475,6 +479,22 @@ internal fun ChatList(
                         menu = null
                     }
                 }
+                // Fork: all of it goes on elsewhere, the phone or a computer, by one tap and the folder there.
+                if (store.whoOf(chat.id) == ChatWho.Claude && chat.id !in store.elsewhere) {
+                    if (store.devices.of(chat.cwd) != null) {
+                        Action(stringResource(R.string.chat_move_here), icon = ChatIcons.Laptop) {
+                            moving = chat to null
+                            menu = null
+                        }
+                    } else {
+                        for (d in store.devices.all.filter { it.home.isNotEmpty() }) {
+                            Action(stringResource(R.string.chat_move_to, d.name), icon = ChatIcons.Laptop) {
+                                moving = chat to d
+                                menu = null
+                            }
+                        }
+                    }
+                }
                 if (store.devices.of(chat.cwd) == null) {
                     Action(stringResource(R.string.chat_open_folder), icon = ChatIcons.Folder) {
                         openFolder(chat.cwd)
@@ -488,6 +508,7 @@ internal fun ChatList(
             }
         }
         renaming?.let { Rename(store, it) { renaming = null } }
+        moving?.let { (chat, to) -> MoveChat(store, chat, to, pathNameOf) { moving = null } }
         deleting?.let { Delete(store, it) { deleting = null } }
         val allFolded = order.isNotEmpty() && order.all { it in view.folded }
         val foldAll = { view.foldAll(if (allFolded) view.folded - order.toSet() else view.folded + order) }
@@ -730,6 +751,31 @@ private fun ChatRow(
                 maxLines = if (found != null) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+/** Fork: where on the computer [to] (or this phone, when null) a chat goes on: a folder of those where chats were held there. */
+@Composable
+private fun MoveChat(
+    store: ChatStore,
+    chat: SavedChat,
+    to: ChatDevice?,
+    nameOf: (String) -> String,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val folders = if (to != null) (to.folders + to.home).distinct() else store.folders
+    val went = stringResource(R.string.chat_moved, to?.name ?: stringResource(R.string.chat_this_phone))
+    val from = to ?: store.devices.of(chat.cwd)
+    val failed = if (from == null) "" else stringResource(if (from.vpn.isNotEmpty()) R.string.chat_device_unreached_vpn else R.string.chat_device_unreached, from.name)
+    Sheet(stringResource(R.string.chat_move_where), onDismiss) {
+        for (f in folders) {
+            Action(nameOf(f), icon = ChatIcons.Folder, about = f) {
+                onDismiss()
+                Toast.makeText(context, context.getString(R.string.chat_moving), Toast.LENGTH_SHORT).show()
+                store.move(chat, to, f) { ok -> Toast.makeText(context, if (ok) went else failed, Toast.LENGTH_LONG).show() }
+            }
         }
     }
 }

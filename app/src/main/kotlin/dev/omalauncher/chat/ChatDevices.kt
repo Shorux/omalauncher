@@ -164,6 +164,35 @@ class ChatDevices(
         }
     }
 
+    /**
+     * A chat goes on elsewhere: [there] one of here goes on [device], from its transcript [what], or one of there comes here, by its id
+     * [what]; in [cwd] of where it goes. [done] says whether it went.
+     */
+    fun move(
+        device: ChatDevice,
+        there: Boolean,
+        what: String,
+        cwd: String,
+        done: (Boolean) -> Unit,
+    ) {
+        val asked = wantVpn(device)
+        thread(name = "chat-devices-move", isDaemon = true) {
+            if (asked) {
+                val until = System.currentTimeMillis() + VPN_WAIT_MS
+                while (!vpnUp() && System.currentTimeMillis() < until) Thread.sleep(250)
+            }
+            val said = run((if (there) "move-to " else "move-from ") + shellQuote(device.ssh) + " " + shellQuote(what) + " " + shellQuote(cwd))
+            val ok = runCatching { JSONObject(said.orEmpty()).optBoolean("ok") }.getOrDefault(false)
+            val got = read()
+            main.post {
+                all = got
+                onSynced()
+                if (asked) ended { false }
+                done(ok)
+            }
+        }
+    }
+
     /** Files given to a chat there go there too; where each is, or null for one that didn't. */
     @WorkerThread
     fun put(

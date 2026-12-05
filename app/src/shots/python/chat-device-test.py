@@ -134,6 +134,39 @@ where = json.loads(run("put", "mac", given))
 assert where == [os.path.join(there, "Downloads/Omarchat/фото 1.png")], where
 assert open(where[0], "rb").read() == b"png"
 
+# A chat of here goes on there, in a folder of there: all its lines there are of that folder, and this one is kept aside.
+cli = "aaaaaaaa-0000-0000-0000-000000000001"
+mine_here = os.path.join(here, ".claude/projects/-root-claude", cli + ".jsonl")
+os.makedirs(os.path.dirname(mine_here))
+with open(mine_here, "w") as f:
+    f.write(json.dumps({"type": "user", "cwd": "/root/claude", "sessionId": cli, "message": {"content": "Начал на телефоне"}}, ensure_ascii=False) + "\n")
+    f.write(json.dumps({"type": "assistant", "cwd": "/root/claude/sub", "message": {"content": [{"type": "text", "text": "Да"}]}}, ensure_ascii=False) + "\n")
+assert json.loads(run("move-to", "mac", mine_here, "/Users/demo/app"))["ok"]
+went = [json.loads(line) for line in open(os.path.join(there, ".claude/projects/-Users-demo-app", cli + ".jsonl"))]
+assert [o["cwd"] for o in went] == ["/Users/demo/app", "/Users/demo/app"] and went[0]["message"]["content"] == "Начал на телефоне", went
+assert not os.path.exists(mine_here) and os.path.exists(os.path.join(here, ".local/state/omarchat/moved", cli + ".jsonl"))
+mirrored = os.path.join(here, ".claude/projects/-Users-demo-app", cli + ".jsonl")
+assert json.loads(open(mirrored).readline())["cwd"] == "/Users/demo/app"
+
+# And back: all of it comes, in a folder of here; its mirror goes, and the Claude app there puts its card away.
+cards = os.path.join(there, "Library/Application Support/Claude/claude-code-sessions/acc/org")
+os.makedirs(cards)
+with open(os.path.join(cards, "local_x.json"), "w") as f:
+    json.dump({"sessionId": "local_x", "cliSessionId": cli, "isArchived": False}, f)
+assert json.loads(run("move-from", "mac", cli, "/root/claude"))["ok"]
+back = [json.loads(line) for line in open(mine_here)]
+assert [o["cwd"] for o in back] == ["/root/claude", "/root/claude"] and back[1]["message"]["content"][0]["text"] == "Да", back
+assert not os.path.exists(mirrored)
+assert json.load(open(os.path.join(cards, "local_x.json")))["isArchived"]
+run("sync")
+assert not os.path.exists(mirrored)
+# And there again: it comes as the chat there it is.
+assert json.loads(run("move-to", "mac", mine_here, "/Users/demo/app"))["ok"]
+assert os.path.exists(mirrored)
+# One that isn't there can't come.
+assert not json.loads(run("move-from", "mac", "bbbbbbbb-0000-0000-0000-000000000002", "/root/claude"))["ok"]
+shutil.rmtree(os.path.join(there, "Library"))
+
 # A computer that doesn't answer: said, and nothing breaks.
 os.remove(fake)
 got = json.loads(run("sync"))["devices"][0]

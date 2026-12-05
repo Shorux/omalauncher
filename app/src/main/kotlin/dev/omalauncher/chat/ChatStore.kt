@@ -643,6 +643,29 @@ class ChatStore(
         }
     }
 
+    /**
+     * Fork: a chat goes on elsewhere, all of it: to the computer [to] or, when null, from the one it's on to here; in [cwd] of where it
+     * goes (chat-device.py move-to/move-from). Not while it works.
+     */
+    fun move(
+        chat: SavedChat,
+        to: ChatDevice?,
+        cwd: String,
+        done: (Boolean) -> Unit,
+    ) {
+        val device = to ?: devices.of(chat.cwd) ?: return done(false)
+        val session = open.firstOrNull { it.id == chat.id }
+        if (session != null && (session.busy || session.asks.isNotEmpty())) return done(false)
+        val what = if (to != null) proot.guestPath(chat.file) ?: return done(false) else chat.id
+        session?.end()
+        if (session != null) open -= session
+        if (current === session) current = null
+        devices.move(device, to != null, what, cwd) { ok ->
+            refresh()
+            done(ok)
+        }
+    }
+
     /** For good, as the user chose: with its agents' records, and all that was kept for it. */
     fun delete(chat: SavedChat) {
         val id = chat.id
