@@ -71,16 +71,16 @@ internal fun Checklist(
 private fun Mark(
     state: ChatChecklist.State,
     live: Boolean,
-    size: Dp,
+    side: Dp,
 ) {
     val faint = Faint
     val bright = Palette.foreground
     val under = Palette.background
     when (state) {
-        ChatChecklist.State.Done -> Box(Modifier.size(size).drawBehind { tick(faint, under) })
+        ChatChecklist.State.Done -> Box(Modifier.size(side).drawBehind { tick(faint, under) })
         ChatChecklist.State.Next ->
             Box(
-                Modifier.size(size).drawBehind {
+                Modifier.size(side).drawBehind {
                     val width = 1.4.dp.toPx()
                     val dash = (Math.PI * (size.minDimension - width) / 16).toFloat()
                     drawCircle(faint, (size.minDimension - width) / 2, style = Stroke(width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash))))
@@ -89,7 +89,7 @@ private fun Mark(
         ChatChecklist.State.Now -> {
             val turn = if (live) rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing))).value else 0f
             Box(
-                Modifier.size(size).drawBehind {
+                Modifier.size(side).drawBehind {
                     val width = 1.6.dp.toPx()
                     val inset = width / 2
                     drawCircle(bright.copy(alpha = 0.25f), (size.minDimension - width) / 2, style = Stroke(width))
