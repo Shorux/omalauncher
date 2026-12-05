@@ -93,6 +93,22 @@ with open(chat, "a") as f:
 run("sync")
 assert not os.path.exists(mirror)
 
+# Older ones come when asked: more of the newest not here yet, or those with some words in them.
+for i in range(30):
+    old = os.path.join(project, "o%d.jsonl" % i)
+    with open(old, "w") as f:
+        f.write(json.dumps({"type": "user", "cwd": "/Users/demo/app", "message": {"content": "Quokka" if i in (2, 20) else "Чат %d" % i}}, ensure_ascii=False) + "\n")
+    os.utime(old, (1600000000 + i, 1600000000 + i))
+got = json.loads(run("sync"))["devices"][0]
+assert got["total"] == 30 and got["have"] == 24, got
+assert not os.path.exists(os.path.join(here, ".claude/projects/-Users-demo-app/o5.jsonl"))
+said = json.loads(run("find", "mac", "quokka"))
+assert said["found"] == ["o20", "o2"] and said["devices"][0]["have"] == 25, said
+assert os.path.exists(os.path.join(here, ".claude/projects/-Users-demo-app/o2.jsonl"))
+said = json.loads(run("more", "mac"))
+assert said["devices"][0]["have"] == 30 and said["found"] == [], said
+assert json.loads(run("list"))["devices"][0]["have"] == 30
+
 # A file given to it goes there.
 given = os.path.join(here, "фото 1.png")
 with open(given, "wb") as f:

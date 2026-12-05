@@ -33,6 +33,9 @@ data class ChatDevice(
     val home: String,
     /** Where its chats were held, the latest first. */
     val folders: List<String>,
+    /** How many chats it has, and how many of them are here; the rest come when asked (more, find). */
+    val total: Int = 0,
+    val have: Int = 0,
 )
 
 /** Fork: the devices of chat-devices.toml, their chats mirrored here, and the VPN that reaches them. */
@@ -120,6 +123,47 @@ class ChatDevices(
         }
     }
 
+    /** What's being brought from which, by its ssh: [MORE], or the words being looked for. */
+    var asking by mutableStateOf(emptyMap<String, String>())
+        private set
+
+    /** The chats found there with those words, by the words; the list shows them though their words may be in a part not brought. */
+    var hits by mutableStateOf(emptyMap<String, Set<String>>())
+        private set
+
+    /** Those that didn't answer when last asked to bring some. */
+    var missed by mutableStateOf(emptySet<String>())
+        private set
+
+    /** More of its chats, older than those here, or those with [words] in them: brought here, its VPN on for it. */
+    fun bring(
+        device: ChatDevice,
+        words: String? = null,
+    ) {
+        if (device.ssh in asking) return
+        asking = asking + (device.ssh to (words ?: MORE))
+        val asked = wantVpn(device)
+        thread(name = "chat-devices-bring", isDaemon = true) {
+            if (asked) {
+                val until = System.currentTimeMillis() + VPN_WAIT_MS
+                while (!vpnUp() && System.currentTimeMillis() < until) Thread.sleep(250)
+            }
+            val said = run(if (words == null) "more ${shellQuote(device.ssh)}" else "find ${shellQuote(device.ssh)} ${shellQuote(words)}")
+            val answer = runCatching { JSONObject(said.orEmpty()) }.getOrNull()
+            val found = answer?.optJSONArray("found")?.let { a -> (0 until a.length()).map(a::optString).toSet() }
+            val failed = answer == null || answer.optJSONArray("devices")?.objects().orEmpty().any { it.optString("ssh") == device.ssh && it.optString("error").isNotEmpty() }
+            val got = read()
+            main.post {
+                asking = asking - device.ssh
+                missed = if (failed) missed + device.ssh else missed - device.ssh
+                if (words != null && !failed) hits = hits + (words to (hits[words].orEmpty() + found.orEmpty()))
+                all = got
+                onSynced()
+                if (asked) ended { false }
+            }
+        }
+    }
+
     /** Files given to a chat there go there too; where each is, or null for one that didn't. */
     @WorkerThread
     fun put(
@@ -167,7 +211,7 @@ class ChatDevices(
     private fun read(): List<ChatDevice> =
         runCatching {
             JSONObject(state.readText()).optJSONArray("devices")?.objects().orEmpty().map {
-                ChatDevice(it.optString("name"), it.optString("ssh"), it.optString("vpn"), it.optString("home"), it.optJSONArray("folders")?.let { a -> (0 until a.length()).map(a::optString) }.orEmpty())
+                ChatDevice(it.optString("name"), it.optString("ssh"), it.optString("vpn"), it.optString("home"), it.optJSONArray("folders")?.let { a -> (0 until a.length()).map(a::optString) }.orEmpty(), it.optInt("total"), it.optInt("have"))
             }
         }.getOrDefault(emptyList())
 
@@ -237,6 +281,7 @@ class ChatDevices(
     companion object {
         private const val TAG = "chat-devices"
         const val SCRIPT = "chat-device.py"
+        const val MORE = ""
         private const val LIB = "/usr/local/lib/omalauncher"
 
         /** Where a device keeps the token Claude Code logs in with over ssh (`claude setup-token`). */

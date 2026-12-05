@@ -256,7 +256,7 @@ internal fun ChatList(
     val byProjects = view.byProjects && word.isEmpty()
     val folder = chosen.value?.takeIf { !byProjects && it in folders && folders.size > 1 }
     val shown = { c: SavedChat -> word.isNotEmpty() || (!view.unreadOnly || c.id in store.unread) && (view.who == null || store.whoOf(c.id) == view.who) }
-    val found = store.saved.filter { (word.isNotEmpty() || it.id !in past) && (folder == null || it.cwd == folder) && shown(it) && (word.isEmpty() || it.title.contains(word, ignoreCase = true) || it.last.contains(word, ignoreCase = true) || it.id in store.hits || it.cwd.contains(word, ignoreCase = true)) }
+    val found = store.saved.filter { (word.isNotEmpty() || it.id !in past) && (folder == null || it.cwd == folder) && shown(it) && (word.isEmpty() || it.title.contains(word, ignoreCase = true) || it.last.contains(word, ignoreCase = true) || it.id in store.hits || it.id in store.devices.hits[word].orEmpty() || it.cwd.contains(word, ignoreCase = true)) }
     LaunchedEffect(word) {
         if (word.isNotEmpty()) delay(400)
         store.search(word)
@@ -383,6 +383,32 @@ internal fun ChatList(
                     var read by remember { mutableIntStateOf(0) }
                     LaunchedEffect(read) { store.older { read++ } }
                     BasicText(stringResource(R.string.chat_loading_earlier), Modifier.padding(12.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
+                }
+            } else if (folder == null && store.found(word) && (word.length >= 3 || word.isEmpty() && !view.filters)) {
+                // Fork: only the newest of another computer's chats are here; the older come when asked, or those with the words sought.
+                for (d in store.devices.all.filter { it.home.isNotEmpty() }) {
+                    val looked = word.isNotEmpty() && word in store.devices.hits
+                    val more = word.isEmpty() && (d.total == 0 || d.have < d.total)
+                    if (d.ssh !in store.devices.asking && !more && word.isEmpty()) continue
+                    item(key = "device-" + d.ssh) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val note = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint)
+                            when {
+                                d.ssh in store.devices.asking ->
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Pulse(size = 10)
+                                        BasicText(stringResource(R.string.chat_device_bringing, d.name), style = note)
+                                    }
+                                looked && store.devices.hits[word].isNullOrEmpty() -> BasicText(stringResource(R.string.chat_device_none, d.name), style = note)
+                                looked -> {}
+                                word.isNotEmpty() -> Pill(stringResource(R.string.chat_device_find, d.name)) { store.devices.bring(d, word) }
+                                else -> Pill(stringResource(R.string.chat_device_more, d.name)) { store.devices.bring(d) }
+                            }
+                            if (d.ssh in store.devices.missed && d.ssh !in store.devices.asking) {
+                                BasicText(stringResource(if (d.vpn.isNotEmpty()) R.string.chat_device_unreached_vpn else R.string.chat_device_unreached, d.name), style = note)
+                            }
+                        }
+                    }
                 }
             }
         }

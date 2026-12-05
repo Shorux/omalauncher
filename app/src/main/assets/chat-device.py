@@ -14,6 +14,8 @@
 #   chat-device.py list                  what's known, from the file and the last sync (JSON)
 #   chat-device.py sync [SSH [CHAT]]     brings the newest chats of each device (or of one, and that chat) here; that chat,
 #                                        run from here, gets a card in the Claude app there, to go on with in its Code tab
+#   chat-device.py more SSH              brings NEWEST more of its chats, the newest of those not here yet
+#   chat-device.py find SSH WORDS        brings the newest NEWEST of its chats that have WORDS anywhere; "found" names them
 #   chat-device.py put SSH FILE...       copies files there, into ~/Downloads/Omarchat; prints where they went
 import base64
 import json
@@ -36,6 +38,8 @@ import base64, json, os, re, sys
 known = json.loads(base64.b64decode(sys.argv[1]))
 want = sys.argv[2] + ".jsonl" if len(sys.argv) > 2 and sys.argv[2] else None
 NEWEST, BUDGET, LINE = int(sys.argv[3]), 1500000, 1000000
+ask = json.loads(base64.b64decode(sys.argv[4])) if len(sys.argv) > 4 else {}
+skip = set(ask.get("skip", []))
 root = os.path.expanduser("~/.claude/projects")
 files = []
 for d in os.listdir(root) if os.path.isdir(root) else []:
@@ -48,9 +52,29 @@ for d in os.listdir(root) if os.path.isdir(root) else []:
                 st = os.stat(os.path.join(p, f))
             except OSError:
                 continue
-            files.append((st.st_mtime, st.st_size, d + "/" + f))
+            if d + "/" + f not in skip:
+                files.append((st.st_mtime, st.st_size, d + "/" + f))
 files.sort(reverse=True)
 picked = files[:NEWEST] + [x for x in files[NEWEST:] if x[2] in known or (want and x[2].endswith("/" + want))]
+extra = []
+if ask.get("more"):
+    extra = [x for x in files if x[2] not in known][:NEWEST]
+elif ask.get("find"):
+    # grep, newest first, a batch at a time, till there are enough or it's taken long; not all of many gigabytes.
+    import subprocess, time
+    until, found = time.time() + 60, set()
+    env = dict(os.environ, LC_ALL="en_US.UTF-8")
+    for i in range(0, len(files), 200):
+        batch = [os.path.join(root, x[2]) for x in files[i:i + 200]]
+        out = subprocess.run(["grep", "-l", "-i", "-F", "--", ask["find"]] + batch, capture_output=True, env=env).stdout.decode("utf-8", "replace")
+        found.update(os.path.relpath(f, root) for f in out.splitlines() if f)
+        if len(found) >= NEWEST or time.time() > until:
+            break
+    extra = [x for x in files if x[2] in found][:NEWEST]
+    print(json.dumps({"found": [x[2] for x in extra]}), flush=True)
+seen = set(x[2] for x in picked)
+picked += [x for x in extra if x[2] not in seen]
+print(json.dumps({"total": len(files)}), flush=True)
 
 def bare(o):
     if isinstance(o, dict):
@@ -208,12 +232,13 @@ def known_devices():
     for d in config():
         was = old.get(d["ssh"], {})
         out.append({"name": d["name"], "ssh": d["ssh"], "vpn": d.get("vpn", ""), "home": was.get("home", d.get("home", "")),
-                    "folders": was.get("folders", []), "ok": was.get("ok", 0), "error": was.get("error", "")})
+                    "folders": was.get("folders", []), "ok": was.get("ok", 0), "error": was.get("error", ""),
+                    "total": was.get("total", 0), "have": was.get("have", 0)})
     write("devices.json", {"devices": out})
     return out
 
 
-def sync(device, chat=""):
+def sync(device, chat="", more=False, find=""):
     offsets_name = "offsets-" + device["ssh"].replace("/", "_") + ".json"
     offsets = read(offsets_name, {})
     # One deleted here stays deleted: it isn't brought again.
@@ -223,8 +248,10 @@ def sync(device, chat=""):
             gone.add(rel)
             del offsets[rel]
     code = base64.b64encode(json.dumps(offsets).encode()).decode()
+    ask = base64.b64encode(json.dumps({"more": more, "find": find, "skip": sorted(gone)}).encode()).decode()
+    found = []
     try:
-        p = subprocess.run([SSH, "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", device["ssh"], "python3 - " + code + " " + (chat or "''") + " " + str(NEWEST)],
+        p = subprocess.run([SSH, "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", device["ssh"], "python3 - " + code + " " + (chat or "''") + " " + str(NEWEST) + " " + ask],
                            input=REMOTE.encode(), capture_output=True, timeout=WAIT * 4)
     except subprocess.TimeoutExpired:
         device["error"] = "timeout"
@@ -244,6 +271,10 @@ def sync(device, chat=""):
             device["home"] = o["home"]
         elif "folders" in o:
             device["folders"] = o["folders"][:12]
+        elif "total" in o:
+            device["total"] = o["total"]
+        elif "found" in o:
+            found = [r.rsplit("/", 1)[-1][:-len(".jsonl")] for r in o["found"] if r not in gone]
         elif "rel" in o:
             rel = o["rel"]
             if rel in gone or ".." in rel or rel.startswith("/"):
@@ -257,8 +288,11 @@ def sync(device, chat=""):
             offsets[rel] = o["size"]
     write(offsets_name, offsets)
     write("gone.json", sorted(gone))
+    device["have"] = len(offsets)
     device["ok"] = int(time.time())
     device["error"] = ""
+    if find:
+        device["found"] = found
     return device
 
 
@@ -296,6 +330,13 @@ def main():
                 sync(d, chat)
         write("devices.json", {"devices": devices})
         print(json.dumps({"devices": devices}, ensure_ascii=False))
+    elif what in ("more", "find") and len(sys.argv) > (3 if what == "find" else 2):
+        d = next((d for d in devices if d["ssh"] == sys.argv[2]), None)
+        if d:
+            sync(d, more=what == "more", find=" ".join(sys.argv[3:]) if what == "find" else "")
+            found = d.pop("found", [])
+            write("devices.json", {"devices": devices})
+            print(json.dumps({"devices": devices, "found": found}, ensure_ascii=False))
     elif what == "put" and len(sys.argv) > 3:
         d = next((d for d in devices if d["ssh"] == sys.argv[2]), None)
         if d:

@@ -513,6 +513,11 @@ open class ChatShots {
         // The phone's own folders don't take the Mac's.
         assertFalse(store.folders.any { it.startsWith("/Users/") })
         shot("272-device-list") { App() }
+        // Only its newest chats are here: the rest are a tap away.
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            assertTrue(screen.has("Ещё чаты: Мак"))
+        }
 
         // A new one there: where it runs is chosen before the folder.
         store.openNew()
