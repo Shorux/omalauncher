@@ -172,7 +172,10 @@ class Bootstrap(
                 try {
                     guest(pacmanInstall(PACKAGES, refresh = true))
                 } catch (e: IllegalStateException) {
-                    if (Mirrors.downloadFailed(log.toList())) Mirrors.rotate(proot.rootfs, log.toList())
+                    if (Mirrors.downloadFailed(log.toList())) {
+                        Mirrors.rotate(proot.rootfs, log.toList())
+                        Mirrors.clearSyncDatabases(proot.rootfs)
+                    }
                     throw e
                 }
             },

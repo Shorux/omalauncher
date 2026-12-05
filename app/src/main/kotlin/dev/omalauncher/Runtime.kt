@@ -15,7 +15,6 @@ import android.os.Looper
 import android.os.Handler
 import android.content.res.Configuration
 import android.content.Intent
-import android.net.Uri
 import android.util.Log
 import android.view.KeyEvent
 import androidx.compose.runtime.getValue
@@ -26,6 +25,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import dev.omalauncher.chat.ChatWho
 import dev.omalauncher.linux.AGENTS
 import dev.omalauncher.linux.Agent
@@ -232,13 +233,13 @@ class Runtime(
 
     private fun saveStopped(stopped: Boolean) {
         linuxStopped = stopped
-        prefs.edit().putBoolean(LINUX_STOPPED, stopped).apply()
+        prefs.edit { putBoolean(LINUX_STOPPED, stopped) }
     }
 
     init {
         proot.stopped = linuxStopped
         // Saved, so removing Linux later doesn't bring the first-run screen back.
-        if (launcherReady) prefs.edit().putBoolean(SETUP_DONE, true).apply()
+        if (launcherReady) prefs.edit { putBoolean(SETUP_DONE, true) }
         // Android's share sheet lists Linux only while it's installed; ShareInActivity's alias starts off
         scope.launch {
             bootstrap.state.collect { state ->
@@ -301,7 +302,7 @@ class Runtime(
             context,
             Intent()
                 .setClassName(context, "dev.omalauncher.$activity")
-                .setData(Uri.parse(uri))
+                .setData(uri.toUri())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK),
         )
     }
@@ -383,7 +384,7 @@ class Runtime(
     }
 
     fun finishWelcome() {
-        prefs.edit().putBoolean(SETUP_DONE, true).apply()
+        prefs.edit { putBoolean(SETUP_DONE, true) }
         launcherReady = true
         scope.launch { themes.ensureRelease() }
     }
