@@ -1924,6 +1924,8 @@ class ChatSession(
         if (waiting != null) stop()
         val p = process ?: return
         process = null
+        // Fork: ended so after a while without work too, not only by itself; else its VPN was never let go.
+        if (device != null) store.devices.ended { store.open.any { it.device != null && it.running } }
         val cut = busy
         // It's as if it hadn't been said.
         val back = unheard != null

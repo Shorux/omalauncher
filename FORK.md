@@ -281,6 +281,11 @@ git diff            # решить, сохранив и правку автор�
   (`DISCONNECT_VPN`) только включённый им самим, через 10 минут после последнего чата там. Мак не отвечает — `chat_device_away(_vpn)`, нет
   Tailscale — `chat_device_no_vpn`, нет входа — `chat_device_login`. Проверки: `devices` в `ChatShots` (картинки 272–274), `chat-device-test.py`.
   Чаты Codex и OpenCode на устройстве пока не запускаются, ветка чата с правкой старого сообщения там не проверена.
+  Чат с телефона появляется и во вкладке Code приложения Claude на том компьютере: приложение показывает только чаты, у которых
+  есть его карточка (`~/Library/Application Support/Claude/claude-code-sessions/<уч.>/<орг.>/local_*.json` с `cliSessionId`),
+  и `chat-device.py sync SSH ЧАТ` кладёт её рядом с самой свежей, один раз (проверено владельцем 05.12.2026: продолжил там же).
+  Компьютер, с которым ещё не было связи, всё равно в «Где»: выбор связывается с ним (`ChatDevices.learn`). VPN отпускается и когда
+  чат засыпает без работы (`end()`), а не только когда Claude вышел сам.
 - Codex в том же чате (`chat/ChatWho.kt`): вместо `claude` запускается `assets/codex-chat.py` (ставится в `/usr/local/lib/omalauncher`), внутри него
   `codex app-server`, а наружу он говорит как Claude Code. Поэтому `ChatSession` про Codex почти не знает, а переписка лежит в формате и на месте Claude:
   список, поиск, изменения и откат работают сами, и Claude может такой чат продолжить. Нитка Codex чата — `~/.local/state/claude-chats/codex/<номер>.json`;

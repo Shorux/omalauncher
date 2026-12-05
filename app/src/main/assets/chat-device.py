@@ -12,7 +12,8 @@
 # (BUDGET), without the pictures' data; it only grows after that.
 #
 #   chat-device.py list                  what's known, from the file and the last sync (JSON)
-#   chat-device.py sync [SSH [CHAT]]     brings the newest chats of each device (or of one, and that chat) here
+#   chat-device.py sync [SSH [CHAT]]     brings the newest chats of each device (or of one, and that chat) here; that chat,
+#                                        run from here, gets a card in the Claude app there, to go on with in its Code tab
 #   chat-device.py put SSH FILE...       copies files there, into ~/Downloads/Omarchat; prints where they went
 import base64
 import json
@@ -117,6 +118,56 @@ for mtime, size, rel in picked:
         got = kept[::-1]
     print(json.dumps({"rel": rel, "mtime": mtime, "size": consumed, "reset": reset, "lines": got}, ensure_ascii=False), flush=True)
 print(json.dumps({"folders": folders}), flush=True)
+
+# A chat run from the phone shows in the Claude app's Code tab there too, to go on with in it: the app lists the chats it
+# has a card of, each naming its transcript (cliSessionId). One it has a card of already (begun in it) is left as it is.
+cards = os.path.expanduser("~/Library/Application Support/Claude/claude-code-sessions")
+mine = [x for x in files if want and x[2].endswith("/" + want)]
+if mine and os.path.isdir(cards):
+    import glob, time, uuid
+    cli = want[:-len(".jsonl")]
+    have = glob.glob(os.path.join(cards, "*", "*", "local_*.json"))
+    def names(c):
+        try:
+            with open(c, encoding="utf-8") as f:
+                return json.load(f).get("cliSessionId")
+        except (OSError, ValueError):
+            return None
+    if have and not any(names(c) == cli for c in have):
+        path = os.path.join(root, mine[0][2])
+        cwd = cwd_of(path) or os.path.expanduser("~")
+        title, first, last = "", "", ""
+        with open(path, "rb") as f:
+            for raw in f:
+                try:
+                    o = json.loads(raw)
+                except ValueError:
+                    continue
+                t = o.get("type")
+                if t in ("custom-title", "ai-title"):
+                    title = o.get("customTitle") or o.get("aiTitle") or title
+                elif t == "assistant":
+                    last = o.get("uuid") or last
+                elif t == "user" and not first:
+                    c = (o.get("message") or {}).get("content")
+                    text = c if isinstance(c, str) else " ".join(x.get("text", "") for x in c or [] if isinstance(x, dict))
+                    if text.strip() and not text.lstrip().startswith("<"):
+                        first = " ".join(text.split())[:60]
+        at = int(mine[0][0] * 1000)
+        sid = "local_" + str(uuid.uuid4())
+        card = {"recordKind": "ccd", "sessionId": sid, "cliSessionId": cli, "cwd": cwd, "originCwd": cwd,
+                "gitAnchorsFolderRealpath": cwd, "folderPlace": {"cwd": cwd, "realPath": os.path.realpath(cwd)},
+                "createdAt": at, "lastActivityAt": at, "lastFocusedAt": at, "lastTurnEdgeAt": at, "isArchived": False,
+                "title": title or first or "Omarchat", "titleSource": "auto", "permissionMode": "default",
+                "enabledMcpTools": {}, "lastAssistantCliSessionId": cli}
+        if last:
+            card["lastAssistantUuid"] = last
+        # Next to the newest, which is of the account the app is signed in to now.
+        into = os.path.dirname(max(have, key=os.path.getmtime))
+        part = os.path.join(into, sid + ".json.part")
+        with open(part, "w", encoding="utf-8") as f:
+            json.dump(card, f, ensure_ascii=False, indent=2)
+        os.replace(part, os.path.join(into, sid + ".json"))
 '''
 
 

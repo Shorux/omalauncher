@@ -71,6 +71,21 @@ with open(chat, "a") as f:
 run("sync")
 assert len(open(mirror).readlines()) == 5
 
+# A chat run from here gets a card in the Claude app there (its Code tab lists those), once; without the app, nothing.
+cards = os.path.join(there, "Library/Application Support/Claude/claude-code-sessions/acc/org")
+os.makedirs(cards)
+with open(os.path.join(cards, "local_old.json"), "w") as f:
+    json.dump({"sessionId": "local_old", "cliSessionId": "other", "title": "Своё"}, f)
+run("sync", "mac", "c1")
+made = [json.load(open(os.path.join(cards, n))) for n in os.listdir(cards) if n != "local_old.json"]
+assert len(made) == 1 and made[0]["cliSessionId"] == "c1" and made[0]["title"] == "Сборка" and made[0]["cwd"] == "/Users/demo/app", made
+assert made[0]["sessionId"].startswith("local_") and not made[0]["isArchived"]
+run("sync", "mac", "c1")
+assert len(os.listdir(cards)) == 2
+# A plain sync, as the list's, makes none.
+run("sync")
+assert len(os.listdir(cards)) == 2
+
 # One deleted on the phone isn't brought again.
 os.remove(mirror)
 with open(chat, "a") as f:
