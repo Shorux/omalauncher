@@ -67,6 +67,9 @@ import dev.omalauncher.ui.chat.quoteOf
 import dev.omalauncher.ui.chat.Details
 import dev.omalauncher.ui.chat.Limits
 import dev.omalauncher.ui.chat.TurnRows
+import dev.omalauncher.chat.ChatChecklist
+import dev.omalauncher.chat.ChatStep
+import dev.omalauncher.voice.Act
 import dev.omalauncher.chat.changes
 import dev.omalauncher.chat.namedIn
 import dev.omalauncher.chat.ChatThread
@@ -234,6 +237,7 @@ open class ChatShots {
             "markdown" to ::markdown,
             "steps" to ::steps,
             "workLines" to ::workLines,
+            "checklist" to ::checklist,
             "overTalk" to ::overTalk,
             "behindMenu" to ::behindMenu,
             "seenPictures" to ::seenPictures,
@@ -2914,6 +2918,50 @@ open class ChatShots {
             screen.picture("245-work-lines-big-open")
         }
         org.robolectric.RuntimeEnvironment.setFontScale(1f)
+    }
+
+    /** Claude's plan over its work, as the Claude app draws it, kept as the app's later calls move it on. */
+    private fun checklist() {
+        val home = File(context.filesDir, "arch/root/claude")
+        drawnPicture(File(home, "road1.png"), 540, 1200, 0xFF5B6B7A)
+        drawnPicture(File(home, "road2.png"), 540, 1200, 0xFF6B7A5B)
+        val s = opened()
+        s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"$WORK","permissionMode":"auto"}"""))
+
+        fun does(
+            id: String,
+            tool: String,
+            input: JSONObject,
+            done: Boolean = true,
+        ) {
+            s.read(JSONObject().put("type", "assistant").put("message", JSONObject().put("content", JSONArray().put(JSONObject().put("type", "tool_use").put("id", id).put("name", tool).put("input", input)))))
+            if (done) s.read(JSONObject().put("type", "user").put("message", JSONObject().put("content", JSONArray().put(JSONObject().put("type", "tool_result").put("tool_use_id", id).put("content", "ok")))))
+        }
+        val plan = "mcp__ccd_turn__update_plan"
+        val items = JSONArray()
+        listOf("Найти комментарии к вопросам" to "in_progress", "Разобраться с номером машины №1279" to "pending", "Исправить картинку №1279" to "pending", "Показать и залить по слову" to "pending", "Разобрать три комментария про знаки" to "pending").forEach { (what, how) -> items.put(JSONObject().put("content", what).put("status", how)) }
+        does("c1", plan, JSONObject().put("items", items).put("scope", "continuation"))
+        does("c2", "Read", JSONObject().put("file_path", "/root/claude/road1.png"))
+        does("c3", plan, JSONObject().put("advance", true))
+        does("c4", "Read", JSONObject().put("file_path", "/root/claude/road2.png"))
+        does("c5", "Bash", JSONObject().put("command", "grep -rn 1279 questions/").put("description", "Найти вопрос №1279"), done = false)
+        val shown = TurnRows().of(s.items.toList(), true).filterIsInstance<dev.omalauncher.ui.chat.TurnRow.Plan>().single()
+        assertEquals(listOf(ChatChecklist.State.Done, ChatChecklist.State.Now, ChatChecklist.State.Next, ChatChecklist.State.Next, ChatChecklist.State.Next), shown.lines.map { it.state })
+        // The app's other way: what's done and where it starts, counted from 1.
+        val moved = ChatChecklist.of(sequenceOf(ChatStep("x", Act(Act.Verb.Plan), "done: 2, 3\nstart: 4")), shown.lines)!!
+        assertEquals(listOf(ChatChecklist.State.Done, ChatChecklist.State.Done, ChatChecklist.State.Done, ChatChecklist.State.Now, ChatChecklist.State.Next), moved.map { it.state })
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.shows("Разобраться с номером машины №1279")
+            screen.shows("Разобрать три комментария про знаки")
+            screen.picture("246-checklist")
+        }
+        Palette.apply(LIGHT)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.picture("247-checklist-light")
+        }
+        Palette.apply(DARK)
     }
 
     /** What ended in the background, and what Claude said to itself of it, doesn't fill the talk: it's in the menu, and in the work that's put away. */

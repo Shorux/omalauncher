@@ -785,4 +785,7 @@
     <string name="chat_drag">Drag %1$s</string>
     <string name="chat_folder_rename">Rename the folder</string>
     <string name="chat_folder_name_about">The name is only for this list; the folder stays as it is. Empty, it\'s called %1$s again.</string>
+    <string name="chat_checklist_done">Done</string>
+    <string name="chat_checklist_now">Doing now</string>
+    <string name="chat_checklist_next">Ahead</string>
 </resources>

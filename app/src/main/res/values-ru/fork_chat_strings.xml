@@ -817,4 +817,7 @@
     <string name="chat_drag">Перетащить «%1$s»</string>
     <string name="chat_folder_rename">Переименовать папку</string>
     <string name="chat_folder_name_about">Имя только для этого списка, сама папка не меняется. Пустое — снова «%1$s».</string>
+    <string name="chat_checklist_done">Сделано</string>
+    <string name="chat_checklist_now">Делается</string>
+    <string name="chat_checklist_next">Впереди</string>
 </resources>

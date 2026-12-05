@@ -9,6 +9,8 @@ import dev.omalauncher.chat.ChatWho
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import dev.omalauncher.chat.ChatPlan
+import dev.omalauncher.chat.ChatChecklist
+import dev.omalauncher.voice.Act
 import dev.omalauncher.chat.ChatThoughts
 import dev.omalauncher.chat.ChatTimes
 import dev.omalauncher.chat.changes
@@ -264,6 +266,15 @@ internal sealed interface TurnRow {
         val key: String,
         val items: List<ChatItem>,
         val took: Long,
+        /** Fork: the plan of the work it puts away, shown first when it's opened. */
+        val plan: Plan? = null,
+    ) : TurnRow
+
+    /** Fork: the plan Claude keeps, as the Claude app shows it over the work. */
+    data class Plan(
+        val key: String,
+        val lines: List<ChatChecklist.Line>,
+        val live: Boolean,
     ) : TurnRow
 }
 
@@ -294,6 +305,9 @@ internal class TurnRows {
         val live: Boolean,
         val thoughts: Boolean,
         val rows: List<TurnRow>,
+        /** The plan as the turns before left it, and as this one does. */
+        val planBefore: List<ChatChecklist.Line>?,
+        val planAfter: List<ChatChecklist.Line>?,
     )
 
     private var kept = HashMap<Long, Kept>()
@@ -307,12 +321,18 @@ internal class TurnRows {
         val turns = turns(items)
         val now = HashMap<Long, Kept>(turns.size * 2)
         val out = ArrayList<TurnRow>()
+        var plan: List<ChatChecklist.Line>? = null
         turns.forEachIndexed { n, turn ->
             val live = busy && n == turns.lastIndex
-            val old = kept[turn.first().key]?.takeIf { k -> k.live == live && k.thoughts == thoughts && k.turn.size == turn.size && turn.indices.all { k.turn[it] === turn[it] } }
-            val it = old ?: Kept(turn, live, thoughts, rows(if (thoughts) turn else withoutThoughts(turn, live), live))
+            val old = kept[turn.first().key]?.takeIf { k -> k.live == live && k.thoughts == thoughts && k.planBefore == plan && k.turn.size == turn.size && turn.indices.all { k.turn[it] === turn[it] } }
+            val it =
+                old ?: run {
+                    val planned = arrayOf(plan)
+                    Kept(turn, live, thoughts, rows(if (thoughts) turn else withoutThoughts(turn, live), live, planned), plan, planned[0])
+                }
             now[turn.first().key] = it
             out += it.rows
+            plan = it.planAfter
         }
         kept = now
         return out
@@ -321,6 +341,8 @@ internal class TurnRows {
     private fun rows(
         items: List<ChatItem>,
         live: Boolean,
+        /** The plan so far (the Claude app's goes on from one message to the next), left as this turn leaves it. */
+        plan: Array<List<ChatChecklist.Line>?>,
     ): List<TurnRow> {
         val user = items.firstOrNull() as? ChatItem.User
         val out = ArrayList<TurnRow>()
@@ -334,10 +356,16 @@ internal class TurnRows {
             val answer = if (goesOn) -1 else part.indexOfLast { it is ChatItem.Reply }
             val head = part.subList(0, if (goesOn) part.size - did.last().size else answer.coerceAtLeast(0))
             val folds = head.any { it is ChatItem.Tools || it.quiet } && head.none { it is ChatItem.Note && it.error }
+            // Over the work while it goes on; put away with it after.
+            val steps = part.asSequence().filterIsInstance<ChatItem.Tools>().flatMap { it.steps }
+            val planned = if (steps.any { it.act?.verb == Act.Verb.Plan }) ChatChecklist.of(steps, plan[0]) else null
+            if (planned != null) plan[0] = planned
+            val shown = planned?.let { TurnRow.Plan("plan${part.first().key}", it, goesOn) }
+            if (shown != null && (goesOn || !folds)) out += shown
             if (folds) {
                 val began = (part.first() as? ChatItem.Woke)?.at ?: user?.at ?: 0
                 val ended = ((if (goesOn) head.lastOrNull { it is ChatItem.Reply } else part[answer]) as? ChatItem.Reply)?.at ?: 0
-                out += TurnRow.Fold("fold${head.first().key}", head.toList(), if (began in 1 until ended) ended - began else 0)
+                out += TurnRow.Fold("fold${head.first().key}", head.toList(), if (began in 1 until ended) ended - began else 0, shown.takeIf { !goesOn })
             }
             for (i in (if (folds) head.size else 0) until part.size) {
                 // What ended in the background is in the chat's menu; here it's only what came of it.
@@ -370,7 +398,7 @@ private fun Transcript(
     val shown =
         ChatTimes
             .of("rows", ChatTimes.FRAME_MS, { r: List<TurnRow> -> "${r.size}" }) { turnRows.of(session.items.toList(), session.busy, store.thoughts != ChatThoughts.Never) }
-            .flatMap { row -> if (row is TurnRow.Fold && opened[row.key] == true) listOf(row) + row.items.map { TurnRow.One(it) } else listOf(row) }
+            .flatMap { row -> if (row is TurnRow.Fold && opened[row.key] == true) listOf(row) + listOfNotNull(row.plan) + row.items.map { TurnRow.One(it) } else listOf(row) }
             .asReversed()
     if (shown.isEmpty()) {
         if (session.loading) {
@@ -449,10 +477,14 @@ private fun Transcript(
                     WorkFold(row, opened[row.key] == true) {
                         val opens = opened[row.key] != true
                         // Under its line, which stays.
-                        reading.unfold(row.key, if (opens) row.items.size else -row.items.size)
+                        reading.unfold(row.key, (row.items.size + if (row.plan != null) 1 else 0).let { if (opens) it else -it })
                         opened[row.key] = opens
                         scope.launch { reading.look() }
                     }
+                    return@Placed
+                }
+                if (row is TurnRow.Plan) {
+                    Checklist(row.lines, row.live && session.busy)
                     return@Placed
                 }
                 when (val item = (row as TurnRow.One).item) {
@@ -513,7 +545,12 @@ private fun BoxScope.Jump(
 
 private const val WORKING = "working"
 
-private fun keyOf(row: TurnRow): Any = if (row is TurnRow.One) row.item.key else (row as TurnRow.Fold).key
+private fun keyOf(row: TurnRow): Any =
+    when (row) {
+        is TurnRow.One -> row.item.key
+        is TurnRow.Fold -> row.key
+        is TurnRow.Plan -> row.key
+    }
 
 @Composable
 private fun Placed(

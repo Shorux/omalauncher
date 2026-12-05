@@ -829,6 +829,7 @@ fun chatAct(
         name == "Bash" && input.optString("description").isBlank() -> Act(Act.Verb.Run, RAW + input.optString("command").trim().replace(Regex("\\s+"), " ").take(60))
         name == "Skill" -> Act(Act.Verb.Tool, input.optString("skill"))
         name == "TaskCreate" || name == "TaskUpdate" || name == "TaskList" || name == "TaskGet" -> Act(Act.Verb.Plan, input.optString("subject").take(60))
+        ChatChecklist.isPlan(name) -> Act(Act.Verb.Plan)
         name.startsWith("mcp__") -> Act(Act.Verb.Tool, ChatConnector.pack(name, input))
         else -> Steps.label(name, input).let { if (it.verb == Act.Verb.Tool) Act(Act.Verb.Tool, name) else it }
     }
@@ -857,6 +858,7 @@ fun toolDetail(
     /** Leave is asked for it: all of it's there to see. */
     asked: Boolean = false,
 ): String {
+    ChatChecklist.detail(name, input)?.let { return it }
     val text =
         when (name) {
             "Bash" -> input.optString("command")
