@@ -323,15 +323,23 @@ internal fun ChatList(
             }
             if (word.isEmpty() && store.name.offered) item(key = "name") { NameOffer(store.name) }
             if (devices.isNotEmpty()) {
+                // One row, not two each with its «All»: where, then the folders there, each a second tap from all of them again.
                 item(key = "where") {
-                    Row(Modifier.toEdges(12.dp).horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Chip(stringResource(R.string.chat_all), where == null) { view.where(null) }
-                        Chip(stringResource(R.string.chat_this_phone), where == "") { view.where("") }
-                        for (d in devices) Chip(d.name, where == d.ssh) { view.where(d.ssh) }
+                    Row(Modifier.toEdges(12.dp).horizontalScroll(rememberScrollState()).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Chip(stringResource(R.string.chat_all), where == null && folder == null) {
+                            view.where(null)
+                            chosen.value = null
+                        }
+                        Chip(stringResource(R.string.chat_this_phone), where == "") { view.where(if (where == "") null else "") }
+                        for (d in devices) Chip(d.name, where == d.ssh) { view.where(if (where == d.ssh) null else d.ssh) }
+                        if (folders.size > 1 && !byProjects) {
+                            Box(Modifier.padding(horizontal = 4.dp).size(width = 1.dp, height = 24.dp).background(Faint.copy(alpha = 0.4f)))
+                            for (f in folders) Chip(view.names[f] ?: pathNameOf(f), folder == f) { chosen.value = if (folder == f) null else f }
+                        }
                     }
                 }
             }
-            if (folders.size > 1 && !byProjects) {
+            if (folders.size > 1 && !byProjects && devices.isEmpty()) {
                 item(key = "folders") {
                     Row(Modifier.toEdges(12.dp).horizontalScroll(rememberScrollState()).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Chip(stringResource(R.string.chat_all), folder == null) { chosen.value = null }
