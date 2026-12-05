@@ -117,7 +117,8 @@ class ChatDevices(
                 all = got
                 onSynced()
                 // Turned on for this, it goes off again unless a chat there begins.
-                if (asked) ended { false }
+                // Also when it was up already: asking for it put off its going off, which was to come (ended() minds whose it is).
+                ended(stillRunning)
                 done(got.firstOrNull { it.ssh == device.ssh && it.home.isNotEmpty() })
             }
         }
@@ -159,7 +160,8 @@ class ChatDevices(
                 if (words != null && !failed) hits = hits + (words to (hits[words].orEmpty() + found.orEmpty()))
                 all = got
                 onSynced()
-                if (asked) ended { false }
+                // Also when it was up already: asking for it put off its going off, which was to come (ended() minds whose it is).
+                ended(stillRunning)
             }
         }
     }
@@ -187,7 +189,8 @@ class ChatDevices(
             main.post {
                 all = got
                 onSynced()
-                if (asked) ended { false }
+                // Also when it was up already: asking for it put off its going off, which was to come (ended() minds whose it is).
+                ended(stillRunning)
                 done(ok)
             }
         }
