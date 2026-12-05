@@ -1374,7 +1374,7 @@ class ChatStore(
         var first = ""
         // Fork: a mirror of another computer's chat begins with where it was begun, what with and its name there (chat-device.py):
         // what's brought of it may be only its end.
-        var named = ""
+        var titled = ""
         file.bufferedReader().useLines { lines ->
             for (line in lines.take(HEAD_LINES)) {
                 if (cwd.isNotEmpty() && first.isNotEmpty()) break
@@ -1383,7 +1383,7 @@ class ChatStore(
                 if (cwd.isEmpty()) cwd = o.optString("cwd")
                 if (o.optString("type") == ORIGIN) {
                     first = o.optString("first")
-                    named = o.optString("title")
+                    titled = o.optString("title")
                     continue
                 }
                 if (first.isEmpty()) {
@@ -1421,7 +1421,7 @@ class ChatStore(
                 if (named && last.isNotEmpty() && said > 0 && reply.isNotEmpty()) break
             }
         }
-        return SavedChat(file.name.removeSuffix(".jsonl"), title.ifEmpty { named }.ifEmpty { first.lineSequence().first().take(80) }, cwd.ifEmpty { Proot.GUEST_HOME }, if (said > 0) said else at, file, reply.ifEmpty { last }.ifEmpty { first }.replace('\n', ' ').take(200))
+        return SavedChat(file.name.removeSuffix(".jsonl"), title.ifEmpty { titled }.ifEmpty { first.lineSequence().first().take(80) }, cwd.ifEmpty { Proot.GUEST_HOME }, if (said > 0) said else at, file, reply.ifEmpty { last }.ifEmpty { first }.replace('\n', ' ').take(200))
     }
 
     /** Claude Code keeps ~/.claude/sessions/<pid>.json for each window; one that was killed leaves its file behind. */
