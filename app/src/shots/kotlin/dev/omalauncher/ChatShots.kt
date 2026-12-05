@@ -2937,6 +2937,7 @@ open class ChatShots {
             s.read(JSONObject().put("type", "assistant").put("message", JSONObject().put("content", JSONArray().put(JSONObject().put("type", "tool_use").put("id", id).put("name", tool).put("input", input)))))
             if (done) s.read(JSONObject().put("type", "user").put("message", JSONObject().put("content", JSONArray().put(JSONObject().put("type", "tool_result").put("tool_use_id", id).put("content", "ok")))))
         }
+        stream(s, """{"type":"message_start"}""")
         val plan = "mcp__ccd_turn__update_plan"
         val items = JSONArray()
         listOf("Найти комментарии к вопросам" to "in_progress", "Разобраться с номером машины №1279" to "pending", "Исправить картинку №1279" to "pending", "Показать и залить по слову" to "pending", "Разобрать три комментария про знаки" to "pending").forEach { (what, how) -> items.put(JSONObject().put("content", what).put("status", how)) }
@@ -2954,6 +2955,7 @@ open class ChatShots {
             screen.show { App() }
             screen.shows("Разобраться с номером машины №1279")
             screen.shows("Разобрать три комментария про знаки")
+            screen.shows("Найти вопрос №1279")
             screen.picture("246-checklist")
         }
         Palette.apply(LIGHT)

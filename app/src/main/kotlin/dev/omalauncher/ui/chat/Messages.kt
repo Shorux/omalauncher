@@ -311,7 +311,8 @@ internal fun WorkRun(
                 live && latest.result != null -> AnnotatedString(stringResource(R.string.chat_waiting))
                 live && act != null -> AnnotatedString(stepLabel(act))
                 tools.isEmpty() -> AnnotatedString(stringResource(R.string.chat_thoughts))
-                else -> doneWords(remember(tools, context) { tools.singleOrNull()?.let { listOf(stepShown(context, it)) } ?: runDone(context, tools) })
+                // The plan is shown over the work by itself.
+                else -> doneWords(remember(tools, context) { tools.filter { it.act?.verb != Act.Verb.Plan }.ifEmpty { tools }.let { some -> some.singleOrNull()?.let { listOf(stepShown(context, it)) } ?: runDone(context, some) } })
             }
         // One that isn't the last was gone on from: it's told, not shouted.
         val failed = tools.count { it.failed && !it.refused }

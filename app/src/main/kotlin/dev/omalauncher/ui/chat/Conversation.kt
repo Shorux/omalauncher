@@ -361,13 +361,17 @@ internal class TurnRows {
             val planned = if (steps.any { it.act?.verb == Act.Verb.Plan }) ChatChecklist.of(steps, plan[0]) else null
             if (planned != null) plan[0] = planned
             val shown = planned?.let { TurnRow.Plan("plan${part.first().key}", it, goesOn) }
-            if (shown != null && (goesOn || !folds)) out += shown
+            // Where it was first made: over the work put away, or among what goes on.
+            val planAt = part.indexOfFirst { item -> item is ChatItem.Tools && item.steps.any { it.act?.verb == Act.Verb.Plan } }
+            val inFold = folds && planAt < head.size
+            if (shown != null && goesOn && inFold) out += shown
             if (folds) {
                 val began = (part.first() as? ChatItem.Woke)?.at ?: user?.at ?: 0
                 val ended = ((if (goesOn) head.lastOrNull { it is ChatItem.Reply } else part[answer]) as? ChatItem.Reply)?.at ?: 0
-                out += TurnRow.Fold("fold${head.first().key}", head.toList(), if (began in 1 until ended) ended - began else 0, shown.takeIf { !goesOn })
+                out += TurnRow.Fold("fold${head.first().key}", head.toList(), if (began in 1 until ended) ended - began else 0, shown.takeIf { !goesOn && inFold })
             }
             for (i in (if (folds) head.size else 0) until part.size) {
+                if (i == planAt && shown != null) out += shown
                 // What ended in the background is in the chat's menu; here it's only what came of it.
                 if (part[i] is ChatItem.Woke) continue
                 out +=
