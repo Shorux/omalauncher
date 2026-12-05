@@ -4,6 +4,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.produceState
 import dev.omalauncher.chat.toldIn
+import dev.omalauncher.chat.ChatDevice
 import dev.omalauncher.chat.ChatWho
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -618,13 +619,34 @@ private fun Welcome(
             }
             Privacy(store, session.model, session.who)
             // Fork: on this phone, or on another computer of the user's (ChatDevices).
-            val devices = store.devices.all.filter { it.home.isNotEmpty() }
+            // One not reached yet is there too: choosing it reaches it (ChatDevices.learn).
+            val devices = store.devices.all
             val device = store.devices.of(session.cwd)
             if (devices.isNotEmpty() && session.who == ChatWho.Claude) {
+                var learning by remember { mutableStateOf<String?>(null) }
+                var away by remember { mutableStateOf<ChatDevice?>(null) }
                 BasicText(stringResource(R.string.chat_where), Modifier.padding(top = 8.dp), style = Sans.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip(stringResource(R.string.chat_this_phone), device == null) { if (device != null) session.cwd = store.home() }
-                    for (d in devices) Chip(d.name, device?.ssh == d.ssh) { if (device?.ssh != d.ssh) session.cwd = d.folders.firstOrNull() ?: d.home }
+                    Chip(stringResource(R.string.chat_this_phone), device == null && learning == null) { if (device != null) session.cwd = store.home() }
+                    for (d in devices) {
+                        Chip(if (learning == d.ssh) d.name + "…" else d.name, device?.ssh == d.ssh || learning == d.ssh) {
+                            when {
+                                device?.ssh == d.ssh || learning != null -> Unit
+                                d.home.isNotEmpty() -> session.cwd = d.folders.firstOrNull() ?: d.home
+                                else -> {
+                                    learning = d.ssh
+                                    away = null
+                                    store.devices.learn(d) { got ->
+                                        learning = null
+                                        if (got != null && session.id == null) session.cwd = got.folders.firstOrNull() ?: got.home else away = d
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                away?.let { d ->
+                    BasicText(stringResource(if (d.vpn.isNotEmpty()) R.string.chat_device_unreached_vpn else R.string.chat_device_unreached, d.name), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
                 }
             }
             BasicText(stringResource(R.string.chat_folder), Modifier.padding(top = 8.dp), style = Sans.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))

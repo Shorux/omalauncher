@@ -558,6 +558,16 @@ open class ChatShots {
         shot("274-device-away") { App() }
         assertTrue(dev.omalauncher.chat.ChatDevices.away("ssh: connect to host macbook-pro port 22: Operation timed out"))
         assertFalse(dev.omalauncher.chat.ChatDevices.away("API Error: 500"))
+
+        // One never reached yet has no home, and is still offered: choosing it reaches it (it once wasn't, and nothing could begin there).
+        store.devices.all = listOf(mac.copy(home = "", folders = emptyList()))
+        store.openNew()
+        settle { store.current?.id == null }
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            assertTrue(screen.has("Где"))
+            assertTrue(screen.has("Мак"))
+        }
     }
 
     /** A chat in [cwd], [minutesAgo] old. */

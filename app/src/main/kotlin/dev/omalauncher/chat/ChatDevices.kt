@@ -94,6 +94,32 @@ class ChatDevices(
         }
     }
 
+    /**
+     * One not reached yet, so with no home to begin in: chosen for a new chat, it's reached now (its VPN on first), and [done] has it
+     * as it answered, or null when it didn't. Without this it could only show up once a chat there had begun: none could begin.
+     */
+    fun learn(
+        device: ChatDevice,
+        done: (ChatDevice?) -> Unit,
+    ) {
+        val asked = wantVpn(device)
+        thread(name = "chat-devices-learn", isDaemon = true) {
+            if (asked) {
+                val until = System.currentTimeMillis() + VPN_WAIT_MS
+                while (!vpnUp() && System.currentTimeMillis() < until) Thread.sleep(250)
+            }
+            run("sync ${shellQuote(device.ssh)}")
+            val got = read()
+            main.post {
+                all = got
+                onSynced()
+                // Turned on for this, it goes off again unless a chat there begins.
+                if (asked) ended { false }
+                done(got.firstOrNull { it.ssh == device.ssh && it.home.isNotEmpty() })
+            }
+        }
+    }
+
     /** Files given to a chat there go there too; where each is, or null for one that didn't. */
     @WorkerThread
     fun put(

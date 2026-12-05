@@ -740,6 +740,8 @@
     <string name="chat_where">Where</string>
     <string name="chat_this_phone">Phone</string>
     <string name="chat_on_device">On %1$s</string>
+    <string name="chat_device_unreached">%1$s doesn\'t answer. Is it on, and on a network this phone sees?</string>
+    <string name="chat_device_unreached_vpn">%1$s doesn\'t answer. Is it on, awake, and signed in to Tailscale?</string>
     <string name="chat_device_away">%1$s doesn\'t answer. Is it on and awake, and on a network the phone reaches? Then go on from here.</string>
     <string name="chat_device_away_vpn">%1$s doesn\'t answer. Is it on and awake, with Tailscale on it signed in? Then go on from here.</string>
     <string name="chat_device_no_vpn">%1$s is reached through Tailscale: install it on the phone from Google Play and sign in with the same account as there, then go on from here.</string>

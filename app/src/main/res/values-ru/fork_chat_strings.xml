@@ -772,6 +772,8 @@
     <string name="chat_where">Где</string>
     <string name="chat_this_phone">Телефон</string>
     <string name="chat_on_device">На устройстве «%1$s»</string>
+    <string name="chat_device_unreached">%1$s не отвечает. Включён ли он и в сети, которую видит телефон?</string>
+    <string name="chat_device_unreached_vpn">%1$s не отвечает. Включён ли он, не спит ли и вошёл ли в нём Tailscale?</string>
     <string name="chat_device_away">%1$s не отвечает. Включён ли он и в сети, которую видит телефон? Потом продолжи отсюда.</string>
     <string name="chat_device_away_vpn">%1$s не отвечает. Включён ли он, не спит ли и вошёл ли в нём Tailscale? Потом продолжи отсюда.</string>
     <string name="chat_device_no_vpn">%1$s доступен через Tailscale: поставь его на телефон из Google Play и войди в ту же учётную запись, что там. Потом продолжи отсюда.</string>
