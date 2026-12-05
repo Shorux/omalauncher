@@ -1397,6 +1397,7 @@ class ChatSession(
         // Fork: Claude Code stops suggesting once a limit warns; we keep them on until SUGGEST_UNTIL.
         val now = System.currentTimeMillis()
         val roomy = store.limits.none { it.percent >= SUGGEST_UNTIL && (it.resetsAt == 0L || it.resetsAt > now) }
+        Log.i(TAG, "starting with suggestions " + if (!suggests) "off" else if (roomy) "forced on" else "as Claude Code decides")
         return "export CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1 MCP_CONNECTION_NONBLOCKING=false MCP_TIMEOUT=\${MCP_TIMEOUT:-$CONNECT_MS}" +
             (if (suggests && roomy) " CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=1" else "") + "; cd ${shellQuote(cwd)} 2>/dev/null || cd; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
             "--include-partial-messages --replay-user-messages --thinking-display summarized " +
@@ -1545,7 +1546,12 @@ class ChatSession(
                 }
             "result" -> done(ev)
             // After what the user needs to do nothing about, there's nothing for them to say.
-            "prompt_suggestion" -> ev.optString("suggestion").trim().takeIf { it.isNotEmpty() && !busy && !saidQuietly }?.let(::suggest)
+            "prompt_suggestion" -> {
+                val words = ev.optString("suggestion").trim()
+                // Fork: why one isn't shown is in logcat (`ekran adb logcat -s chat`); none there means Claude Code sent none.
+                Log.i(TAG, "suggestion of ${words.length} chars" + if (words.isEmpty()) ", empty" else if (busy) ", busy" else if (saidQuietly) ", after a quiet reply" else ", shown")
+                words.takeIf { it.isNotEmpty() && !busy && !saidQuietly }?.let(::suggest)
+            }
             "control_request" -> ask(ev)
             "control_response" ->
                 ev.optJSONObject("response")?.let { r ->
