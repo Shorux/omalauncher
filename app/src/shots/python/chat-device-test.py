@@ -110,6 +110,17 @@ with open(chat, "a") as f:
 run("sync")
 assert not os.path.exists(mirror)
 
+# One deleted there goes here too.
+gone_there = os.path.join(project, "c3.jsonl")
+with open(gone_there, "w") as f:
+    f.write(json.dumps({"type": "user", "cwd": "/Users/demo/app", "message": {"content": "Удалю"}}, ensure_ascii=False) + "\n")
+run("sync")
+gone_here = os.path.join(here, ".claude/projects/-Users-demo-app/c3.jsonl")
+assert os.path.exists(gone_here)
+os.remove(gone_there)
+run("sync")
+assert not os.path.exists(gone_here)
+
 # Older ones come when asked: more of the newest not here yet, or those with some words in them.
 for i in range(30):
     old = os.path.join(project, "o%d.jsonl" % i)

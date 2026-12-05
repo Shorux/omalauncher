@@ -75,9 +75,11 @@ for c in glob.glob(os.path.join(cards, "*", "*", "local_*.json")):
 if listed:
     if want:
         listed.add(want[:-len(".jsonl")])
-    shown = [x for x in files if x[2].rsplit("/", 1)[-1][:-len(".jsonl")] in listed]
-    print(json.dumps({"hidden": [x[2] for x in files if x[2] in known and x not in shown]}), flush=True)
-    files = shown
+    files = [x for x in files if x[2].rsplit("/", 1)[-1][:-len(".jsonl")] in listed]
+# Those no longer there (not listed, or deleted): their mirrors go, and come again if they ever are.
+if os.path.isdir(root):
+    there = {x[2] for x in files}
+    print(json.dumps({"hidden": [rel for rel in known if rel not in there]}), flush=True)
 picked = files[:NEWEST] + [x for x in files[NEWEST:] if x[2] in known or (want and x[2].endswith("/" + want))]
 extra = []
 if ask.get("more"):
@@ -372,7 +374,7 @@ def sync(device, chat="", more=False, find=""):
         elif "folders" in o:
             device["folders"] = o["folders"][:12]
         elif "hidden" in o:
-            # Not listed there: its mirror goes, and comes again if it ever is.
+            # Not listed there, or deleted: its mirror goes, and comes again if it ever is.
             for rel in o["hidden"]:
                 if ".." in rel or rel.startswith("/"):
                     continue
