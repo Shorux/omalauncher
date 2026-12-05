@@ -599,6 +599,14 @@ open class ChatShots {
         val latest = mapOf("a" to 3L, "b" to 2L, "c" to 1L)
         assertEquals(listOf("a", "b", "c"), dev.omalauncher.chat.ChatListView.sorted(latest, emptyList()))
         assertEquals(listOf("a", "c", "b"), dev.omalauncher.chat.ChatListView.sorted(latest, listOf("c", "b", "gone")))
+        // Projects as the Claude app has them: a worktree is of its repository, a folder in one with chats is of that, not of a home.
+        val work = "/Users/demo/Работа/App"
+        val of = dev.omalauncher.chat.ChatListView.projects(
+            listOf(work, "$work/mobile", "/Users/demo/App-wt/fix", "/Users/demo/App-wt/fix/tools", "/Users/demo/notes", "/Users/demo", "/root/claude"),
+            mapOf("/Users/demo/App-wt/fix" to "$work/web", "/Users/demo/App-wt/fix/tools" to "$work/web")::get,
+            setOf("/Users/demo", "/root"),
+        )
+        assertEquals(mapOf(work to work, "$work/mobile" to work, "/Users/demo/App-wt/fix" to work, "/Users/demo/App-wt/fix/tools" to work, "/Users/demo/notes" to "/Users/demo/notes", "/Users/demo" to "/Users/demo", "/root/claude" to "/root/claude"), of)
         // One older than all those put, brought later from another computer, goes after them.
         assertEquals(listOf("a", "c", "b", "d"), dev.omalauncher.chat.ChatListView.sorted(latest + ("d" to 0L), listOf("c", "b")))
         val site = "/root/projects/site"

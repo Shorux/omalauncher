@@ -250,20 +250,23 @@ internal fun ChatList(
     }
     val word = search.text.toString().trim()
     val past = store.schedule.past
-    val folders = store.saved.filter { it.id !in past }.map { it.cwd }.distinct().sorted()
+    // Fork: by project, as the Claude app has them (ChatListView.projects): a worktree's chats are of its repository.
+    val cwds = store.saved.map { it.cwd }.distinct()
+    val projectOf = remember(cwds, store.devices.all) { ChatListView.projects(cwds, store::mainOf, store.homes) }
+    val folders = store.saved.filter { it.id !in past }.map { projectOf[it.cwd] ?: it.cwd }.distinct().sorted()
     // The last chat of the chosen one may be gone, and the chips with it.
     // Fork: a search finds what's there whatever is shown, and lists what it found by time.
     val byProjects = view.byProjects && word.isEmpty()
     val folder = chosen.value?.takeIf { !byProjects && it in folders && folders.size > 1 }
     val shown = { c: SavedChat -> word.isNotEmpty() || (!view.unreadOnly || c.id in store.unread) && (view.who == null || store.whoOf(c.id) == view.who) }
-    val found = store.saved.filter { (word.isNotEmpty() || it.id !in past) && (folder == null || it.cwd == folder) && shown(it) && (word.isEmpty() || it.title.contains(word, ignoreCase = true) || it.last.contains(word, ignoreCase = true) || it.id in store.hits || it.id in store.devices.hits[word].orEmpty() || it.cwd.contains(word, ignoreCase = true)) }
+    val found = store.saved.filter { (word.isNotEmpty() || it.id !in past) && (folder == null || (projectOf[it.cwd] ?: it.cwd) == folder) && shown(it) && (word.isEmpty() || it.title.contains(word, ignoreCase = true) || it.last.contains(word, ignoreCase = true) || it.id in store.hits || it.id in store.devices.hits[word].orEmpty() || it.cwd.contains(word, ignoreCase = true)) }
     LaunchedEffect(word) {
         if (word.isNotEmpty()) delay(400)
         store.search(word)
     }
     val (pinned, others) = found.partition { it.id in store.pins }
     // Not in the list of saved ones yet, so they're put where they'll be in it.
-    val fresh = if (word.isEmpty()) store.open.filter { s -> (s.running || s.busy || s.unsent || s.held.isNotEmpty()) && (folder == null || s.cwd == folder) && store.saved.none { it.id == s.id } } else emptyList()
+    val fresh = if (word.isEmpty()) store.open.filter { s -> (s.running || s.busy || s.unsent || s.held.isNotEmpty()) && (folder == null || (projectOf[s.cwd] ?: s.cwd) == folder) && store.saved.none { it.id == s.id } } else emptyList()
     val (begun, quiet) = fresh.partition { it.busy || it.asks.isNotEmpty() || it.tasks.isNotEmpty() }
     val waits = store.open.filter { it.asks.isNotEmpty() }.mapNotNull { it.id }
     val busy = store.open.filter { it.busy || it.asks.isNotEmpty() || it.tasks.isNotEmpty() }.mapNotNull { it.id } + store.elsewhere
@@ -275,7 +278,7 @@ internal fun ChatList(
     val names = remember(folders) { folderNames(folders) }
     val pathNameOf = { p: String -> if (p == Proot.GUEST_HOME || store.devices.of(p)?.home == p) home else names[p] ?: p.substringAfterLast('/') }
     val nameOf = { p: String -> view.names[p] ?: pathNameOf(p) }
-    val groups = if (byProjects) others.filter { it.id !in busy }.groupBy { it.cwd }.mapValues { (_, c) -> c.sortedByDescending { it.at } } else emptyMap()
+    val groups = if (byProjects) others.filter { it.id !in busy }.groupBy { projectOf[it.cwd] ?: it.cwd }.mapValues { (_, c) -> c.sortedByDescending { it.at } } else emptyMap()
     val latest = groups.mapValues { (_, c) -> c.first().at }
     val order = view.sorted(latest)
     val newIn = { p: String ->

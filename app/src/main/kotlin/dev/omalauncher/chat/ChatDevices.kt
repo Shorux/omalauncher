@@ -36,6 +36,8 @@ data class ChatDevice(
     /** How many chats it has, and how many of them are here; the rest come when asked (more, find). */
     val total: Int = 0,
     val have: Int = 0,
+    /** Its folders that are git worktrees, each with the repository it's of. */
+    val worktrees: Map<String, String> = emptyMap(),
 )
 
 /** Fork: the devices of chat-devices.toml, their chats mirrored here, and the VPN that reaches them. */
@@ -211,7 +213,8 @@ class ChatDevices(
     private fun read(): List<ChatDevice> =
         runCatching {
             JSONObject(state.readText()).optJSONArray("devices")?.objects().orEmpty().map {
-                ChatDevice(it.optString("name"), it.optString("ssh"), it.optString("vpn"), it.optString("home"), it.optJSONArray("folders")?.let { a -> (0 until a.length()).map(a::optString) }.orEmpty(), it.optInt("total"), it.optInt("have"))
+                ChatDevice(it.optString("name"), it.optString("ssh"), it.optString("vpn"), it.optString("home"), it.optJSONArray("folders")?.let { a -> (0 until a.length()).map(a::optString) }.orEmpty(), it.optInt("total"), it.optInt("have"),
+                    it.optJSONObject("worktrees")?.let { o -> o.keys().asSequence().associateWith(o::optString) }.orEmpty())
             }
         }.getOrDefault(emptyList())
 

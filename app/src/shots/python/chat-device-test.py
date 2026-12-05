@@ -109,6 +109,23 @@ said = json.loads(run("more", "mac"))
 assert said["devices"][0]["have"] == 30 and said["found"] == [], said
 assert json.loads(run("list"))["devices"][0]["have"] == 30
 
+# A git worktree's chats are of its repository: which it is comes too, as the worktree may be gone later.
+repo = os.path.join(there, "src/app")
+os.makedirs(os.path.join(repo, ".git/worktrees/fix"))
+tree = os.path.join(there, "src/app-wt/fix")
+os.makedirs(tree)
+with open(os.path.join(tree, ".git"), "w") as f:
+    f.write("gitdir: %s/.git/worktrees/fix\n" % repo)
+os.makedirs(os.path.join(tree, "tools"))
+with open(os.path.join(project, "w1.jsonl"), "w") as f:
+    f.write(json.dumps({"type": "user", "cwd": tree, "message": {"content": "Ветка"}}) + "\n")
+with open(os.path.join(project, "w2.jsonl"), "w") as f:
+    f.write(json.dumps({"type": "user", "cwd": tree + "/tools", "message": {"content": "Её папка"}}) + "\n")
+got = json.loads(run("sync"))["devices"][0]
+assert got["worktrees"] == {tree: repo, tree + "/tools": repo}, got
+os.remove(os.path.join(tree, ".git"))
+assert json.loads(run("sync"))["devices"][0]["worktrees"] == {tree: repo, tree + "/tools": repo}
+
 # A file given to it goes there.
 given = os.path.join(here, "фото 1.png")
 with open(given, "wb") as f:
