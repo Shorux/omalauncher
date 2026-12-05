@@ -3,6 +3,9 @@ package dev.omalauncher.ui.chat
 import android.widget.Toast
 import dev.omalauncher.chat.ChatDevice
 import dev.omalauncher.chat.ChatWho
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.mutableIntStateOf
@@ -241,6 +244,12 @@ internal fun ChatList(
     var moving by remember { mutableStateOf<Pair<SavedChat, ChatDevice?>?>(null) }
     val view = store.view
     val context = LocalContext.current
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    val finding = searchOpen || search.text.isNotEmpty()
+    BackHandler(finding) {
+        search.clearText()
+        searchOpen = false
+    }
     val openFolder = LocalOpenFolder.current
     LaunchedEffect(Unit) {
         while (true) {
@@ -300,9 +309,12 @@ internal fun ChatList(
     }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.ime)), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 128.dp)) {
-            item(key = "title") {
+            // Fork: the search is a button by the others until it's used, then in the title's place: a row less of the screen.
+            if (!finding) item(key = "title") {
                 Row(Modifier.padding(start = 12.dp, top = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     BasicText(stringResource(R.string.chat_title), Modifier.weight(1f), style = Sans.copy(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold))
+                    val look = stringResource(R.string.chat_search)
+                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { searchOpen = true }.semantics { contentDescription = look }, contentAlignment = Alignment.Center) { Glyph(Mark.Search, Palette.foreground, 22) }
                     // Fork: a dot on it while some chats are left out of sight.
                     Box {
                         TopButton(ChatIcons.Sort, stringResource(R.string.chat_view) + if (view.filters) ", " + stringResource(if (view.unreadOnly) R.string.chat_unread_only else R.string.chat_view_who) else "") { viewing = true }
@@ -312,13 +324,19 @@ internal fun ChatList(
                     TopButton(ChatIcons.Gear, stringResource(R.string.chat_set), LocalOpenSettings.current)
                 }
             }
-            item(key = "search") {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Container).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (finding) item(key = "search") {
+                Row(Modifier.padding(top = 16.dp, bottom = 4.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Container).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     // Here rather than on a line of its own, which would move all that's found.
                     val looks = stringResource(R.string.chat_searching)
                     Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) { if (store.found(word)) Glyph(Mark.Search, Faint, 18) else Box(Modifier.semantics { contentDescription = looks }) { Pulse(size = 12) } }
-                    Field(search, stringResource(R.string.chat_search), Modifier.weight(1f).padding(vertical = 16.dp), lines = 1)
-                    if (search.text.isNotEmpty()) ClearSearch(search)
+                    val focus = remember { FocusRequester() }
+                    Field(search, stringResource(R.string.chat_search), Modifier.weight(1f).padding(vertical = 16.dp).focusRequester(focus), lines = 1)
+                    LaunchedEffect(Unit) { if (search.text.isEmpty()) runCatching { focus.requestFocus() } }
+                    // Emptied, it closes.
+                    CloseSearch {
+                        search.clearText()
+                        searchOpen = false
+                    }
                 }
             }
             if (word.isEmpty() && store.name.offered) item(key = "name") { NameOffer(store.name) }
@@ -674,6 +692,12 @@ internal fun lit(
             }
         }
     }
+}
+
+@Composable
+private fun CloseSearch(onClick: () -> Unit) {
+    val about = stringResource(R.string.chat_search_clear)
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = about }, contentAlignment = Alignment.Center) { Glyph(Mark.Close, Faint, 14) }
 }
 
 @Composable
