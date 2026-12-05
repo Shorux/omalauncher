@@ -198,6 +198,8 @@ class Runtime(
                 { deviceSync.managed() },
                 keepAlive::managed,
                 { ChatWho.managed(context, proot) },
+                // Fork: the screen for agents.
+                { dev.omalauncher.linux.ScreenTool.managed(context, proot) },
                 // Fork: what the look's widget of chats is filled by.
                 { listOf(Managed.asset(context, "files/bin/claude-chats", File(proot.home, ".local/bin/claude-chats"), Policy.Seeded, executable = true)) },
                 proot::managed,
