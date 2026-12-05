@@ -2951,6 +2951,24 @@ open class ChatShots {
         // The app's other way: what's done and where it starts, counted from 1.
         val moved = ChatChecklist.of(sequenceOf(ChatStep("x", Act(Act.Verb.Plan), "done: 2, 3\nstart: 4")), shown.lines)!!
         assertEquals(listOf(ChatChecklist.State.Done, ChatChecklist.State.Done, ChatChecklist.State.Done, ChatChecklist.State.Now, ChatChecklist.State.Next), moved.map { it.state })
+        // Claude Code's own tasks: numbered as made, moved and dropped by number.
+        fun task(
+            id: String,
+            detail: String,
+            result: String = "Updated task",
+        ) = ChatStep(id, Act(Act.Verb.Plan), detail, result)
+        val tasks =
+            ChatChecklist.of(
+                sequenceOf(
+                    task("t1", "subject: Найти вопрос\ndescription: Где он", "Task #1 created successfully: Найти вопрос"),
+                    task("t2", "subject: Исправить\ndescription:\n  status: completed", "Task #2 created successfully: Исправить"),
+                    task("t3", "subject: Лишнее", "Task #3 created successfully: Лишнее"),
+                    task("t4", "taskId: 1\nstatus: completed"),
+                    task("t5", "taskId: 2\nstatus: in_progress"),
+                    task("t6", "taskId: 3\nstatus: deleted"),
+                ),
+            )!!
+        assertEquals(listOf(ChatChecklist.State.Done to "Найти вопрос", ChatChecklist.State.Now to "Исправить"), tasks.map { it.state to it.text })
         LiveScreen(context, out).use { screen ->
             screen.show { App() }
             screen.shows("Разобраться с номером машины №1279")

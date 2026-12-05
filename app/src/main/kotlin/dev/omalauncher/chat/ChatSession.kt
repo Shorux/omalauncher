@@ -1426,7 +1426,7 @@ class ChatSession(
         val now = System.currentTimeMillis()
         val roomy = store.limits.none { it.percent >= SUGGEST_UNTIL && (it.resetsAt == 0L || it.resetsAt > now) }
         Log.i(TAG, "starting with suggestions " + if (!suggests) "off" else if (roomy) "forced on" else "as Claude Code decides")
-        val claude = "export CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1 MCP_CONNECTION_NONBLOCKING=false MCP_TIMEOUT=\${MCP_TIMEOUT:-$CONNECT_MS}" +
+        val claude = "export CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1 CLAUDE_CODE_ENABLE_TODO_TOOLS=1 MCP_CONNECTION_NONBLOCKING=false MCP_TIMEOUT=\${MCP_TIMEOUT:-$CONNECT_MS}" +
             (if (suggests && roomy) " CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=1" else "") + (if (device == null) "; cd ${shellQuote(cwd)} 2>/dev/null || cd" else "") + "; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
             "--include-partial-messages --replay-user-messages --thinking-display summarized " +
             "--permission-prompt-tool stdio --permission-mode ${mode.flag} " +
@@ -2076,7 +2076,10 @@ class ChatSession(
                 "ask with the AskUserQuestion tool where you have it, your recommendation first, and multiSelect when several may go together: they tap an answer instead of typing it. " +
                 "Ask open questions in plain text. What you say before a tool call, that one too, may reach the user only as a short retelling, with no pictures: " +
                 "what they're to see or read goes in your last message, and a question there's a picture to is asked in words under it. When you're to predict what the user types next, predict only an answer you need or a wish of theirs: " +
-                "nothing while they just wait for you, and nothing you could do without being told. " + ChatPlan.HOW
+                "nothing while they just wait for you, and nothing you could do without being told. " +
+                // Fork: drawn as a checklist over the work (ChatChecklist), as the Claude app does with its plan.
+                "For a task of several steps, keep a short plan with TaskCreate and TaskUpdate and mark each step in_progress and completed as you go: " +
+                "the user sees it as a checklist over your work. Not for a task of one or two steps. " + ChatPlan.HOW
     }
 }
 

@@ -17,7 +17,11 @@ object ChatChecklist {
     data class Line(
         val state: State,
         val text: String,
+        /** Claude Code's number of it, for TaskUpdate. */
+        val id: String = "",
     )
+
+    private val TASK = Regex("#(\\d+)")
 
     private const val DONE = "✓ "
     private const val NOW = "▸ "
@@ -51,11 +55,31 @@ object ChatChecklist {
         for (step in steps) {
             if (step.act?.verb != Act.Verb.Plan || step.failed) continue
             val lines = step.detail.lines().filter { it.isNotBlank() }
+            // Of what's said only the keys that aren't under another one (readable() indents those).
+            val said = lines.filter { !it.startsWith(" ") && ':' in it }.associate { it.substringBefore(':').trim() to it.substringAfter(':').trim() }
             when {
                 lines.isEmpty() -> continue
                 lines.all { it.startsWith(DONE) || it.startsWith(NOW) || it.startsWith(NEXT) } ->
                     plan = lines.mapTo(ArrayList()) { Line(if (it.startsWith(DONE)) State.Done else if (it.startsWith(NOW)) State.Now else State.Next, it.drop(2)) }
-                plan != null -> moved(plan, lines)
+                // Claude Code's tasks (CLAUDE_CODE_ENABLE_TODO_TOOLS): TaskCreate gives one a number ("Task #3 created"), TaskUpdate moves it.
+                "subject" in said && "taskId" !in said -> {
+                    val all = plan ?: ArrayList<Line>().also { plan = it }
+                    val id = step.result?.let { TASK.find(it)?.groupValues?.get(1) } ?: (all.size + 1).toString()
+                    all += Line(State.Next, said.getValue("subject"), id)
+                }
+                "taskId" in said && plan != null -> {
+                    val all = plan!!
+                    val n = all.indexOfFirst { it.id == said["taskId"] }
+                    if (n < 0) continue
+                    when (said["status"]) {
+                        "deleted" -> all.removeAt(n)
+                        "completed" -> all[n] = all[n].copy(state = State.Done)
+                        "in_progress" -> all[n] = all[n].copy(state = State.Now)
+                        "pending" -> all[n] = all[n].copy(state = State.Next)
+                    }
+                    said["subject"]?.takeIf { it.isNotEmpty() && n < all.size && all[n].id == said["taskId"] }?.let { all[n] = all[n].copy(text = it) }
+                }
+                plan != null -> moved(plan!!, lines)
             }
         }
         return plan?.takeIf { it.isNotEmpty() }
