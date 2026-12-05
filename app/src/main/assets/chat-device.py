@@ -106,10 +106,18 @@ def lines(data):
     return out
 
 def cwd_of(path):
+    # Its first lines may be long (what it began with, pasted): looked for further, a part at a time.
+    head = b""
     with open(path, "rb") as f:
-        head = f.read(65536)
-    m = re.search(rb'"cwd":\s*"((?:[^"\\]|\\.)*)"', head)
-    return json.loads(b'"' + m.group(1) + b'"') if m else ""
+        while len(head) < 4000000:
+            part = f.read(262144)
+            if not part:
+                break
+            head += part
+            m = re.search(rb'"cwd":\s*"((?:[^"\\]|\\.)*)"', head)
+            if m:
+                return json.loads(b'"' + m.group(1) + b'"')
+    return ""
 
 folders, origins = [], {}
 print(json.dumps({"home": os.path.expanduser("~")}), flush=True)
