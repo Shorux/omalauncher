@@ -276,7 +276,7 @@ def known_devices():
 ORIGIN = "omarchat-origin"
 
 
-def begun_in(path, cwd):
+def begun_in(path, cwd, bump):
     """
     The folder it was begun in, as its first line: the part brought here may be of later, when Claude had gone elsewhere, and the
     list puts a chat in the project it was begun in, as Claude Code does. Claude reads no line of a type it doesn't know.
@@ -294,6 +294,8 @@ def begun_in(path, cwd):
         with open(path + ".part", "w", encoding="utf-8") as f:
             f.write(line + "\n" + rest)
         os.replace(path + ".part", path)
+        # One that was here already a second on, so the list, which knows a chat by its file's time, reads it again.
+        at += 1 if bump else 0
         os.utime(path, (at, at))
     except OSError:
         pass
@@ -310,7 +312,7 @@ def sync(device, chat="", more=False, find=""):
             del offsets[rel]
     code = base64.b64encode(json.dumps(offsets).encode()).decode()
     ask = base64.b64encode(json.dumps({"more": more, "find": find, "skip": sorted(gone)}).encode()).decode()
-    found, origins = [], {}
+    found, origins, written = [], {}, set()
     try:
         p = subprocess.run([SSH, "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", device["ssh"], "python3 - " + code + " " + (chat or "''") + " " + str(NEWEST) + " " + ask],
                            input=REMOTE.encode(), capture_output=True, timeout=WAIT * 4)
@@ -359,9 +361,10 @@ def sync(device, chat="", more=False, find=""):
                 f.write(text)
             os.utime(path, (o["mtime"], o["mtime"]))
             offsets[rel] = o["size"]
+            written.add(rel)
     for rel, cwd in origins.items():
         if rel in offsets and cwd:
-            begun_in(os.path.join(PROJECTS, rel), cwd)
+            begun_in(os.path.join(PROJECTS, rel), cwd, rel not in written)
     write(offsets_name, offsets)
     write("gone.json", sorted(gone))
     device["have"] = len(offsets)
