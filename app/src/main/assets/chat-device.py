@@ -60,16 +60,24 @@ extra = []
 if ask.get("more"):
     extra = [x for x in files if x[2] not in known][:NEWEST]
 elif ask.get("find"):
-    # grep, newest first, a batch at a time, till there are enough or it's taken long; not all of many gigabytes.
+    # grep, newest first, some at once (one grep is slow there: many gigabytes), till there are enough or it's taken long.
+    # Bytes, not letters: case-blind matching of a multibyte locale is many times slower, so the usual cases are given instead.
     import subprocess, time
+    from concurrent.futures import ThreadPoolExecutor
     until, found = time.time() + 60, set()
-    env = dict(os.environ, LC_ALL="en_US.UTF-8")
-    for i in range(0, len(files), 200):
-        batch = [os.path.join(root, x[2]) for x in files[i:i + 200]]
-        out = subprocess.run(["grep", "-l", "-i", "-F", "--", ask["find"]] + batch, capture_output=True, env=env).stdout.decode("utf-8", "replace")
+    w = ask["find"]
+    cases = []
+    for v in (w, w.lower(), w.upper(), w[:1].upper() + w[1:].lower()):
+        if v not in cases:
+            cases += ["-e", v]
+    def grep(batch):
+        if time.time() > until or len(found) >= NEWEST:
+            return
+        out = subprocess.run(["grep", "-l", "-F"] + cases + ["--"] + [os.path.join(root, x[2]) for x in batch],
+                             capture_output=True, env=dict(os.environ, LC_ALL="C")).stdout.decode("utf-8", "replace")
         found.update(os.path.relpath(f, root) for f in out.splitlines() if f)
-        if len(found) >= NEWEST or time.time() > until:
-            break
+    with ThreadPoolExecutor(6) as pool:
+        list(pool.map(grep, [files[i:i + 20] for i in range(0, len(files), 20)]))
     extra = [x for x in files if x[2] in found][:NEWEST]
     print(json.dumps({"found": [x[2] for x in extra]}), flush=True)
 seen = set(x[2] for x in picked)

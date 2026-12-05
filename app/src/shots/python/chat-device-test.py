@@ -97,12 +97,12 @@ assert not os.path.exists(mirror)
 for i in range(30):
     old = os.path.join(project, "o%d.jsonl" % i)
     with open(old, "w") as f:
-        f.write(json.dumps({"type": "user", "cwd": "/Users/demo/app", "message": {"content": "Quokka" if i in (2, 20) else "Чат %d" % i}}, ensure_ascii=False) + "\n")
+        f.write(json.dumps({"type": "user", "cwd": "/Users/demo/app", "message": {"content": "Квокка" if i in (2, 20) else "Чат %d" % i}}, ensure_ascii=False) + "\n")
     os.utime(old, (1600000000 + i, 1600000000 + i))
 got = json.loads(run("sync"))["devices"][0]
 assert got["total"] == 30 and got["have"] == 24, got
 assert not os.path.exists(os.path.join(here, ".claude/projects/-Users-demo-app/o5.jsonl"))
-said = json.loads(run("find", "mac", "quokka"))
+said = json.loads(run("find", "mac", "КВОККА"))
 assert said["found"] == ["o20", "o2"] and said["devices"][0]["have"] == 25, said
 assert os.path.exists(os.path.join(here, ".claude/projects/-Users-demo-app/o2.jsonl"))
 said = json.loads(run("more", "mac"))
