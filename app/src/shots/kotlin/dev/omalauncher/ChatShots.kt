@@ -2982,6 +2982,13 @@ open class ChatShots {
             screen.picture("247-checklist-light")
         }
         Palette.apply(DARK)
+        // As the owner's phone has it: the marks stay in the middle of the words' line.
+        org.robolectric.RuntimeEnvironment.setFontScale(0.85f)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.picture("248-checklist-small")
+        }
+        org.robolectric.RuntimeEnvironment.setFontScale(1f)
     }
 
     /** What ended in the background, and what Claude said to itself of it, doesn't fill the talk: it's in the menu, and in the work that's put away. */

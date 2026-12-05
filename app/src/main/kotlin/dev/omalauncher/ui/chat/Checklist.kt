@@ -28,6 +28,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
 import dev.omalauncher.chat.ChatChecklist
@@ -45,13 +49,19 @@ internal fun Checklist(
     val done = stringResource(R.string.chat_checklist_done)
     val now = stringResource(R.string.chat_checklist_now)
     val next = stringResource(R.string.chat_checklist_next)
+    // The mark grows with the words and stands in the middle of the first line, whatever the font's size: the glyphs are
+    // put in the middle of their line (not high in it, as by default), so its middle is that of the letters.
+    val density = LocalDensity.current
+    val lineHeight = with(density) { LINE.toDp() }
+    val markSize = with(density) { MARK.toDp() }
+    val style = Sans.copy(fontSize = 15.sp, lineHeight = LINE, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))
     Column(Modifier.padding(vertical = 4.dp).fillMaxWidth().outlined().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (line in lines) {
             val state = line.state
             val about = (if (state == ChatChecklist.State.Done) done else if (state == ChatChecklist.State.Now) now else next) + ": " + line.text
             Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = about }, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.padding(top = 2.dp).size(18.dp), contentAlignment = Alignment.Center) { Mark(state, live) }
-                BasicText(line.text, Modifier.weight(1f), style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = if (state == ChatChecklist.State.Now) Palette.foreground else Faint))
+                Box(Modifier.height(lineHeight), contentAlignment = Alignment.Center) { Mark(state, live, markSize) }
+                BasicText(line.text, Modifier.weight(1f), style = style.copy(color = if (state == ChatChecklist.State.Now) Palette.foreground else Faint))
             }
         }
     }
@@ -61,15 +71,16 @@ internal fun Checklist(
 private fun Mark(
     state: ChatChecklist.State,
     live: Boolean,
+    size: Dp,
 ) {
     val faint = Faint
     val bright = Palette.foreground
     val under = Palette.background
     when (state) {
-        ChatChecklist.State.Done -> Box(Modifier.size(16.dp).drawBehind { tick(faint, under) })
+        ChatChecklist.State.Done -> Box(Modifier.size(size).drawBehind { tick(faint, under) })
         ChatChecklist.State.Next ->
             Box(
-                Modifier.size(16.dp).drawBehind {
+                Modifier.size(size).drawBehind {
                     val width = 1.4.dp.toPx()
                     val dash = (Math.PI * (size.minDimension - width) / 16).toFloat()
                     drawCircle(faint, (size.minDimension - width) / 2, style = Stroke(width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash))))
@@ -78,7 +89,7 @@ private fun Mark(
         ChatChecklist.State.Now -> {
             val turn = if (live) rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing))).value else 0f
             Box(
-                Modifier.size(16.dp).drawBehind {
+                Modifier.size(size).drawBehind {
                     val width = 1.6.dp.toPx()
                     val inset = width / 2
                     drawCircle(bright.copy(alpha = 0.25f), (size.minDimension - width) / 2, style = Stroke(width))
@@ -88,6 +99,9 @@ private fun Mark(
         }
     }
 }
+
+private val LINE = 21.sp
+private val MARK = 16.sp
 
 /** A filled ring with a tick cut out of it. */
 private fun DrawScope.tick(
