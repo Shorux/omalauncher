@@ -234,6 +234,7 @@ internal fun ChatList(
     var project by remember { mutableStateOf<String?>(null) }
     var ordering by remember { mutableStateOf(false) }
     var whole by remember { mutableStateOf(emptySet<String>()) }
+    var naming by remember { mutableStateOf<String?>(null) }
     val view = store.view
     val context = LocalContext.current
     val openFolder = LocalOpenFolder.current
@@ -272,7 +273,8 @@ internal fun ChatList(
     // Fork: the list by projects: each folder's chats, newest first, the projects in the user's order.
     val home = stringResource(R.string.chat_home)
     val names = remember(folders) { folderNames(folders) }
-    val nameOf = { p: String -> if (p == Proot.GUEST_HOME || store.devices.of(p)?.home == p) home else names[p] ?: p.substringAfterLast('/') }
+    val pathNameOf = { p: String -> if (p == Proot.GUEST_HOME || store.devices.of(p)?.home == p) home else names[p] ?: p.substringAfterLast('/') }
+    val nameOf = { p: String -> view.names[p] ?: pathNameOf(p) }
     val groups = if (byProjects) others.filter { it.id !in busy }.groupBy { it.cwd }.mapValues { (_, c) -> c.sortedByDescending { it.at } } else emptyMap()
     val latest = groups.mapValues { (_, c) -> c.first().at }
     val order = view.sorted(latest)
@@ -309,7 +311,7 @@ internal fun ChatList(
                     val names = remember(folders) { folderNames(folders) }
                     Row(Modifier.toEdges(12.dp).horizontalScroll(rememberScrollState()).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Chip(stringResource(R.string.chat_all), folder == null) { chosen.value = null }
-                        for (f in folders) Chip(if (f == "/root") stringResource(R.string.chat_home) else names.getValue(f), folder == f) { chosen.value = f }
+                        for (f in folders) Chip(view.names[f] ?: if (f == "/root") stringResource(R.string.chat_home) else names.getValue(f), folder == f) { chosen.value = f }
                     }
                 }
             }
@@ -479,8 +481,13 @@ internal fun ChatList(
                     foldAll()
                     project = null
                 },
+                onRename = {
+                    project = null
+                    naming = p
+                },
             ) { project = null }
         }
+        naming?.let { p -> RenameFolder(view, p, pathNameOf(p)) { naming = null } }
         if (ordering) {
             OrderSheet(order, nameOf, store.devices::of, view.order.isNotEmpty(), allFolded, view::keep, { view.keep(emptyList()) }, foldAll) { ordering = false }
         }

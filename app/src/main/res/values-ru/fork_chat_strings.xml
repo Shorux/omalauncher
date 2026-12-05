@@ -803,4 +803,6 @@
     <string name="chat_copy_resume">Скопировать команду продолжения</string>
     <string name="chat_open_folder">Открыть папку</string>
     <string name="chat_drag">Перетащить «%1$s»</string>
+    <string name="chat_folder_rename">Переименовать папку</string>
+    <string name="chat_folder_name_about">Имя только для этого списка, сама папка не меняется. Пустое — снова «%1$s».</string>
 </resources>

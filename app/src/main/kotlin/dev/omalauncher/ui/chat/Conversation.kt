@@ -630,7 +630,8 @@ private fun Welcome(
             BasicText(stringResource(R.string.chat_folder), Modifier.padding(top = 8.dp), style = Sans.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val folders = if (device == null) store.folders else (device.folders + device.home).distinct()
-                for (folder in folders.take(8)) Chip(if (folder == "/root" || folder == device?.home) stringResource(R.string.chat_home) else if (device != null) folder.replaceFirst(device.home, "~") else folderName(folder), session.cwd == folder) { session.cwd = folder }
+                // Fork: by the name the user gave it in the list, if any.
+                for (folder in folders.take(8)) Chip(store.view.names[folder] ?: if (folder == "/root" || folder == device?.home) stringResource(R.string.chat_home) else if (device != null) folder.replaceFirst(device.home, "~") else folderName(folder), session.cwd == folder) { session.cwd = folder }
             }
         }
     }

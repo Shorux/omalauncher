@@ -229,6 +229,13 @@ internal class LiveScreen(
         pass()
     }
 
+    /** The last field holds these words alone, as after selecting all and typing; "" empties it. */
+    fun replace(words: String) {
+        val field = nodes().lastOrNull { it.config.getOrNull(SemanticsActions.SetText) != null } ?: throw AssertionError("no field")
+        assertTrue(field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(words)))
+        pass()
+    }
+
     /** All that can be pressed has a name. */
     fun nameless() =
         root()!!.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true).filter { node ->

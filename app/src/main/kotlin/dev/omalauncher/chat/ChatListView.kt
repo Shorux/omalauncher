@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Fork: how the list of chats is laid out, as the user chose it, kept across launches: by time, as it was, or by projects
@@ -32,6 +33,20 @@ class ChatListView(
     /** As the user put them; empty until one was moved. */
     var order by mutableStateOf(read(prefs.getString(PROJECT_ORDER, null)))
         private set
+
+    /** Folders by the names the user gave them, a computer's too; the rest by their path. */
+    var names by mutableStateOf(readNames(prefs.getString(NAMES, null)))
+        private set
+
+    /** An empty name gives it its path's name back. */
+    fun rename(
+        folder: String,
+        name: String,
+    ) {
+        val kept = name.trim().take(NAME_MAX)
+        names = if (kept.isEmpty()) names - folder else names + (folder to kept)
+        prefs.edit { putString(NAMES, JSONObject(names).toString()) }
+    }
 
     /** Anything that leaves chats out of sight, which the list's button then shows. */
     val filters get() = unreadOnly || who != null
@@ -98,6 +113,8 @@ class ChatListView(
         const val WHO = "listWho"
         const val FOLDED = "listFolded"
         const val PROJECT_ORDER = "listProjectOrder"
+        const val NAMES = "listFolderNames"
+        const val NAME_MAX = 60
 
         /** In a project, as many chats are shown before «more». */
         const val SHOWN = 5
@@ -111,6 +128,8 @@ class ChatListView(
             if (order.isEmpty()) return latest
             return latest.filter { it !in order } + order.filter { it in projects }
         }
+
+        private fun readNames(json: String?): Map<String, String> = runCatching { JSONObject(json ?: return emptyMap()).let { o -> o.keys().asSequence().associateWith(o::getString) } }.getOrDefault(emptyMap())
 
         private fun read(json: String?): List<String> = runCatching { JSONArray(json ?: return emptyList()).let { a -> List(a.length(), a::getString) } }.getOrDefault(emptyList())
     }

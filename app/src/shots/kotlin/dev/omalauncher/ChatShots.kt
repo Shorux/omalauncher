@@ -649,6 +649,26 @@ open class ChatShots {
             assertTrue(view.folded.isEmpty())
             screen.back()
 
+            // A folder by a name of the user's: in its header, the chips of the list by time and of a new chat; empty, its path's again.
+            screen.hold("site, чатов")
+            screen.press("Переименовать")
+            screen.replace("Сайт клиента")
+            screen.press("Сохранить")
+            assertEquals("Сайт клиента", view.names[site])
+            assertTrue(screen.has("Сайт клиента, чатов: 7"))
+            screen.picture("279-folder-renamed")
+            view.byProjects(false)
+            screen.pass()
+            assertTrue(screen.has("Сайт клиента") && !screen.has("site"))
+            view.byProjects(true)
+            screen.pass()
+            screen.hold("Сайт клиента, чатов")
+            screen.press("Переименовать")
+            screen.replace("")
+            screen.press("Сохранить")
+            assertNull(view.names[site])
+            assertTrue(screen.has("site, чатов: 7"))
+
             // A chat's own: the command to go on with it, its folder.
             screen.hold("Учебные заметки")
             assertTrue(screen.has("Открыть папку"))

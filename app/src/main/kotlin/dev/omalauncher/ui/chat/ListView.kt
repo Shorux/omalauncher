@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -140,8 +141,10 @@ internal fun ProjectSheet(
     onTop: () -> Unit,
     onOrder: () -> Unit,
     onFoldAll: () -> Unit,
+    onRename: () -> Unit,
     onDismiss: () -> Unit,
 ) = Sheet(name, onDismiss) {
+    Action(stringResource(R.string.chat_rename), icon = ChatIcons.Edit, onClick = onRename)
     if (at > 0) Action(stringResource(R.string.chat_move_up), icon = ChatIcons.Up) { onMove(-1) }
     if (at < of - 1) Action(stringResource(R.string.chat_move_down), icon = ChatIcons.Down) { onMove(1) }
     if (at > 1) Action(stringResource(R.string.chat_move_top), icon = ChatIcons.Top, onClick = onTop)
@@ -243,6 +246,28 @@ internal fun OrderSheet(
     }
     if (byHand) Action(stringResource(R.string.chat_order_by_activity), icon = ChatIcons.Clock, onClick = onByActivity)
     Action(stringResource(if (allFolded) R.string.chat_unfold_all else R.string.chat_fold_all), icon = if (allFolded) ChatIcons.UnfoldAll else ChatIcons.FoldAll, onClick = onFoldAll)
+}
+
+/** A folder's name in the list, kept here alone: the folder itself stays as it is. */
+@Composable
+internal fun RenameFolder(
+    view: ChatListView,
+    folder: String,
+    /** By its path, as it's called without one. */
+    pathName: String,
+    onDismiss: () -> Unit,
+) = Sheet(stringResource(R.string.chat_folder_rename), onDismiss) {
+    val name = rememberTextFieldState(view.names[folder] ?: pathName)
+    Field(name, pathName, Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Container).padding(16.dp), lines = 1)
+    Meaning(stringResource(R.string.chat_folder_name_about, pathName))
+    Pills(Modifier.padding(top = 6.dp)) {
+        Pill(stringResource(R.string.chat_cancel), onClick = onDismiss)
+        Pill(stringResource(R.string.chat_save), filled = true) {
+            val words = name.text.toString().trim()
+            view.rename(folder, if (words == pathName) "" else words)
+            onDismiss()
+        }
+    }
 }
 
 private const val ROW = 56
