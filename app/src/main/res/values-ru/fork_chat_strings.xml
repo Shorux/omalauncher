@@ -775,7 +775,6 @@
     <string name="chat_no_folder">Без папки</string>
     <string name="chat_move_to">Перенести на «%1$s»</string>
     <string name="chat_move_here">Перенести на телефон</string>
-    <string name="chat_this_phone">телефон</string>
     <string name="chat_move_where">В какую папку</string>
     <string name="chat_moving">Переношу чат…</string>
     <string name="chat_moved">Чат перенесён: %1$s</string>
