@@ -42,9 +42,12 @@ object ChatChecklist {
         }
     }
 
-    /** The plan as these steps leave it; null if none of them is one. */
-    fun of(steps: Sequence<ChatStep>): List<Line>? {
-        var plan: MutableList<Line>? = null
+    /** The plan as these steps leave it, going on from [from]; null if there's none. */
+    fun of(
+        steps: Sequence<ChatStep>,
+        from: List<Line>? = null,
+    ): List<Line>? {
+        var plan: MutableList<Line>? = from?.toMutableList()
         for (step in steps) {
             if (step.act?.verb != Act.Verb.Plan || step.failed) continue
             val lines = step.detail.lines().filter { it.isNotBlank() }
