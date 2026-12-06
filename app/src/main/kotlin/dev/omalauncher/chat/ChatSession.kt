@@ -182,16 +182,16 @@ fun soon(
 
 enum class ChatDoing { Waiting, Thinking, Writing, Tool, Compacting }
 
+// Fork: matches ChatThread.CUT_NOTE, which hides it in the chat.
+internal const val CUT_WORDS = "(Your last turn was cut off part way: the launcher closed or your process ended. " +
+    "Before going on, check what really got done: files may be half written, and commands, builds or pushes may not have finished.)\n\n"
+
 /**
  * Fork: one chat with Claude Code, over stream-json both ways (`claude -p`, as ClaudeLink does for voice). Claude runs
  * only while there's something to do: the first message starts it, and it ends after [IDLE_MS] without work. Its
  * transcript is what stays, and the next message resumes it, also after Android killed it.
  */
 @MainThread
-// Fork: matches ChatThread.CUT_NOTE, which hides it in the chat.
-internal const val CUT_WORDS = "(Your last turn was cut off part way: the launcher closed or your process ended. " +
-    "Before going on, check what really got done: files may be half written, and commands, builds or pushes may not have finished.)\n\n"
-
 class ChatSession(
     private val context: Context,
     private val proot: Proot,
