@@ -1147,6 +1147,8 @@ class ChatStore(
             open -= there
         }
         if (there == null) restoreDraft(session)
+        // Fork: opened after the launcher went away from it at work, Claude is told so with the next words.
+        if (chat.id in cut) session.cutOff = true
         cut -= chat.id
         session.find = find?.let { ChatFind(it) }
         session.load(chat.file)
@@ -1263,6 +1265,8 @@ class ChatStore(
         session.load(chat.file)
         open += session
         val behind = lost.remove(chat.id).orEmpty()
+        // Fork: the words it hadn't heard go first, and say it was cut off.
+        if (first != null) session.cutOff = true
         // With nothing begun there's nothing to go on with.
         session.sendWords(first ?: goOnWords(context, R.string.chat_updated_message, behind))
         unread.forEach { session.sendWords(it) }

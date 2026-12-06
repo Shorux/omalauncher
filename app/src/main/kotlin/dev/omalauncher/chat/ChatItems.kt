@@ -174,7 +174,7 @@ class ChatThread(
         val parts = text.split(FILES_MARK, limit = 2)
         val files = parts.getOrNull(1)?.lines()?.filter { it.startsWith("/") }.orEmpty() + VOICE_PICTURE.findAll(parts[0]).map { it.groupValues[1] }
         dropWoke()
-        val (quote, words) = ChatQuote.split(parts[0].replace(VOICE_NOTE, "").replace(VOICE_PICTURE, "").trim())
+        val (quote, words) = ChatQuote.split(parts[0].replace(VOICE_NOTE, "").replace(CUT_NOTE, "").replace(VOICE_PICTURE, "").trim())
         items += ChatItem.User(key(), if (words.isEmpty() && files.isEmpty() && quote == null) parts[0].trim() else words, files, now(), uuid, lastAssistant, quote)
     }
 
@@ -462,6 +462,8 @@ class ChatThread(
         private const val PAGE_BYTES = 24L * 1024 * 1024
 
         /** The voice screen's words to Claude, before the user's. */
+        // Fork: the note that Claude's last turn was cut off (ChatSession.CUT_WORDS), for Claude only.
+        internal val CUT_NOTE = Regex("^\\(Your last turn was cut off part way.*?\\)\\s+", RegexOption.DOT_MATCHES_ALL)
         private val VOICE_NOTE = Regex("^\\((The user switched to|You are talking with) .*?\\)\\s+", RegexOption.DOT_MATCHES_ALL)
 
         private val VOICE_PICTURE = Regex("\\[The user attached a picture: (\\S+) — look at it\\.\\]")
@@ -470,7 +472,7 @@ class ChatThread(
 
         /** What the user said, without the voice screen's notes to Claude; empty when there's only part of one. */
         fun ownWords(prompt: String) =
-            ChatQuote.split(prompt.substringBefore(FILES_MARK.trim()).replace(VOICE_NOTE, "").replace(VOICE_PICTURE, "").trim()).second.takeUnless { it.startsWith("(The user switched to") || it.startsWith("[The user attac") }.orEmpty()
+            ChatQuote.split(prompt.substringBefore(FILES_MARK.trim()).replace(VOICE_NOTE, "").replace(CUT_NOTE, "").replace(VOICE_PICTURE, "").trim()).second.takeUnless { it.startsWith("(The user switched to") || it.startsWith("[The user attac") }.orEmpty()
 
         fun resultText(content: Any?): String =
             when (content) {

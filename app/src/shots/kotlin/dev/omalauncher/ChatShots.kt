@@ -1043,6 +1043,9 @@ open class ChatShots {
         store.shown = true
         gone.openSaved(gone.saved.first { it.id == id(3) })
         val three = gone.current!!
+        // Fork: Claude hears it was cut off with the next words, which the chat shows without that.
+        assertTrue(three.cutOff)
+        assertEquals("Привет", (ChatSession.CUT_WORDS + "Привет").replace(ChatThread.CUT_NOTE, ""))
         settle { three.items.lastOrNull() is ChatItem.Note }
         assertTrue((three.items.last() as ChatItem.Note).let { it.canContinue && "Жду сборку" in it.text })
         shot("93-behind-lost") { App() }

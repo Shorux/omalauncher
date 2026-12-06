@@ -51,6 +51,10 @@ data class ChatQuestion(
     val advised: Set<String> = emptySet(),
 ) {
     internal companion object {
+        // Fork: matches ChatThread.CUT_NOTE, which hides it in the chat.
+        const val CUT_WORDS = "(Your last turn was cut off part way: the launcher closed or your process ended. " +
+            "Before going on, check what really got done: files may be half written, and commands, builds or pushes may not have finished.)\n\n"
+
         /** Claude Code has it written after an option's name, in English whatever the chat's language. */
         private val ADVISED = Regex("\\s*\\((recommended|рекомендуется|рекомендую|советую)\\)\\s*$", RegexOption.IGNORE_CASE)
 
@@ -960,6 +964,9 @@ class ChatSession(
         }
     }
 
+    /** Fork: its last turn was cut off with the launcher or Claude's end, and Claude hasn't been told yet. */
+    internal var cutOff = false
+
     fun goOn() {
         if (canHold && (id != null || held.isNotEmpty() || returned != null) && store.net.none()) return goOnLater()
         if (held.isNotEmpty()) return sayHeld()
@@ -1030,7 +1037,9 @@ class ChatSession(
         if (asks.isEmpty()) id?.let(store::past)
         netTries = -1
         behindLost = ""
-        val message = ChatQueued(UUID.randomUUID().toString(), text)
+        // Fork: Claude isn't told by itself that its last turn was cut off; the first words after say so, unseen.
+        val message = ChatQueued(UUID.randomUUID().toString(), if (cutOff && !text.startsWith(words(R.string.chat_updated_message))) CUT_WORDS + text else text)
+        cutOff = false
         if (busy) {
             queued += message
             store.keepUnread(this)
@@ -2047,6 +2056,7 @@ class ChatSession(
         val killed = code == KILLED || code == 143 || why.isEmpty()
         settle(goesOn, if (killed) "" else why.takeLast(300))
         if (!cut) return
+        cutOff = true
         val crowded = killed && crowded(context)
         val text = if (goesOn) words(R.string.chat_killed_goes_on) else (if (killed) words(R.string.chat_killed) else deviceWords(why) ?: inWords(why.takeLast(500))) + if (lost) "\n\n" + words(R.string.chat_unheard) else ""
         talk.note(if (crowded) text + "\n\n" + words(R.string.chat_killed_crowded) else text, error = true, canContinue = !goesOn, crowded = crowded)
@@ -2086,6 +2096,7 @@ class ChatSession(
     private var burying = 0
 
     private companion object {
+
         /** What runs for longer than that in the background isn't waited for. */
         const val SOON_MS = 60 * 60_000L
 
