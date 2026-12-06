@@ -151,7 +151,7 @@ internal fun Conversation(
                             val offline = store.net.absent && !session.busyElsewhere
                             val full = if (session.context100 >= 0) " · " + stringResource(R.string.chat_context_short, session.context100) else ""
                             BasicText(
-                                if (session.busyElsewhere) stringResource(R.string.chat_elsewhere) else if (offline) stringResource(R.string.chat_net_none) else (store.devices.of(session.cwd)?.let { d -> d.name + " · " + session.cwd.replaceFirst(d.home, "~") } ?: folderName(session.cwd)) + full,
+                                if (session.runningOn != null) stringResource(R.string.chat_there_working, session.runningOn!!) else if (session.busyElsewhere) stringResource(R.string.chat_elsewhere) else if (offline) stringResource(R.string.chat_net_none) else (store.devices.of(session.cwd)?.let { d -> d.name + " · " + session.cwd.replaceFirst(d.home, "~") } ?: folderName(session.cwd)) + full,
                                 style = Sans.copy(fontSize = 13.sp, lineHeight = 17.sp, color = if (session.busyElsewhere) Tone.working else if (offline) Tone.waiting else Faint),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
