@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Renders every widget and app in the widget store in every bundled Omarchy theme, for the
-# store's per-theme previews: widgets/<author>/<name>/previews/<theme>.webp (apps/... for an
-# app, whose picture is its view at the phone's size, faces/... for a face, the whole page), plus preview.png in the default theme
-# for launchers that don't know about themes.
+# Renders every widget, face, app and panel in the widget store in every bundled Omarchy theme, for the
+# store's per-theme previews: widgets/<author>/<name>/previews/<theme>.webp (apps/... for an app, whose picture is its view
+# at the phone's size, faces/... for a face, the whole page, panels/... for a panel, open over the theme's background),
+# plus preview.png in the default theme for launchers that don't know about themes.
 #
 # An app with a screens.txt beside it is drawn on several screens: one line per screen, the
 # states to set first (`view = "watch"; openId = ""`), each starting from the screen before;
@@ -19,7 +19,7 @@
 # store-previews-demo.sh. The launcher renders each tile off screen
 # (WidgetEngine.previewThemes) and takes every theme's colors while it does.
 #
-#   scripts/store-previews.sh [store repo, default ../omarchy-widgets] [widget, face or app name, or author/name...]
+#   scripts/store-previews.sh [store repo, default ../omarchy-widgets] [widget, face, app or panel name, or author/name...]
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -42,21 +42,21 @@ put() {
   adb shell "cp /data/local/tmp/store-preview.owl $APP/.$2 && chown $owner $APP/.$2 && chmod 600 $APP/.$2 && chcon $label $APP/.$2 && mv $APP/.$2 $APP/$2"
 }
 
-# Waits for .preview/themes/<file>.done, but gives up at once when the launcher has said it won't draw it: no Linux
-# for an entry that runs commands, or no instance. Prints the launcher's reason then.
-wait_themes() {
+TIMED_OUT=1
+LAUNCHER_SKIPPED=2
+
+wait_themes_or_skip() {
   local secs=$1 file=$2 hash=$3 why
-  # 1: timed out, 2: the launcher said why it won't draw it (printed here)
   for _ in $(seq "$secs"); do
     adb shell "test -f $APP/.preview/themes/$file.done" >/dev/null 2>&1 && return 0
     why=$(adb shell "grep -oE 'preview-skipped $hash (it needs Linux.*|it isn.t running)' $APP/.check/$file.txt" 2>/dev/null | head -1 | cut -d' ' -f3-)
     if [ -n "$why" ]; then
       echo "  skipped: $why" >&2
-      return 2
+      return $LAUNCHER_SKIPPED
     fi
     sleep 1
   done
-  return 1
+  return $TIMED_OUT
 }
 
 wait_for() {
@@ -109,7 +109,6 @@ webp() {
   echo "  $(basename "$out") is over 100 KB even at quality 40" >&2
 }
 
-# Linux installed in the launcher? Without it the demo can't run, and entries that run commands aren't drawn.
 LINUX=0
 adb shell "test -d /data/data/dev.omalauncher/files/arch/usr/bin" && LINUX=1
 [ "$LINUX" = 1 ] || echo "no Linux on this device: entries that run commands are skipped (draw a demo copy of them)" >&2
@@ -243,9 +242,9 @@ draw_page() {
   fi
   adb push "$WORK/empty.txt" /data/local/tmp/store-preview-screens.txt >/dev/null
   adb shell "cp /data/local/tmp/store-preview-screens.txt $APP/.check/$pname.themes"
-  rc=0; wait_themes 120 "$pname" "$hash" || rc=$?
+  rc=0; wait_themes_or_skip 120 "$pname" "$hash" || rc=$?
   if [ "$rc" != 0 ]; then
-    [ "$rc" = 2 ] || echo "  page $n: no previews in time; skipped" >&2
+    [ "$rc" = "$LAUNCHER_SKIPPED" ] || echo "  page $n: no previews in time; skipped" >&2
     adb shell "rm -f $APP/$pname"
     return 1
   fi
@@ -264,12 +263,12 @@ dirs=()
 if [ $# -gt 0 ]; then
   for n in "$@"; do
     case $n in
-      */*) dirs+=("$(dirname "$(ls "$STORE"/widgets/"$n"/widget.owl "$STORE"/faces/"$n"/face.owl "$STORE"/apps/"$n"/app.owl 2>/dev/null | head -1)")") ;;
-      *) dirs+=("$(dirname "$(ls "$STORE"/widgets/*/"$n"/widget.owl "$STORE"/faces/*/"$n"/face.owl "$STORE"/apps/*/"$n"/app.owl 2>/dev/null | head -1)")") ;;
+      */*) dirs+=("$(dirname "$(ls "$STORE"/widgets/"$n"/widget.owl "$STORE"/faces/"$n"/face.owl "$STORE"/apps/"$n"/app.owl "$STORE"/panels/"$n"/panel.owl 2>/dev/null | head -1)")") ;;
+      *) dirs+=("$(dirname "$(ls "$STORE"/widgets/*/"$n"/widget.owl "$STORE"/faces/*/"$n"/face.owl "$STORE"/apps/*/"$n"/app.owl "$STORE"/panels/*/"$n"/panel.owl 2>/dev/null | head -1)")") ;;
     esac
   done
 else
-  for f in "$STORE"/widgets/*/*/widget.owl "$STORE"/faces/*/*/face.owl "$STORE"/apps/*/*/app.owl; do [ -f "$f" ] && dirs+=("$(dirname "$f")"); done
+  for f in "$STORE"/widgets/*/*/widget.owl "$STORE"/faces/*/*/face.owl "$STORE"/apps/*/*/app.owl "$STORE"/panels/*/*/panel.owl; do [ -f "$f" ] && dirs+=("$(dirname "$f")"); done
 fi
 
 for dir in "${dirs[@]}"; do
@@ -277,6 +276,7 @@ for dir in "${dirs[@]}"; do
   # A phone-sized app view or face goes in at half size, to stay under the store's 100 KB a theme.
   if [ -f "$dir/app.owl" ]; then owl=$dir/app.owl; resize=(-resize 540 0)
   elif [ -f "$dir/face.owl" ]; then owl=$dir/face.owl; resize=(-resize 540 0)
+  elif [ -f "$dir/panel.owl" ]; then owl=$dir/panel.owl; resize=(-resize 540 0)
   else owl=$dir/widget.owl; resize=(); fi
   hash=$(shasum -a 256 "$owl" | cut -d' ' -f1)
   echo "$(basename "$dir")"
@@ -293,9 +293,9 @@ for dir in "${dirs[@]}"; do
   # The launcher reads it once it's written and closed, then deletes it.
   adb shell "cp /data/local/tmp/store-preview-screens.txt $APP/.check/$name.themes"
   waits=$(awk '{ sub(/#.*/, "") } match($0, /wait *= *[0-9]+/) { w = substr($0, RSTART, RLENGTH); sub(/[^0-9]+/, "", w); s += w } END { print s + 0 }' "$WORK/screens.txt")
-  rc=0; wait_themes $((120 + 60 * screens + waits)) "$name" "$hash" || rc=$?
+  rc=0; wait_themes_or_skip $((120 + 60 * screens + waits)) "$name" "$hash" || rc=$?
   if [ "$rc" != 0 ]; then
-    [ "$rc" = 2 ] || echo "  no previews in time; skipped" >&2
+    [ "$rc" = "$LAUNCHER_SKIPPED" ] || echo "  no previews in time; skipped" >&2
     adb shell "rm -f $APP/$name"
     continue
   fi

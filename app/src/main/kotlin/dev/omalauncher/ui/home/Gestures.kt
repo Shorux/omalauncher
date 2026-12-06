@@ -45,6 +45,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
 import dev.omalauncher.ui.BelowAnchorEnd
+import dev.omalauncher.ui.BracketAction
 import dev.omalauncher.ui.ChoicePopup
 import dev.omalauncher.ui.Glyph
 import dev.omalauncher.ui.LauncherStyle
@@ -74,6 +75,12 @@ class Gestures(
         set(choice) = style.update { it.with(Style.DOUBLE_TAP, choice) }
 
     val canLock: Boolean get() = ScreenLock.declared(context)
+
+    fun forget(panel: String) {
+        if (swipeUp == panel) swipeUp = Style.SWIPE_UP.default
+        if (swipeDown == panel) swipeDown = Style.SWIPE_DOWN.default
+        if (doubleTap == panel) doubleTap = Style.DOUBLE_TAP.default
+    }
 
     init {
         // Launchers before style.toml kept swipe up in preferences; moved over once, and left there for a downgrade.
@@ -249,6 +256,7 @@ fun GesturesScreen(
     runtime: Runtime,
     onDismiss: () -> Unit,
     onAgent: (title: String, command: (bin: String) -> AgentCommand) -> Unit,
+    onStore: () -> Unit,
 ) {
     val gestures = runtime.gestures
     val panels = runtime.widgets.panels().map { it.file.name to if (it.program == null) stringResource(R.string.gestures_has_errors, it.name) else it.name }
@@ -264,6 +272,8 @@ fun GesturesScreen(
         GestureRow(stringResource(R.string.gestures_double_tap), listOf(nothing) + lock + panels, gestures.doubleTap) { gestures.doubleTap = it }
         if (gestures.doubleTap == Gestures.LOCK && gestures.canLock) ScreenLockRow(gestures.context)
         EditPanel(runtime, gestures.doubleTap, onAgent)
+        Spacer(Modifier.height(8.dp))
+        BracketAction(stringResource(R.string.gestures_store), Palette.accent, Modifier.padding(start = 6.dp), onStore)
         BasicText(
             stringResource(R.string.gestures_hint),
             Modifier.padding(top = 12.dp, start = 14.dp, end = 14.dp),
