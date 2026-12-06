@@ -581,6 +581,34 @@ open class ChatShots {
         assertTrue(dev.omalauncher.chat.ChatDevices.away("ssh: connect to host macbook-pro port 22: Operation timed out"))
         assertFalse(dev.omalauncher.chat.ChatDevices.away("API Error: 500"))
 
+        // Begun there by something else (its scheduler) and still at it: not cut off, followed, and not gone on with here meanwhile.
+        val busyId = id(9)
+        File(dir, "$busyId.jsonl").writeText(
+            Lines().apply { user("Разбери задачу из трекера", 1) }.lines.joinToString("\n", postfix = "\n")
+                .replace("\"SESSION\"", "\"$busyId\"").replace("\"/root/claude\"", "\"$there\"").replace("\"\\/root\\/claude\"", "\"$there\""),
+        )
+        val heard = System.currentTimeMillis() / 1000
+        store.devices.all = listOf(mac.copy(running = setOf(busyId), ok = heard))
+        store.refresh()
+        settle { store.saved.any { it.id == busyId } }
+        store.openSaved(store.saved.first { it.id == busyId })
+        settle { store.current?.id == busyId && store.current!!.items.isNotEmpty() }
+        val b = store.current!!
+        b.follow()
+        settle { b.runningOn == "Мак" }
+        assertTrue(b.busyElsewhere)
+        assertFalse(b.items.any { it is ChatItem.Note })
+        b.draft.edit { append("И ещё") }
+        assertFalse("a second Claude would split it", b.sends)
+        shot("275-device-running") { App() }
+        // Over there without an answer: cut off now, and said as of there, not of this phone.
+        store.devices.all = listOf(mac.copy(running = emptySet(), ok = heard))
+        b.follow()
+        settle { b.runningOn == null && b.items.any { it is ChatItem.Note } }
+        assertTrue(b.items.any { it is ChatItem.Note && it.text == context.getString(R.string.chat_cut_there, "Мак") && it.canContinue })
+        assertTrue(b.sends)
+        b.draft.edit { replace(0, length, "") }
+
         // One never reached yet has no home, and is still offered: choosing it reaches it (it once wasn't, and nothing could begin there).
         store.devices.all = listOf(mac.copy(home = "", folders = emptyList()))
         store.openNew()

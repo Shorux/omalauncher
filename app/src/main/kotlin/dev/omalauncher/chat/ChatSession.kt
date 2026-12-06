@@ -521,6 +521,19 @@ class ChatSession(
     var busyElsewhere by mutableStateOf(false)
         private set
 
+    /**
+     * Fork: the computer where Claude is at this chat now, begun there and not by this phone (a scheduler, its terminal): it's
+     * followed, and not gone on with here meanwhile, as a second Claude in one chat would split it.
+     */
+    var runningOn by mutableStateOf<String?>(null)
+        private set
+
+    /** Fork: its end looked cut off while it might have been running there; the next word from there tells. */
+    private var cutUnsure = false
+
+    /** Fork: when that computer was last asked of its chats for this one. */
+    private var askedThereAt = 0L
+
     /** What the user may want to say next, as Claude sees it; kept as long as nothing else is said. */
     var suggested by mutableStateOf<String?>(null)
         private set
@@ -548,7 +561,9 @@ class ChatSession(
         thread(name = "chat-load", isDaemon = true) {
             val page = runCatching { ChatTimes.of("open", about = { p: ChatPage -> "${(from.length() - p.start) shr 10} KB, ${p.items.size} items" }) { ChatThread.page(from, stopped, upTo = upTo) } }.onFailure { Log.w(TAG, "can't read the chat", it) }.getOrNull()
             val saved = page?.items.orEmpty().map { inWords(it) }
-            val windowed = id != null && store.heldElsewhere(id) != null
+            // A chat on another computer may be at work there, begun by something else; until it's said it isn't, it's not cut off.
+            val there = device
+            val windowed = id != null && (store.heldElsewhere(id) != null || there != null && (there.runs(id) || !there.heard))
             main.post {
                 loading = false
                 val first = readAt == 0L
@@ -579,7 +594,8 @@ class ChatSession(
                 explainLimit()
                 // It ends with a question or a step and nobody's at it: the launcher was updated, or Android took Claude.
                 val last = saved.lastOrNull()
-                if (!windowed && !busy && held.isEmpty() && (last is ChatItem.User || last is ChatItem.Tools)) talk.note(words(R.string.chat_cut), error = true, canContinue = true)
+                cutUnsure = windowed && there != null
+                if (!windowed) noteIfCut(last)
                 val lost = id?.let(store::lostIn)
                 if (lost != null) behindLost = lost
                 if (!windowed && !busy && held.isEmpty() && last is ChatItem.Reply && lost != null) talk.note(words(R.string.chat_behind_lost, lost), error = true, canContinue = true)
@@ -664,14 +680,37 @@ class ChatSession(
             return
         }
         if (f.lastModified() != readAt) load(f)
+        val there = device
+        // Asked when opened, and often while it runs there: what it says comes as it's said.
+        val now = System.currentTimeMillis()
+        if (there != null && now - askedThereAt > (if (runningOn != null) THERE_EVERY else THERE_IDLE)) {
+            askedThereAt = now
+            store.devices.sync(there, id)
+        }
         thread(name = "chat-held", isDaemon = true) {
             val other = store.heldElsewhere(id) == "busy"
-            main.post { busyElsewhere = other && process == null && !busy }
+            main.post {
+                if (process != null || busy) return@post
+                val on = there?.takeIf { it.runs(id) }?.name
+                runningOn = on
+                busyElsewhere = other || on != null
+                if (cutUnsure && there != null && there.heard && on == null && !loading) {
+                    cutUnsure = false
+                    noteIfCut(items.lastOrNull())
+                }
+            }
         }
     }
 
+    /** It ends with a question or a step and nobody's at it: the launcher was updated, or Android took Claude, or the link there broke. */
+    private fun noteIfCut(last: ChatItem?) {
+        if (busy || held.isNotEmpty() || !(last is ChatItem.User || last is ChatItem.Tools)) return
+        val there = device
+        talk.note(if (there != null) words(R.string.chat_cut_there, there.name) else words(R.string.chat_cut), error = true, canContinue = true)
+    }
+
     /** What the launcher attached says nothing of what's to be done with it: that's for the user to write. */
-    val sends get() = copying.isEmpty() && (draft.text.isNotBlank() || files.isNotEmpty() && (topic?.hint == null || id != null || items.isNotEmpty()))
+    val sends get() = runningOn == null && copying.isEmpty() && (draft.text.isNotBlank() || files.isNotEmpty() && (topic?.hint == null || id != null || items.isNotEmpty()))
 
     fun send() {
         val text = draft.text.toString().trim()
@@ -1009,6 +1048,7 @@ class ChatSession(
         returned = null
         busy = true
         busyElsewhere = false
+        runningOn = null
         suggest(null)
         said++
         store.working(this, true)
@@ -2052,6 +2092,10 @@ class ChatSession(
         const val IDLE_MS = 5 * 60_000L
         const val CONNECT_MS = 8_000
         const val WARM_EVERY = 20_000L
+
+        /** How often a chat open here asks the computer it's on of it: while Claude runs there, and while it doesn't. */
+        const val THERE_EVERY = 10_000L
+        const val THERE_IDLE = 60_000L
 
         /** By SIGKILL. */
         const val KILLED = 137

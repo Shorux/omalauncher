@@ -108,6 +108,14 @@ elif ask.get("find"):
 seen = set(x[2] for x in picked)
 picked += [x for x in extra if x[2] not in seen]
 print(json.dumps({"total": len(files)}), flush=True)
+# The chats Claude Code is at there now, whoever began it (the app, a scheduler, a script): such a chat here isn't cut off,
+# and isn't gone on with a second time.
+import subprocess
+try:
+    ps = subprocess.run(["ps", "-axo", "command"], capture_output=True).stdout.decode("utf-8", "replace")
+except OSError:
+    ps = ""
+print(json.dumps({"running": sorted(set(re.findall(r"--(?:session-id|resume)[ =]([0-9a-f-]{36})", ps)))}), flush=True)
 
 def bare(o):
     if isinstance(o, dict):
@@ -307,7 +315,7 @@ def known_devices():
         was = old.get(d["ssh"], {})
         out.append({"name": d["name"], "ssh": d["ssh"], "vpn": d.get("vpn", ""), "home": was.get("home", d.get("home", "")),
                     "folders": was.get("folders", []), "ok": was.get("ok", 0), "error": was.get("error", ""),
-                    "total": was.get("total", 0), "have": was.get("have", 0)})
+                    "total": was.get("total", 0), "have": was.get("have", 0), "running": was.get("running", [])})
     write("devices.json", {"devices": out})
     return out
 
@@ -357,12 +365,15 @@ def sync(device, chat="", more=False, find=""):
                            input=REMOTE.encode(), capture_output=True, timeout=WAIT * 4)
     except subprocess.TimeoutExpired:
         device["error"] = "timeout"
+        device["running"] = []
         return device
     except OSError as e:
         device["error"] = str(e)
+        device["running"] = []
         return device
     if p.returncode != 0:
         device["error"] = p.stderr.decode("utf-8", "replace").strip()[-300:] or "exit %d" % p.returncode
+        device["running"] = []
         return device
     for raw in p.stdout.decode("utf-8", "replace").splitlines():
         try:
@@ -387,6 +398,8 @@ def sync(device, chat="", more=False, find=""):
             origins = o["origins"]
         elif "total" in o:
             device["total"] = o["total"]
+        elif "running" in o:
+            device["running"] = o["running"]
         elif "found" in o:
             found = [r.rsplit("/", 1)[-1][:-len(".jsonl")] for r in o["found"] if r not in gone]
         elif "rel" in o:

@@ -113,6 +113,9 @@
     <string name="chat_cut_short">Прервался, можно продолжить</string>
     <string name="chat_login">Войти</string>
     <string name="chat_elsewhere">Работает в другом окне</string>
+    <string name="chat_there_working">Работает на «%s»</string>
+    <string name="chat_message_there">Напиши, когда там закончит</string>
+    <string name="chat_cut_there">Здесь работа на «%s» прервалась: связь оборвалась или Claude там закрыли. Чат сохранён.</string>
     <string name="chat_message_elsewhere">Отправка остановит другое окно</string>
     <string name="chat_loading_earlier">Загружаю, что было раньше…</string>
     <string name="chat_step_question">Спрашивает тебя</string>

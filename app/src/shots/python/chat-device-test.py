@@ -110,6 +110,17 @@ with open(chat, "a") as f:
 run("sync")
 assert not os.path.exists(mirror)
 
+# A chat Claude Code is at there, begun by whatever (a scheduler): the phone learns it runs, and so doesn't call it cut off.
+busy = "0b7c2a3e-1f2d-4c5b-9a8e-7d6c5b4a3f21"
+at = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "-p", "hi", "--session-id", busy])
+try:
+    assert busy in json.loads(run("sync"))["devices"][0]["running"]
+finally:
+    at.kill()
+    at.wait()
+assert busy not in json.loads(run("sync"))["devices"][0]["running"]
+assert busy not in json.loads(run("list"))["devices"][0]["running"]
+
 # One deleted there goes here too.
 gone_there = os.path.join(project, "c3.jsonl")
 with open(gone_there, "w") as f:

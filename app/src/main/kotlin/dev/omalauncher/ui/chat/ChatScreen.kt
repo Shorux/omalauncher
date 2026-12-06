@@ -770,6 +770,8 @@ private fun ChatRow(
                 session != null && session.asks.isNotEmpty() -> stringResource(R.string.chat_waits) to Tone.waiting
                 session != null && session.busy -> doing(session) to Tone.working
                 id in store.elsewhere -> stringResource(R.string.chat_elsewhere) to Tone.working
+                // Fork: at work on another computer, begun there.
+                id != null && session?.running != true && store.devices.all.any { it.runs(id) } -> stringResource(R.string.chat_there_working, store.devices.all.first { it.runs(id) }.name) to Tone.working
                 netWait != null -> stringResource(if (netWait.words.isEmpty()) R.string.chat_net_planned else R.string.chat_net_sends) to Palette.foreground
                 session != null && session.tasks.isNotEmpty() -> (if (session.tasks.size == 1) behindFor(session.tasks[0]) else stringResource(R.string.chat_background, session.tasks.size)) to Faint
                 draft.isNotEmpty() -> stringResource(R.string.chat_draft, draft) to Palette.accent

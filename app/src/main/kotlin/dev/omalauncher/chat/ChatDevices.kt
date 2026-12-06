@@ -36,7 +36,20 @@ data class ChatDevice(
     /** How many chats it has, and how many of them are here; the rest come when asked (more, find). */
     val total: Int = 0,
     val have: Int = 0,
-)
+    /** The chats Claude Code is at there, whoever began them, as of [ok] (seconds; 0: not reached yet). */
+    val running: Set<String> = emptySet(),
+    val ok: Long = 0,
+) {
+    /** It answered lately, so what it said of its chats still holds. */
+    val heard get() = System.currentTimeMillis() / 1000 - ok < HEARD_S
+
+    /** [id] runs there now, as far as is known. */
+    fun runs(id: String) = heard && id in running
+
+    private companion object {
+        const val HEARD_S = 180
+    }
+}
 
 /** Fork: the devices of chat-devices.toml, their chats mirrored here, and the VPN that reaches them. */
 @MainThread
@@ -243,7 +256,8 @@ class ChatDevices(
     private fun read(): List<ChatDevice> =
         runCatching {
             JSONObject(state.readText()).optJSONArray("devices")?.objects().orEmpty().map {
-                ChatDevice(it.optString("name"), it.optString("ssh"), it.optString("vpn"), it.optString("home"), it.optJSONArray("folders")?.let { a -> (0 until a.length()).map(a::optString) }.orEmpty(), it.optInt("total"), it.optInt("have"))
+                ChatDevice(it.optString("name"), it.optString("ssh"), it.optString("vpn"), it.optString("home"), it.optJSONArray("folders")?.let { a -> (0 until a.length()).map(a::optString) }.orEmpty(), it.optInt("total"), it.optInt("have"),
+                    it.optJSONArray("running")?.let { a -> (0 until a.length()).map(a::optString).toSet() }.orEmpty(), it.optLong("ok"))
             }
         }.getOrDefault(emptyList())
 
