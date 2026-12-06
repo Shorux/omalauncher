@@ -462,7 +462,7 @@ class ChatThread(
         private const val PAGE_BYTES = 24L * 1024 * 1024
 
         /** The voice screen's words to Claude, before the user's. */
-        // Fork: the note that Claude's last turn was cut off (ChatSession.CUT_WORDS), for Claude only.
+        // Fork: the note that Claude's last turn was cut off (CUT_WORDS in ChatSession.kt), for Claude only.
         internal val CUT_NOTE = Regex("^\\(Your last turn was cut off part way.*?\\)\\s+", RegexOption.DOT_MATCHES_ALL)
         private val VOICE_NOTE = Regex("^\\((The user switched to|You are talking with) .*?\\)\\s+", RegexOption.DOT_MATCHES_ALL)
 

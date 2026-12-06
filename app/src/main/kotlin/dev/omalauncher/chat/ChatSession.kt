@@ -51,10 +51,6 @@ data class ChatQuestion(
     val advised: Set<String> = emptySet(),
 ) {
     internal companion object {
-        // Fork: matches ChatThread.CUT_NOTE, which hides it in the chat.
-        const val CUT_WORDS = "(Your last turn was cut off part way: the launcher closed or your process ended. " +
-            "Before going on, check what really got done: files may be half written, and commands, builds or pushes may not have finished.)\n\n"
-
         /** Claude Code has it written after an option's name, in English whatever the chat's language. */
         private val ADVISED = Regex("\\s*\\((recommended|рекомендуется|рекомендую|советую)\\)\\s*$", RegexOption.IGNORE_CASE)
 
@@ -192,6 +188,10 @@ enum class ChatDoing { Waiting, Thinking, Writing, Tool, Compacting }
  * transcript is what stays, and the next message resumes it, also after Android killed it.
  */
 @MainThread
+// Fork: matches ChatThread.CUT_NOTE, which hides it in the chat.
+internal const val CUT_WORDS = "(Your last turn was cut off part way: the launcher closed or your process ended. " +
+    "Before going on, check what really got done: files may be half written, and commands, builds or pushes may not have finished.)\n\n"
+
 class ChatSession(
     private val context: Context,
     private val proot: Proot,
