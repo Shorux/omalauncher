@@ -91,6 +91,7 @@ import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.gestures.detectTapGestures
 import dev.omalauncher.system.hasPermission
 import dev.omalauncher.ui.ChoicePopup
+import dev.omalauncher.ui.ClearTextButton
 import dev.omalauncher.ui.EdgeGap
 import dev.omalauncher.ui.Glyph
 import dev.omalauncher.ui.HomeGap
@@ -340,6 +341,8 @@ internal fun PromptBar(
                 // drawer's own progress: the mic used to hop aside as the button came and went.
                 val gearRoom = with(LocalDensity.current) { PromptBarHeight.toPx() }
                 val besideGear = Modifier.graphicsLayer { translationX = gearRoom * (1f - state.drawer.value.coerceIn(0f, 1f)) }
+                // The author's clear button goes with the mic, which lies over the settings button's place on home.
+                if (text.isNotEmpty() && !listening) Box(besideGear) { ClearTextButton { state.query = "" } }
                 val enter = drawer()?.enterHint() ?: stringResource(R.string.prompt_enter_ask)
                 if (text.isNotBlank() && !listening && enter.isNotEmpty()) {
                     // Fork: in words it's under the bar; here they would leave half a line for what's written.

@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
+import dev.omalauncher.ui.LauncherStyle
 import dev.omalauncher.ui.iconMask
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -167,6 +168,8 @@ class AndroidAppCatalog(
     val icons = mutableStateMapOf<String, ImageBitmap>()
 
     val masks = mutableStateMapOf<String, ImageBitmap>()
+
+    val openAnimation = AppOpenAnimation()
 
     val labels by derivedStateOf { apps.associate { it.key to it.label } + shortcuts.associate { it.key to it.label } }
 
