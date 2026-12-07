@@ -50,6 +50,8 @@ class MainActivity : ComponentActivity() {
     // Remembers where home was touched, so an app opens out of the tapped icon (LaunchOrigin).
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         dev.omalauncher.apps.LaunchOrigin.record(window.decorView, ev)
+        // The author's own, which his drawer minds while an app opens over it.
+        runtime.androidApps.openAnimation.touched(window.decorView, ev)
         return super.dispatchTouchEvent(ev)
     }
 
@@ -165,11 +167,6 @@ class MainActivity : ComponentActivity() {
         state.editing = null
         handleDebugExec(intent)
         handleSharedWidget(intent)
-    }
-
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        runtime.androidApps.openAnimation.touched(window.decorView, event)
-        return super.dispatchTouchEvent(event)
     }
 
     // Lint flags super.dispatchKeyEvent: ComponentActivity marks its override @RestrictTo, but Activity's is public API.
