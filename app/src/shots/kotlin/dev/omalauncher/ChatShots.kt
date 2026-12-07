@@ -238,6 +238,7 @@ open class ChatShots {
             "steps" to ::steps,
             "workLines" to ::workLines,
             "checklist" to ::checklist,
+            "from" to ::from,
             "overTalk" to ::overTalk,
             "behindMenu" to ::behindMenu,
             "seenPictures" to ::seenPictures,
@@ -2949,6 +2950,19 @@ open class ChatShots {
     }
 
     /** Claude's plan over its work, as the Claude app draws it, kept as the app's later calls move it on. */
+    /** What a program said in the user's name ("[Мак] …") is shown as that program's, not as the user's. */
+    private fun from() {
+        assertEquals("Мак" to "✅ готово: сайт выложен", dev.omalauncher.chat.ChatFrom.of("[Мак] ✅ готово: сайт выложен"))
+        assertNull(dev.omalauncher.chat.ChatFrom.of("[x] купить хлеб"))
+        assertNull(dev.omalauncher.chat.ChatFrom.of("Почему [Мак] молчит?"))
+        val s = opened()
+        s.items += ChatItem.User(9001, "[Мак] ⚠️ не получилось: \"Медицинские ключи и «Butun vaqt» → «Rekord»\" [R-20261207-1342-med] (00:22)", emptyList(), at = now)
+        s.items += ChatItem.Reply(9002, "Это старая ошибка: выкладка упала ещё вчера, когда у Мака пропала сеть. Поставил задачу заново, итог пришлю.", at = now)
+        s.items += ChatItem.User(9003, "[Расписание] Вечерний разбор. Сначала mozg.sh pull и правила разбора, потом итоги дня: траты, еда, сон, тренировки, что сделано по целям и что перенести на завтра. Спроси только то, чего нет в заметках, и запиши ответы в дневную заметку.", emptyList(), at = now)
+        s.items += ChatItem.User(9004, "Ок, спасибо", emptyList(), at = now)
+        shot("276-from-program") { App() }
+    }
+
     private fun checklist() {
         val home = File(context.filesDir, "arch/root/claude")
         drawnPicture(File(home, "road1.png"), 540, 1200, 0xFF5B6B7A)

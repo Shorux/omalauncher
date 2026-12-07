@@ -112,6 +112,7 @@
     <string name="chat_cut">Work was cut off here: the launcher was updated, or Android closed Claude. The chat is saved.</string>
     <string name="chat_cut_short">Cut off, can go on</string>
     <string name="chat_login">Sign in</string>
+    <string name="chat_from_program">Not from you, from %s</string>
     <string name="chat_elsewhere">At work in another window</string>
     <string name="chat_there_working">At work on %s</string>
     <string name="chat_message_there">Write when it\'s done there</string>

@@ -117,6 +117,47 @@ internal fun UserBubble(
     }
 }
 
+/**
+ * Fork: what a program said in the user's name (ChatFrom): on the other side, as another's message is, in a plain bubble under
+ * the program's name, so it isn't read as the user's own words. Long ones are cut to a few lines.
+ */
+@Composable
+internal fun FromBubble(
+    item: ChatItem.User,
+    by: String,
+    text: String,
+    onHold: () -> Unit,
+) {
+    val about = stringResource(R.string.chat_from_program, by)
+    Column(Modifier.fillMaxWidth().padding(end = 40.dp), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(
+            Modifier.clip(RoundedCornerShape(24.dp, 24.dp, 24.dp, 8.dp)).background(Container).glow(item.key, inside = true)
+                .combinedClickable(interactionSource = null, indication = null, onLongClick = onHold) {}
+                .padding(horizontal = 16.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            BasicText(by, Modifier.semantics { contentDescription = about }, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = Faint))
+            if (text.isNotEmpty()) {
+                val long = text.length > 280 || text.count { it == '\n' } > 5
+                var whole by remember { mutableStateOf(!long) }
+                val tap = rememberTap()
+                val here = LocalFinding.current?.at?.key == item.key
+                LaunchedEffect(here) { if (here) whole = true }
+                FoundBlock(item.key, 0) { BasicText(withFound(text), style = Sans, maxLines = if (whole) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis) }
+                if (long) {
+                    Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable { tap(); whole = !whole }.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+                        BasicText(stringResource(if (whole) R.string.chat_less else R.string.chat_whole), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Palette.accent))
+                    }
+                }
+            }
+            val pictures = item.files.filter(::isImage)
+            if (pictures.isNotEmpty()) OwnPictures(pictures)
+            for (file in item.files.filterNot(::isImage)) FileCard(file)
+        }
+        if (item.at > 0) BasicText(clock(item.at), Modifier.padding(start = 6.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint))
+    }
+}
+
 /** With the day, unless it's today. */
 @Composable
 internal fun clock(at: Long): String {

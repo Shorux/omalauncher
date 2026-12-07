@@ -86,6 +86,7 @@ import dev.omalauncher.chat.shownIn
 import dev.omalauncher.chat.createdFor
 import dev.omalauncher.chat.ChatDoing
 import dev.omalauncher.chat.ChatFind
+import dev.omalauncher.chat.ChatFrom
 import dev.omalauncher.chat.ChatItem
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
@@ -492,7 +493,11 @@ private fun Transcript(
                     return@Placed
                 }
                 when (val item = (row as TurnRow.One).item) {
-                    is ChatItem.User -> Pulled({ quoteOf(item)?.let(session::reply) }) { UserBubble(item, session.who, { session.find = ChatFind(it.mark, it, item.key) }) { onHold(item) } }
+                    is ChatItem.User ->
+                        Pulled({ quoteOf(item)?.let(session::reply) }) {
+                            val from = ChatFrom.of(item.text)
+                            if (from != null && item.quote == null) FromBubble(item, from.first, from.second) { onHold(item) } else UserBubble(item, session.who, { session.find = ChatFind(it.mark, it, item.key) }) { onHold(item) }
+                        }
                     is ChatItem.Reply -> {
                         val made = made(store, session, row)
                         if (shownWords(item).isNotEmpty()) Pulled({ quoteOf(item)?.let(session::reply) }) { Reply(item, row.answer, live = i == 0 && session.busy, made, row.given + createdFor(made).filter { it !in row.seen } + fresh(store, session, item, live = i == 0 && session.busy), { onChanges(row.asked) }, session::reply, toStart.takeIf { i == 0 && tall > END_PX }) { onMore(item) } }
