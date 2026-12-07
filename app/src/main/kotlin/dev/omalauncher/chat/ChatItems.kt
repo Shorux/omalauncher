@@ -929,3 +929,21 @@ private fun marked(
     mark: String,
     text: String,
 ) = text.lines().joinToString("\n") { mark + it }
+
+/**
+ * Fork: a message a program said in the user's name ("omalauncher-chat ID say" from a script, the server's mail, a schedule's
+ * reminder), marked as such by its first words: "[Мак] ✅ готово: …". It's shown as from that program, not as the user's.
+ * Two letters at least, so a ticked "[x] " of the user's own isn't taken for one.
+ */
+internal object ChatFrom {
+    private val MARK = Regex("^\\[(\\p{L}[^\\[\\]\\n]{1,39})] ")
+
+    /** Who said it, and what. */
+    fun of(text: String): Pair<String, String>? = MARK.find(text)?.let { it.groupValues[1].trim() to text.substring(it.range.last + 1).trimStart() }
+
+    // With the time it was said, as older ones of the mozg postman have it.
+    private val REF = Regex("\\s*\\[[^\\]\\s]{2,80}](\\s*\\(\\d{1,2}:\\d{2}\\))?\\s*$")
+
+    /** Where a reference for Claude at its end begins ("… [R-20261207-1342]"): the user needn't read it. -1 when there's none. */
+    fun refAt(text: String) = REF.find(text)?.range?.first ?: -1
+}

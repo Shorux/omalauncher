@@ -112,6 +112,7 @@
     <string name="chat_cut">Здесь работа прервалась: лаунчер обновился или Android закрыл Claude. Чат сохранён.</string>
     <string name="chat_cut_short">Прервался, можно продолжить</string>
     <string name="chat_login">Войти</string>
+    <string name="chat_from_program">Не от тебя, от «%s»</string>
     <string name="chat_elsewhere">Работает в другом окне</string>
     <string name="chat_there_working">Работает на «%s»</string>
     <string name="chat_message_there">Напиши, когда там закончит</string>
