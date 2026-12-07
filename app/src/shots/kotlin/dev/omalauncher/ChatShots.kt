@@ -111,6 +111,7 @@ import dev.omalauncher.ui.chat.ChatScreen
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -239,6 +240,7 @@ open class ChatShots {
             "workLines" to ::workLines,
             "checklist" to ::checklist,
             "from" to ::from,
+            "autoUpdate" to ::autoUpdate,
             "overTalk" to ::overTalk,
             "behindMenu" to ::behindMenu,
             "seenPictures" to ::seenPictures,
@@ -2953,6 +2955,50 @@ open class ChatShots {
     }
 
     /** Claude's plan over its work, as the Claude app draws it, kept as the app's later calls move it on. */
+    /** The launcher updates itself only when the phone is free: put away a while, online, charged enough, no call, Claude done. */
+    private fun autoUpdate() {
+        var claude = false
+        val updates = dev.omalauncher.LauncherUpdates(context) { claude }
+        assertTrue("on unless the user turns it off", updates.auto)
+        val power = shadowOf(context.getSystemService(android.os.PowerManager::class.java))
+        power.setIsInteractive(true)
+        assertEquals("in use", updates.busyWith())
+        power.setIsInteractive(false)
+        updates.offSince = System.currentTimeMillis()
+        assertEquals("just put away", updates.busyWith())
+        updates.offSince = System.currentTimeMillis() - 4 * 60_000L
+        val net = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val offline = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+        shadowOf(offline).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(net).setNetworkCapabilities(net.activeNetwork, offline)
+        assertEquals("offline", updates.busyWith())
+        // Mobile data is as good as Wi-Fi.
+        val online = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+        shadowOf(online).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(online).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        shadowOf(online).addTransportType(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+        shadowOf(net).setNetworkCapabilities(net.activeNetwork, online)
+        val battery = shadowOf(context.getSystemService(android.os.BatteryManager::class.java))
+        battery.setIsCharging(false)
+        battery.setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 12)
+        assertEquals("battery", updates.busyWith())
+        battery.setIsCharging(true)
+        assertNotEquals("battery", updates.busyWith())
+        battery.setIsCharging(false)
+        battery.setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 80)
+        val audio = context.getSystemService(android.media.AudioManager::class.java)
+        audio.mode = android.media.AudioManager.MODE_IN_CALL
+        assertEquals("call", updates.busyWith())
+        audio.mode = android.media.AudioManager.MODE_NORMAL
+        claude = true
+        assertEquals("working", updates.busyWith())
+        claude = false
+        assertNull(updates.busyWith())
+        updates.auto(false)
+        assertFalse(dev.omalauncher.LauncherUpdates(context) { false }.auto)
+        updates.auto(true)
+    }
+
     /** What a program said in the user's name ("[Мак] …") is shown as that program's, not as the user's. */
     private fun from() {
         assertEquals("Мак" to "✅ готово: сайт выложен", dev.omalauncher.chat.ChatFrom.of("[Мак] ✅ готово: сайт выложен"))

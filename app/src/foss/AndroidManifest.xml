@@ -29,6 +29,14 @@
         <receiver
             android:name=".UpdateNoticeReceiver"
             android:exported="false" />
+        <!-- Fork: brings the launcher back at once after it updated itself: Linux, its programs and the chats that were cut. -->
+        <receiver
+            android:name=".UpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <!-- Fork: wakes the launcher for a scheduled chat. -->
         <receiver
             android:name=".chat.ChatSchedule$Receiver"

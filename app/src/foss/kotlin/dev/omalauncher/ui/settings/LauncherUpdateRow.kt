@@ -25,6 +25,7 @@ import dev.omalauncher.BuildConfig
 import dev.omalauncher.LauncherUpdates
 import dev.omalauncher.R
 import dev.omalauncher.UpdateStep
+import dev.omalauncher.ui.BracketAction
 import dev.omalauncher.ui.Mono
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.ui.TextSize
@@ -78,9 +79,14 @@ internal fun LauncherUpdateRow(updates: LauncherUpdates) {
             UpdateStep.Waiting -> Pill(stringResource(R.string.fork_update_now), filled = false, onClick = updates::now)
             UpdateStep.Installing -> {}
             is UpdateStep.Confirm -> Pill(stringResource(R.string.fork_update_open), onClick = updates::confirm)
-            is UpdateStep.Failed -> Pill(stringResource(R.string.settings_retry), onClick = updates::update)
-            null -> if (updates.available) Pill(stringResource(R.string.settings_update), onClick = updates::update)
+            is UpdateStep.Failed -> Pill(stringResource(R.string.settings_retry), onClick = { updates.update() })
+            null -> if (updates.available) Pill(stringResource(R.string.settings_update), onClick = { updates.update() })
         }
+    }
+    // Fork: whether it updates itself when the phone is free (LauncherUpdates.auto).
+    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        BasicText(stringResource(if (updates.auto) R.string.fork_update_auto_on else R.string.fork_update_auto_off), Modifier.weight(1f), style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small))
+        BracketAction(stringResource(if (updates.auto) R.string.linux_gpu_turn_off else R.string.linux_gpu_turn_on), if (updates.auto) Palette.muted else Palette.accent) { updates.auto(!updates.auto) }
     }
 }
 

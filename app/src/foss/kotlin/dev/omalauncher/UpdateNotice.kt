@@ -43,6 +43,10 @@ class UpdateNotice(
         post(context.getString(R.string.fork_update_out, version), context.getString(R.string.fork_update_current, BuildConfig.VERSION_NAME), R.string.settings_update to send(UPDATE), alert = true)
     }
 
+    /** Fork: it updated itself while the phone lay free: told without a sound, apart from the update's own notification. */
+    fun updated(version: String) =
+        post(context.getString(R.string.fork_update_done, version), context.getString(R.string.fork_update_done_how), null, quiet = true, id = DONE_ID)
+
     fun follow(
         step: UpdateStep?,
         version: String,
@@ -78,6 +82,8 @@ class UpdateNotice(
         action: Pair<Int, PendingIntent>?,
         progress: Int? = null,
         alert: Boolean = false,
+        quiet: Boolean = false,
+        id: Int = ID,
     ) {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.fork_update_channel), NotificationManager.IMPORTANCE_DEFAULT))
         val n =
@@ -90,13 +96,15 @@ class UpdateNotice(
                 .setContentIntent(settings())
                 .setOnlyAlertOnce(!alert)
                 .setOngoing(progress != null)
+                .setSilent(quiet)
+                .setAutoCancel(quiet)
         if (progress != null) n.setProgress(100, progress.coerceAtLeast(0), progress < 0)
         if (action != null) {
             val button = Notification.Action.Builder(null, context.getString(action.first), action.second)
             if (Build.VERSION.SDK_INT >= 31) button.setAuthenticationRequired(true)
             n.addAction(button.build())
         }
-        nm.notify(CHANNEL, ID, n.build())
+        nm.notify(CHANNEL, id, n.build())
     }
 
     private fun settings(): PendingIntent {
@@ -114,6 +122,7 @@ class UpdateNotice(
 
         private const val CHANNEL = "launcher-updates"
         private const val ID = 1
+        private const val DONE_ID = 2
         private const val TOLD = "update_told"
     }
 }
@@ -130,5 +139,22 @@ class UpdateNoticeReceiver : BroadcastReceiver() {
             UpdateNotice.CANCEL -> updates.cancel()
             UpdateNotice.NOW -> updates.now()
         }
+    }
+}
+
+/**
+ * Fork: Android ends the launcher to update it, and nothing would start it again until the screen is used: Linux, the programs
+ * it keeps and the chats the update cut come back now, as a scheduled chat brings them.
+ */
+class UpdatedReceiver : BroadcastReceiver() {
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        val runtime = (context.applicationContext as? App)?.runtime ?: return
+        if (runtime.linuxStopped) return
+        context.getSystemService(android.os.PowerManager::class.java).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "omalauncher:updated").acquire(90_000L)
+        runtime.start()
     }
 }

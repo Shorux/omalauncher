@@ -3,6 +3,10 @@ package dev.omalauncher
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
@@ -12,6 +16,8 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import dev.omalauncher.storage.LauncherData
 import dev.omalauncher.net.httpGet
 import dev.omalauncher.net.openHttp
 import dev.omalauncher.system.installerOf
@@ -71,6 +77,22 @@ class LauncherUpdates(
     private val notice = UpdateNotice(context)
     private var watching = false
 
+    // Fork: it updates itself when the phone is free (FORK.md «Автообновление»): the screen off a while, Claude not at work,
+    // a connection of any kind, the battery not low, no call. It downloads meanwhile, without a word.
+    private val prefs = LauncherData.prefs(context)
+
+    /** The user's: on by default. */
+    var auto by mutableStateOf(prefs.getBoolean(AUTO, true))
+        private set
+
+    fun auto(on: Boolean) {
+        auto = on
+        prefs.edit { putBoolean(AUTO, on) }
+    }
+
+    /** When the screen went off; 0 while it's on. */
+    internal var offSince = 0L
+
     private val shownStep = mutableStateOf<UpdateStep?>(null)
     var step: UpdateStep?
         get() = shownStep.value
@@ -103,7 +125,21 @@ class LauncherUpdates(
         if (!installs || watching) return
         watching = true
         if (job?.isActive != true) notice.restarted()
+        // Updated by itself: said once, quietly, in a notification of its own.
+        prefs.getString(AUTO_INSTALLING, null)?.let { was ->
+            prefs.edit { remove(AUTO_INSTALLING) }
+            if (was == BuildConfig.VERSION_NAME) notice.updated(was)
+        }
+        if (!context.getSystemService(PowerManager::class.java).isInteractive) offSince = System.currentTimeMillis()
+        context.registerNotExported(IntentFilter(Intent.ACTION_SCREEN_OFF)) {
+            offSince = System.currentTimeMillis()
+            scope.launch {
+                delay(FREE_AFTER_MS + 5_000L)
+                tryAuto()
+            }
+        }
         context.registerNotExported(IntentFilter(Intent.ACTION_SCREEN_ON)) {
+            offSince = 0L
             scope.launch {
                 // The network comes back a moment after the screen.
                 delay(SCREEN_ON_WAIT_MS)
@@ -114,6 +150,7 @@ class LauncherUpdates(
             delay(FIRST_WATCH_MS)
             while (true) {
                 checkQuietly()
+                tryAuto()
                 delay(WATCH_EVERY)
             }
         }
@@ -122,9 +159,44 @@ class LauncherUpdates(
     private fun checkQuietly() {
         val power = context.getSystemService(PowerManager::class.java)
         if (!power.isInteractive || power.isPowerSaveMode) return
+        // Fork: updating itself, it doesn't call the user for a new build: it gets it ready.
+        if (auto && installs && install.allowed()) return tryAuto()
         // A little less than the loop's pause, or every other round would come too early.
         if (System.currentTimeMillis() - checkedAt < WATCH_EVERY - 60_000L) return
         lookNow()
+    }
+
+    /**
+     * Why the phone isn't free for the update to end the launcher and Linux now, or null when it is. In the user's eyes it
+     * mustn't happen: the screen is off for a while, and no call, Claude or download of the user's is cut off by it.
+     */
+    internal fun busyWith(): String? {
+        val power = context.getSystemService(PowerManager::class.java)
+        val now = System.currentTimeMillis()
+        if (power.isInteractive || offSince == 0L) return "in use"
+        if (now - offSince < FREE_AFTER_MS) return "just put away"
+        val net = context.getSystemService(ConnectivityManager::class.java)
+        val caps = net.activeNetwork?.let(net::getNetworkCapabilities)
+        if (caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return "offline"
+        val battery = context.getSystemService(BatteryManager::class.java)
+        if (!battery.isCharging && (power.isPowerSaveMode || battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) in 0 until LOW_BATTERY)) return "battery"
+        val mode = context.getSystemService(AudioManager::class.java).mode
+        if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION || mode == AudioManager.MODE_RINGTONE) return "call"
+        if (working()) return "working"
+        return null
+    }
+
+    /** A newer build, found now or before, is downloaded now and installed once the phone is free. */
+    private fun tryAuto() {
+        if (!auto || !installs || job?.isActive == true || step != null || checking || !install.allowed()) return
+        val net = context.getSystemService(ConnectivityManager::class.java)
+        if (net.activeNetwork == null) return
+        val gaveUp = { v: String? -> v != null && prefs.getInt(AUTO_TRIES + v, 0) >= AUTO_MAX_TRIES }
+        if (apk != null && !gaveUp(version)) return update(auto = true)
+        if (System.currentTimeMillis() - checkedAt < CHECK_EVERY) return
+        look(force = true) {
+            if (apk != null && !gaveUp(version) && job?.isActive != true && step == null) update(auto = true)
+        }
     }
 
     /** One that's just out is told of at once (`omalauncher update`). */
@@ -220,8 +292,11 @@ class LauncherUpdates(
         if (!context.openUrl(page)) Log.w(TAG, "no app opens $page")
     }
 
-    /** Downloads and installs the newer version; a release without an APK opens in the browser. */
-    fun update() {
+    /**
+     * Downloads and installs the newer version; a release without an APK opens in the browser. [auto]: of itself, without a
+     * word, installed only once the phone is free; what goes wrong is tried again later, a few times, then offered as before.
+     */
+    fun update(auto: Boolean = false) {
         if (job?.isActive == true) return
         val apk = apk ?: return openPage()
         if (!install.allowed()) {
@@ -237,17 +312,27 @@ class LauncherUpdates(
                 try {
                     val id = install.download(apk) { p -> scope.launch { if (step is UpdateStep.Downloading) step = UpdateStep.Downloading(p) } }
                     session = id
-                    while (!hurry && withContext(Dispatchers.IO) { working() }) {
+                    while (!hurry && withContext(Dispatchers.IO) { if (auto) busyWith() != null else working() }) {
                         if (!hurry) step = UpdateStep.Waiting
-                        delay(WAIT_MS)
+                        delay(if (auto) AUTO_WAIT_MS else WAIT_MS)
                     }
                     step = UpdateStep.Installing
+                    val newer = version.orEmpty()
+                    if (auto) prefs.edit { putString(AUTO_INSTALLING, newer) }
                     val why =
                         install.commit(id) { intent ->
                             step = UpdateStep.Confirm(intent)
-                            confirm()
+                            // Android wants the user's word after all: asked in a notification, not over whatever is on the screen.
+                            if (auto) {
+                                prefs.edit { putInt(AUTO_TRIES + newer, AUTO_MAX_TRIES) }
+                                notice.following = true
+                                notice.follow(step, newer)
+                            } else {
+                                confirm()
+                            }
                         }
-                    step = why?.let { UpdateStep.Failed(it) }
+                    if (auto) prefs.edit { remove(AUTO_INSTALLING) }
+                    if (auto && why != null) failedAuto(newer, why) else step = why?.let { UpdateStep.Failed(it) }
                 } catch (e: CancellationException) {
                     session?.let { install.abandon(it) }
                     step = null
@@ -255,9 +340,21 @@ class LauncherUpdates(
                 } catch (e: Exception) {
                     Log.w(TAG, "installing ${apk.url} failed", e)
                     session?.let { install.abandon(it) }
-                    step = UpdateStep.Failed(e.message ?: e.javaClass.simpleName)
+                    if (auto) failedAuto(version.orEmpty(), e.message ?: e.javaClass.simpleName) else step = UpdateStep.Failed(e.message ?: e.javaClass.simpleName)
                 }
             }
+    }
+
+    /** Tried again at the next free time; after a few, it's the user's, as before. */
+    private fun failedAuto(
+        version: String,
+        why: String,
+    ) {
+        val tries = prefs.getInt(AUTO_TRIES + version, 0) + 1
+        prefs.edit { putInt(AUTO_TRIES + version, tries) }
+        Log.w(TAG, "updating to $version by itself failed ($tries): $why")
+        step = null
+        if (tries >= AUTO_MAX_TRIES) notice.offer(version)
     }
 
     fun cancel() {
@@ -300,6 +397,15 @@ class LauncherUpdates(
         const val RETRY_MS = 60_000L
         const val SCREEN_ON_WAIT_MS = 5_000L
         const val WAIT_MS = 2_000L
+
+        /** The screen off this long, the phone is free. */
+        const val FREE_AFTER_MS = 3 * 60_000L
+        const val AUTO_WAIT_MS = 30_000L
+        const val LOW_BATTERY = 25
+        const val AUTO_MAX_TRIES = 3
+        const val AUTO = "update_auto"
+        const val AUTO_INSTALLING = "update_auto_installing"
+        const val AUTO_TRIES = "update_auto_tries:"
 
         val FDROID_CLIENTS = setOf("org.fdroid.fdroid", "org.fdroid.basic", "com.looker.droidify", "com.machiav3lli.fdroid")
 
