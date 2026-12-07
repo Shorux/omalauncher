@@ -939,7 +939,8 @@ internal object ChatFrom {
     /** Who said it, and what. */
     fun of(text: String): Pair<String, String>? = MARK.find(text)?.let { it.groupValues[1].trim() to text.substring(it.range.last + 1).trimStart() }
 
-    private val REF = Regex("\\s*\\[[^\\]\\s]{2,80}]\\s*$")
+    // With the time it was said, as older ones of the mozg postman have it.
+    private val REF = Regex("\\s*\\[[^\\]\\s]{2,80}](\\s*\\(\\d{1,2}:\\d{2}\\))?\\s*$")
 
     /** Where a reference for Claude at its end begins ("… [R-20261207-1342]"): the user needn't read it. -1 when there's none. */
     fun refAt(text: String) = REF.find(text)?.range?.first ?: -1

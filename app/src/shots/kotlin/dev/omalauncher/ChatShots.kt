@@ -2957,6 +2957,7 @@ open class ChatShots {
         assertNull(dev.omalauncher.chat.ChatFrom.of("Почему [Мак] молчит?"))
         assertEquals(13, dev.omalauncher.chat.ChatFrom.refAt("✅ готово: \"А\" [R-1]"))
         assertEquals(-1, dev.omalauncher.chat.ChatFrom.refAt("смотри [оба варианта]"))
+        assertEquals(13, dev.omalauncher.chat.ChatFrom.refAt("✅ готово: \"А\" [R-1] (00:22)"))
         val s = opened()
         s.items += ChatItem.User(9001, "[Мак] ⚠️ не получилось: \"Медицинские ключи и «Butun vaqt» → «Rekord»\" [R-20261207-1342-med]", emptyList(), at = now)
         s.items += ChatItem.Reply(9002, "Это старая ошибка: выкладка упала ещё вчера, когда у Мака пропала сеть. Поставил задачу заново, итог пришлю.", at = now)
