@@ -44,7 +44,7 @@ internal fun LauncherUpdateRow(updates: LauncherUpdates) {
         when (step) {
             UpdateStep.Permission -> stringResource(R.string.fork_update_permission)
             is UpdateStep.Downloading -> stringResource(R.string.fork_update_downloading, newer, (step.progress * 100).toInt())
-            UpdateStep.Waiting -> stringResource(R.string.fork_update_waiting, newer)
+            UpdateStep.Waiting -> stringResource(if (updates.waitsForFree) R.string.fork_update_waiting_free else R.string.fork_update_waiting, newer)
             UpdateStep.Installing -> stringResource(R.string.fork_update_installing, newer)
             is UpdateStep.Confirm -> stringResource(R.string.fork_update_confirm, newer)
             is UpdateStep.Failed -> stringResource(R.string.fork_update_failed, step.why)

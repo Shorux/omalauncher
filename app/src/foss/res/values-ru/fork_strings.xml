@@ -12,6 +12,7 @@
     <string name="fork_update_done_how">Пока телефон лежал без дела. Выключить — в настройках, «обновления».</string>
     <string name="fork_update_auto_on">ставится само, когда экран погашен, Claude не работает и есть интернет</string>
     <string name="fork_update_auto_off">само не ставится, только по кнопке</string>
+    <string name="fork_update_waiting_free">%1$s скачана · встанет сама, когда телефон будет свободен</string>
     <string name="fork_update_waiting">%1$s скачана · установится, когда закончат Claude и другие обновления</string>
     <string name="fork_update_now">сейчас</string>
     <string name="fork_update_installing">устанавливается %1$s · лаунчер перезапустится</string>

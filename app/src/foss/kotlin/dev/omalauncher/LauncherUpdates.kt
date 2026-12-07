@@ -90,6 +90,10 @@ class LauncherUpdates(
         prefs.edit { putBoolean(AUTO, on) }
     }
 
+    /** Downloaded by itself, it waits for the phone to be free, not only for Claude. */
+    var waitsForFree by mutableStateOf(false)
+        private set
+
     /** When the screen went off; 0 while it's on. */
     internal var offSince = 0L
 
@@ -312,10 +316,12 @@ class LauncherUpdates(
                 try {
                     val id = install.download(apk) { p -> scope.launch { if (step is UpdateStep.Downloading) step = UpdateStep.Downloading(p) } }
                     session = id
+                    waitsForFree = auto
                     while (!hurry && withContext(Dispatchers.IO) { if (auto) busyWith() != null else working() }) {
                         if (!hurry) step = UpdateStep.Waiting
                         delay(if (auto) AUTO_WAIT_MS else WAIT_MS)
                     }
+                    waitsForFree = false
                     step = UpdateStep.Installing
                     val newer = version.orEmpty()
                     if (auto) prefs.edit { putString(AUTO_INSTALLING, newer) }
@@ -335,10 +341,12 @@ class LauncherUpdates(
                     if (auto && why != null) failedAuto(newer, why) else step = why?.let { UpdateStep.Failed(it) }
                 } catch (e: CancellationException) {
                     session?.let { install.abandon(it) }
+                    waitsForFree = false
                     step = null
                     throw e
                 } catch (e: Exception) {
                     Log.w(TAG, "installing ${apk.url} failed", e)
+                    waitsForFree = false
                     session?.let { install.abandon(it) }
                     if (auto) failedAuto(version.orEmpty(), e.message ?: e.javaClass.simpleName) else step = UpdateStep.Failed(e.message ?: e.javaClass.simpleName)
                 }

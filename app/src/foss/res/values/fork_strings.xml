@@ -12,6 +12,7 @@
     <string name="fork_update_done_how">While the phone lay unused. To turn it off: settings, “updates”.</string>
     <string name="fork_update_auto_on">installs by itself while the screen is off, Claude isn\'t working and there\'s internet</string>
     <string name="fork_update_auto_off">doesn\'t install by itself, only with the button</string>
+    <string name="fork_update_waiting_free">%1$s is downloaded · it installs itself once the phone is free</string>
     <string name="fork_update_waiting">%1$s is downloaded · it installs once Claude and the other updates are done</string>
     <string name="fork_update_now">now</string>
     <string name="fork_update_installing">installing %1$s · the launcher restarts</string>
