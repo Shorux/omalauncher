@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
 import dev.omalauncher.chat.ChatItem
+import dev.omalauncher.chat.ChatFrom
 import dev.omalauncher.chat.ChatQuote
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStep
@@ -143,7 +144,16 @@ internal fun FromBubble(
                 val tap = rememberTap()
                 val here = LocalFinding.current?.at?.key == item.key
                 LaunchedEffect(here) { if (here) whole = true }
-                FoundBlock(item.key, 0) { BasicText(withFound(text), style = Sans, maxLines = if (whole) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis) }
+                val faint = Faint
+                val shown =
+                    remember(text, faint) {
+                        val ref = ChatFrom.refAt(text)
+                        if (ref < 0) AnnotatedString(text) else buildAnnotatedString {
+                            append(text.substring(0, ref))
+                            withStyle(SpanStyle(color = faint, fontSize = 13.sp)) { append(text.substring(ref)) }
+                        }
+                    }
+                FoundBlock(item.key, 0) { BasicText(withFound(shown), style = Sans, maxLines = if (whole) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis) }
                 if (long) {
                     Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable { tap(); whole = !whole }.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
                         BasicText(stringResource(if (whole) R.string.chat_less else R.string.chat_whole), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Palette.accent))
