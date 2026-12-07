@@ -86,9 +86,11 @@ class UpdateNotice(
         id: Int = ID,
     ) {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.fork_update_channel), NotificationManager.IMPORTANCE_DEFAULT))
+        // A quiet one has a channel of its own: Android's Builder has no setSilent, and the sound is the channel's.
+        if (quiet) nm.createNotificationChannel(NotificationChannel(QUIET, context.getString(R.string.fork_update_channel_quiet), NotificationManager.IMPORTANCE_LOW))
         val n =
             Notification
-                .Builder(context, CHANNEL)
+                .Builder(context, if (quiet) QUIET else CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title)
                 .setContentText(text)
@@ -96,7 +98,6 @@ class UpdateNotice(
                 .setContentIntent(settings())
                 .setOnlyAlertOnce(!alert)
                 .setOngoing(progress != null)
-                .setSilent(quiet)
                 .setAutoCancel(quiet)
         if (progress != null) n.setProgress(100, progress.coerceAtLeast(0), progress < 0)
         if (action != null) {
@@ -123,6 +124,7 @@ class UpdateNotice(
         private const val CHANNEL = "launcher-updates"
         private const val ID = 1
         private const val DONE_ID = 2
+        private const val QUIET = "launcher-updated"
         private const val TOLD = "update_told"
     }
 }

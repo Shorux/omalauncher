@@ -7,6 +7,7 @@
     <string name="fork_update_permission">Let Omalauncher+ install apps, and it updates itself from here on</string>
     <string name="fork_update_allow">allow</string>
     <string name="fork_update_downloading">downloading %1$s · %2$d%%</string>
+    <string name="fork_update_channel_quiet">The launcher updated itself</string>
     <string name="fork_update_done">The launcher updated itself: %1$s</string>
     <string name="fork_update_done_how">While the phone lay unused. To turn it off: settings, “updates”.</string>
     <string name="fork_update_auto_on">installs by itself while the screen is off, Claude isn\'t working and there\'s internet</string>

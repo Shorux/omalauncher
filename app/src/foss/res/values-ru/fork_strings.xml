@@ -7,6 +7,7 @@
     <string name="fork_update_permission">разреши Omalauncher+ устанавливать приложения, дальше он будет обновляться сам</string>
     <string name="fork_update_allow">разрешить</string>
     <string name="fork_update_downloading">скачивается %1$s · %2$d %%</string>
+    <string name="fork_update_channel_quiet">Лаунчер обновился сам</string>
     <string name="fork_update_done">Лаунчер обновился сам: %1$s</string>
     <string name="fork_update_done_how">Пока телефон лежал без дела. Выключить — в настройках, «обновления».</string>
     <string name="fork_update_auto_on">ставится само, когда экран погашен, Claude не работает и есть интернет</string>
