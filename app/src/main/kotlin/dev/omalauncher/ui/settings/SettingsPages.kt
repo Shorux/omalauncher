@@ -165,7 +165,7 @@ private fun SettingsPage(
 private fun ShareOwl(
     runtime: Runtime,
     spec: WidgetSpec,
-    agent: (title: String, command: (String) -> String) -> Unit,
+    agent: (title: String, command: (String) -> AgentCommand) -> Unit,
     onDone: () -> Unit,
 ) {
     ShareWidgetScreen(
