@@ -292,6 +292,7 @@ private fun FrameClock(
 ) {
     LaunchedEffect(inst, covered) {
         val start = withFrameNanos { it }
+        inst.startClock(start)
         var frame = 0L
         var unread = 0
         var due = start
@@ -299,7 +300,7 @@ private fun FrameClock(
         while (true) {
             if (covered()) snapshotFlow { covered() }.first { !it }
             if (unread >= 3 && !inst.runsEachFrame) {
-                inst.awaitTimeRead(start)
+                inst.awaitTimeRead()
                 unread = 0
             }
             val tick = (1e9 / inst.frameRate()).toLong()
