@@ -3,6 +3,7 @@ package dev.omalauncher.chat
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Handler
@@ -16,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.omalauncher.linux.Proot
 import dev.omalauncher.linux.shellQuote
+import dev.omalauncher.system.registerNotExported
 import dev.omalauncher.voice.objects
 import org.json.JSONArray
 import org.json.JSONObject
@@ -281,7 +283,41 @@ class ChatDevices(
 
     // The VPN: on for a chat there when it's off, and off again once none has needed it for a while, if it was this that turned it on.
 
-    private var vpnOurs = false
+    // Kept over a restart of the launcher (an update ends it): it used to forget it had turned the VPN on, and so never turned it off.
+    private val kept = context.getSharedPreferences("chat-devices", Context.MODE_PRIVATE)
+
+    private var vpnOurs = kept.getBoolean(VPN_OURS, false)
+        set(value) {
+            field = value
+            kept.edit().putBoolean(VPN_OURS, value).apply()
+        }
+
+    /** When it's to go off, by the wall clock: a Handler's wait doesn't count the time the phone sleeps. 0: not yet asked. */
+    private var letGoAt = kept.getLong(LET_GO_AT, 0L)
+        set(value) {
+            field = value
+            kept.edit().putLong(LET_GO_AT, value).apply()
+        }
+
+    init {
+        context.registerNotExported(IntentFilter(Intent.ACTION_SCREEN_ON)) { lookAgain() }
+        main.post { lookAgain() }
+    }
+
+    /** After a restart or a sleep: what this turned on goes off when it was to, or [LET_GO_MS] from now when no chat said. */
+    private fun lookAgain() {
+        if (!vpnOurs) return
+        if (!vpnUp()) {
+            // Turned off meanwhile, by the user or Android.
+            vpnOurs = false
+            letGoAt = 0L
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (letGoAt == 0L) letGoAt = now + LET_GO_MS
+        main.removeCallbacks(letGo)
+        main.postDelayed(letGo, (letGoAt - now).coerceIn(0L, LET_GO_MS))
+    }
 
     fun vpnUp(): Boolean {
         val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return false
@@ -295,6 +331,7 @@ class ChatDevices(
     /** Before a chat there begins; true when it was just asked for and is yet to come up. */
     fun wantVpn(device: ChatDevice): Boolean {
         main.removeCallbacks(letGo)
+        letGoAt = 0L
         if (device.vpn != TAILSCALE || vpnUp() || !hasVpn(device)) return false
         tell(CONNECT)
         vpnOurs = true
@@ -306,6 +343,7 @@ class ChatDevices(
         if (!vpnOurs) return
         main.removeCallbacks(letGo)
         stillRunning = running
+        letGoAt = System.currentTimeMillis() + LET_GO_MS
         main.postDelayed(letGo, LET_GO_MS)
     }
 
@@ -316,6 +354,7 @@ class ChatDevices(
             if (!vpnOurs || stillRunning()) return@Runnable
             tell(DISCONNECT)
             vpnOurs = false
+            letGoAt = 0L
         }
 
     /** Tailscale takes these from any app (its IPNReceiver), as tasker apps do. */
@@ -339,6 +378,8 @@ class ChatDevices(
         const val SYNC_EVERY = 60_000L
         const val VPN_WAIT_MS = 10_000L
         const val LET_GO_MS = 10 * 60_000L
+        private const val VPN_OURS = "vpn_ours"
+        private const val LET_GO_AT = "vpn_let_go_at"
 
         /** ssh's own words when it doesn't get there, before anything of Claude's. */
         private val AWAY = Regex("^ssh: |^kex_exchange_identification|^Connection (closed|reset) by|Could not resolve hostname|Connection timed out|No route to host|Host is down|Network is unreachable|Operation timed out", RegexOption.MULTILINE)
