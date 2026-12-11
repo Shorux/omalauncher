@@ -172,4 +172,6 @@
     <string name="gestures_store">mais painéis na loja</string>
     <string name="style_app_animation">animação ao abrir apps</string>
     <string name="gestures_share">compartilhar</string>
+    <string name="gestures_app_drawer">gaveta de apps</string>
+    <string name="style_terminal_splash">animação de abertura</string>
 </resources>
