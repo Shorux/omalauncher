@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.settings
 
+import dev.omalauncher.ui.LocalPanelScrollEnd
 import android.app.role.RoleManager
 import android.content.Intent
 import android.provider.Settings
@@ -132,7 +133,7 @@ fun SettingsScreen(
     }
     LaunchedEffect(Unit) { runtime.announcements.check() }
     AnnouncementDialog(runtime)
-    OverlayPanel(stringResource(R.string.settings_title), onDismiss, contentWidth = ReadingWidth) {
+    OverlayPanel(stringResource(R.string.settings_title), onDismiss, contentWidth = ReadingWidth, scrollsUnderBars = true) {
         val linuxStatus =
             when (val l = linux) {
                 LinuxState.Installed -> stringResource(if (runtime.linuxStopped) R.string.settings_linux_stopped else R.string.settings_linux_installed)
@@ -190,7 +191,7 @@ fun SettingsScreen(
                 before.since?.let { at -> SettingsRow(R.string.home_back, if (before.busy) stringResource(R.string.home_back_busy) else stringResource(R.string.home_back_about, moment(context, at))) { if (!before.busy) returning = true } },
                 SettingsRow(R.string.settings_licenses, stringResource(R.string.settings_licenses_subtitle), onLicenses),
             )
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(LocalPanelScrollEnd.current)) {
             UpdatesBox(runtime, installed)
             if (installed) SetupUpdates(runtime)
             SettingsRows(rows)

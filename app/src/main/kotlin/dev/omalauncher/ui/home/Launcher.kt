@@ -277,95 +277,94 @@ private fun DesktopScreen(
     }
     val locked = runtime.terminals.locked
     val side = homeSide()
-    if (side != null && !panelShown) {
-        if (!runtime.terminals.typing) {
-            CompositionLocalProvider(LocalBackdrop provides backdrop) {
-                LeftToRight {
-                    SideRail(runtime, state, handlers, side, Modifier.fillMaxSize().graphicsLayer { translationX = state.barShift() * size.width }.safePadding().lockedTaps(locked))
+    // Fork: as at the author since 12.2026, the side rail and the drawer's column are apart, so the drawer opens beside a rail too.
+    val railShown = side != null && !panelShown
+    if (side != null && railShown && !runtime.terminals.typing) {
+        CompositionLocalProvider(LocalBackdrop provides backdrop) {
+            LeftToRight {
+                SideRail(runtime, state, handlers, side, Modifier.fillMaxSize().graphicsLayer { translationX = state.barShift() * size.width }.safePadding().lockedTaps(locked))
+            }
+        }
+    }
+    // Fork: with the drawer open the prompt bar rises to the top of the screen, above the list, and the list slides
+    // down into the room the bar left; both follow the drawer's progress.
+    var columnHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var barHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    // How far the list slides in: the screen's height, not the room above the keyboard, which jumps as the keyboard leaves.
+    val slideDistance = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    val imeBottom = WindowInsets.ime
+    val navBottom = WindowInsets.navigationBars
+    Column(
+        Modifier
+            .fillMaxSize()
+            .safePadding()
+            // Fork: no imePadding here. The keyboard used to squeeze this whole column every frame it slid, so the
+            // list jumped and the bar's rise (read a frame late from this size) shook; now the column keeps its size,
+            // the bar's offset is one continuous formula, and the keyboard only trims the list's bottom.
+            .onSizeChanged { columnHeight = it.height }
+            .then(if (side != null) Modifier.wrapContentWidth().widthIn(max = ReadingWidth) else Modifier),
+    ) {
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .graphicsLayer { translationY = barHeight * state.drawer.value.coerceIn(0f, 1f) }
+                .padding(bottom = with(LocalDensity.current) { keyboardLift(imeBottom, navBottom).toDp() }),
+        ) {
+            val slide =
+                Modifier.graphicsLayer {
+                    val progress = state.drawer.value
+                    // Fork: as on Pixel, the list stays solid and slides with the finger instead of fading over home.
+                    alpha = (progress * 3f).coerceAtMost(1f)
+                    // ModulateAlpha took a Galaxy Tab A8's slide from 40 ms a frame to 21.
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                    translationY = (1f - progress) * slideDistance
+                }
+            val release = remember(state) { { state.promptRequest = PromptRequest.Release } }
+            // Composing and measuring the drawer's list on each opening held a Galaxy Tab A8's first frame for 120-220 ms.
+            var drawerKept by remember(drawer) { mutableStateOf(false) }
+            LaunchedEffect(drawer, panelShown) { if (panelShown) drawerKept = true }
+            if ((panelShown || drawerKept) && drawer != null) {
+                val keys = if (panelShown) Modifier.holdsKeys(enters = false, traps = false) else Modifier
+                val hidden = remember(state) { { state.drawer.value <= 0.01f } }
+                CompositionLocalProvider(LocalMenuOpened provides release) {
+                    UpPanel(runtime, state, drawer, hidden, Modifier.placedWhile { panelShown }.then(slide).then(keys))
                 }
             }
         }
-    } else {
-        // Fork: with the drawer open the prompt bar rises to the top of the screen, above the list, and the list slides
-        // down into the room the bar left; both follow the drawer's progress.
-        var columnHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-        var barHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-        // How far the list slides in: the screen's height, not the room above the keyboard, which jumps as the keyboard leaves.
-        val slideDistance = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
-        val imeBottom = WindowInsets.ime
-        val navBottom = WindowInsets.navigationBars
-        Column(
-            Modifier
-                .fillMaxSize()
-                .safePadding()
-                // Fork: no imePadding here. The keyboard used to squeeze this whole column every frame it slid, so the
-                // list jumped and the bar's rise (read a frame late from this size) shook; now the column keeps its size,
-                // the bar's offset is one continuous formula, and the keyboard only trims the list's bottom.
-                .onSizeChanged { columnHeight = it.height }
-                .then(if (side != null) Modifier.wrapContentWidth().widthIn(max = ReadingWidth) else Modifier),
-        ) {
-            Box(
+        if (!railShown && (!runtime.terminals.typing || runtime.terminals.keyboardLeaving)) {
+            // The bar rides up with the drawer. Its swipe is read by this holder, which stays where the bar rests until
+            // the drawer is fully open, so the bar moving under the finger can't eat the drag; once open the holder
+            // goes up too, so the risen bar takes taps where it shows.
+            val rise = (columnHeight - barHeight).coerceAtLeast(0).toFloat()
+            Column(
                 Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .graphicsLayer { translationY = barHeight * state.drawer.value.coerceIn(0f, 1f) }
-                    .padding(bottom = with(LocalDensity.current) { keyboardLift(imeBottom, navBottom).toDp() }),
+                    .onSizeChanged { barHeight = it.height }
+                    .graphicsLayer {
+                        if (!panelShown) translationX = state.barShift() * size.width
+                        // The holder that reads the swipe moves only once the drawer is open, so a bar moving under
+                        // the finger can't eat the drag.
+                        translationY = if (drawerOpen) -rise else 0f
+                    }
+                    .closesFolder(state)
+                    .homeSwipe(runtime, state, enabled = !locked)
+                    .lockedTaps(locked),
             ) {
-                val slide =
-                    Modifier.graphicsLayer {
-                        val progress = state.drawer.value
-                        // Fork: as on Pixel, the list stays solid and slides with the finger instead of fading over home.
-                        alpha = (progress * 3f).coerceAtMost(1f)
-                        // ModulateAlpha took a Galaxy Tab A8's slide from 40 ms a frame to 21.
-                        compositingStrategy = CompositingStrategy.ModulateAlpha
-                        translationY = (1f - progress) * slideDistance
-                    }
-                val release = remember(state) { { state.promptRequest = PromptRequest.Release } }
-                // Composing and measuring the drawer's list on each opening held a Galaxy Tab A8's first frame for 120-220 ms.
-                var drawerKept by remember(drawer) { mutableStateOf(false) }
-                LaunchedEffect(drawer, panelShown) { if (panelShown) drawerKept = true }
-                if ((panelShown || drawerKept) && drawer != null) {
-                    val keys = if (panelShown) Modifier.holdsKeys(enters = false, traps = false) else Modifier
-                    val hidden = remember(state) { { state.drawer.value <= 0.01f } }
-                    CompositionLocalProvider(LocalMenuOpened provides release) {
-                        UpPanel(runtime, state, drawer, hidden, Modifier.placedWhile { panelShown }.then(slide).then(keys))
-                    }
-                }
-            }
-            if (!runtime.terminals.typing || runtime.terminals.keyboardLeaving) {
-                // The bar rides up with the drawer. Its swipe is read by this holder, which stays where the bar rests until
-                // the drawer is fully open, so the bar moving under the finger can't eat the drag; once open the holder
-                // goes up too, so the risen bar takes taps where it shows.
-                val rise = (columnHeight - barHeight).coerceAtLeast(0).toFloat()
                 Column(
-                    Modifier
-                        .onSizeChanged { barHeight = it.height }
-                        .graphicsLayer {
-                            if (!panelShown) translationX = state.barShift() * size.width
-                            // The holder that reads the swipe moves only once the drawer is open, so a bar moving under
-                            // the finger can't eat the drag.
-                            translationY = if (drawerOpen) -rise else 0f
-                        }
-                        .closesFolder(state)
-                        .homeSwipe(runtime, state, enabled = !locked)
-                        .lockedTaps(locked),
+                    Modifier.graphicsLayer {
+                        alpha = state.besideFolder()
+                        blurBy(FOLDER_BLUR * state.folderShown().coerceIn(0f, 1f) * (1f - state.drawer.value.coerceIn(0f, 1f)))
+                        // Where the bar shows: from its resting place to the top in step with the drawer, less wherever
+                        // the holder already is. Not with the keyboard: it comes and goes at its own time, and its
+                        // height on top of the drawer's progress made the bar lurch halfway.
+                        val p = state.drawer.value.coerceIn(0f, 1f)
+                        val shown = -rise * p
+                        val holder = if (drawerOpen) -rise else 0f
+                        translationY = shown - holder
+                    },
                 ) {
-                    Column(
-                        Modifier.graphicsLayer {
-                            alpha = state.besideFolder()
-                            blurBy(FOLDER_BLUR * state.folderShown().coerceIn(0f, 1f) * (1f - state.drawer.value.coerceIn(0f, 1f)))
-                            // Where the bar shows: from its resting place to the top in step with the drawer, less wherever
-                            // the holder already is. Not with the keyboard: it comes and goes at its own time, and its
-                            // height on top of the drawer's progress made the bar lurch halfway.
-                            val p = state.drawer.value.coerceIn(0f, 1f)
-                            val shown = -rise * p
-                            val holder = if (drawerOpen) -rise else 0f
-                            translationY = shown - holder
-                        },
-                    ) {
-                        CompositionLocalProvider(LocalBackdrop provides backdrop) {
-                            PromptBar(runtime, state)
-                        }
+                    CompositionLocalProvider(LocalBackdrop provides backdrop) {
+                        PromptBar(runtime, state)
                     }
                 }
             }
