@@ -12,7 +12,7 @@ the same way. Save a file and it appears within a second. Then run `owl-check <f
 $ owl-check 50-memory.owl
 50-memory.owl: compiles
   preview: ~/.config/omalauncher/widgets/.preview/50-memory.owl.png (3x4 cells, 528x712 px, with live data); look at it to check the layout
-  on home: 3x4 cells at x=0 y=2, as ~/.config/omalauncher/home/layout.toml has it; change it there, not with size:
+  on home: 3x4 cells at x=0 y=2 on a grid of 6x12, as ~/.config/omalauncher/home/layout.toml has it; change it there, not with size:
 ```
 
 A widget with a `screen { }` (docs/screens.md) gets a second picture, of the screen as it opens. An
@@ -85,7 +85,7 @@ A file holds declarations, then the nodes it shows:
   while a is null. Lists have `map`, `filter`, `sortBy` and the rest. Colors are the theme's names (`accent`,
   `foreground`, `muted`, `red`, ...), so widgets follow theme changes.
 - `meta { owl: 12 }` says which version of the language the file needs. Declare the highest it uses; without it,
-  it's 1. This launcher has 31.
+  it's 1. This launcher has 32.
 - Text is written in the language of whoever uses the widget. One meant for the store keeps its text in
   `strings { en { ... } id { ... } }` and shows `str.name`, the phone's language's (owl 16, see Text in more
   languages in docs/declarations.md).
