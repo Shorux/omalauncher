@@ -163,7 +163,8 @@ private fun DesktopScreen(
     LaunchedEffect(panelShown) { if (!panelShown) state.query = "" }
 
     fun launch(hit: AppHit) {
-        if (!hit.opensAnimated) {
+        val staysUntilCovered = hit is AppHit.Linux && runtime.opensBuiltInTerminal(hit.app)
+        if (!hit.opensAnimated && !staysUntilCovered) {
             state.query = ""
             state.closeNow()
         }
@@ -180,6 +181,7 @@ private fun DesktopScreen(
                         is AppHit.Android -> runtime.widgets.shortcuts.addAndroid(hit.app, state.currentPage)
                         is AppHit.Shortcut -> runtime.widgets.shortcuts.addAndroidShortcut(hit.shortcut, state.currentPage)
                         is AppHit.Owl -> runtime.widgets.shortcuts.addOwl(hit.spec, state.currentPage)
+                        is AppHit.Store -> runtime.widgets.shortcuts.addStore(hit.label, state.currentPage)
                     }
                     state.close()
                 },
@@ -188,13 +190,14 @@ private fun DesktopScreen(
                     runtime.androidApps.openInfo(app)
                 },
                 uninstall = { app -> runtime.androidApps.uninstall(app) },
+                uninstallLinux = { app, removal -> state.uninstalling = app to removal },
                 remove = { shortcut ->
                     runtime.androidApps.remove(shortcut)
                     runtime.widgets.shortcuts.removeAndroidShortcut(shortcut)
                 },
                 shortcuts = { app -> shortcutMenu(runtime, app, page = { state.currentPage }, onOpen = state::closeNow, onPinned = state::close) },
                 edit = { spec ->
-                    state.closeNow()
+                    if (!runtime.builtInTerminal) state.closeNow()
                     state.withAgent(runtime, "Edit ${spec.name}") { editWidgetCommand(it, spec) }
                 },
                 voice = { spec ->
@@ -214,6 +217,7 @@ private fun DesktopScreen(
             )
         }
 
+    LaunchedEffect(state) { runtime.linuxWindowShown.collect { state.closeNow() } }
     LaunchedEffect(handlers) { runtime.widgets.appHandlers = handlers }
 
     val drawer = runtime.widgets.drawerPanel()
@@ -449,6 +453,12 @@ private fun ThemesOverlay(
             onReview = { path -> state.withAgent(runtime, "Review widget") { reviewSharedWidgetCommand(it, path) } },
             onDismiss = { state.shared = null },
         )
+    }
+    state.uninstalling?.let { (app, removal) ->
+        UninstallLinuxDialog(app, removal, onDismiss = { state.uninstalling = null }) {
+            state.uninstalling = null
+            runtime.uninstall(app, removal)
+        }
     }
     state.sharing?.let { spec ->
         ShareWidgetScreen(

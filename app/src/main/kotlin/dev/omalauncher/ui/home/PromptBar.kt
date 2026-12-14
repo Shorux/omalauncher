@@ -150,10 +150,12 @@ internal fun PromptBar(
             return
         }
         runtime.ask(target, p)
-        state.query = ""
+        // Fork: a chat isn't a terminal, so only a terminal keeps the drawer until it's covered.
+        val staysUntilCovered = runtime.builtInTerminal && panelShown && runtime.chatWho(target) == null
+        if (!staysUntilCovered) state.query = ""
         focusManager.clearFocus()
         keyboard?.hide()
-        state.closeNow()
+        if (!staysUntilCovered) state.closeNow()
     }
 
     fun drawer() = if (panelShown) runtime.widgets.drawerPanel()?.let { runtime.widgets.panelInstance(it)?.second } else null
