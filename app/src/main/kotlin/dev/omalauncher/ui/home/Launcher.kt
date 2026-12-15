@@ -50,13 +50,10 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.AbsoluteAlignment
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
@@ -93,7 +90,7 @@ import dev.omalauncher.ui.keysRoot
 import dev.omalauncher.ui.setup.FirstScreens
 import dev.omalauncher.ui.store.ShareWidgetScreen
 import dev.omalauncher.ui.store.SharedWidgetScreen
-import dev.omalauncher.ui.wallpaperCrop
+import dev.omalauncher.ui.drawWallpaper
 
 @Composable
 fun LauncherRoot(
@@ -133,20 +130,13 @@ private fun DesktopScreen(
     if (!runtime.themes.liveWallpaperActive) {
         runtime.themes.wallpaper?.let { bmp ->
             Canvas(Modifier.fillMaxSize().graphicsLayer()) {
-                val src = wallpaperCrop(bmp.width, bmp.height, size.width.toInt(), size.height.toInt(), state.wallpaperOffset)
-                drawImage(
-                    bmp,
-                    srcOffset = IntOffset(src.left, src.top),
-                    srcSize = IntSize(src.width(), src.height()),
-                    dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-                    filterQuality = FilterQuality.Medium,
-                )
+                drawWallpaper(bmp, state.wallpaperOffset)
             }
         }
     }
     if (!state.faceShowing) SystemBarFrames()
     val covered = remember(state) { { state.homeCovered || runtime.widgets.openScreen != null } }
-    val backdrop = remember(runtime, state) { Backdrop({ runtime.themes.background }, { state.wallpaperOffset }) }
+    val backdrop = remember(runtime, state) { Backdrop({ runtime.themes.backdrop }, { state.wallpaperOffset }) }
     CompositionLocalProvider(LocalHomeCovered provides covered, LocalBackdrop provides backdrop) {
         // Fork: home blurs behind the drawer as it opens, as on Android 12 and later.
         HomeScreen(

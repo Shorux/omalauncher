@@ -67,6 +67,8 @@ import dev.omalauncher.linux.shellQuote
 import dev.omalauncher.theme.Style
 import dev.omalauncher.theme.StyleStore
 import dev.omalauncher.theme.ThemeStore
+import dev.omalauncher.theme.WallpaperFile
+import dev.omalauncher.theme.wallpaperProblems
 import dev.omalauncher.ui.home.Gestures
 import dev.omalauncher.ui.KeyboardBridge
 import dev.omalauncher.ui.settings.SettingsPage
@@ -105,6 +107,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
@@ -259,6 +262,21 @@ class Runtime(
         prefs.edit { putBoolean(LINUX_STOPPED, stopped) }
     }
 
+    private suspend fun reportWallpaperProblems() {
+        var known = emptyList<String>()
+        snapshotFlow { Triple(style.style, themes.current, widgets.specs.toList()) to style.errors }
+            .collectLatest { (inputs, errors) ->
+                val (style, theme, specs) = inputs
+                if (theme == null || specs.isEmpty()) return@collectLatest
+                val files = specs.associate { it.file.name to WallpaperFile(it.kind, it.program != null) }
+                val problems = withContext(Dispatchers.IO) { wallpaperProblems(style, theme.name, files) { theme.backgroundNamed(it) != null } }
+                val solved = known - problems.toSet()
+                known = problems
+                if (solved.isNotEmpty()) this.style.solved(solved)
+                (problems - errors.toSet()).forEach(this.style::report)
+            }
+    }
+
     init {
         proot.stopped = linuxStopped
         // Saved, so removing Linux later doesn't bring the first-run screen back.
@@ -284,6 +302,7 @@ class Runtime(
         scope.launch {
             snapshotFlow { style.style[Style.FONT] }.drop(1).collect { launcherFont.apply() }
         }
+        scope.launch { reportWallpaperProblems() }
         androidApps.iconsFirst = {
             usage.recent.take(20).filter { it.startsWith("a:") }.mapTo(HashSet()) { it.substringAfter(':') } + widgets.shortcuts.items.mapNotNull(::androidKeyOf)
         }

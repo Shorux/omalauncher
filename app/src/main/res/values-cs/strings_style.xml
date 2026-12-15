@@ -8,7 +8,6 @@
     <string name="style_system_bars">systémové lišty</string>
     <string name="style_launcher_widgets">launcher a widgety</string>
     <string name="style_theme">motiv</string>
-    <string name="style_background">pozadí</string>
     <string name="style_terminal">terminál</string>
     <string name="style_icons">ikony</string>
     <string name="style_monochrome">jednobarevné</string>
@@ -96,7 +95,6 @@
     <string name="style_retry">zkusit znovu</string>
     <string name="style_download_themes">stáhnout motivy</string>
     <string name="style_add_image">+ obrázek</string>
-    <string name="style_wallpaper_active">✓ tapeta androidu a barvy systému se řídí motivem (barvy systému se změní po zhasnutí obrazovky)</string>
     <string name="style_wallpaper_use">použít jako tapetu androidu + barvy systému</string>
     <string name="style_remove_background_title">odebrat pozadí?</string>
     <string name="style_terminal_hint">pro nově otevřené terminály · další přes pacman, třeba ttf-cascadia-code</string>
@@ -173,4 +171,10 @@
     <string name="style_screens_frame">rámeček</string>
     <string name="style_screens_wrap">kolem celé obrazovky</string>
     <string name="style_screens_inset">odsazený</string>
+    <string name="style_wallpaper_animated">animovaná</string>
+    <string name="style_wallpaper">tapeta</string>
+    <string name="style_wallpaper_lock">obrazovka uzamčení</string>
+    <string name="style_wallpaper_like_home">stejná jako na ploše</string>
+    <string name="style_wallpaper_image">obrázek</string>
+    <string name="style_wallpaper_lock_use">zobrazit na obrazovce uzamčení</string>
 </resources>
