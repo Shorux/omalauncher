@@ -63,6 +63,7 @@ import dev.omalauncher.ui.PanelPadding
 import dev.omalauncher.ui.TextSize
 import dev.omalauncher.ui.bleed
 import dev.omalauncher.ui.frame
+import dev.omalauncher.widgets.AgentCommand
 import dev.omalauncher.widgets.WidgetSpec
 import dev.omalauncher.widgets.editWidgetCommand
 import dev.omalauncher.widgets.lang.OwlKind
@@ -80,7 +81,7 @@ private enum class WallpaperKind {
 internal fun WallpaperSection(
     runtime: Runtime,
     theme: OmarchyTheme,
-    onAgent: (title: String, command: (bin: String) -> String) -> Unit,
+    onAgent: (title: String, command: (bin: String) -> AgentCommand) -> Unit, // Fork: the agent command carries more than a line
 ) {
     val store = runtime.themes
     val style = runtime.style.style
