@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import dev.omalauncher.theme.LauncherStyle
+import dev.omalauncher.theme.Palette
 
 /** Fork: long-press menus as on Pixel: rows with icons on a raised card, its tail pointing at what was pressed. */
 internal val HoldFill: Color get() = Palette.background

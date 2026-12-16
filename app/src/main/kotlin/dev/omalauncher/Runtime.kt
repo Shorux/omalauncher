@@ -71,7 +71,6 @@ import dev.omalauncher.theme.WallpaperFile
 import dev.omalauncher.theme.wallpaperProblems
 import dev.omalauncher.ui.home.Gestures
 import dev.omalauncher.ui.KeyboardBridge
-import dev.omalauncher.ui.settings.SettingsPage
 import dev.omalauncher.voice.Speaker
 import dev.omalauncher.voice.VoiceSession
 import dev.omalauncher.ui.home.TerminalTiles
@@ -79,10 +78,10 @@ import dev.omalauncher.ui.terminal.TerminalWindows
 import dev.omalauncher.terminal.TerminalLibrary
 import dev.omalauncher.ui.WindowManager
 import dev.omalauncher.ui.STORE_BAG_SVG
-import dev.omalauncher.ui.bitmapMask
-import dev.omalauncher.ui.Palette
-import dev.omalauncher.ui.decodeImageIcon
-import dev.omalauncher.ui.decodeSvgIcon
+import dev.omalauncher.graphics.bitmapMask
+import dev.omalauncher.theme.Palette
+import dev.omalauncher.graphics.decodeImageIcon
+import dev.omalauncher.graphics.decodeSvgIcon
 import dev.omalauncher.ui.storeSvg
 import dev.omalauncher.upgrade.Provisioner
 import dev.omalauncher.wayland.AndroidClipboard

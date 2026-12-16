@@ -10,7 +10,7 @@ import dev.omalauncher.storage.PhoneFolders
 import dev.omalauncher.storage.stampOf
 import dev.omalauncher.PickActivity
 import dev.omalauncher.R
-import dev.omalauncher.ui.files.mimeOf
+import dev.omalauncher.storage.mimeOf
 import dev.omalauncher.widgets.lang.Str
 import dev.omalauncher.widgets.runtime.battery
 import android.content.ActivityNotFoundException

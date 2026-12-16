@@ -61,14 +61,15 @@ import androidx.compose.ui.unit.toSize
 import dev.omalauncher.R
 import dev.omalauncher.Runtime
 import dev.omalauncher.apps.OfferedShortcut
+import dev.omalauncher.apps.shortcutMenu
 import dev.omalauncher.ui.HoldIcons
 import dev.omalauncher.ui.HoldRow
 import dev.omalauncher.ui.HoldTail
 import dev.omalauncher.ui.HoldTailHeight
 import dev.omalauncher.ui.Icons
-import dev.omalauncher.ui.LauncherStyle
+import dev.omalauncher.theme.LauncherStyle
 import dev.omalauncher.ui.Mono
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.TextSize
 import dev.omalauncher.ui.holdCard
 import dev.omalauncher.ui.holdsKeys

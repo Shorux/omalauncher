@@ -10,7 +10,7 @@ import android.net.Uri
 import android.os.Build
 import dev.omalauncher.ChatActivity
 import dev.omalauncher.R
-import dev.omalauncher.ui.files.mimeOf
+import dev.omalauncher.storage.mimeOf
 
 /** Fork: something to tell of a chat that isn't in front, and all that can be done about it right there. */
 internal data class ChatNotice(

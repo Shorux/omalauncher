@@ -43,7 +43,7 @@ import androidx.core.content.FileProvider
 import dev.omalauncher.R
 import dev.omalauncher.ui.files.EDITOR_MAX_BYTES
 import dev.omalauncher.ui.files.isText
-import dev.omalauncher.ui.files.mimeOf
+import dev.omalauncher.storage.mimeOf
 import dev.omalauncher.voice.isImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

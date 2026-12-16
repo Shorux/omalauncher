@@ -81,6 +81,9 @@ git diff            # решить, сохранив и правку автор�
   `git config remote.upstream.promisor true && git config remote.upstream.partialclonefilter blob:none`.
 - Чаще всего конфликтуют списки в `owl/…/lang/Builtins.kt` и `Schema.kt` (обе стороны дописывают одну строку: оставить
   оба слова), а также `HomeGrid.kt`, `Home.kt`, `Launcher.kt`, `LauncherState.kt`, `Folders.kt`, `AndroidApps.kt`, `Media.kt`.
+- С 15.12.2026 у автора палитра и стиль в `theme/`, картинки в `graphics/`, MIME в `storage/`, список приложений (`AppHit`,
+  `AppHandlers`, `actionWords`) в `apps/AppHits.kt`; код вне `ui/` и `widgets/render/` не должен звать `dev.omalauncher.ui` (`UiImportTest`).
+  После слияния с переездом файлов искать импорты, которых больше нет: в нашем коде они ломают только CI.
 - Проверить, не изменил ли автор сборку: `git diff ORIG_HEAD HEAD -- .github/workflows/release.yml scripts`. Новые шаги
   из его `release.yml` нужно перенести в `fork.yml`.
 

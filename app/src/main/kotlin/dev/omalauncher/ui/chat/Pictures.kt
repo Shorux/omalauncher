@@ -108,8 +108,8 @@ import dev.omalauncher.R
 import dev.omalauncher.chat.ChatSeen
 import dev.omalauncher.chat.ChatStep
 import dev.omalauncher.chat.ChatStore
-import dev.omalauncher.ui.decodeSampled
-import dev.omalauncher.ui.files.mimeOf
+import dev.omalauncher.graphics.decodeSampled
+import dev.omalauncher.storage.mimeOf
 import dev.omalauncher.ui.keepInView
 import dev.omalauncher.ui.zoomAround
 import java.io.File
