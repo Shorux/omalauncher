@@ -111,7 +111,7 @@ import dev.omalauncher.chat.ChatListView
 import dev.omalauncher.linux.Proot
 import dev.omalauncher.linux.shellQuote
 import dev.omalauncher.linux.LinuxState
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 
 internal val LocalStore = staticCompositionLocalOf<ChatStore> { error("no chats") }
 

@@ -24,7 +24,7 @@ import dev.omalauncher.chat.ChatItem
 import dev.omalauncher.chat.ChatPlan
 import dev.omalauncher.chat.ChatQuote
 import dev.omalauncher.chat.ChatSession
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext

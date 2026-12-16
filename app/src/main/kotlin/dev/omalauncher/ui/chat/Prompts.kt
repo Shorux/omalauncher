@@ -51,7 +51,7 @@ import dev.omalauncher.chat.ChatAsk
 import dev.omalauncher.chat.RAW
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.telegramAct
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 
 /** Fork: for a moment it takes no touches: one meant for what was here before would agree to something unseen. */
 @Composable

@@ -52,7 +52,7 @@ import dev.omalauncher.chat.ChatLink
 import dev.omalauncher.chat.ChatLinks
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.ChatWho
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

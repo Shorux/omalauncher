@@ -59,7 +59,7 @@ import dev.omalauncher.chat.ChatItem
 import dev.omalauncher.chat.ChatQuote
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatWho
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 
 /** Fork: answering one message, or some words of it. */
 internal fun quoteOf(item: ChatItem): ChatQuote? =

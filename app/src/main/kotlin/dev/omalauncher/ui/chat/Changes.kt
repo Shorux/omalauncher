@@ -74,7 +74,7 @@ import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.FileChange
 import dev.omalauncher.chat.changes
 import dev.omalauncher.chat.turns
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 
 @Composable
 internal fun counts(

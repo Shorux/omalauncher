@@ -83,7 +83,8 @@ git diff            # решить, сохранив и правку автор�
   оба слова), а также `HomeGrid.kt`, `Home.kt`, `Launcher.kt`, `LauncherState.kt`, `Folders.kt`, `AndroidApps.kt`, `Media.kt`.
 - С 15.12.2026 у автора палитра и стиль в `theme/`, картинки в `graphics/`, MIME в `storage/`, список приложений (`AppHit`,
   `AppHandlers`, `actionWords`) в `apps/AppHits.kt`; код вне `ui/` и `widgets/render/` не должен звать `dev.omalauncher.ui` (`UiImportTest`).
-  После слияния с переездом файлов искать импорты, которых больше нет: в нашем коде они ломают только CI.
+  После слияния с переездом файлов искать старые импорты `grep -rn "^import dev.omalauncher.<старый пакет>.<Имя>$" app/src` во
+  всех наборах (main, foss, shots): одноимённое вложенное имя (`HoldIcons.Palette`) прячет промах от проверок «есть ли такое имя».
 - Проверить, не изменил ли автор сборку: `git diff ORIG_HEAD HEAD -- .github/workflows/release.yml scripts`. Новые шаги
   из его `release.yml` нужно перенести в `fork.yml`.
 

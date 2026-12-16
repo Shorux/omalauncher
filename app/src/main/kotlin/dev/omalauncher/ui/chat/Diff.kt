@@ -62,7 +62,7 @@ import dev.omalauncher.chat.LineDiff
 import dev.omalauncher.chat.diffLines
 import dev.omalauncher.chat.fits
 import dev.omalauncher.chat.openedRows
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.voice.isImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

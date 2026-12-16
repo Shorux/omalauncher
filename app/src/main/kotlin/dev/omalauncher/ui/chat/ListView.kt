@@ -49,7 +49,7 @@ import dev.omalauncher.R
 import dev.omalauncher.chat.ChatDevice
 import dev.omalauncher.chat.ChatListView
 import dev.omalauncher.chat.ChatWho
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 
 /** Fork: a project of the list by projects (ChatListView), as Orca's history heads a group: what it is, how many, a new one there. */
 @Composable

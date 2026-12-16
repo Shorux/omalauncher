@@ -106,7 +106,7 @@ import dev.omalauncher.chat.ChatNet
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.telegramAct
 import dev.omalauncher.linux.Proot
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.chat.ChatScreen
 import org.json.JSONArray
 import org.json.JSONObject

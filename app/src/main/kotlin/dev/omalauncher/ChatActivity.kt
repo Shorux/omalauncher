@@ -9,7 +9,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.ui.chat.ChatScreen
-import dev.omalauncher.ui.settings.SettingsPage
 
 /** Fork: chats with Claude Code (chat/, ui/chat/). */
 class ChatActivity : InstantActivity() {

@@ -35,7 +35,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
 import dev.omalauncher.chat.ChatChecklist
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 
 /**
  * Fork: Claude's plan over its work, as the Claude app draws it: done ones ticked and faint, the one it's at bright

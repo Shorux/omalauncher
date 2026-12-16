@@ -10,7 +10,6 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.content.edit
 import dev.omalauncher.storage.LauncherData
-import dev.omalauncher.ui.settings.SettingsPage
 
 /** Fork: the notification of a new build, which then follows the update its button started. */
 class UpdateNotice(

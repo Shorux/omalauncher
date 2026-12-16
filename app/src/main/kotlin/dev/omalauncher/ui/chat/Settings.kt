@@ -64,7 +64,7 @@ import dev.omalauncher.chat.ChatMode
 import dev.omalauncher.chat.ChatName
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.ChatThoughts
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

@@ -93,7 +93,7 @@ import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.ChatTask
 import dev.omalauncher.chat.SavedChat
 import dev.omalauncher.linux.LinuxState
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.setup.Coming
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch

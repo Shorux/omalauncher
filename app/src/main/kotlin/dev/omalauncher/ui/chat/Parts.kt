@@ -119,7 +119,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 
 internal val Sans: TextStyle
     @Composable get() = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 23.sp, color = Palette.foreground)

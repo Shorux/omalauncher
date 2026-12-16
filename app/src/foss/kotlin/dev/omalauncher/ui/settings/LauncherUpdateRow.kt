@@ -27,7 +27,7 @@ import dev.omalauncher.R
 import dev.omalauncher.UpdateStep
 import dev.omalauncher.ui.BracketAction
 import dev.omalauncher.ui.Mono
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.TextSize
 
 /** Fork: the launcher's version, and the newer one from GitHub, installed without leaving the settings. */

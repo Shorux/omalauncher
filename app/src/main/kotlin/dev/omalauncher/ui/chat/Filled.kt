@@ -36,7 +36,7 @@ import dev.omalauncher.R
 import dev.omalauncher.chat.ChatFill
 import dev.omalauncher.chat.ChatFill.What
 import dev.omalauncher.chat.ChatSession
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import java.text.NumberFormat
 
 /** "17%, 68k of 400k tokens" */

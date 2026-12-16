@@ -40,7 +40,7 @@ import dev.omalauncher.R
 import dev.omalauncher.chat.ChatItem
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 
 /** Those that haven't begun anew since they were asked for. */
 internal fun limitsNow(

@@ -73,7 +73,7 @@ import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.TextSize
 import dev.omalauncher.ui.holdCard
 import dev.omalauncher.ui.holdsKeys
-import dev.omalauncher.ui.settings.SettingsPage
+import dev.omalauncher.SettingsPage
 import dev.omalauncher.ui.tailInset
 import dev.omalauncher.widgets.AgentCommand
 import dev.omalauncher.widgets.AndroidWidget

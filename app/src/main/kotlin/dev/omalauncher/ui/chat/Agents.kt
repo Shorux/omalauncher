@@ -49,7 +49,7 @@ import dev.omalauncher.chat.ChatStep
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.ChatThoughts
 import dev.omalauncher.chat.agentWork
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
