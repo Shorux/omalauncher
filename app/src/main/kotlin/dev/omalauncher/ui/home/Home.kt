@@ -630,6 +630,8 @@ private fun HomeTile(
                 is Shortcut -> runtime.hasDot(item)
                 is Folder -> item.apps.any(runtime::hasDot)
                 is WidgetItem -> false
+                // Fork: Android's own widgets carry no dot.
+                is dev.omalauncher.widgets.AndroidWidget -> false
             }
         }
     }
