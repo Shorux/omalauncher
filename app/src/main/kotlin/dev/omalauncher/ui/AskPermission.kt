@@ -146,6 +146,7 @@ class WidgetAsks(
     private val mic = AskPermission(activity, Manifest.permission.RECORD_AUDIO)
     private val place = AskPermission(activity, Manifest.permission.ACCESS_COARSE_LOCATION, orSettings = true)
     private val calendar = AskPermission(activity, Manifest.permission.READ_CALENDAR, orSettings = true)
+    private val activityRecognition = AskPermission(activity, Manifest.permission.ACTIVITY_RECOGNITION, orSettings = true)
 
     private val callLog = AskPermission(activity, Manifest.permission.READ_CALL_LOG, orSettings = true)
     private val contacts = AskPermission(activity, Manifest.permission.READ_CONTACTS, orSettings = true)
@@ -169,6 +170,8 @@ class WidgetAsks(
         runtime.location.recheck()
         runtime.calendar.ask = calendar::ask
         runtime.calendar.recheck()
+        runtime.steps.ask = activityRecognition::ask
+        runtime.steps.recheck()
         runtime.widgets.airpods.ask = bluetooth::ask
         runtime.widgets.airpods.recheck()
         runtime.widgets.wellbeing.ask = steps::ask
@@ -205,6 +208,7 @@ class WidgetAsks(
         runtime.dictation.askMic = null
         runtime.location.ask = null
         runtime.calendar.ask = null
+        runtime.steps.ask = null
         runtime.widgets.airpods.ask = null
         runtime.widgets.volume.ask = null
         runtime.widgets.calls.ask = null

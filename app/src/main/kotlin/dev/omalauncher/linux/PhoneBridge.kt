@@ -38,6 +38,7 @@ import dev.omalauncher.widgets.runtime.MediaListener
 import dev.omalauncher.widgets.runtime.PhoneCalendar
 import dev.omalauncher.widgets.runtime.PhoneLocation
 import dev.omalauncher.widgets.runtime.Wellbeing
+import dev.omalauncher.widgets.runtime.Surroundings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -64,6 +65,7 @@ class PhoneBridge(
     private val location: PhoneLocation,
     private val calendar: PhoneCalendar,
     private val airpods: () -> AirPods,
+    private val surroundings: () -> Surroundings,
     private val folders: PhoneFolders,
     private val link: () -> ComputerLink,
     private val deviceSync: () -> DeviceSync,
@@ -118,6 +120,7 @@ class PhoneBridge(
                     "update" -> Answer.Ok(null).also { update() }
                     "steps" -> steps(args.getOrNull(1))
                     "dismiss" -> dismiss(args.drop(1).filter { it.isNotEmpty() })
+                    "environment" -> environment()
                     "share" -> share(args.drop(1).filter { it.isNotEmpty() })
                     "version" -> Answer.Ok(Obj(mapOf("version" to Str(BuildConfig.VERSION_NAME), "versionCode" to Num(BuildConfig.VERSION_CODE.toDouble()), "commands" to Lst(COMMANDS.map(::Str)))))
                     "notify" -> notify(args.getOrNull(1).orEmpty(), args.getOrNull(2)?.takeIf { it.isNotEmpty() }, args.getOrNull(3)?.takeIf { it.isNotEmpty() })
@@ -167,6 +170,12 @@ class PhoneBridge(
         if (title.isBlank()) return Answer.Usage("notify: a title")
         val posted = context.postLinuxNotification(title, text, chat)
         return if (posted) Answer.Ok(null) else Answer.Denied(NO_NOTIFICATIONS)
+    }
+
+    private suspend fun environment(): Answer {
+        val v = withTimeoutOrNull(ENVIRONMENT_MS) { surroundings().updates().first() } ?: return Answer.Error("the sensors didn't answer")
+        if ((v as Obj).fields.values.all { it == Null }) return Answer.Error("this phone has no air pressure, light, temperature or humidity sensor")
+        return Answer.Ok(v)
     }
 
     /** Fork: each day's steps from Health Connect. */
@@ -396,12 +405,13 @@ class PhoneBridge(
         const val WAS = "--was="
         const val MAX_COPY = 100_000
         const val SCRIPT = "$COMMAND.sh"
-        val COMMANDS = listOf("location", "calendar", "airpods", "battery", "notify", "share", "folders", "ls", "get", "put", "tree", "rm", "pick", "devices", "copy", "update", "steps", "dismiss", "version")
+        val COMMANDS = listOf("location", "calendar", "airpods", "battery", "environment", "notify", "share", "folders", "ls", "get", "put", "tree", "rm", "pick", "devices", "copy", "update", "steps", "dismiss", "version")
         const val NO_NOTIFICATIONS = "the launcher may not post notifications; turn them on in its settings (permissions), or the \"agents and scripts\" ones in Android's"
         const val NOT_ALLOWED = "the launcher isn't allowed the %s; a widget that shows it asks, or Android's settings for the app"
         const val LOCATION_MS = 10_000L
         const val AIRPODS_MS = 12_000L
         const val CONTROL_MS = 2_000L
+        const val ENVIRONMENT_MS = 3_000L
         /** Under the script's 2 minutes, so a picker left open says nothing was picked. */
         const val PICK_MS = 110_000L
         const val DAYS = 14

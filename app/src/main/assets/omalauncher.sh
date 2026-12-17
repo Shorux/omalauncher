@@ -1,5 +1,5 @@
 #!/bin/bash
-# omalauncher: the phone's location, calendar, AirPods and battery as JSON,
+# omalauncher: the phone's location, calendar, AirPods, battery, sensors and steps as JSON,
 # notifications and Android's share sheet, and the phone folders the user let
 # Linux reach, for agents and scripts (see PhoneBridge.kt). Only what the launcher was already allowed; nothing here
 # asks. Drops a request into the launcher's inbox and waits.
@@ -23,6 +23,9 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
                                   adaptiveLevel <0-100>
        omalauncher battery        {level, charging, status, plugged, saver,
                                   temp, voltage, health, technology, cycles}
+       omalauncher environment    {pressure (hPa), altitude (m, from the
+                                  pressure), light (lux), temp (°C), humidity
+                                  (%)}, null where the phone has no such sensor
        omalauncher steps [days]   steps by day, today last, only today unless
                                   given: [{date, steps, total, sources}]. sources:
                                   what each app counted; steps: the one named in
@@ -144,7 +147,7 @@ while [ $# -gt 0 ]; do
 done
 set -- "$cmd" ${words[@]+"${words[@]}"}
 case $1 in
-  location | battery | version | update | folders) [ $# -eq 1 ] || usage ;;
+  location | battery | environment | version | update | folders) [ $# -eq 1 ] || usage ;;
   ls) [ $# -le 2 ] || usage ;;
   calendar | steps) [ $# -le 2 ] || usage ;;
   airpods) [ $# -le 3 ] || usage ;;
