@@ -72,6 +72,7 @@ class PhoneBridge(
     /** Fork: has the launcher look for a newer one of itself. */
     private val update: () -> Unit,
     private val wellbeing: () -> Wellbeing,
+    private val screen: () -> ScreenCommands,
     private val scope: CoroutineScope,
 ) {
     private val inbox = File(proot.runtimeDir, "phone")
@@ -134,6 +135,7 @@ class PhoneBridge(
                     "pick" -> pick(args.getOrNull(1)?.takeIf { it.isNotEmpty() } ?: Proot.GUEST_DOWNLOADS)
                     "link" -> link().handle(args.drop(1), deviceSync())
                     "devices" -> link().devices(args.drop(1), deviceSync())
+                    "screen" -> withContext(Dispatchers.Default) { screen().run(args.drop(1)) }
                     else -> Answer.Usage("unknown command '${args[0]}'")
                 }
             } catch (e: Exception) {
@@ -383,6 +385,10 @@ class PhoneBridge(
             value: Value?,
         ) : Answer("ok" + (value?.let { "\n" + (Json.write(it) ?: "null") } ?: ""))
 
+        class OkJson(
+            json: String,
+        ) : Answer("ok\n$json")
+
         /** Nothing to say: exit code 1. */
         class Error(
             message: String,
@@ -405,7 +411,7 @@ class PhoneBridge(
         const val WAS = "--was="
         const val MAX_COPY = 100_000
         const val SCRIPT = "$COMMAND.sh"
-        val COMMANDS = listOf("location", "calendar", "airpods", "battery", "environment", "notify", "share", "folders", "ls", "get", "put", "tree", "rm", "pick", "devices", "copy", "update", "steps", "dismiss", "version")
+        val COMMANDS = listOf("location", "calendar", "airpods", "battery", "environment", "notify", "share", "folders", "ls", "get", "put", "tree", "rm", "pick", "devices", "screen", "copy", "update", "steps", "dismiss", "version")
         const val NO_NOTIFICATIONS = "the launcher may not post notifications; turn them on in its settings (permissions), or the \"agents and scripts\" ones in Android's"
         const val NOT_ALLOWED = "the launcher isn't allowed the %s; a widget that shows it asks, or Android's settings for the app"
         const val LOCATION_MS = 10_000L

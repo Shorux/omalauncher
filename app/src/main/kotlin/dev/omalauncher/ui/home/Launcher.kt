@@ -379,6 +379,7 @@ private fun DesktopScreen(
         }
     }
 
+    if (!panelShown) VoiceBubble(runtime, Modifier.safePadding())
     // Fork: menus as on Pixel, for a tile and for home itself, in place of the author's HomeMenu.
     HoldMenu(runtime, state)
     HoldHomeMenu(runtime, state)
