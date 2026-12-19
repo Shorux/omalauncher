@@ -85,6 +85,9 @@ git diff            # решить, сохранив и правку автор�
   `AppHandlers`, `actionWords`) в `apps/AppHits.kt`; код вне `ui/` и `widgets/render/` не должен звать `dev.omalauncher.ui` (`UiImportTest`).
   После слияния с переездом файлов искать старые импорты `grep -rn "^import dev.omalauncher.<старый пакет>.<Имя>$" app/src` во
   всех наборах (main, foss, shots): одноимённое вложенное имя (`HoldIcons.Palette`) прячет промах от проверок «есть ли такое имя».
+- `PhoneBridge(...)` в `Runtime.kt`: у автора `steps: StepCounter`, у нас вместо него `update` и `wellbeing` (шаги из Health Connect);
+  новые параметры автора (с 2.0.0 `screen`) дописывать к нашим. С 2.0.0 `Icons.*` у автора — `Painter` (пиксельные значки),
+  наши `HoldIcons` — `ImageVector`; `HoldRow` принимает оба.
 - Проверить, не изменил ли автор сборку: `git diff ORIG_HEAD HEAD -- .github/workflows/release.yml scripts`. Новые шаги
   из его `release.yml` нужно перенести в `fork.yml`.
 
