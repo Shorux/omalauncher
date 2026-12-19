@@ -42,7 +42,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
@@ -114,7 +116,7 @@ internal fun HoldAnchor(
 }
 
 private class HoldAction(
-    val icon: ImageVector,
+    val icon: Painter,
     val label: String,
     val danger: Boolean = false,
     val run: () -> Unit,
@@ -206,16 +208,16 @@ private fun holdActions(
     val list = ArrayList<HoldAction>()
     val spec = if (item is WidgetItem) item.spec else (item as? Shortcut)?.owl?.let(engine.specs::app)
     if (spec != null) {
-        list += HoldAction(HoldIcons.Edit, stringResource(R.string.fork_hold_edit)) { state.withAgent(runtime, "Edit ${spec.name}") { editWidgetCommand(it, spec) } }
-        if (runtime.voice.canTalk) list += HoldAction(HoldIcons.Mic, stringResource(R.string.fork_hold_voice)) { runtime.editByVoice(spec) }
-        if (!engine.isAgentWidget(spec)) list += HoldAction(HoldIcons.Share, stringResource(R.string.fork_hold_share)) { state.sharing = spec }
+        list += HoldAction(rememberVectorPainter(HoldIcons.Edit), stringResource(R.string.fork_hold_edit)) { state.withAgent(runtime, "Edit ${spec.name}") { editWidgetCommand(it, spec) } }
+        if (runtime.voice.canTalk) list += HoldAction(rememberVectorPainter(HoldIcons.Mic), stringResource(R.string.fork_hold_voice)) { runtime.editByVoice(spec) }
+        if (!engine.isAgentWidget(spec)) list += HoldAction(rememberVectorPainter(HoldIcons.Share), stringResource(R.string.fork_hold_share)) { state.sharing = spec }
     }
     val app = (item as? Shortcut)?.component?.let { runtime.androidApps.pinned(it, item.profile) }
     if (app != null) {
-        list += HoldAction(HoldIcons.Info, stringResource(R.string.fork_hold_info)) { runtime.androidApps.openInfo(app) }
+        list += HoldAction(rememberVectorPainter(HoldIcons.Info), stringResource(R.string.fork_hold_info)) { runtime.androidApps.openInfo(app) }
         if (AppWidgets.offers(app.component.packageName)) {
             list +=
-                HoldAction(HoldIcons.Widgets, stringResource(R.string.fork_widgets_title)) {
+                HoldAction(rememberVectorPainter(HoldIcons.Widgets), stringResource(R.string.fork_widgets_title)) {
                     engine.appWidgets.only = app.component.packageName
                     engine.appWidgets.picking = item.page
                 }
@@ -224,7 +226,7 @@ private fun holdActions(
     if (item is AndroidWidget && engine.appWidgets.reconfigurable(item.id)) {
         list += HoldAction(Icons.Gear, stringResource(R.string.fork_hold_widget_settings)) { context.activity()?.let { engine.appWidgets.reconfigure(it, item.id) } }
     }
-    if (item is Folder) list += HoldAction(HoldIcons.Edit, stringResource(R.string.fork_hold_rename)) { state.nameFolder(item.key) }
+    if (item is Folder) list += HoldAction(rememberVectorPainter(HoldIcons.Edit), stringResource(R.string.fork_hold_rename)) { state.nameFolder(item.key) }
     list +=
         HoldAction(Icons.Close, stringResource(if (item is Folder) R.string.fork_hold_remove_folder else R.string.fork_hold_remove), danger = item is Folder) {
             when (item) {
@@ -235,7 +237,7 @@ private fun holdActions(
             engine.layout.remove(item.key)
         }
     // Android asks to confirm.
-    if (app != null && !app.system) list += HoldAction(HoldIcons.Delete, stringResource(R.string.fork_hold_uninstall), danger = true) { runtime.androidApps.uninstall(app) }
+    if (app != null && !app.system) list += HoldAction(rememberVectorPainter(HoldIcons.Delete), stringResource(R.string.fork_hold_uninstall), danger = true) { runtime.androidApps.uninstall(app) }
     return list
 }
 
