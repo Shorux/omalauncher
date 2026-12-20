@@ -153,6 +153,20 @@ private val COMPONENTS =
             "https://github.com/SimonSchubert/omarchy-widgets/tree/main/faces/daniil43ru/digital-eye",
         ),
         Component(
+            "Inter",
+            R.string.licenses_use_chat_fonts,
+            "ofl-1.1",
+            "Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter). Licensed under the SIL Open Font License 1.1.",
+            "https://rsms.me/inter/",
+        ),
+        Component(
+            "Source Serif 4",
+            R.string.licenses_use_chat_fonts,
+            "ofl-1.1",
+            "Copyright 2014 The Source Serif 4 Project Authors (https://github.com/adobe-fonts/source-serif). Licensed under the SIL Open Font License 1.1.",
+            "https://github.com/adobe-fonts/source-serif",
+        ),
+        Component(
             "JetBrains Mono",
             R.string.licenses_use_jetbrains_mono,
             "ofl-1.1",

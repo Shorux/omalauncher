@@ -121,8 +121,32 @@ import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
 import dev.omalauncher.theme.Palette
 
+/**
+ * Fork: the chat's letters, near the Claude app's (its own faces aren't free): Inter for what's said, Source Serif 4 for
+ * titles and the greeting (both SIL OFL 1.1, cut to Latin and Cyrillic; res/font). Variable fonts, a weight each.
+ */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+internal val ChatSans =
+    FontFamily(
+        listOf(400, 500, 600, 700).map { w ->
+            androidx.compose.ui.text.font.Font(R.font.chat_sans, FontWeight(w), variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
+        },
+    )
+
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+internal val ChatSerif =
+    FontFamily(
+        listOf(400, 500, 600).map { w ->
+            androidx.compose.ui.text.font.Font(R.font.chat_serif, FontWeight(w), variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
+        },
+    )
+
 internal val Sans: TextStyle
-    @Composable get() = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 23.sp, color = Palette.foreground)
+    @Composable get() = TextStyle(fontFamily = ChatSans, fontSize = 16.sp, lineHeight = 23.sp, color = Palette.foreground)
+
+/** Titles and the greeting, as the Claude app sets them. */
+internal val Serif: TextStyle
+    @Composable get() = TextStyle(fontFamily = ChatSerif, fontSize = 22.sp, lineHeight = 28.sp, color = Palette.foreground)
 
 internal val CodeStyle: TextStyle
     @Composable get() = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 18.sp, color = Palette.foreground)
