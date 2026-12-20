@@ -20,6 +20,8 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
 
+internal const val AGENT_ENTRY = "agent-"
+
 /**
  * A coding agent CLI, installed the way Omarchy's omarchy-default-agent does it: via mise, or with its
  * [own] installer when mise has no package for it.
@@ -62,10 +64,10 @@ const val HERMES_CLEANUP = "rm -rf ~/.hermes/cache/pnpm ~/.hermes/cache/uv"
  */
 val AGENTS =
     listOf(
-        Agent("claude", "Claude Code", R.string.linux_agent_claude, "claude"),
+        Agent("claude", "Claude Code", R.string.first_who_claude, "claude"),
         // mise installs OpenCode 2 from npm (@opencode/cli).
-        Agent("opencode", "OpenCode", R.string.linux_agent_opencode, "opencode", node = true),
-        Agent("codex", "Codex", R.string.linux_agent_codex, "codex"),
+        Agent("opencode", "OpenCode", R.string.first_who_opencode, "opencode", node = true),
+        Agent("codex", "Codex", R.string.first_who_codex, "codex"),
         Agent("grok", "Grok", R.string.linux_agent_grok, "npm:@xai-official/grok"),
         Agent("copilot", "GitHub Copilot", R.string.linux_agent_copilot, "copilot"),
         Agent("crush", "Crush", R.string.linux_agent_crush, "crush"),
@@ -160,6 +162,21 @@ const val MISE_PRUNE =
  * agents leave npm's cache behind too (125 MB after one update).
  */
 const val MISE_CLEANUP = "mise cache clear && rm -rf ~/.local/share/mise/downloads ~/.npm/_cacache"
+
+const val MISE_GLOBAL_CONFIG = ".config/mise/config.toml"
+
+private val OPENCODE_TABLE = Regex("""\s*opencode\s*=\s*\{(.*)\}\s*""")
+private val OPENCODE_NPM_BUILDS = Regex("""allow_builds\s*=\s*\[\s*"@opencode/cli"\s*\]\s*,?""")
+private val VERSION_ONLY = Regex("""version\s*=\s*("[^"]*")""")
+
+fun withoutOpenCodeNpmOptions(config: String): String =
+    config.lines().joinToString("\n") { line ->
+        val table = OPENCODE_TABLE.matchEntire(line) ?: return@joinToString line
+        if (!OPENCODE_NPM_BUILDS.containsMatchIn(table.groupValues[1])) return@joinToString line
+        val rest = table.groupValues[1].replace(OPENCODE_NPM_BUILDS, "").trim().trim(',').trim()
+        val version = VERSION_ONLY.matchEntire(rest)
+        if (version != null) "opencode = ${version.groupValues[1]}" else "opencode = { $rest }"
+    }
 
 val OWN_UPDATES =
     AGENTS.mapNotNull { it.own }.joinToString(" && ") { "if [ -e ~/${it.done} ]; then ${it.update}; fi" }
@@ -265,6 +282,8 @@ class AgentStore(
             ?: buildString {
                 append(if (mise.exists()) "$MISE_SELF_UPDATE && " else "curl -fsSL https://mise.run | sh && ")
                 if (agent.node) append("mise use -g node@lts && ")
+                // Fork: the chat speaks to these through it, and Linux from before didn't bring it.
+                if (agent.bin == "codex" || agent.bin == "opencode") append("{ command -v python3 >/dev/null || pacman -Sy --noconfirm --needed python; } && ")
                 append("mise use -g ${shellQuote(agent.pkg)} && $MISE_CLEANUP")
             }
 
@@ -302,7 +321,7 @@ class AgentStore(
 
     fun managed(): List<Managed> =
         installed.map { agent ->
-            Managed.text(File(proot.applications, "agent-${agent.bin}.desktop"), Policy.Owned) {
+            Managed.text(File(proot.applications, "$AGENT_ENTRY${agent.bin}.desktop"), Policy.Owned) {
                 "[Desktop Entry]\nType=Application\nName=${agent.name}\nTerminal=true\nExec=${agent.command}\nIcon=${bundledIcon("agent-${agent.bin}")}\n"
             }
         } + codexConfig()

@@ -11,6 +11,7 @@ import android.view.ContextThemeWrapper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import dev.omalauncher.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,7 +27,7 @@ import dev.omalauncher.storage.LauncherData
  * for a home app ("Can't change activity type once set").
  */
 object AppLanguage {
-    val supported = listOf("en", "id", "es", "pt", "de", "zh", "ru", "ja", "uk", "fr", "tr", "it", "vi", "ar", "fa")
+    val supported = listOf("en", "id", "es", "pt", "de", "zh", "zh-TW", "ru", "ja", "uk", "fr", "tr", "it", "vi", "ar", "fa", "ko", "pl", "th", "cs", "hu")
 
     private val ownDigits = setOf("ar", "fa")
 
@@ -99,7 +100,7 @@ object AppLanguage {
         language: String?,
     ) {
         if (language == picked.value) return
-        LauncherData.prefs(context).edit().putString(KEY, language).apply()
+        LauncherData.prefs(context).edit { putString(KEY, language) }
         picked.value = language
         if (language == null) phoneDefault()
         applyDefault()
@@ -151,6 +152,10 @@ object AppLanguage {
         val config = Configuration(context.resources.configuration).apply { setLocale(latinDigits(locale)) }
         return context.createConfigurationContext(config).getString(id, *args)
     }
+
+    fun offeredName(tag: String): String = chineseNames[tag] ?: name(tag)
+
+    private val chineseNames = mapOf("zh" to "简体中文", "zh-TW" to "繁體中文")
 
     fun name(tag: String): String {
         val locale = Locale.forLanguageTag(tag)

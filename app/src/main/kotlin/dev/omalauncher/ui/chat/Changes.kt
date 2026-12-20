@@ -28,6 +28,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import dev.omalauncher.chat.ChatQuote
 import androidx.compose.foundation.layout.heightIn
 import dev.omalauncher.chat.ChatUndone
 import dev.omalauncher.chat.ChatBack
@@ -41,7 +44,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +63,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
@@ -71,7 +74,7 @@ import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.FileChange
 import dev.omalauncher.chat.changes
 import dev.omalauncher.chat.turns
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 
 @Composable
 internal fun counts(
@@ -83,19 +86,23 @@ internal fun counts(
     if (removed > 0) withStyle(SpanStyle(color = Tone.bad)) { append("−$removed") }
 }
 
-/** Under an answer: the files that changed on the way to it. */
+/** Under an answer: the files that changed on the way to it. A remark, not a button: it's smaller than where it can be touched. */
 @Composable
 internal fun Changed(
     changes: List<FileChange>,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Row(
-        Modifier.padding(top = 10.dp).clip(RoundedCornerShape(20.dp)).background(Container).clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        BasicText(pluralStringResource(R.plurals.chat_files_changed, changes.size, changes.size), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium))
-        BasicText(counts(changes.sumOf { it.added }, changes.sumOf { it.removed }), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp))
+    val style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp)
+    Box(modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
+        Row(
+            Modifier.clip(RoundedCornerShape(12.dp)).background(Container).padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OneLine(AnnotatedString(pluralStringResource(R.plurals.chat_files_changed, changes.size, changes.size)), Modifier.weight(1f, fill = false), style.copy(color = Faint))
+            BasicText(counts(changes.sumOf { it.added }, changes.sumOf { it.removed }), style = style, maxLines = 1, softWrap = false)
+        }
     }
 }
 
@@ -133,13 +140,18 @@ internal fun Changes(
 ) {
     var state by remember { mutableStateOf<ChatGit?>(null) }
     var all by remember { mutableStateOf<List<FileChange>?>(null) }
+
+    /** Of a long chat's beginning it isn't known yet. */
+    var whole by remember { mutableStateOf(true) }
     var backs by remember { mutableStateOf(Backs(setOfNotNull(asked?.ifEmpty { null }))) }
     LaunchedEffect(Unit) {
         if (asked != null) return@LaunchedEffect
         store.git(session.cwd) { state = it }
-        session.allMade { list, of ->
+        session.allMade { list, of, last ->
             all = list
-            backs = Backs(of)
+            whole = last
+            // Back is to before all of the chat.
+            if (last) backs = Backs(of)
         }
     }
     LaunchedEffect(backs, session.busy) {
@@ -156,14 +168,15 @@ internal fun Changes(
     if (only != null) return Reader(store, session, listOf(only), 0, backs, onDismiss)
     val groups = remember(changes) { groups(changes.orEmpty()) }
     val inOrder = remember(groups) { groups.flatMap { it.files } }
-    val many = inOrder.size > FEW
+    // More is coming, and the sheet is to stay as it is then.
+    val many = inOrder.size > FEW || !whole
     val opened = remember { mutableStateMapOf<String, Boolean>() }
     var reading by remember { mutableStateOf<String?>(null) }
     val row: @Composable (FileChange, String?) -> Unit = { change, under -> ChangeRow(change, under, backs.taken.containsKey(change.path)) { reading = change.path } }
     Sheet(stringResource(R.string.chat_changes), onDismiss, tall = many) {
         if (!many) {
             state?.let { Git(session, it, onDismiss) }
-            if (changes.isNullOrEmpty()) BasicText(stringResource(if (changes == null) R.string.chat_files_back_looking else R.string.chat_changes_none), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(color = Faint))
+            if (changes.isNullOrEmpty()) BasicText(wordsOf(session.who, if (changes == null) R.string.chat_files_back_looking else R.string.chat_changes_none), Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(color = Faint))
             for (change in inOrder) row(change, null)
             return@Sheet
         }
@@ -175,13 +188,14 @@ internal fun Changes(
                         val style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint)
                         BasicText(pluralStringResource(R.plurals.chat_files, inOrder.size, inOrder.size), style = style)
                         BasicText(counts(inOrder.sumOf { it.added }, inOrder.sumOf { it.removed }), style = style)
+                        if (!whole) BasicText(stringResource(R.string.chat_changes_earlier), style = style)
                     }
                 }
             }
             for (group in groups) {
-                val alone = groups.size == 1
+                val alone = groups.size == 1 && whole
                 // All of very many at once is a wall: first where they are.
-                val open = alone || opened[group.folder] ?: (inOrder.size <= MANY_FILES)
+                val open = alone || opened[group.folder] ?: (whole && inOrder.size <= MANY_FILES)
                 if (!alone) item(key = "in " + group.folder) { GroupRow(group, open) { opened[group.folder] = !open } }
                 if (open) items(group.files, key = { it.path }) { change -> Box(Modifier.animateItem()) { row(change, if (alone) null else group.folder) } }
             }
@@ -221,7 +235,7 @@ private fun Git(
     )
     if (git.changed > 0 && !session.busy) {
         val ask = stringResource(R.string.chat_git_commit_message)
-        Pill(stringResource(R.string.chat_git_commit), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), filled = true) {
+        Pill(wordsOf(session.who, R.string.chat_git_commit), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), filled = true) {
             onDismiss()
             session.sendWords(ask)
         }
@@ -246,11 +260,11 @@ private fun order(change: FileChange) = NUMBER.replace(change.path.lowercase()) 
 
 private val NUMBER = Regex("\\d+")
 
-/** By the folders they're in, none too long and few of one or two files. */
+/** By the folders they're in, none too long and few of one or two files. What changed last is first. */
 internal fun groups(changes: List<FileChange>): List<ChangeGroup> {
     val all = split(changes.sortedBy(::order))
     val (wide, named) = all.partition { it.folder in WIDE }
-    return named.sortedBy { it.folder } + if (wide.isEmpty()) emptyList() else listOf(ChangeGroup("", wide.flatMap { it.files }))
+    return named.sortedWith(compareByDescending<ChangeGroup> { g -> g.files.maxOf { it.at } }.thenBy { it.folder }) + if (wide.isEmpty()) emptyList() else listOf(ChangeGroup("", wide.flatMap { it.files }))
 }
 
 private fun split(files: List<FileChange>): List<ChangeGroup> {
@@ -462,7 +476,15 @@ internal fun MessageMenu(
 ) = Sheet(stringResource(R.string.chat_your_message), onDismiss) {
     val context = LocalContext.current
     if (item.text.isNotEmpty()) {
-        SelectionContainer(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { BasicText(item.text, style = Sans.copy(color = Faint), maxLines = 8, overflow = TextOverflow.Ellipsis) }
+        val answer = { to: ChatQuote? ->
+            onDismiss()
+            to?.let(session::reply)
+        }
+        val scroll = rememberScrollState()
+        Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp).heightIn(max = 184.dp).then(if (scroll.canScrollForward) Modifier.fadeOut() else Modifier).verticalScroll(scroll)) {
+            Selectable({ words, around -> answer(ChatQuote.of(words, own = true, part = true, at = item.at, around = around)) }) { BasicText(item.text, style = Sans.copy(color = Faint)) }
+        }
+        Action(stringResource(R.string.chat_reply), icon = ChatIcons.Reply) { answer(quoteOf(item)) }
         Action(stringResource(R.string.chat_copy), icon = ChatIcons.Copy) {
             copyText(context, item.text)
             onDismiss()
@@ -499,7 +521,7 @@ internal fun FilesBack(
     val rows = back?.files.orEmpty().map { it.first }
     val edited = back?.edited.orEmpty()
     BasicText(
-        stringResource(if (!known) R.string.chat_files_back_looking else if (rows.isEmpty() && edited.isEmpty()) R.string.chat_files_back_none else R.string.chat_files_back_about),
+        wordsOf(session.who, if (!known) R.string.chat_files_back_looking else if (rows.isEmpty() && edited.isEmpty()) R.string.chat_files_back_none else R.string.chat_files_back_about),
         Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
         style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint),
     )

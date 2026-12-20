@@ -1,5 +1,21 @@
 package dev.omalauncher.ui.chat
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.text.AnnotatedString
+import kotlin.math.cos
+import kotlin.math.sin
+import androidx.compose.animation.core.LinearEasing
+import dev.omalauncher.chat.ChatWho
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.foundation.Image
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
@@ -38,6 +54,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,14 +114,39 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
+
+/**
+ * Fork: the chat's letters, near the Claude app's (its own faces aren't free): Inter for what's said, Source Serif 4 for
+ * titles and the greeting (both SIL OFL 1.1, cut to Latin and Cyrillic; res/font). Variable fonts, a weight each.
+ */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+internal val ChatSans =
+    FontFamily(
+        listOf(400, 500, 600, 700).map { w ->
+            androidx.compose.ui.text.font.Font(R.font.chat_sans, FontWeight(w), variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
+        },
+    )
+
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+internal val ChatSerif =
+    FontFamily(
+        listOf(400, 500, 600).map { w ->
+            androidx.compose.ui.text.font.Font(R.font.chat_serif, FontWeight(w), variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
+        },
+    )
 
 internal val Sans: TextStyle
-    @Composable get() = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 23.sp, color = Palette.foreground)
+    @Composable get() = TextStyle(fontFamily = ChatSans, fontSize = 16.sp, lineHeight = 23.sp, color = Palette.foreground)
+
+/** Titles and the greeting, as the Claude app sets them. */
+internal val Serif: TextStyle
+    @Composable get() = TextStyle(fontFamily = ChatSerif, fontSize = 22.sp, lineHeight = 28.sp, color = Palette.foreground)
 
 internal val CodeStyle: TextStyle
     @Composable get() = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 18.sp, color = Palette.foreground)
@@ -164,7 +208,7 @@ internal fun Pills(
     }
 }
 
-internal enum class Mark { Back, Plus, Send, Stop, Close, Up, Down, Mic, Search, More, Check }
+internal enum class Mark { Back, Right, Plus, Send, Stop, Close, Up, Down, Mic, Search, More, Check }
 
 @Composable
 internal fun RoundButton(
@@ -208,6 +252,10 @@ private fun DrawScope.glyph(
             line(0.12f, 0.5f, 0.88f, 0.5f)
             line(0.12f, 0.5f, 0.44f, 0.18f)
             line(0.12f, 0.5f, 0.44f, 0.82f)
+        }
+        Mark.Right -> {
+            line(0.35f, 0.2f, 0.65f, 0.5f)
+            line(0.65f, 0.5f, 0.35f, 0.8f)
         }
         Mark.Plus -> {
             line(0.5f, 0.12f, 0.5f, 0.88f)
@@ -255,6 +303,8 @@ internal fun Field(
     modifier: Modifier,
     lines: Int = LINES,
     input: InputTransformation? = null,
+    /** An address or a key: no words. */
+    plain: Boolean = false,
     /** How many there are, when they're drawn. */
     onLines: ((Int) -> Unit)? = null,
 ) {
@@ -266,7 +316,7 @@ internal fun Field(
         lineLimits = if (lines == 1) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = lines),
         textStyle = Sans,
         cursorBrush = SolidColor(Palette.accent),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        keyboardOptions = if (plain) KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri) else KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         decorator = { inner ->
             Box {
                 if (state.text.isEmpty()) BasicText(hint, style = Sans.copy(color = Faint), maxLines = if (lines == 1) 1 else 2, overflow = TextOverflow.Ellipsis)
@@ -372,6 +422,45 @@ internal fun Sheet(
     }
 }
 
+/** Under the button at the end of a screen's top row: call it last in a Box that fills the screen. */
+@Composable
+internal fun DropMenu(
+    name: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val focus = LocalFocusManager.current
+    LaunchedEffect(Unit) { focus.clearFocus() }
+    BackHandler(onBack = onDismiss)
+    val there = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { there.animateTo(1f, tween(160, easing = FastOutSlowInEasing)) }
+    val close = stringResource(R.string.chat_close)
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onDismiss).semantics { contentDescription = close })
+        Column(
+            Modifier
+                .align(Alignment.TopEnd)
+                .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.navigationBars))
+                .padding(top = 60.dp, start = 12.dp, end = 12.dp, bottom = 12.dp)
+                .graphicsLayer {
+                    alpha = there.value
+                    scaleX = 0.85f + 0.15f * there.value
+                    scaleY = scaleX
+                    transformOrigin = TransformOrigin(1f, 0f)
+                }.shadow(8.dp, RoundedCornerShape(24.dp))
+                // Lighter than the cards it lies over.
+                .background(Palette.foreground.copy(alpha = 0.15f).compositeOver(Palette.background))
+                .pointerInput(Unit) { detectTapGestures {} }
+                .semantics { paneTitle = name }
+                .verticalScroll(rememberScrollState())
+                .widthIn(min = 200.dp, max = 320.dp)
+                .width(IntrinsicSize.Max)
+                .padding(6.dp),
+            content = content,
+        )
+    }
+}
+
 @Composable
 internal fun SheetHeading(text: String) = BasicText(text, Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp).semantics { heading() }, style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
 
@@ -410,10 +499,14 @@ internal fun Choice(
 internal fun Switch(
     title: String,
     on: Boolean,
+    about: String? = null,
     onChange: (Boolean) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).toggleable(on, role = Role.Switch, onValueChange = onChange).heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        BasicText(title, Modifier.weight(1f).padding(end = 12.dp), style = Sans)
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            BasicText(title, style = Sans)
+            if (about != null) BasicText(about, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+        }
         Toggle(on, null)
     }
 }
@@ -446,6 +539,74 @@ internal fun Pulse(
 ) {
     val strength by rememberInfiniteTransition().animateFloat(0.35f, 1f, infiniteRepeatable(tween(800), RepeatMode.Reverse))
     Box(Modifier.size(size.dp).alpha(strength).clip(CircleShape).background(color))
+}
+
+/** Someone's at it: dots that go round, each in its turn larger. */
+@Composable
+internal fun Dots(color: Color = Palette.accent) {
+    val turn by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing)))
+    Box(
+        Modifier.size(18.dp).drawBehind {
+            val middle = size.width / 2
+            for (i in 0 until 4) {
+                val angle = 2 * Math.PI * (turn + i / 4f)
+                val wave = (1 + sin(2 * Math.PI * (2 * turn - i / 4f))).toFloat() / 2
+                drawCircle(color, size.width * (0.07f + 0.08f * wave), Offset(middle + size.width * 0.34f * cos(angle).toFloat(), middle + size.width * 0.34f * sin(angle).toFloat()))
+            }
+        },
+    )
+}
+
+/** So large that words need the room others would share with them. */
+internal val largeText: Boolean
+    @Composable get() = LocalDensity.current.fontScale > 1.3f
+
+/** For how long it has gone on, in words: 4 с, 2 мин 48 с. */
+@Composable
+internal fun lasts(at: Long): String {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    val seconds = ((now - at) / 1000).coerceAtLeast(0).toInt()
+    return if (seconds < 60) stringResource(R.string.chat_seconds, seconds) else if (seconds < 3600 && !largeText) stringResource(R.string.chat_minutes_seconds, seconds / 60, seconds % 60) else duration(now - at)
+}
+
+/** A line that goes out softly where there's no more room for it. */
+@Composable
+internal fun OneLine(
+    text: AnnotatedString,
+    modifier: Modifier,
+    style: TextStyle,
+) {
+    if (largeText) return BasicText(text, modifier, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    var cut by remember { mutableStateOf(false) }
+    BasicText(
+        text,
+        modifier.graphicsLayer { compositingStrategy = if (cut) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent {
+            drawContent()
+            if (cut) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - 40.dp.toPx(), size.width), blendMode = BlendMode.DstIn)
+        },
+        style = style,
+        onTextLayout = { cut = it.hasVisualOverflow },
+        softWrap = false,
+        maxLines = 1,
+        overflow = TextOverflow.Clip,
+    )
+}
+
+/** Around what belongs together, and lighter than a card. */
+@Composable
+internal fun Modifier.outlined() = RoundedCornerShape(16.dp).let { clip(it).border(1.dp, Palette.foreground.copy(alpha = 0.14f), it) }
+
+/** Between two rows of such. */
+@Composable
+internal fun Modifier.lineAbove(there: Boolean): Modifier {
+    val color = Palette.foreground.copy(alpha = 0.1f)
+    return if (there) drawBehind { drawRect(color, size = Size(size.width, 1.dp.toPx())) } else this
 }
 
 /** Minutes and seconds from [at], counting on. */
@@ -494,3 +655,35 @@ internal fun Meter(
 }
 
 internal fun folderName(cwd: String) = cwd.replaceFirst("/root", "~")
+
+/** Fork: the app's words, which name Claude, about [who]. */
+@Composable
+internal fun wordsOf(
+    who: ChatWho,
+    id: Int,
+) = who.said(stringResource(id))
+
+/** Its picture, as Linux's apps have it, for where its name is known or said. */
+@Composable
+internal fun WhoMark(
+    who: ChatWho,
+    size: Int,
+    said: String? = who.title,
+) {
+    val context = LocalContext.current
+    val picture = remember(who) { context.assets.open("icons/agent-${who.bin}.png").use(BitmapFactory::decodeStream).asImageBitmap() }
+    Image(picture, said, Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.28f).dp)), filterQuality = FilterQuality.High)
+}
+
+@Composable
+internal fun WhoAction(
+    who: ChatWho,
+    onClick: () -> Unit,
+) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(18.dp),
+) {
+    WhoMark(who, 32, null)
+    BasicText(who.title, style = Sans)
+}

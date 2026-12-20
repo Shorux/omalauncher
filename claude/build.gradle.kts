@@ -1,6 +1,6 @@
 import java.util.Properties
 
-// Fork: the little app «Чат Claude» chat notifications come from, by its name and icon (app/…/chat/ChatName.kt). Its APK is
+// Fork: the little app Omarchat chat notifications come from, by its name and icon (app/…/chat/ChatName.kt). Its APK is
 // in the launcher's, which installs it; signed with the same key, as it listens to nobody else.
 plugins { alias(libs.plugins.android.application) }
 
@@ -16,8 +16,8 @@ android {
         minSdk = 29
         targetSdk = 37
         // One more with each change here: the launcher then puts the new one in place of the old.
-        versionCode = 3
-        versionName = "3"
+        versionCode = 4
+        versionName = "4"
     }
 
     dependenciesInfo {

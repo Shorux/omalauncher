@@ -1,0 +1,12 @@
+bin/claude-chats
+omalauncher/style/style.toml
+omalauncher/widgets/07-comic-header.owl
+omalauncher/widgets/08-ring-folder.owl
+omalauncher/widgets/09-wellbeing.owl
+omalauncher/widgets/40-claude-history.owl
+omalauncher/widgets/drawer.owl
+omalauncher/widgets/strip.owl
+omarchy/backgrounds/ristretto/plain-lightest.png
+omarchy/themes/ristretto-light/backgrounds/plain-lightest.png
+omarchy/themes/ristretto-light/colors.toml
+omarchy/themes/ristretto/colors.toml

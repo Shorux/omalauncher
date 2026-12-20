@@ -2,6 +2,7 @@ package dev.omalauncher.ui.chat
 
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,7 +14,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -57,7 +59,7 @@ internal class Reading(
     ) {
         val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return
         // At the very bottom there'd be nothing of them to see.
-        val from = if (by > 0) maxOf(row.offset, list.layoutInfo.viewportSize.height / 8) else row.offset
+        val from = if (by > 0) maxOf(row.offset, list.layoutInfo.seen / 8) else row.offset
         list.requestScrollToItem((row.index + by).coerceAtLeast(0), -from)
     }
 
@@ -74,8 +76,8 @@ internal class Reading(
     suspend fun show(opened: LayoutCoordinates) {
         val box = window?.takeIf { it.isAttached } ?: return
         if (!opened.isAttached) return
-        val seen = box.positionInWindow().y + box.size.height - opened.positionInWindow().y
-        val wanted = minOf(opened.size.height.toFloat(), box.size.height * 0.4f)
+        val seen = box.positionInWindow().y + box.size.height - list.layoutInfo.beforeContentPadding - opened.positionInWindow().y
+        val wanted = minOf(opened.size.height.toFloat(), list.layoutInfo.seen * 0.4f)
         if (seen < wanted) list.animateScrollBy(seen - wanted)
     }
 
@@ -99,6 +101,9 @@ internal class Reading(
         const val OPENS_FRAMES = 30
     }
 }
+
+/** As high as what isn't under the heading and the field. */
+internal val LazyListLayoutInfo.seen get() = (viewportSize.height - beforeContentPadding - afterContentPadding).coerceAtLeast(0)
 
 internal val LocalReading = staticCompositionLocalOf<Reading?> { null }
 
@@ -165,7 +170,8 @@ internal fun Steady(
 ) {
     val held = remember { Held() }
     val scope = rememberCoroutineScope()
-    Box(Modifier.clipToBounds().steady(held, reading, key, newest, scope)) { content() }
+    // Not at its sides: pulled to be answered, it goes as far as the screen does.
+    Box(Modifier.drawWithContent { clipRect(-size.width, -AROUND.toPx(), size.width * 2, size.height + AROUND.toPx()) { this@drawWithContent.drawContent() } }.steady(held, reading, key, newest, scope)) { content() }
 }
 
 private fun Modifier.steady(

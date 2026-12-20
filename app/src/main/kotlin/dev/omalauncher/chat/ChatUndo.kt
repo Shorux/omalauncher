@@ -38,7 +38,7 @@ data class ChatUndone(
     val what: What,
     /** Somebody changed it after Claude did: going back loses that too. */
     val later: Boolean = false,
-    /** Another chat worked at the same time, so it may be that one's. */
+    /** Another chat worked at the same time, or this one only waited for something, so it may be somebody else's. */
     val shared: Boolean = false,
     /** Too big to have been kept. */
     val lost: Boolean = false,
@@ -105,6 +105,9 @@ class ChatUndo(
     private val log = ArrayList<Look>()
     private val working = HashMap<Any, String>()
 
+    /** Of those, the ones whose Claude only waits for something in the background. */
+    private val waiting = HashSet<Any>()
+
     /** Worked on when the launcher went away. */
     private var left = emptySet<String>()
     private var loaded = false
@@ -147,6 +150,8 @@ class ChatUndo(
         others: Boolean,
         then: () -> Unit = {},
     ) {
+        // Fork: a chat on another computer changes files there, which aren't these.
+        if (who is ChatSession && who.device != null) return then()
         val sent = AtomicBoolean()
 
         fun send() {
@@ -158,6 +163,7 @@ class ChatUndo(
         main.postDelayed(late, WAIT_MS)
         worker.execute {
             fun go() {
+                waiting -= who
                 if (working[who] != uuid) {
                     working[who] = uuid
                     saveWorking()
@@ -171,6 +177,17 @@ class ChatUndo(
         }
     }
 
+    /** [who] is done for now and goes on when something in the background is over. What's changed until then may be anybody's. */
+    @MainThread
+    fun pause(
+        who: Any,
+        others: Boolean,
+    ) = worker.execute {
+        if (who !in working || who in waiting) return@execute
+        runCatching { look(now(others), null) }.onFailure { Log.w(TAG, "can't look at the files", it) }
+        waiting += who
+    }
+
     @MainThread
     fun end(
         who: Any,
@@ -179,6 +196,7 @@ class ChatUndo(
         if (who !in working) return@execute
         runCatching { look(now(others), null) }.onFailure { Log.w(TAG, "can't look at the files", it) }
         working -= who
+        waiting -= who
         saveWorking()
         main.post { looks++ }
     }
@@ -188,15 +206,29 @@ class ChatUndo(
 
     /**
      * What was done to files for [messages], and which of them that's known for: those being worked on aren't yet. What
-     * another chat at work then may have done is only there if it's [named].
+     * another chat at work then may have done is only there if it's [named], and so are the phone's files, where other
+     * programs put theirs, too. A repository's copy isn't Claude's writing:
+     * its files are only there once they change, and [then] gets what came with it last.
      */
     @MainThread
     fun did(
         messages: Set<String>,
         named: (String) -> Boolean,
-        then: (List<FileChange>, Set<String>) -> Unit,
+        then: (List<FileChange>, Set<String>, Set<String>) -> Unit,
+    ) = did(messages, named, { files, known, brought -> Triple(files, known, brought) }) { (files, known, brought) -> then(files, known, brought) }
+
+    /** [sum] makes of it what [then] gets, not on the screen's thread. */
+    @MainThread
+    fun <T> did(
+        messages: Set<String>,
+        named: (String) -> Boolean,
+        sum: (List<FileChange>, Set<String>, Set<String>) -> T,
+        then: (T) -> Unit,
     ) = worker.execute {
+        val began = System.currentTimeMillis()
         val known = HashSet<String>()
+        val brought = HashSet<String>()
+        val times = HashMap<String, Long>()
         val runs = LinkedHashMap<String, ArrayList<Change>>()
         runCatching {
             load()
@@ -205,8 +237,14 @@ class ChatUndo(
             for (look in log) {
                 if (look.tags.none { it in known }) continue
                 val shared = look.tags.any { it !in messages }
+                val copies = copies(look)
                 for (c in look.changes) {
-                    if ("/.git/" in c.path || listOfNotNull(c.before, c.after).none { it.kind in "flb" } || shared && !named(c.path) || foreign(c.path)) continue
+                    if (".git/" in c.path || outside(c.path) || listOfNotNull(c.before, c.after).none { it.kind in "flb" } || (shared || c.path.startsWith(PHONE)) && !named(c.path) || foreign(c.path)) continue
+                    if ((c.before == null || c.after == null) && copies.any { c.path.startsWith(it) }) {
+                        brought += c.path
+                        continue
+                    }
+                    times[c.path] = look.at
                     val run = runs.getOrPut(c.path) { ArrayList() }
                     val last = run.lastOrNull()
                     // What somebody else did in between isn't Claude's.
@@ -214,19 +252,38 @@ class ChatUndo(
                 }
             }
         }.onFailure { Log.w(TAG, "can't tell what was done", it) }
+        val sought = System.currentTimeMillis()
         differ.execute {
+            // Each file by itself: in a long chat it's hundreds of them.
             val list =
-                runs.toSortedMap().mapNotNull { (path, all) ->
+                runs.toSortedMap().toList().sideBySide { (path, all) ->
                     val run = all.filterNot { it.before?.same(it.after) ?: (it.after == null) }
-                    if (run.isEmpty()) return@mapNotNull null
+                    if (run.isEmpty()) return@sideBySide null
                     val parts = run.mapNotNull { runCatching { diff(it) }.getOrNull() }
                     val before = run.first().before
                     val after = run.last().after
-                    if (before == null && after == null) return@mapNotNull null
+                    if (before == null && after == null) return@sideBySide null
                     val what = if (before == null) ChatUndone.What.Created else if (after == null) ChatUndone.What.Deleted else ChatUndone.What.Changed
-                    FileChange(path, parts.filter { it.numbered.isNotEmpty() }.map { path + "\n" + it.numbered }, what, parts.sumOf { it.added }, parts.sumOf { it.removed })
-                }
-            main.post { then(list, known) }
+                    FileChange(path, parts.filter { it.numbered.isNotEmpty() }.map { path + "\n" + it.numbered }, what, parts.sumOf { it.added }, parts.sumOf { it.removed }, times[path] ?: 0)
+                }.filterNotNull()
+            val told = System.currentTimeMillis()
+            val all = sum(list, known, brought)
+            val now = System.currentTimeMillis()
+            if (now - began >= ChatTimes.LONG_MS) ChatTimes.keep("changes ${now - began} ms: look ${sought - began}, compare ${told - sought}, sum ${now - told}; ${list.size} files, ${messages.size} messages")
+            main.post { then(all) }
+        }
+    }
+
+    /** Folders that came as a copy of a repository, or went as one that others are left of: a clone, or git's own second folder of it. */
+    private fun copies(look: Look): List<String> {
+        val made = look.changes.filter { it.before == null }.mapTo(HashSet()) { it.path }
+        return look.changes.mapNotNull { c ->
+            when {
+                c.path.endsWith("/.git") && (c.before ?: c.after)?.kind == 'f' && (c.before == null || c.after == null) -> c.path.removeSuffix(".git")
+                // "git init" makes no such file, and what's in there is Claude's.
+                c.path.endsWith("/.git/packed-refs") && c.path in made && c.path.replaceAfterLast('/', "HEAD") in made -> c.path.removeSuffix(".git/packed-refs")
+                else -> null
+            }
         }
     }
 
@@ -295,7 +352,7 @@ class ChatUndo(
         }
     }
 
-    private fun now(others: Boolean): Set<String> = working.values.toSet() + left + (if (others) setOf(OTHERS) else emptySet())
+    private fun now(others: Boolean): Set<String> = working.values.toSet() + left + (if (others || waiting.isNotEmpty()) setOf(OTHERS) else emptySet())
 
     private fun saveWorking() {
         left = emptySet()
@@ -697,6 +754,8 @@ class ChatUndo(
             setOf(
                 "/root/.cache", "/root/.local/state", "/root/.local/share/mise", "/root/.local/share/uv", "/root/.local/share/omarchy", "/root/.local/share/Trash", "/root/.claude.json",
                 "/root/.bash_history", "/root/.codex", "/root/.npm", "/root/.gradle", "/root/Downloads/chat", "/etc/ld.so.cache", "/etc/resolv.conf", "/etc/pacman.d/gnupg", "/etc/ssl", "/etc/ca-certificates",
+                // Pictures of widgets, drawn anew each time.
+                "/root/.config/omalauncher/widgets/.check", "/root/.config/omalauncher/widgets/.preview",
             )
 
         /** Of ~/.claude. */

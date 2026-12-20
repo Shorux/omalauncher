@@ -1,5 +1,10 @@
 package dev.omalauncher.ui.home
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.Manifest
@@ -9,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -34,11 +40,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.State
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
@@ -79,24 +89,31 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.PopupPositionProvider
 import dev.omalauncher.R
 import dev.omalauncher.Runtime
+import dev.omalauncher.linux.AGENT_ENTRY
 import dev.omalauncher.linux.Agent
 import dev.omalauncher.linux.agentInvocation
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.graphics.ColorFilter
 import dev.omalauncher.system.hasPermission
 import dev.omalauncher.ui.ChoicePopup
+import dev.omalauncher.ui.ClearTextButton
 import dev.omalauncher.ui.EdgeGap
 import dev.omalauncher.ui.Glyph
 import dev.omalauncher.ui.HomeGap
-import dev.omalauncher.ui.LauncherStyle
+import dev.omalauncher.theme.LauncherStyle
 import dev.omalauncher.ui.Mono
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.Symbol
 import dev.omalauncher.ui.TextSize
 import dev.omalauncher.ui.keyActivated
-import dev.omalauncher.ui.settings.SettingsPage
+import dev.omalauncher.SettingsPage
 import dev.omalauncher.ui.tile
 import dev.omalauncher.voice.Speech
+import dev.omalauncher.apps.recentApps
+import dev.omalauncher.ui.rememberPixelPainter
 
 enum class PromptRequest { Type, Send, Listen, Release }
 
@@ -118,9 +135,9 @@ internal fun PromptBar(
     val text = state.query
     var focused by remember { mutableStateOf(false) }
     val panelShown by remember(state) { derivedStateOf { state.drawer.value > 0.01f } }
-    // Fork: the focus ring and the cursor show only with the drawer in place. The field keeps its focus until the drawer is
-    // gone, for the keyboard's sake, and the ring travelled down with it.
-    val inPlace by remember(state) { derivedStateOf { state.drawer.value >= 0.97f } }
+    // Fork: the focus ring and the cursor come as the drawer sets off up, not once it's there, and go as it's pulled or
+    // sent down. The field keeps its focus until the drawer is gone, for the keyboard's sake.
+    val inPlace by remember(state) { derivedStateOf { state.drawer.targetValue >= 0.97f } }
     val agent = runtime.agents.default
     val linux = linuxPhase(runtime) == LinuxPhase.Installed
     val opensVoice = rememberOpensVoice(runtime, agent, linux)
@@ -142,11 +159,13 @@ internal fun PromptBar(
             state.show(SettingsPage.Agents)
             return
         }
-        runtime.terminal("${agentInvocation(target.bin, p)}; exec bash", target.name, target)
-        state.query = ""
+        runtime.ask(target, p)
+        // Fork: a chat isn't a terminal, so only a terminal keeps the drawer until it's covered.
+        val staysUntilCovered = runtime.builtInTerminal && panelShown && runtime.chatWho(target) == null
+        if (!staysUntilCovered) state.query = ""
         focusManager.clearFocus()
         keyboard?.hide()
-        state.closeNow()
+        if (!staysUntilCovered) state.closeNow()
     }
 
     fun drawer() = if (panelShown) runtime.widgets.drawerPanel()?.let { runtime.widgets.panelInstance(it)?.second } else null
@@ -258,14 +277,14 @@ internal fun PromptBar(
                 style = Mono.copy(color = Palette.red, fontSize = TextSize.Small),
             )
         }
-        val ring by androidx.compose.animation.core.animateFloatAsState(if (speech.listening || focused && inPlace) 1f else 0f, androidx.compose.animation.core.tween(90), label = "ring")
+        val ring by androidx.compose.animation.core.animateFloatAsState(if (speech.listening || focused && inPlace) 1f else 0f, androidx.compose.animation.core.tween(if (inPlace) 160 else 90), label = "ring")
         Box(Modifier.onSizeChanged { frame = it.height }) {
             Row(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = PromptBarHeight)
                     .tile()
-                    .then(if (ring > 0f) Modifier.border(LauncherStyle.focusWidth, LauncherStyle.focusBorder.copy(alpha = ring), LauncherStyle.shape()) else Modifier)
+                    .then(if (ring > 0f) Modifier.border(1.dp, LauncherStyle.focusBorder.copy(alpha = ring), LauncherStyle.shape()) else Modifier)
                     .padding(start = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -330,13 +349,22 @@ internal fun PromptBar(
                         }
                     },
                 )
+                // Fork: the settings button's place is kept on home too, the mic lying over it, and the two part with the
+                // drawer's own progress: the mic used to hop aside as the button came and went.
+                val gearRoom = with(LocalDensity.current) { PromptBarHeight.toPx() }
+                val besideGear = Modifier.graphicsLayer { translationX = gearRoom * (1f - state.drawer.value.coerceIn(0f, 1f)) }
+                // The author's clear button goes with the mic, which lies over the settings button's place on home.
+                if (text.isNotEmpty() && !listening) Box(besideGear) { ClearTextButton { state.query = "" } }
                 val enter = drawer()?.enterHint() ?: stringResource(R.string.prompt_enter_ask)
                 if (text.isNotBlank() && !listening && enter.isNotEmpty()) {
+                    // Fork: in words it's under the bar; here they would leave half a line for what's written.
                     Box(
-                        Modifier.clickable(onClick = ::submit).padding(horizontal = 10.dp, vertical = 12.dp),
-                    ) { BasicText(enter, style = Mono.copy(color = Palette.accent)) }
+                        besideGear.size(PromptBarHeight).clickable(role = Role.Button, onClick = ::submit).semantics { contentDescription = enter },
+                        contentAlignment = Alignment.Center,
+                    ) { BasicText(enter.substringBefore(' '), Modifier.clearAndSetSemantics {}, style = Mono.copy(color = Palette.accent, fontSize = 22.sp)) }
                 }
                 MicButton(
+                    modifier = besideGear,
                     listening = listening,
                     voice = opensVoice,
                     onTap = { if (speech.listening) speech.stop() else tapMic() },
@@ -348,13 +376,16 @@ internal fun PromptBar(
                     },
                 )
                 // Fork: with the drawer open its settings button lives in the bar, right of the mic.
-                if (panelShown) {
-                    Box(
-                        Modifier
-                            .size(PromptBarHeight)
-                            .clickable { state.show() },
-                        contentAlignment = Alignment.Center,
-                    ) { GearIcon(Palette.accent) }
+                Box(Modifier.size(PromptBarHeight)) {
+                    if (panelShown) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = ((state.drawer.value - 0.3f) / 0.5f).coerceIn(0f, 1f) }
+                                .clickable { state.show() },
+                            contentAlignment = Alignment.Center,
+                        ) { GearIcon(Palette.accent) }
+                    }
                 }
             }
             if (agentsOpen) AgentsMenu(runtime, onDismiss = { agentsOpen = false }, onManage = ::manageAgents)
@@ -375,6 +406,7 @@ private const val HOLD_MILLIS = 250L
 
 @Composable
 private fun MicButton(
+    modifier: Modifier,
     listening: Boolean,
     voice: Boolean,
     onTap: () -> Unit,
@@ -387,7 +419,7 @@ private fun MicButton(
     val release by rememberUpdatedState(onRelease)
     val cancel by rememberUpdatedState(onCancel)
     Box(
-        Modifier
+        modifier
             .size(PromptBarHeight)
             .background(if (listening) Palette.red else Color.Transparent)
             .keyActivated({ tap() }, null, ring = true)
@@ -436,6 +468,7 @@ private fun MicButton(
 
 @Composable
 internal fun VoiceIcon(color: Color) {
+    if (LauncherStyle.pixelIcons) return Image(rememberPixelPainter("voice"), null, Modifier.size(22.dp), colorFilter = ColorFilter.tint(color))
     Canvas(Modifier.size(22.dp)) {
         val u = size.width / 24f
         // x and half-height of each bar, as in art/icons/voice.svg.
@@ -447,6 +480,7 @@ internal fun VoiceIcon(color: Color) {
 
 @Composable
 internal fun MicIcon(color: Color) {
+    if (LauncherStyle.pixelIcons) return Image(rememberPixelPainter("mic"), null, Modifier.size(22.dp), colorFilter = ColorFilter.tint(color))
     Canvas(Modifier.size(22.dp)) {
         val u = size.width / 24f
         val stroke = Stroke(2 * u, cap = StrokeCap.Round)
@@ -515,6 +549,7 @@ private fun AgentsMenu(
         label = { it.name },
         minWidth = 200.dp,
         sublabel = { it.bin },
+        icon = { runtime.linuxApps.icon(AGENT_ENTRY + it.bin, LauncherStyle.monochromeIcons) },
     ) {
         Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(Palette.border))
         Box(
@@ -542,19 +577,31 @@ private class AboveAnchor(
     )
 }
 
-/** Asking means package manager calls; a recognizer may have been installed or picked meanwhile. */
 @Composable
 internal fun rememberOpensVoice(
     runtime: Runtime,
     agent: Agent?,
     linux: Boolean,
 ): Boolean {
+    val recognizer by rememberRecognizer()
+    return linux && runtime.voice.talksTo(agent) && recognizer
+}
+
+private var recognizerFound = false
+
+/** Asking means package manager calls; a recognizer may have been installed or picked meanwhile. */
+@Composable
+internal fun rememberRecognizer(): State<Boolean> {
+    val context = LocalContext.current.applicationContext
     var resumes by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
         resumes++
         onPauseOrDispose {}
     }
-    return remember(agent, linux, resumes) { linux && runtime.voice.opensFor(agent) }
+    return produceState(recognizerFound, resumes) {
+        value = withContext(Dispatchers.IO) { Speech.available(context) }
+        recognizerFound = value
+    }
 }
 
 /** Fork: a settings gear, drawn like the mic: a ring with eight teeth around a hole. */

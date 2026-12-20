@@ -1,0 +1,33 @@
+# Светлая пара к ristretto: латте вместо эспрессо. Omalauncher+ показывает её, когда телефон в светлом режиме.
+# Тексты и цветные подписи держат контраст 4,5 и выше на плитке (0.55 фона поверх обоев #dfc8b6): проверка — contrast.
+mode = "light"
+
+accent = "#a93f20"
+selection = "#f0d5c4"
+muted = "#cdb7a7"
+
+background = "#fffdfb"
+dark_background = "#f5e9e0"
+darker_background = "#ead9cc"
+lighter_background = "#f6eae1"
+
+foreground = "#2c2525"
+dark_foreground = "#6a5a53"
+light_foreground = "#55463f"
+bright_foreground = "#2c2525"
+
+red = "#b3263f"
+yellow = "#755300"
+orange = "#9c4716"
+green = "#436c17"
+cyan = "#17695f"
+blue = "#a93f20"
+magenta = "#5757a6"
+brown = "#7d4d3b"
+
+bright_red = "#9c1c34"
+bright_yellow = "#634600"
+bright_green = "#385c11"
+bright_cyan = "#105951"
+bright_blue = "#8f3218"
+bright_magenta = "#484893"

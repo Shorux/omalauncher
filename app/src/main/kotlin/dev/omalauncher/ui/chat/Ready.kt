@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,7 +37,7 @@ import dev.omalauncher.R
 import dev.omalauncher.chat.ChatReady
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 
 internal sealed interface ReadyScreen {
     data object All : ReadyScreen
@@ -72,8 +73,7 @@ internal fun ReadyRow(
     session.suggested?.takeIf { store.suggests }?.let { words ->
         Row(
             Modifier
-                .clip(RoundedCornerShape(18.dp))
-                .background(Palette.accent.copy(alpha = 0.2f))
+                .raised(18.dp, Palette.accent.copy(alpha = 0.2f).compositeOver(Palette.background))
                 .combinedClickable(
                     role = Role.Button,
                     onClickLabel = stringResource(R.string.chat_send),
@@ -95,8 +95,7 @@ internal fun ReadyRow(
             key(ready.text) {
                 Box(
                     Modifier
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Container)
+                        .raised(18.dp, lifted = false)
                         .combinedClickable(role = Role.Button, onLongClickLabel = stringResource(R.string.chat_ready_one), onLongClick = { onScreen(ReadyScreen.One(ready)) }) { say(ready.text, ready.send) }
                         .heightIn(min = 36.dp)
                         .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -119,9 +118,6 @@ internal fun ReadySheet(
     when (screen) {
         ReadyScreen.All ->
             Sheet(stringResource(R.string.chat_ready), onDismiss) {
-                Switch(stringResource(R.string.chat_suggest), store.suggests) { store.suggests = it }
-                Meaning(stringResource(R.string.chat_suggest_about))
-                SheetHeading(stringResource(R.string.chat_ready_own))
                 Meaning(stringResource(R.string.chat_ready_about))
                 for (ready in store.ready) Choice(ready.text.lineSequence().first(), stringResource(if (ready.send) R.string.chat_ready_sends else R.string.chat_ready_fills), false) { onScreen(ReadyScreen.One(ready)) }
                 Pills(Modifier.padding(top = 10.dp)) { Pill(stringResource(R.string.chat_ready_new), filled = true) { onScreen(ReadyScreen.One(null)) } }

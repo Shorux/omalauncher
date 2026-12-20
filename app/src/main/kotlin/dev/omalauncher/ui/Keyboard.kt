@@ -10,22 +10,27 @@ import android.provider.Settings
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputContentInfo
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.TextAttribute
+import android.widget.EditText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import dev.omalauncher.theme.Style
 import dev.omalauncher.wayland.GuestImages
 import dev.omalauncher.wayland.Keys
 import dev.omalauncher.widgets.lang.KeyNames
 import kotlin.concurrent.thread
+import dev.omalauncher.theme.LauncherStyle
 
 enum class Latch { Off, Once, Locked }
 
@@ -127,11 +132,9 @@ class KeyboardBridge(
                 continue
             }
             val (code, shift) = mapped
+            val heldShifts = down.filter { it == Keys.KEY_LEFTSHIFT || it == Keys.KEY_RIGHTSHIFT }
             withLatched {
-                if (shift) key(Keys.KEY_LEFTSHIFT, true)
-                key(code, true)
-                key(code, false)
-                if (shift) key(Keys.KEY_LEFTSHIFT, false)
+                for ((k, pressed) in typingKeys(code, shift, heldShifts)) key(k, pressed)
             }
         }
     }
@@ -264,7 +267,7 @@ class KeyboardSink(
      * A focused editor makes Android route hardware keys through the keyboard app first, which hands some back
      * asynchronously and reorders or doubles keystrokes.
      */
-    private var softKeyboard = false
+    private var softKeyboard by mutableStateOf(false)
 
     val wanted get() = softKeyboard
 
@@ -316,6 +319,35 @@ class KeyboardSink(
     }
 
     override fun onCheckIsTextEditor() = softKeyboard
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        if (!softKeyboard) return
+        info.className = EditText::class.java.name
+        info.isEditable = true
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_TEXT)
+        AccessibilityNodeInfoCompat.wrap(info).addAction(AccessibilityActionCompat.ACTION_IME_ENTER)
+    }
+
+    override fun performAccessibilityAction(
+        action: Int,
+        arguments: Bundle?,
+    ): Boolean {
+        if (softKeyboard) {
+            when (action) {
+                AccessibilityNodeInfo.ACTION_SET_TEXT -> {
+                    val text = arguments?.getCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE) ?: return false
+                    bridge.type(text)
+                    return true
+                }
+                AccessibilityActionCompat.ACTION_IME_ENTER.id -> {
+                    bridge.tap(Keys.KEY_ENTER)
+                    return true
+                }
+            }
+        }
+        return super.performAccessibilityAction(action, arguments)
+    }
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
         cjk = cjkKeyboard()
@@ -442,6 +474,26 @@ internal fun terminalInputType(plain: Boolean) =
         InputType.TYPE_CLASS_TEXT
     } else {
         InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+    }
+
+/**
+ * The key presses that type the US key [code], shifted or not, while the keyboard's own Shift keys [heldShifts] are
+ * down: a Russian layout types "," with Shift held, which the US comma key gives only without it (#418).
+ */
+internal fun typingKeys(
+    code: Int,
+    shift: Boolean,
+    heldShifts: List<Int>,
+): List<Pair<Int, Boolean>> =
+    buildList {
+        val lifted = if (shift) emptyList() else heldShifts
+        val added = shift && heldShifts.isEmpty()
+        lifted.forEach { add(it to false) }
+        if (added) add(Keys.KEY_LEFTSHIFT to true)
+        add(code to true)
+        add(code to false)
+        if (added) add(Keys.KEY_LEFTSHIFT to false)
+        lifted.forEach { add(it to true) }
     }
 
 private val cjkLanguages = setOf("zh", "ja", "ko")

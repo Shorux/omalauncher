@@ -21,6 +21,7 @@ import android.os.StatFs
 import android.view.Display
 import android.view.HapticFeedbackConstants
 import android.view.View
+import androidx.annotation.WorkerThread
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
@@ -38,7 +39,6 @@ import dev.omalauncher.system.postNotification
 import dev.omalauncher.Runtime
 import dev.omalauncher.linux.Agent
 import dev.omalauncher.linux.LinuxState
-import dev.omalauncher.linux.agentInvocation
 import dev.omalauncher.linux.GuestShell
 import dev.omalauncher.linux.Proot
 import dev.omalauncher.linux.ShellPool
@@ -57,6 +57,7 @@ import dev.omalauncher.net.openHttp
 import dev.omalauncher.net.pin
 import dev.omalauncher.system.openUrl
 import dev.omalauncher.system.readUpTo
+import dev.omalauncher.widgets.lang.STORE_APP
 import dev.omalauncher.widgets.lang.sha256Hex
 import dev.omalauncher.upgrade.writeAtomically
 import dev.omalauncher.widgets.lang.Builtins
@@ -74,35 +75,45 @@ import dev.omalauncher.widgets.lang.Value
 import dev.omalauncher.widgets.lang.WidgetError
 import dev.omalauncher.widgets.lang.bool
 import dev.omalauncher.apps.androidAppKey
+import dev.omalauncher.apps.launchFlags
 import dev.omalauncher.apps.OfferedShortcut
-import dev.omalauncher.ui.home.AppHandlers
-import dev.omalauncher.ui.home.ShortcutMenu
-import dev.omalauncher.ui.home.initials
-import dev.omalauncher.ui.home.AppHit
-import dev.omalauncher.ui.EmbeddedBrowser
-import dev.omalauncher.ui.home.act
-import dev.omalauncher.ui.home.actionWords
-import dev.omalauncher.ui.home.kind
-import dev.omalauncher.ui.home.profileKind
-import dev.omalauncher.ui.LauncherStyle
-import dev.omalauncher.ui.settings.SettingsPage
-import dev.omalauncher.ui.home.allApps
-import dev.omalauncher.ui.home.appIconOf
-import dev.omalauncher.ui.home.open
-import dev.omalauncher.ui.home.recentApps
+import dev.omalauncher.apps.toneOfIconAt32px
+import dev.omalauncher.apps.AppHandlers
+import dev.omalauncher.apps.ShortcutMenu
+import dev.omalauncher.apps.initials
+import dev.omalauncher.apps.AppHit
+import dev.omalauncher.widgets.render.EmbeddedBrowser
+import dev.omalauncher.apps.act
+import dev.omalauncher.apps.actionWords
+import dev.omalauncher.apps.linuxHits
+import dev.omalauncher.apps.kind
+import dev.omalauncher.apps.profileKind
+import dev.omalauncher.theme.LauncherStyle
+import dev.omalauncher.SettingsPage
+import dev.omalauncher.apps.allApps
+import dev.omalauncher.apps.appIconOf
+import dev.omalauncher.apps.open
+import dev.omalauncher.apps.recentApps
 import dev.omalauncher.widgets.runtime.battery
 import dev.omalauncher.widgets.runtime.AirPods
 import dev.omalauncher.widgets.runtime.Wellbeing
+import dev.omalauncher.widgets.runtime.Acceleration
 import dev.omalauncher.widgets.runtime.Alarm
+import dev.omalauncher.widgets.runtime.Compass
 import dev.omalauncher.widgets.runtime.Media
 import dev.omalauncher.widgets.runtime.Modes
 import dev.omalauncher.widgets.runtime.Motion
 import dev.omalauncher.widgets.runtime.Notifications
 import dev.omalauncher.widgets.runtime.PhoneCalls
 import dev.omalauncher.widgets.runtime.PhoneSms
+import dev.omalauncher.widgets.runtime.PickedImages
+import dev.omalauncher.widgets.runtime.import
+import dev.omalauncher.PickActivity
+import dev.omalauncher.graphics.PixelIcons
 import dev.omalauncher.widgets.runtime.Services
 import dev.omalauncher.widgets.runtime.Sim
 import dev.omalauncher.widgets.runtime.Streams
+import dev.omalauncher.widgets.runtime.Surroundings
 import dev.omalauncher.widgets.runtime.SystemPanels
 import dev.omalauncher.widgets.runtime.Volume
 import dev.omalauncher.widgets.runtime.watchFile
@@ -175,6 +186,9 @@ class WidgetServices(
     private val modes = Modes(context)
     private val sim = Sim(context)
     private val motion = Motion(context)
+    private val acceleration = Acceleration(context)
+    val surroundings = Surroundings(context)
+    private val compass = Compass(context)
     val airpods = AirPods(context, scope)
     // Fork: screen time and steps.
     val wellbeing = Wellbeing(context)
@@ -207,16 +221,16 @@ class WidgetServices(
 
     override suspend fun stream(
         command: String,
-        onLine: (String) -> Unit,
+        onLine: suspend (String) -> Unit,
     ) = streams.collect(command, onLine)
 
-    override fun android(name: String): Value =
+    override suspend fun android(name: String): Value =
         when (name) {
-            "battery" -> battery(context)
-            "power" -> power()
+            "battery" -> withContext(Dispatchers.IO) { battery(context) }
+            "power" -> withContext(Dispatchers.IO) { power() }
             "device" -> device()
             "system" -> system()
-            "network" -> network()
+            "network" -> withContext(Dispatchers.IO) { network() }
             "media" -> media.value()
             "notifications" -> notifications.value()
             "volume" -> volume.value()
@@ -248,6 +262,10 @@ class WidgetServices(
             "modes" -> modes.updates()
             "sim" -> sim.updates()
             "motion" -> motion.updates()
+            "acceleration" -> acceleration.updates()
+            "environment" -> surroundings.updates()
+            "compass" -> compass.updates()
+            "steps" -> runtime.steps.updates()
             "location" -> runtime.location.updates()
             "calendar" -> runtime.calendar.updates()
             "calls" -> calls.updates()
@@ -257,7 +275,7 @@ class WidgetServices(
             "apps" -> snapshotFlow { apps() }.flowOn(Dispatchers.Default)
             "agents" -> snapshotFlow { agents() }
             "recent" -> snapshotFlow { recent() }
-            "strip" -> snapshotFlow { strip() }
+            "strip" -> snapshotFlow { strip() }.flowOn(Dispatchers.Default)
             "modifiers" -> snapshotFlow { modifiers() }
             "drawer" -> runtime.bootstrap.state.map(::linuxWord).distinctUntilChanged().flatMapLatest { snapshotFlow { drawer() } }
                 .conflate()
@@ -269,7 +287,7 @@ class WidgetServices(
             "battery" ->
                 callbackFlow {
                     // The broadcast is sticky: registering delivers the current state at once.
-                    val receiver = context.registerNotExported(IntentFilter(Intent.ACTION_BATTERY_CHANGED)) { trySend(battery(context)) }
+                    val receiver = context.registerNotExported(IntentFilter(Intent.ACTION_BATTERY_CHANGED)) { trySend(battery(it)) }
                     awaitClose { context.unregisterReceiver(receiver) }
                 }.distinctUntilChanged()
             else -> null
@@ -309,6 +327,8 @@ class WidgetServices(
 
     override fun launcherIcon(key: String) =
         offered[key]?.let { (_, s) -> if (LauncherStyle.monochromeIcons) s.mask else s.icon } ?: appIconOf(runtime, key, LauncherStyle.monochromeIcons)
+
+    override fun pixelIcon(name: String) = PixelIcons.named(context, name)
 
     override fun launcherMask(key: String) = offered[key]?.let { (_, s) -> s.mask } ?: appIconOf(runtime, key, mono = true)
 
@@ -375,6 +395,7 @@ class WidgetServices(
     }
 
     /** Android counts the bytes for every app, with no permission needed; a phone that doesn't keep a counter answers -1. */
+    @WorkerThread
     private fun network(): Value {
         fun bytes(v: Long) = if (v == TrafficStats.UNSUPPORTED.toLong()) Null else Num(v.toDouble())
         return Obj(
@@ -388,47 +409,55 @@ class WidgetServices(
         )
     }
 
-    private fun system(): Value {
+    private suspend fun system(): Value {
+        val hardware = withContext(Dispatchers.IO) { hardware() }
+        return Obj(
+            hardware +
+                mapOf(
+                    "theme" to (runtime.themes.current?.title?.let(::Str) ?: Null),
+                    "apps" to Num(runtime.androidApps.apps.size.toDouble()),
+                ),
+        )
+    }
+
+    @WorkerThread
+    private fun hardware(): Map<String, Value> {
         val memory = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
         val data = StatFs(Environment.getDataDirectory().path)
         val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
         val mode = display?.mode
         fun num(v: Long) = Num(v.toDouble())
-        return Obj(
-            mapOf(
-                "kernel" to Str(System.getProperty("os.version").orEmpty()),
-                "uptime" to num(SystemClock.elapsedRealtime() / 1000),
-                "memory" to Obj(mapOf("total" to num(memory.totalMem), "used" to num(memory.totalMem - memory.availMem), "available" to num(memory.availMem))),
-                "storage" to Obj(mapOf("total" to num(data.totalBytes), "used" to num(data.totalBytes - data.availableBytes), "free" to num(data.availableBytes))),
-                "cpu" to
-                    Obj(
-                        mapOf(
-                            "soc" to Str(if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL.takeUnless { it == Build.UNKNOWN }.orEmpty() else ""),
-                            "maker" to Str(if (Build.VERSION.SDK_INT >= 31) Build.SOC_MANUFACTURER.takeUnless { it == Build.UNKNOWN }.orEmpty() else ""),
-                            "hardware" to Str(Build.HARDWARE),
-                            "cores" to num(java.lang.Runtime.getRuntime().availableProcessors().toLong()),
-                            "abi" to Str(Build.SUPPORTED_ABIS.firstOrNull().orEmpty()),
-                            "maxMhz" to (maxFreq?.let { num(it / 1000) } ?: Null),
-                        ),
+        return mapOf(
+            "kernel" to Str(System.getProperty("os.version").orEmpty()),
+            "uptime" to num(SystemClock.elapsedRealtime() / 1000),
+            "memory" to Obj(mapOf("total" to num(memory.totalMem), "used" to num(memory.totalMem - memory.availMem), "available" to num(memory.availMem))),
+            "storage" to Obj(mapOf("total" to num(data.totalBytes), "used" to num(data.totalBytes - data.availableBytes), "free" to num(data.availableBytes))),
+            "cpu" to
+                Obj(
+                    mapOf(
+                        "soc" to Str(if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL.takeUnless { it == Build.UNKNOWN }.orEmpty() else ""),
+                        "maker" to Str(if (Build.VERSION.SDK_INT >= 31) Build.SOC_MANUFACTURER.takeUnless { it == Build.UNKNOWN }.orEmpty() else ""),
+                        "hardware" to Str(Build.HARDWARE),
+                        "cores" to num(java.lang.Runtime.getRuntime().availableProcessors().toLong()),
+                        "abi" to Str(Build.SUPPORTED_ABIS.firstOrNull().orEmpty()),
+                        "maxMhz" to (maxFreq?.let { num(it / 1000) } ?: Null),
                     ),
-                "display" to
-                    Obj(
-                        mapOf(
-                            "width" to (mode?.let { num(it.physicalWidth.toLong()) } ?: Null),
-                            "height" to (mode?.let { num(it.physicalHeight.toLong()) } ?: Null),
-                            "hz" to (mode?.let { Num(Math.round(it.refreshRate).toDouble()) } ?: Null),
-                            "dpi" to num(context.resources.displayMetrics.densityDpi.toLong()),
-                        ),
+                ),
+            "display" to
+                Obj(
+                    mapOf(
+                        "width" to (mode?.let { num(it.physicalWidth.toLong()) } ?: Null),
+                        "height" to (mode?.let { num(it.physicalHeight.toLong()) } ?: Null),
+                        "hz" to (mode?.let { Num(Math.round(it.refreshRate).toDouble()) } ?: Null),
+                        "dpi" to num(context.resources.displayMetrics.densityDpi.toLong()),
                     ),
-                "build" to Str(Build.DISPLAY),
-                "codename" to Str(Build.DEVICE),
-                "patch" to Str(Build.VERSION.SECURITY_PATCH),
-                "locale" to Str(java.util.Locale.getDefault().toLanguageTag()),
-                "timezone" to Str(java.util.TimeZone.getDefault().id),
-                "launcher" to Str(BuildConfig.VERSION_NAME),
-                "theme" to (runtime.themes.current?.title?.let(::Str) ?: Null),
-                "apps" to num(runtime.androidApps.apps.size.toLong()),
-            ),
+                ),
+            "build" to Str(Build.DISPLAY),
+            "codename" to Str(Build.DEVICE),
+            "patch" to Str(Build.VERSION.SECURITY_PATCH),
+            "locale" to Str(java.util.Locale.getDefault().toLanguageTag()),
+            "timezone" to Str(java.util.TimeZone.getDefault().id),
+            "launcher" to Str(BuildConfig.VERSION_NAME),
         )
     }
 
@@ -494,6 +523,7 @@ class WidgetServices(
         voice: Boolean,
     ): Value {
         val dot = hit.hasDot
+        val tone = appIconOf(runtime, hit.key, false)?.let(::toneOfIconAt32px)
         return Obj(
             mapOf(
                 "key" to Str(hit.key),
@@ -511,6 +541,9 @@ class WidgetServices(
                 "actions" to Lst(hit.actionWords(voice = voice).map(::Str)),
                 "score" to Num(Math.round(runtime.usage.score(hit.key) * 10.0) / 10.0),
                 "last" to (runtime.usage.last(hit.key)?.let { Num((it / 1000).toDouble()) } ?: Null),
+                "color" to (tone?.let { Col(null, it.argb) } ?: Null),
+                "hue" to (tone?.hue?.let(::Num) ?: Null),
+                "light" to (tone?.let { Num(Math.round(it.light * 100) / 100.0) } ?: Null),
             ),
         )
     }
@@ -532,7 +565,7 @@ class WidgetServices(
     private fun drawer(): Value {
         val apps = runtime.androidApps
         val hits =
-            runtime.widgets.apps().sortedBy { it.name.lowercase() }.map { AppHit.Owl(it) } + runtime.linuxApps.apps.map { AppHit.Linux(it) } +
+            runtime.widgets.apps().sortedBy { it.name.lowercase() }.map { AppHit.Owl(it) } + linuxHits(runtime) +
                 apps.shortcuts.filter { !it.work }.map { AppHit.Shortcut(it) } + apps.apps.filter { !it.work }.map { AppHit.Android(it) } +
                 apps.shortcuts.filter { it.work }.map { AppHit.Shortcut(it) } + apps.apps.filter { it.work }.map { AppHit.Android(it) }
         val voice = runtime.voice.canTalk
@@ -542,6 +575,7 @@ class WidgetServices(
     }
 
     /** Android sends no broadcast when the battery's current changes, and phones disagree on its units and sign. */
+    @WorkerThread
     private fun power(): Value {
         val manager = context.getSystemService(BatteryManager::class.java)
         val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -591,6 +625,7 @@ class WidgetServices(
             "latch" -> return runtime.keyboard.latch(arg, args.getOrNull(1).textOrNull())
             "pickImages" -> return runtime.keyboard.pickImages()
             "location" -> return runtime.location.request()
+            "steps" -> return runtime.steps.request()
             "calendar" ->
                 return when {
                     arg == "request" -> runtime.calendar.request()
@@ -909,7 +944,8 @@ class WidgetServices(
             apps.open(app)
             return
         }
-        context.packageManager.getLaunchIntentForPackage(arg)?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply { sourceBounds = dev.omalauncher.apps.LaunchOrigin.bounds() }, dev.omalauncher.apps.LaunchOrigin.options()) }
+        val launch = context.packageManager.getLaunchIntentForPackage(arg) ?: return dev.omalauncher.apps.StandIn.open(context, arg)
+        context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply { sourceBounds = dev.omalauncher.apps.LaunchOrigin.bounds() }, dev.omalauncher.apps.LaunchOrigin.options())
     }
 
     private fun openApp(key: String) {
@@ -938,6 +974,7 @@ class WidgetServices(
         }
 
     private fun hitOf(key: String): AppHit? {
+        if (key == STORE_APP) return AppHit.Store(runtime.storeLabel)
         val apps = allApps(runtime)
         return apps.firstOrNull { it.key == key } ?: apps.firstOrNull { it.key == "a:$key" }
     }
@@ -963,10 +1000,27 @@ class WidgetServices(
         val agents = runtime.agents
         val agent = bin?.let { b -> agents.installed.firstOrNull { it.bin == b } } ?: agents.default
         if (agent == null) return launcherAction?.invoke("agents") ?: runtime.openSettings(SettingsPage.Agents)
-        runtime.terminal("${agentInvocation(agent.bin, p)}; exec bash", agent.name, agent)
+        runtime.ask(agent, p)
     }
 
     override fun clipboardText(): String = context.clipboardText(MAX_TEXT)
+
+    override fun pickImages(
+        many: Boolean,
+        into: PickedImages,
+        done: (List<String>) -> Unit,
+    ) {
+        val picked = PickActivity.picked()
+        val intent =
+            Intent(context, PickActivity::class.java)
+                .putExtra(PickActivity.EXTRA_PHOTOS, if (many) PickActivity.PHOTOS else PickActivity.PHOTO)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(intent) }.isFailure) return done(emptyList())
+        scope.launch {
+            val uris = picked.await()
+            done(withContext(Dispatchers.IO) { uris.mapNotNull { into.import(context.contentResolver, it) } })
+        }
+    }
 
     private fun copy(text: String) {
         context.copyText("widget", text)

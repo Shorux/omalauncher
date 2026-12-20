@@ -1,8 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Shorux fork: words for its own features. -->
 <resources>
+    <string name="fork_mode">режим</string>
+    <string name="fork_mode_system">авто</string>
+    <string name="fork_mode_system_about">как в телефоне</string>
+    <string name="fork_mode_light">светлый</string>
+    <string name="fork_mode_dark">тёмный</string>
     <string name="fork_android_widget">добавить виджет Android</string>
     <string name="fork_widgets_title">Виджеты</string>
     <string name="fork_widget_unavailable">виджет недоступен</string>
     <string name="fork_widgets_search">поиск виджетов</string>
+    <string name="fork_files_ask">спросить в чате</string>
+    <string name="fork_files_chat">чат в этой папке</string>
+    <string name="fork_topic_new_widget">Новый виджет</string>
+    <string name="fork_topic_new_face">Новая страница</string>
+    <string name="fork_topic_new_app">Новое приложение</string>
+    <string name="fork_topic_new_panel">Новая панель</string>
+    <string name="fork_topic_new_note">Опиши своими словами, что показывать и что должно происходить по нажатию. Чего не хватит, Claude спросит.</string>
+    <string name="fork_topic_new_hint">Что сделать?</string>
+    <string name="fork_topic_edit">Изменить «%s»</string>
+    <string name="fork_topic_edit_note">Файл уже приложен. Опиши своими словами, что сделать иначе: изменения видны на экране через пару секунд.</string>
+    <string name="fork_topic_edit_hint">Что изменить?</string>
+    <string name="fork_topic_fix">Почини «%s»: не ставится то, что ему нужно.</string>
+    <string name="fork_topic_publish">Опубликуй «%s» в магазине виджетов.</string>
+    <string name="fork_topic_check">Проверь «%s», прежде чем я им поделюсь: нет ли внутри личного.</string>
+    <string name="fork_topic_review">Мне прислали виджет. Проверь, можно ли его добавлять.</string>
+    <string name="fork_hold_pin">вынести «%s» на главный экран</string>
+    <string name="fork_hold_info">О приложении</string>
+    <string name="fork_hold_edit">Изменить</string>
+    <string name="fork_hold_voice">Изменить голосом</string>
+    <string name="fork_hold_share">Поделиться</string>
+    <string name="fork_hold_widget_settings">Настройки виджета</string>
+    <string name="fork_hold_rename">Переименовать</string>
+    <string name="fork_hold_remove">Убрать с экрана</string>
+    <string name="fork_hold_remove_folder">Убрать папку</string>
+    <string name="fork_hold_uninstall">Удалить с телефона</string>
+    <string name="fork_hold_create">Создать</string>
+    <string name="fork_hold_create_with">Создать с %s</string>
+    <string name="fork_hold_widget">Виджет</string>
+    <string name="fork_hold_app">Приложение</string>
+    <string name="fork_hold_panel">Панель</string>
+    <string name="fork_hold_android_widgets">Виджеты Android</string>
+    <string name="fork_hold_store">Магазин виджетов</string>
+    <string name="fork_hold_theme">Тема и фон</string>
+    <string name="fork_hold_settings">Настройки лаунчера</string>
 </resources>

@@ -26,6 +26,8 @@ sealed interface ChatItem {
         val uuid: String = "",
         /** Claude's last message before it, where the chat goes on from when this one is written anew. Null for the first. */
         val after: String? = null,
+        /** What it answers. */
+        val quote: ChatQuote? = null,
     ) : ChatItem
 
     data class Reply(
@@ -172,8 +174,8 @@ class ChatThread(
         val parts = text.split(FILES_MARK, limit = 2)
         val files = parts.getOrNull(1)?.lines()?.filter { it.startsWith("/") }.orEmpty() + VOICE_PICTURE.findAll(parts[0]).map { it.groupValues[1] }
         dropWoke()
-        val words = parts[0].replace(VOICE_NOTE, "").replace(VOICE_PICTURE, "").trim()
-        items += ChatItem.User(key(), if (words.isEmpty() && files.isEmpty()) parts[0].trim() else words, files, now(), uuid, lastAssistant)
+        val (quote, words) = ChatQuote.split(parts[0].replace(VOICE_NOTE, "").replace(CUT_NOTE, "").replace(VOICE_PICTURE, "").trim())
+        items += ChatItem.User(key(), if (words.isEmpty() && files.isEmpty() && quote == null) parts[0].trim() else words, files, now(), uuid, lastAssistant, quote)
     }
 
     /** What was said before, elsewhere: it goes on from there. */
@@ -195,6 +197,36 @@ class ChatThread(
         } else {
             items += ChatItem.Reply(key(), "", now())
         }
+        begun = Begun(items.last().key, (last as? ChatItem.Reply)?.text.orEmpty())
+    }
+
+    /** A part of the answer that isn't whole yet: the item it's in, and what was there before it, or which step it is. */
+    private class Begun(
+        val key: Long,
+        val before: String = "",
+        val step: String = "",
+    )
+
+    private var begun: Begun? = null
+
+    /** The part that was coming is all there. */
+    fun whole() {
+        begun = null
+    }
+
+    /** The part that was coming broke off, and is said again from its start. */
+    fun takeBack() {
+        val part = begun ?: return
+        begun = null
+        val at = items.indexOfLast { it.key == part.key }
+        when (val item = items.getOrNull(at)) {
+            is ChatItem.Reply -> if (part.before.isBlank()) items.removeAt(at) else items[at] = item.copy(text = part.before)
+            is ChatItem.Tools -> {
+                val steps = item.steps.filter { it.id != part.step }
+                if (steps.isEmpty()) items.removeAt(at) else items[at] = item.copy(steps = steps)
+            }
+            else -> {}
+        }
     }
 
     fun text(more: String) {
@@ -203,7 +235,10 @@ class ChatThread(
         if (last is ChatItem.Reply) items[items.lastIndex] = last.copy(text = last.text + more, at = now()) else items += ChatItem.Reply(key(), more, now())
     }
 
-    fun newThought(at: Long = 0) = step(ChatStep("thought${++thoughts}", null, "", at = at))
+    fun newThought(at: Long = 0) {
+        step(ChatStep("thought${++thoughts}", null, "", at = at))
+        begun = Begun(items.last().key, step = "thought$thoughts")
+    }
 
     fun thought(more: String) {
         val last = items.lastOrNull()
@@ -427,6 +462,8 @@ class ChatThread(
         private const val PAGE_BYTES = 24L * 1024 * 1024
 
         /** The voice screen's words to Claude, before the user's. */
+        // Fork: the note that Claude's last turn was cut off (CUT_WORDS in ChatSession.kt), for Claude only.
+        internal val CUT_NOTE = Regex("^\\(Your last turn was cut off part way.*?\\)\\s+", RegexOption.DOT_MATCHES_ALL)
         private val VOICE_NOTE = Regex("^\\((The user switched to|You are talking with) .*?\\)\\s+", RegexOption.DOT_MATCHES_ALL)
 
         private val VOICE_PICTURE = Regex("\\[The user attached a picture: (\\S+) — look at it\\.\\]")
@@ -435,7 +472,7 @@ class ChatThread(
 
         /** What the user said, without the voice screen's notes to Claude; empty when there's only part of one. */
         fun ownWords(prompt: String) =
-            prompt.substringBefore(FILES_MARK.trim()).replace(VOICE_NOTE, "").replace(VOICE_PICTURE, "").trim().takeUnless { it.startsWith("(The user switched to") || it.startsWith("[The user attac") }.orEmpty()
+            ChatQuote.split(prompt.substringBefore(FILES_MARK.trim()).replace(VOICE_NOTE, "").replace(CUT_NOTE, "").replace(VOICE_PICTURE, "").trim()).second.takeUnless { it.startsWith("(The user switched to") || it.startsWith("[The user attac") }.orEmpty()
 
         fun resultText(content: Any?): String =
             when (content) {
@@ -753,6 +790,8 @@ data class FileChange(
     val what: ChatUndone.What = ChatUndone.What.Changed,
     val added: Int = edits.sumOf { e -> e.lineSequence().drop(1).count { it.startsWith("+") } },
     val removed: Int = edits.sumOf { e -> e.lineSequence().drop(1).count { it.startsWith("-") } },
+    /** When last, as far as it's known. */
+    val at: Long = 0,
 )
 
 /** Each question with all that came of it. */
@@ -779,14 +818,20 @@ fun changes(items: List<ChatItem>): List<FileChange> =
         .map { (path, steps) -> FileChange(path, steps.map { it.detail }) }
 
 /** [Steps.label] with the names newer Claude Codes and connectors use. */
+/** Before a command that's its own name. */
+internal const val RAW = "$ "
+
 fun chatAct(
     name: String,
     input: JSONObject,
 ): Act =
     when {
         name == "Agent" || name == "Task" -> Act(Act.Verb.Subtask, input.optString("description").take(60))
+        // Nothing is said of it, as Codex never does.
+        name == "Bash" && input.optString("description").isBlank() -> Act(Act.Verb.Run, RAW + input.optString("command").trim().replace(Regex("\\s+"), " ").take(60))
         name == "Skill" -> Act(Act.Verb.Tool, input.optString("skill"))
         name == "TaskCreate" || name == "TaskUpdate" || name == "TaskList" || name == "TaskGet" -> Act(Act.Verb.Plan, input.optString("subject").take(60))
+        ChatChecklist.isPlan(name) -> Act(Act.Verb.Plan)
         name.startsWith("mcp__") -> Act(Act.Verb.Tool, ChatConnector.pack(name, input))
         else -> Steps.label(name, input).let { if (it.verb == Act.Verb.Tool) Act(Act.Verb.Tool, name) else it }
     }
@@ -815,6 +860,7 @@ fun toolDetail(
     /** Leave is asked for it: all of it's there to see. */
     asked: Boolean = false,
 ): String {
+    ChatChecklist.detail(name, input)?.let { return it }
     val text =
         when (name) {
             "Bash" -> input.optString("command")
@@ -883,3 +929,21 @@ private fun marked(
     mark: String,
     text: String,
 ) = text.lines().joinToString("\n") { mark + it }
+
+/**
+ * Fork: a message a program said in the user's name ("omalauncher-chat ID say" from a script, the server's mail, a schedule's
+ * reminder), marked as such by its first words: "[Мак] ✅ готово: …". It's shown as from that program, not as the user's.
+ * Two letters at least, so a ticked "[x] " of the user's own isn't taken for one.
+ */
+internal object ChatFrom {
+    private val MARK = Regex("^\\[(\\p{L}[^\\[\\]\\n]{1,39})] ")
+
+    /** Who said it, and what. */
+    fun of(text: String): Pair<String, String>? = MARK.find(text)?.let { it.groupValues[1].trim() to text.substring(it.range.last + 1).trimStart() }
+
+    // With the time it was said, as older ones of the mozg postman have it.
+    private val REF = Regex("\\s*\\[[^\\]\\s]{2,80}](\\s*\\(\\d{1,2}:\\d{2}\\))?\\s*$")
+
+    /** Where a reference for Claude at its end begins ("… [R-20261207-1342]"): the user needn't read it. -1 when there's none. */
+    fun refAt(text: String) = REF.find(text)?.range?.first ?: -1
+}

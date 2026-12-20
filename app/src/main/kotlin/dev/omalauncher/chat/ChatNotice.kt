@@ -10,7 +10,7 @@ import android.net.Uri
 import android.os.Build
 import dev.omalauncher.ChatActivity
 import dev.omalauncher.R
-import dev.omalauncher.ui.files.mimeOf
+import dev.omalauncher.storage.mimeOf
 
 /** Fork: something to tell of a chat that isn't in front, and all that can be done about it right there. */
 internal data class ChatNotice(
@@ -75,8 +75,9 @@ internal data class ChatNotice(
                 listOfNotNull(said?.ifEmpty { null }, attached, suggestion?.let { context.getString(R.string.chat_notify_suggested, it) }).joinToString("\n\n").ifEmpty { first }
             }
             q != null -> {
-                val whole = q.options.mapIndexed { i, (label, about) -> "${i + 1}. $label" + if (about.isEmpty() || about == label) "" else " — $about" }
-                val options = if (whole.sumOf { it.length } <= NOTIFIED) whole else q.options.mapIndexed { i, (label, _) -> "${i + 1}. $label" }
+                val named = { i: Int, label: String -> "${i + 1}. $label" + if (label in q.advised) " (${context.getString(R.string.chat_question_advised).lowercase()})" else "" }
+                val whole = q.options.mapIndexed { i, (label, about) -> named(i, label) + if (about.isEmpty() || about == label) "" else " — $about" }
+                val options = if (whole.sumOf { it.length } <= NOTIFIED) whole else q.options.mapIndexed { i, (label, _) -> named(i, label) }
                 val count = if (ask!!.questions.size > 1) context.getString(R.string.chat_notify_of, ask.told.size + 1, ask.questions.size) else first
                 (listOf(count, q.question) + options).joinToString("\n")
             }
@@ -84,10 +85,10 @@ internal data class ChatNotice(
             ask != null -> {
                 val step = telegramWords(context, ask) ?: stepWords(context, ask.act)
                 val detail = ask.detail.trim().let { if (readable(context)) it else fit(it, room(scale(context)) - lines(first) - lines(step)) }
-                listOfNotNull(first, step, detail.takeUnless { it.isEmpty() || it.equals(step, ignoreCase = true) }).joinToString("\n")
+                listOfNotNull(first, step.takeUnless { ask.act.what.startsWith(RAW) && detail.isNotEmpty() }, detail.takeUnless { it.isEmpty() || it.equals(step, ignoreCase = true) }).joinToString("\n")
             }
             what == What.Limit -> listOfNotNull(text ?: first, if (planned) context.getString(R.string.chat_go_on_planned, soon(context, until + LATER_MS)) else null).joinToString("\n")
-            planned -> listOf(first, (if (trouble(context) == ChatTrouble.Net) context.getString(R.string.chat_net_gone) else plainStart(text.orEmpty(), NOTIFIED)), context.getString(R.string.chat_net_planned)).filter { it.isNotEmpty() }.joinToString("\n")
+            planned -> listOf(first, (if (trouble(context) == ChatTrouble.Net) (ChatWho.entries.firstOrNull { it.title in text.orEmpty() } ?: ChatWho.Claude).words(context, R.string.chat_net_gone) else plainStart(text.orEmpty(), NOTIFIED)), context.getString(R.string.chat_net_planned)).filter { it.isNotEmpty() }.joinToString("\n")
             else -> listOfNotNull(first, text?.let { plainStart(it, NOTIFIED) }?.ifEmpty { null }).joinToString("\n")
         }
     }
@@ -218,7 +219,7 @@ internal data class ChatNotice(
     ): Notification {
         val name = title.ifEmpty { context.getString(R.string.chat_new) }
         val now = System.currentTimeMillis()
-        val claude = face.claude(face.avatar(id, name))
+        val claude = face.claude(face.avatar(id, name), id)
         val style = Notification.MessagingStyle(face.user).setConversationTitle(name).setGroupConversation(false)
         // Before the words: folded, Android shows the last one.
         if (picture != null) style.addMessage(Notification.MessagingStyle.Message(files.single().substringAfterLast('/'), now, claude).setData(mimeOf(files.single()) ?: "image/*", picture))

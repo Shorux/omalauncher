@@ -1,5 +1,7 @@
 package dev.omalauncher.chat
 
+import android.content.Context
+import dev.omalauncher.R
 import java.io.File
 import java.io.RandomAccessFile
 
@@ -9,6 +11,13 @@ internal class ChatBehind(
     val began: Long,
     val output: String?,
 )
+
+/** [words] to go on with, and what's to be begun again besides. */
+internal fun goOnWords(
+    context: Context,
+    words: Int,
+    lost: String,
+) = context.getString(words) + if (lost.isBlank()) "" else " " + context.getString(R.string.chat_lost_message, lost)
 
 /** What Claude called the command that has gone on as [id]; empty when that isn't here. */
 internal fun nameOf(
@@ -28,6 +37,14 @@ internal fun endOf(
     for (item in items.asReversed()) (item as? ChatItem.Woke)?.ended?.lastOrNull { it.id == id && it.how != ChatEnded.How.Told }?.let { return it to item.at }
     return null
 }
+
+/** All that ended in the background, the newest first, and when. */
+internal fun ended(items: List<ChatItem>): List<Pair<ChatEnded, Long>> =
+    items
+        .filterIsInstance<ChatItem.Woke>()
+        .flatMap { woke -> woke.ended.filter { it.how != ChatEnded.How.Told }.map { it to woke.at } }
+        .asReversed()
+        .let { all -> all.filterIndexed { i, (one, _) -> one.id.isEmpty() || all.indexOfFirst { it.first.id == one.id } == i } }
 
 internal fun behind(
     items: List<ChatItem>,

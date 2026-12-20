@@ -77,7 +77,7 @@ import dev.omalauncher.chat.ChatMode
 import dev.omalauncher.chat.ChatPlan
 import dev.omalauncher.chat.ChatSchedule
 import dev.omalauncher.chat.ChatStore
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import kotlinx.coroutines.delay
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -609,5 +609,8 @@ private fun held(
 ) = with(LocalDensity.current) { (sp * fontScale.coerceAtMost(most)).dp.toSp() }
 
 /** Beside a chat's name: a task began it. */
+@Composable
+internal fun DeviceMark(device: dev.omalauncher.chat.ChatDevice) = Image(ChatIcons.Laptop, stringResource(R.string.chat_on_device, device.name), Modifier.size(16.dp), colorFilter = ColorFilter.tint(Faint))
+
 @Composable
 internal fun ClockMark() = Image(ChatIcons.Clock, stringResource(R.string.chat_plans), Modifier.size(16.dp), colorFilter = ColorFilter.tint(Faint))

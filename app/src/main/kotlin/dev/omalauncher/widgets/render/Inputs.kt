@@ -1,5 +1,7 @@
 package dev.omalauncher.widgets.render
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -15,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,6 +31,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -48,8 +52,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.omalauncher.ui.LauncherStyle
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.LauncherStyle
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.home.TileField
 import dev.omalauncher.ui.keyStepped
 import dev.omalauncher.ui.leavesUpDown
@@ -193,6 +197,7 @@ internal fun InputNode(
     val onSubmit = p.el.handlers["onSubmit"]
     val focus = LocalFocusManager.current
     val inputMode = LocalInputModeManager.current
+    val claim = LocalLongPressClaim.current?.takeIf { LocalLongPress.current }
     val want = LocalInputFocus.current && p.observe("focus")?.truthy == true
     val requester = remember { FocusRequester() }
     LaunchedEffect(want) { if (want) requester.requestFocus() }
@@ -217,53 +222,75 @@ internal fun InputNode(
         if (inputMode.inputMode != InputMode.Keyboard) focus.clearFocus()
     }
 
-    BasicTextField(
-        value = field,
-        onValueChange = ::edit,
-        modifier =
-            (if (sized) mod else mod.fillMaxWidth())
-                .then(if (multiLine) Modifier.leavesFromEdgeLines { layout to field.selection } else Modifier.leavesUpDown())
-                // Compose's field of more lines takes a keyboard's Enter as a new line, never as the keyboard's action.
-                .onPreviewKeyEvent { e ->
-                    val enter = multiLine && onSubmit != null && (e.key == Key.Enter || e.key == Key.NumPadEnter)
-                    if (enter && e.type == KeyEventType.KeyDown) {
-                        if (e.isShiftPressed) {
-                            val sel = field.selection
-                            edit(TextFieldValue(field.text.replaceRange(sel.min, sel.max, "\n"), TextRange(sel.min + 1)))
+    key(multiLine) {
+        BasicTextField(
+            value = field,
+            onValueChange = ::edit,
+            modifier =
+                (if (sized) mod else mod.fillMaxWidth())
+                    // Compose's BasicTextField consumes long-presses on Main before onLongPress can claim them (#454).
+                    .then(
+                        if (claim == null) {
+                            Modifier
                         } else {
-                            submit()
+                            Modifier.pointerInput(claim) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                    val held =
+                                        withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                            while (true) {
+                                                val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull
+                                                if (!c.pressed || (c.position - down.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull
+                                            }
+                                        } == null
+                                    if (held) claim.claim()
+                                }
+                            }
+                        },
+                    )
+                    .then(if (multiLine) Modifier.leavesFromEdgeLines { layout to field.selection } else Modifier.leavesUpDown())
+                    // Compose's field of more lines takes a keyboard's Enter as a new line, never as the keyboard's action.
+                    .onPreviewKeyEvent { e ->
+                        val enter = multiLine && onSubmit != null && (e.key == Key.Enter || e.key == Key.NumPadEnter)
+                        if (enter && e.type == KeyEventType.KeyDown) {
+                            if (e.isShiftPressed) {
+                                val sel = field.selection
+                                edit(TextFieldValue(field.text.replaceRange(sel.min, sel.max, "\n"), TextRange(sel.min + 1)))
+                            } else {
+                                submit()
+                            }
                         }
+                        enter
                     }
-                    enter
+                    .focusRequester(requester)
+                    .onFocusChanged {
+                        focused = it.isFocused
+                        tile?.let { t -> if (focused) tiles?.focused(t) else tiles?.unfocused(t) }
+                    }
+                    .drawBehind {
+                        if (!underline) return@drawBehind
+                        val w = 1.dp.toPx()
+                        drawRect(if (focused) Palette.accent else Palette.border, Offset(0f, size.height - w), Size(size.width, w))
+                    },
+            singleLine = !multiLine,
+            maxLines = lines,
+            onTextLayout = { layout = it },
+            textStyle = style.copy(color = color()),
+            cursorBrush = SolidColor(Palette.accent),
+            keyboardOptions =
+                KeyboardOptions(
+                    keyboardType = if (password) KeyboardType.Password else KeyboardType.Unspecified,
+                    imeAction = if (onSubmit != null) ImeAction.Send else if (multiLine) ImeAction.Default else ImeAction.Done,
+                ),
+            visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardActions =
+                KeyboardActions(onAny = { submit() }),
+            decorationBox = { inner ->
+                Box(Modifier.padding(vertical = 6.dp)) {
+                    if (field.text.isEmpty()) BasicText(placeholder, style = style, maxLines = lines, color = ColorProducer { Palette.muted })
+                    inner()
                 }
-                .focusRequester(requester)
-                .onFocusChanged {
-                    focused = it.isFocused
-                    tile?.let { t -> if (focused) tiles?.focused(t) else tiles?.unfocused(t) }
-                }
-                .drawBehind {
-                    if (!underline) return@drawBehind
-                    val w = 1.dp.toPx()
-                    drawRect(if (focused) Palette.accent else Palette.border, Offset(0f, size.height - w), Size(size.width, w))
-                },
-        singleLine = !multiLine,
-        maxLines = lines,
-        onTextLayout = { layout = it },
-        textStyle = style.copy(color = color()),
-        cursorBrush = SolidColor(Palette.accent),
-        keyboardOptions =
-            KeyboardOptions(
-                keyboardType = if (password) KeyboardType.Password else KeyboardType.Unspecified,
-                imeAction = if (onSubmit != null) ImeAction.Send else if (multiLine) ImeAction.Default else ImeAction.Done,
-            ),
-        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardActions =
-            KeyboardActions(onAny = { submit() }),
-        decorationBox = { inner ->
-            Box(Modifier.padding(vertical = 6.dp)) {
-                if (field.text.isEmpty()) BasicText(placeholder, style = style, maxLines = lines, color = ColorProducer { Palette.muted })
-                inner()
-            }
-        },
-    )
+            },
+        )
+    }
 }

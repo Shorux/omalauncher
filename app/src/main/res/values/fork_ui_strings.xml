@@ -1,8 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Shorux fork: words for its own features. -->
 <resources>
+    <string name="fork_mode">mode</string>
+    <string name="fork_mode_system">auto</string>
+    <string name="fork_mode_system_about">as the phone is</string>
+    <string name="fork_mode_light">light</string>
+    <string name="fork_mode_dark">dark</string>
     <string name="fork_android_widget">add an Android widget</string>
     <string name="fork_widgets_title">Widgets</string>
     <string name="fork_widget_unavailable">widget unavailable</string>
     <string name="fork_widgets_search">search widgets</string>
+    <string name="fork_files_ask">ask in the chat</string>
+    <string name="fork_files_chat">chat in this folder</string>
+    <string name="fork_topic_new_widget">New widget</string>
+    <string name="fork_topic_new_face">New page</string>
+    <string name="fork_topic_new_app">New app</string>
+    <string name="fork_topic_new_panel">New panel</string>
+    <string name="fork_topic_new_note">Say in your own words what it shows and what a tap does. Claude asks for what\'s missing.</string>
+    <string name="fork_topic_new_hint">What shall it be?</string>
+    <string name="fork_topic_edit">Change “%s”</string>
+    <string name="fork_topic_edit_note">Its file is attached. Say in your own words what to do differently: changes are on the screen in a few seconds.</string>
+    <string name="fork_topic_edit_hint">What to change?</string>
+    <string name="fork_topic_fix">Fix “%s”: what it needs doesn\'t install.</string>
+    <string name="fork_topic_publish">Publish “%s” in the widget store.</string>
+    <string name="fork_topic_check">Check “%s” before I share it: is there anything personal in it?</string>
+    <string name="fork_topic_review">Someone sent me a widget. Check whether it\'s safe to add.</string>
+    <string name="fork_hold_pin">put “%s” on home</string>
+    <string name="fork_hold_info">App info</string>
+    <string name="fork_hold_edit">Edit</string>
+    <string name="fork_hold_voice">Edit by voice</string>
+    <string name="fork_hold_share">Share</string>
+    <string name="fork_hold_widget_settings">Widget settings</string>
+    <string name="fork_hold_rename">Rename</string>
+    <string name="fork_hold_remove">Remove from home</string>
+    <string name="fork_hold_remove_folder">Remove folder</string>
+    <string name="fork_hold_uninstall">Uninstall</string>
+    <string name="fork_hold_create">Create</string>
+    <string name="fork_hold_create_with">Create with %s</string>
+    <string name="fork_hold_widget">Widget</string>
+    <string name="fork_hold_app">App</string>
+    <string name="fork_hold_panel">Panel</string>
+    <string name="fork_hold_android_widgets">Android widgets</string>
+    <string name="fork_hold_store">Widget store</string>
+    <string name="fork_hold_theme">Theme and background</string>
+    <string name="fork_hold_settings">Launcher settings</string>
 </resources>

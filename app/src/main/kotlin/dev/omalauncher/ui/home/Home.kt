@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
+import dev.omalauncher.ScreenAgent
 import dev.omalauncher.widgets.FACE_PAGE
 import dev.omalauncher.widgets.isFacePage
 import dev.omalauncher.widgets.lang.OwlKind
@@ -22,11 +23,9 @@ import dev.omalauncher.widgets.HomeItem
 import dev.omalauncher.widgets.Screen
 import dev.omalauncher.widgets.Shortcut
 import dev.omalauncher.widgets.WidgetItem
-import dev.omalauncher.widgets.WidgetSpec
 import dev.omalauncher.widgets.app
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -57,7 +56,11 @@ import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.systemBars
 import dev.omalauncher.theme.Style
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
+import kotlinx.coroutines.CoroutineScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -89,7 +92,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
 import dev.omalauncher.widgets.render.LocalHomeTiles
-import dev.omalauncher.widgets.editWidgetCommand
 import dev.omalauncher.widgets.fixDependenciesCommand
 import dev.omalauncher.widgets.newOwlCommand
 import dev.omalauncher.ui.LauncherDirection
@@ -100,15 +102,13 @@ import dev.omalauncher.ui.ExtraKeys
 import dev.omalauncher.ui.ExtraKeysHeight
 import dev.omalauncher.ui.HomeGap
 import dev.omalauncher.ui.KeyboardSink
-import dev.omalauncher.ui.LauncherStyle
-import dev.omalauncher.ui.MenuItems
+import dev.omalauncher.theme.LauncherStyle
 import dev.omalauncher.ui.Mono
-import dev.omalauncher.ui.Palette
-import dev.omalauncher.ui.TextSize
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.extraKeysWanted
 import dev.omalauncher.ui.frame
 import dev.omalauncher.ui.passesKeys
-import dev.omalauncher.ui.settings.SettingsPage
+import dev.omalauncher.SettingsPage
 import dev.omalauncher.ui.keyActivated
 
 @Composable
@@ -179,6 +179,7 @@ fun HomeScreen(
                 "linux" -> state.show(SettingsPage.Linux)
                 "drawer" -> state.open()
                 "settings" -> state.show()
+                "lock" -> if (runtime.gestures.canLock && !ScreenAgent.lock()) state.show(SettingsPage.Permissions)
                 else ->
                     action.removePrefix("page:").takeIf { it != action }?.toIntOrNull()?.let {
                         state.close()
@@ -208,36 +209,42 @@ fun HomeScreen(
         showPage = lastPage[screen] ?: homePage()
     }
     val listed = remember { arrayOf(slots) }
-    LaunchedEffect(pager.currentPage, slots, engine.loaded) {
-        if (!engine.loaded) return@LaunchedEffect
+    OnPage(pager, slots, engine.loaded) {
+        if (!engine.loaded) return@OnPage
         if (slots != listed[0]) {
             if (listed[0].isEmpty()) engine.activePage = slots.getOrNull(pager.currentPage)?.first() ?: 1
             listed[0] = slots
             val i = slotOf(engine.activePage)
             if (showPage == null && i >= 0 && i != pager.currentPage) {
                 pager.scrollToPage(i)
-                return@LaunchedEffect
+                return@OnPage
             }
         }
         engine.activePage = slots.getOrNull(pager.currentPage)?.first() ?: 1
         if (engine.layout.screen == shownScreen && showPage == null) lastPage[shownScreen] = engine.activePage
         state.currentPage = engine.activePage.takeIf { it >= 1 && !full(it) } ?: 1
     }
-    val shown = slots.getOrElse(pager.currentPage) { listOf(1) }
-    val faceTyping = shown.mapNotNull(::faceOn).any { f -> engine.instance(f.spec)?.let(terminals::typingIn) == true }
-    val faceShowing = shown.all(::full)
-    val statusBarAway = shown.all { faceOn(it)?.let { f -> engine.instance(f.spec) }?.showsStatusBar() == false }
+    val shown = remember(pager, engine) { derivedStateOf(structuralEqualityPolicy()) { currentSlots.getOrElse(pager.currentPage) { listOf(1) } } }
+    val faceTyping = remember(shown, terminals) { derivedStateOf { shown.value.mapNotNull(::faceOn).any { f -> engine.instance(f.spec)?.let(terminals::typingIn) == true } } }
+    val faceShowing by remember(shown) { derivedStateOf { shown.value.all(::full) } }
+    val statusBarAway by remember(shown) { derivedStateOf { shown.value.all { faceOn(it)?.let { f -> engine.instance(f.spec) }?.showsStatusBar() == false } } }
     LaunchedEffect(engine, shown) {
         snapshotFlow {
-            val showing = shown.flatMap(engine::itemsOn).filterIsInstance<WidgetItem>().mapNotNullTo(HashSet()) { engine.instance(it.spec) }
+            val showing = shown.value.flatMap(engine::itemsOn).filterIsInstance<WidgetItem>().mapNotNullTo(HashSet()) { engine.instance(it.spec) }
             showing to showing.filterTo(HashSet()) { it.holdsHome() }
         }.collect { (showing, holding) -> terminals.holdWidgets(showing, holding) }
     }
-    val fullSlots = slots.map { it.all(::full) }
+    val fullSlots by rememberUpdatedState(slots.map { it.all(::full) })
+    val faceShowingNow = faceShowing
+    val statusBarAwayNow = statusBarAway
     SideEffect {
-        state.faceShowing = faceShowing
-        state.statusBarAway = statusBarAway
+        state.faceShowing = faceShowingNow
+        state.statusBarAway = statusBarAwayNow
+    }
+    DisposableEffect(state, pager) {
+        state.homeMoving = { pager.isScrollInProgress }
         state.barShift = { barShift(fullSlots, pager.currentPage + pager.currentPageOffsetFraction) }
+        onDispose {}
     }
     // Android passes the wallpaper offsets on to our live wallpaper.
     val view = LocalView.current
@@ -249,7 +256,7 @@ fun HomeScreen(
         val wallpapers = WallpaperManager.getInstance(view.context)
         snapshotFlow {
             val last = pager.pageCount - 1
-            val offset = if (last <= 0) 0.5f else ((pager.currentPage + pager.currentPageOffsetFraction) / last).coerceIn(0f, 1f)
+            val offset = if (last <= 0 || !LauncherStyle.parallax) 0.5f else ((pager.currentPage + pager.currentPageOffsetFraction) / last).coerceIn(0f, 1f)
             // A live wallpaper just picked starts out centered.
             offset to runtime.themes.liveWallpaperActive
         }.collect { (offset, live) ->
@@ -262,13 +269,20 @@ fun HomeScreen(
             }
         }
     }
-    LaunchedEffect(pager.currentPage) { terminals.deactivate() }
+    OnPage(pager) { terminals.deactivate() }
     val typing = terminals.active != null
     LaunchedEffect(typing) { if (!typing) terminals.keyboard?.hide() }
     DisposableEffect(state) {
-        state.onHomeAgain = { if (arrange.folder != null) arrange.folder = null else state.requestedPage = homePage() }
+        state.onHomeAgain = {
+            state.editing = null
+            if (arrange.folder != null) arrange.folder = null else state.requestedPage = homePage()
+        }
         state.folderShown = { arrange.folderShown }
         state.closeFolder = { arrange.folder = null }
+        state.nameFolder = { key ->
+            arrange.folder = key
+            arrange.naming = true
+        }
         onDispose {
             state.onHomeAgain = {}
             state.folderShown = { 0f }
@@ -278,26 +292,6 @@ fun HomeScreen(
     LaunchedEffect(state.requestedPage) {
         state.requestedPage?.let { slotOf(it).takeIf { i -> i >= 0 }?.let { i -> pager.animateScrollToPage(i) } }
         state.requestedPage = null
-    }
-
-    fun remove(item: HomeItem) {
-        state.editing = null
-        when (item) {
-            is WidgetItem -> engine.removeWidget(item.spec)
-            is Shortcut, is Folder -> engine.shortcuts.remove(item.key)
-            is dev.omalauncher.widgets.AndroidWidget -> engine.appWidgets.remove(item.key)
-        }
-        engine.layout.remove(item.key)
-    }
-
-    fun edit(spec: WidgetSpec) {
-        state.editing = null
-        state.withAgent(runtime, "Edit ${spec.name}") { editWidgetCommand(it, spec) }
-    }
-
-    fun editByVoice(spec: WidgetSpec) {
-        state.editing = null
-        runtime.editByVoice(spec)
     }
 
     val density = LocalDensity.current
@@ -328,7 +322,11 @@ fun HomeScreen(
         modifier
             .onGloballyPositioned { origin = it.positionInWindow() }
             .pointerInput(terminals) {
-                awaitEachGesture { terminals.pressAt(origin + awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position) }
+                awaitEachGesture {
+                    val at = origin + awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position
+                    state.pressedAt = at
+                    terminals.pressAt(at)
+                }
             },
     ) {
         AndroidView(
@@ -350,12 +348,12 @@ fun HomeScreen(
                         windowHeight = view.height,
                         margin = 8.dp.toPx() + keys,
                         top = statusBar.getTop(density) + EdgeGap.toPx(),
-                        minHeight = 64.dp.toPx(),
+                        minHeight = 40.dp.toPx(),
                     )
             }
             .drawWithContent {
                 // Reading the keyboard's inset would draw this again on each frame it slides.
-                val keyboard = if (!terminals.typing || faceTyping) 0 else ime.getBottom(density)
+                val keyboard = if (!terminals.typing || faceTyping.value) 0 else ime.getBottom(density)
                 if (keyboard == 0) {
                     drawContent()
                 } else {
@@ -380,6 +378,9 @@ fun HomeScreen(
                     bottom = bars.getBottom(density) + if (side != null) 0 else barRoom.roundToPx(),
                 )
             }
+        val recognizer = rememberRecognizer()
+        val doubleTapChoice = runtime.gestures.doubleTap
+        val doubleTap = remember(runtime, state, doubleTapChoice) { runtime.doubleTapAction(state) { state.show(SettingsPage.Gestures) } }
         LeftToRight {
         HomeGrid(
             pager = pager,
@@ -416,48 +417,8 @@ fun HomeScreen(
             selected = state.editing,
             locked = terminals.locked,
             onSelect = { state.editing = it },
-            actions = { item ->
-                val app = (item as? Shortcut)?.component?.let { runtime.androidApps.pinned(it, item.profile) }
-                val (menu, offered) =
-                    offeredShortcuts(item.key) {
-                        app?.let { shortcutMenu(runtime, it, page = { item.page }, onOpen = { arrange.folder = null }) }
-                    }
-                if (offered != null) LauncherDirection { Column {
-                    if (menu != null && offered.isNotEmpty()) {
-                        MenuItems(emptyList(), { state.editing = null }, minWidth = 160.dp, itemPadding = 12.dp) {
-                            ShortcutRows(offered, menu, { state.editing = null }, TextSize.Item, rule = false)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                    }
-                    EditBar {
-                        val spec = if (item is WidgetItem) item.spec else (item as? Shortcut)?.owl?.let(engine.specs::app)
-                        if (spec != null) EditAction(stringResource(R.string.home_edit)) { edit(spec) }
-                        if (spec != null && runtime.voice.canTalk) VoiceEditAction { editByVoice(spec) }
-                        if (spec != null && !engine.isAgentWidget(spec)) {
-                            EditAction(stringResource(R.string.home_share)) {
-                                state.editing = null
-                                state.sharing = spec
-                            }
-                        }
-                        EditAction(stringResource(R.string.home_remove), Palette.red) { remove(item) }
-                        // Fork: the app's own Android widgets, in the picker.
-                        if (app != null && dev.omalauncher.widgets.AppWidgets.offers(app.component.packageName)) {
-                            EditAction(stringResource(R.string.fork_widgets_title).lowercase()) {
-                                state.editing = null
-                                engine.appWidgets.only = app.component.packageName
-                                engine.appWidgets.picking = item.page
-                            }
-                        }
-                        // Fork: uninstall right from home, as Pixel's launcher offers; Android asks to confirm.
-                        if (app != null && !app.system) {
-                            EditAction(stringResource(R.string.store_uninstall), Palette.red) {
-                                state.editing = null
-                                runtime.androidApps.uninstall(app)
-                            }
-                        }
-                    }
-                } }
-            },
+            // Fork: the menu itself is drawn over the dock and the bar too (HoldMenu).
+            actions = { item, placed -> HoldAnchor(item, placed, state) },
             // Compose skips a function of its own when its tile didn't change; a lambda's body here would run for every tile.
             render = { item, placed, selected -> HomeTile(item, placed, selected, runtime, state, arrange, turned, linuxState) },
             room = if (LauncherStyle.recentApps && side == null) stripRoom(runtime, vertical = false) else 0.dp,
@@ -465,6 +426,7 @@ fun HomeScreen(
             side = side,
             per = per,
             onLongPressEmpty = { state.homeMenuOpen = true },
+            onDoubleTap = doubleTap,
             feed = { page ->
                 val agent = runtime.agents.default?.name
                 LauncherDirection {
@@ -626,6 +588,15 @@ internal fun barShift(
 }
 
 @Composable
+private fun OnPage(
+    pager: PagerState,
+    vararg keys: Any?,
+    block: suspend CoroutineScope.() -> Unit,
+) {
+    LaunchedEffect(pager.currentPage, *keys, block = block)
+}
+
+@Composable
 private fun HomeTile(
     item: HomeItem,
     placed: Modifier,
@@ -653,10 +624,23 @@ private fun HomeTile(
             is dev.omalauncher.widgets.AndroidWidget -> { -> }
         }
     var keyed by remember(item.key) { mutableStateOf(false) }
+    val dot by remember(item, runtime) {
+        derivedStateOf {
+            when (item) {
+                is Shortcut -> runtime.hasDot(item)
+                is Folder -> item.apps.any(runtime::hasDot)
+                is WidgetItem -> false
+                // Fork: Android's own widgets carry no dot.
+                is dev.omalauncher.widgets.AndroidWidget -> false
+            }
+        }
+    }
     val inside = remember(item.key) { FocusRequester() }
     val keyOpen: () -> Unit = if (item is WidgetItem && item.spec.program?.onTap == null) { { inside.requestFocus() } } else open
     val tile = placed.passesKeys(state.homeEntry).keyActivated(keyOpen, { state.editing = item.key }, inside) { keyed = it.hasFocus }
     val highlighted = selected || keyed
+    // Fork: the menu's tail points at the pressed icon, so it needs no ring.
+    val ringed = keyed || (selected && state.editing != item.key) || (selected && !LauncherStyle.bareAppIcons)
     when (item) {
         is WidgetItem -> {
             val instance = engine.instance(item.spec)
@@ -692,22 +676,22 @@ private fun HomeTile(
                 shortcut = item,
                 label = runtime.shortcutLabel(item),
                 icon = runtime.shortcutIcon(item, LauncherStyle.monochromeIcons),
-                focused = highlighted,
+                focused = ringed,
                 modifier = tile.onGloballyPositioned { iconBounds[0] = it.boundsInWindow() },
                 onTap = open,
                 paused = runtime.androidApps.paused(item.profile),
                 clone = runtime.androidApps.cloned(item.profile),
-                dot = runtime.hasDot(item),
+                dot = dot,
             )
         is Folder ->
             FolderTile(
                 folder = item,
                 icons = item.apps.take(4).map { runtime.shortcutIcon(it, LauncherStyle.monochromeIcons) },
                 labels = item.apps.take(4).map { runtime.shortcutLabel(it) },
-                focused = highlighted,
+                focused = ringed,
                 modifier = tile,
                 onTap = open,
-                dot = item.apps.any(runtime::hasDot),
+                dot = dot,
             )
         is dev.omalauncher.widgets.AndroidWidget ->
             AndroidWidgetTile(item, engine.appWidgets, highlighted, tile)

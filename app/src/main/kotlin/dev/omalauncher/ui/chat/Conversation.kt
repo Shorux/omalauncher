@@ -1,10 +1,20 @@
 package dev.omalauncher.ui.chat
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.produceState
+import dev.omalauncher.chat.toldIn
+import dev.omalauncher.chat.ChatDevice
+import dev.omalauncher.chat.ChatWho
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import dev.omalauncher.chat.ChatPlan
+import dev.omalauncher.chat.ChatChecklist
+import dev.omalauncher.voice.Act
 import dev.omalauncher.chat.ChatThoughts
 import dev.omalauncher.chat.ChatTimes
 import dev.omalauncher.chat.changes
+import dev.omalauncher.chat.ended
 import dev.omalauncher.chat.turns
 import dev.omalauncher.chat.FileChange
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -16,6 +26,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,17 +36,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.placeCursorAtEnd
@@ -56,9 +70,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -73,12 +85,16 @@ import dev.omalauncher.chat.parts
 import dev.omalauncher.chat.shownIn
 import dev.omalauncher.chat.createdFor
 import dev.omalauncher.chat.ChatDoing
+import dev.omalauncher.chat.ChatFind
+import dev.omalauncher.chat.ChatFrom
 import dev.omalauncher.chat.ChatItem
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.ChatTask
 import dev.omalauncher.chat.SavedChat
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.linux.LinuxState
+import dev.omalauncher.theme.Palette
+import dev.omalauncher.ui.setup.Coming
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -90,8 +106,12 @@ internal fun Conversation(
     var options by remember { mutableStateOf<OptionsOf?>(null) }
     var writing by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var behind by remember { mutableStateOf(false) }
     var limits by remember { mutableStateOf(false) }
+    var context by remember { mutableStateOf(false) }
     var attaching by remember { mutableStateOf(false) }
+    var other by remember { mutableStateOf<ChatWho?>(null) }
     var held by remember { mutableStateOf<ChatItem.User?>(null) }
     var answered by remember { mutableStateOf<ChatItem.Reply?>(null) }
     var filesBack by remember { mutableStateOf<ChatItem.User?>(null) }
@@ -115,31 +135,50 @@ internal fun Conversation(
     val finding = remember(session.find) { session.find?.let(::Finding) }
     if (finding != null) Find(session, finding)
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground) { store.show(null) }
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { details = true }.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                    BasicText(session.title.ifEmpty { stringResource(R.string.chat_new) }, style = Sans.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val offline = store.net.absent && !session.busyElsewhere
-                    val full = if (session.context100 >= 0) " · " + stringResource(R.string.chat_context_short, session.context100) else ""
-                    BasicText(
-                        if (session.busyElsewhere) stringResource(R.string.chat_elsewhere) else if (offline) stringResource(R.string.chat_net_none) else folderName(session.cwd) + full,
-                        style = Sans.copy(fontSize = 13.sp, lineHeight = 17.sp, color = if (session.busyElsewhere) Tone.working else if (offline) Tone.waiting else Faint),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+        val ask = session.asks.firstOrNull()
+        Over(
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
+            head = {
+                Heading(
+                    Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)).padding(horizontal = 8.dp, vertical = 4.dp),
+                    before = { RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground) { store.show(null) } },
+                    title = {
+                        Column(
+                            Modifier.clip(RoundedCornerShape(16.dp)).clickable(enabled = session.id != null, onClickLabel = stringResource(R.string.chat_details), role = Role.Button) { details = true }.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            BasicText(session.title.ifEmpty { stringResource(R.string.chat_new) }, style = Sans.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val offline = store.net.absent && !session.busyElsewhere
+                            val full = if (session.context100 >= 0) " · " + stringResource(R.string.chat_context_short, session.context100) else ""
+                            BasicText(
+                                if (session.runningOn != null) stringResource(R.string.chat_there_working, session.runningOn!!) else if (session.busyElsewhere) stringResource(R.string.chat_elsewhere) else if (offline) stringResource(R.string.chat_net_none) else (store.devices.of(session.cwd)?.let { d -> d.name + " · " + session.cwd.replaceFirst(d.home, "~") } ?: folderName(session.cwd)) + full,
+                                style = Sans.copy(fontSize = 13.sp, lineHeight = 17.sp, color = if (session.busyElsewhere) Tone.working else if (offline) Tone.waiting else Faint),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    after = {
+                        if (session.who.tellsLimits) LimitsButton(store, session) { limits = true }
+                        if (store.saved.any { it.id == session.id }) RoundButton(Mark.More, stringResource(R.string.chat_menu), Palette.foreground) { menu = true }
+                    },
+                )
+            },
+            foot = {
+                Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime).only(WindowInsetsSides.Bottom))) {
+                    if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, writing, { writing = it }, onOptions = { options = it }, onAttach = { attaching = true }, onContext = { context = true }, onReady = { ready = it }, onTask = onTask)
                 }
-                LimitsButton(store) { limits = true }
-                if (!session.unused) RoundButton(Mark.More, stringResource(R.string.chat_details), Palette.foreground) { details = true }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth().steady(writing && session.asks.isEmpty())) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }) } }
-            val ask = session.asks.firstOrNull()
-            if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, writing, { writing = it }, onOptions = { options = it }, onAttach = { attaching = true }, onLimits = { limits = true }, onReady = { ready = it }, onTask = onTask)
-        }
+            },
+            whole = writing && ask == null,
+        ) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd), LocalSeenIn provides seenIn(session)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }, onOther = { other = it }) } }
+        if (behind) BehindSheet(session, onTask) { behind = false }
         task?.let { TaskSheet(store, session, it) { task = null } }
         agent?.let { AgentSheet(store, session, it, { one -> agent = one }) { agent = null } }
         if (limits) Limits(store, session) { limits = false }
+        if (context) ContextSheet(session) { context = false }
         options?.let { Options(store, session, it) { options = null } }
+        other?.let { who -> Sheet(stringResource(R.string.chat_go_on_with, who.title), { other = null }) { GoOnWith(store, session, who, on = true) { other = null } } }
         if (attaching) Attach(session) { attaching = false }
         changed?.let { Changes(store, session, it) { changed = null } }
         if (allChanged) Changes(store, session, null) { allChanged = false }
@@ -176,23 +215,30 @@ internal fun Conversation(
         filesBack?.let { FilesBack(session, it) { filesBack = null } }
         if (details) {
             Details(
-                store,
                 session,
-                onOptions = {
+                onContext = {
                     details = false
-                    options = OptionsOf.All
+                    context = true
                 },
                 onChanges = {
                     details = false
                     allChanged = true
                 },
-                onReady = {
-                    details = false
-                    ready = ReadyScreen.All
-                },
             ) { details = false }
         }
+        if (menu) {
+            ChatMenu(store, session, onBehind = {
+                menu = false
+                behind = true
+            }) { menu = false }
+        }
     }
+}
+
+@Composable
+private fun seenIn(session: ChatSession): SeenIn? {
+    val id = session.id ?: return null
+    return remember(session, id) { SeenIn(id) { path -> session.items.asReversed().firstNotNullOfOrNull { item -> (item as? ChatItem.Tools)?.steps?.lastOrNull { it.detail == path && it.result != null && lookedAt(it) != null } } } }
 }
 
 /** Claude names files from the chat's folder, too. */
@@ -221,6 +267,15 @@ internal sealed interface TurnRow {
         val key: String,
         val items: List<ChatItem>,
         val took: Long,
+        /** Fork: the plan of the work it puts away, shown first when it's opened. */
+        val plan: Plan? = null,
+    ) : TurnRow
+
+    /** Fork: the plan Claude keeps, as the Claude app shows it over the work. */
+    data class Plan(
+        val key: String,
+        val lines: List<ChatChecklist.Line>,
+        val live: Boolean,
     ) : TurnRow
 }
 
@@ -237,11 +292,23 @@ internal fun withoutThoughts(
 
 /** A turn that's over shows its question and answer; what led there is one line between them. */
 internal class TurnRows {
+    private val ChatItem.quiet get() = this is ChatItem.Reply && text.trimStart().startsWith(ChatPlan.QUIET)
+
+    /** What Claude said only to itself, waiting for something in the background, is a part of the work that went on after it. */
+    private fun withoutQuiet(parts: List<List<ChatItem>>): List<List<ChatItem>> {
+        val out = ArrayList<List<ChatItem>>()
+        for (part in parts) if (out.lastOrNull()?.lastOrNull { it is ChatItem.Reply }?.quiet == true) out[out.lastIndex] = out.last() + part else out += part
+        return out
+    }
+
     private class Kept(
         val turn: List<ChatItem>,
         val live: Boolean,
         val thoughts: Boolean,
         val rows: List<TurnRow>,
+        /** The plan as the turns before left it, and as this one does. */
+        val planBefore: List<ChatChecklist.Line>?,
+        val planAfter: List<ChatChecklist.Line>?,
     )
 
     private var kept = HashMap<Long, Kept>()
@@ -255,12 +322,18 @@ internal class TurnRows {
         val turns = turns(items)
         val now = HashMap<Long, Kept>(turns.size * 2)
         val out = ArrayList<TurnRow>()
+        var plan: List<ChatChecklist.Line>? = null
         turns.forEachIndexed { n, turn ->
             val live = busy && n == turns.lastIndex
-            val old = kept[turn.first().key]?.takeIf { k -> k.live == live && k.thoughts == thoughts && k.turn.size == turn.size && turn.indices.all { k.turn[it] === turn[it] } }
-            val it = old ?: Kept(turn, live, thoughts, rows(if (thoughts) turn else withoutThoughts(turn, live), live))
+            val old = kept[turn.first().key]?.takeIf { k -> k.live == live && k.thoughts == thoughts && k.planBefore == plan && k.turn.size == turn.size && turn.indices.all { k.turn[it] === turn[it] } }
+            val it =
+                old ?: run {
+                    val planned = arrayOf(plan)
+                    Kept(turn, live, thoughts, rows(if (thoughts) turn else withoutThoughts(turn, live), live, planned), plan, planned[0])
+                }
             now[turn.first().key] = it
             out += it.rows
+            plan = it.planAfter
         }
         kept = now
         return out
@@ -269,31 +342,44 @@ internal class TurnRows {
     private fun rows(
         items: List<ChatItem>,
         live: Boolean,
+        /** The plan so far (the Claude app's goes on from one message to the next), left as this turn leaves it. */
+        plan: Array<List<ChatChecklist.Line>?>,
     ): List<TurnRow> {
         val user = items.firstOrNull() as? ChatItem.User
         val out = ArrayList<TurnRow>()
         if (user != null) out += TurnRow.One(user)
-        val parts = parts(if (user != null) items.drop(1) else items)
+        val did = parts(if (user != null) items.drop(1) else items)
+        val parts = withoutQuiet(did)
         // What was changed for the message is under its last answer.
         val last = parts.indices.lastOrNull { n -> !(live && n == parts.lastIndex) && parts[n].any { it is ChatItem.Reply } }
         parts.forEachIndexed { n, part ->
-            val woke = part.first() as? ChatItem.Woke
-            if (woke != null) out += TurnRow.One(woke)
-            val did = if (woke != null) part.drop(1) else part
-            val answer = if (live && n == parts.lastIndex) -1 else did.indexOfLast { it is ChatItem.Reply }
-            val head = if (answer > 0) did.subList(0, answer) else emptyList()
-            val folds = head.any { it is ChatItem.Tools } && head.none { it is ChatItem.Note && it.error }
+            val goesOn = live && n == parts.lastIndex
+            val answer = if (goesOn) -1 else part.indexOfLast { it is ChatItem.Reply }
+            val head = part.subList(0, if (goesOn) part.size - did.last().size else answer.coerceAtLeast(0))
+            val folds = head.any { it is ChatItem.Tools || it.quiet } && head.none { it is ChatItem.Note && it.error }
+            // Over the work while it goes on; put away with it after.
+            val steps = part.asSequence().filterIsInstance<ChatItem.Tools>().flatMap { it.steps }
+            val planned = if (steps.any { it.act?.verb == Act.Verb.Plan }) ChatChecklist.of(steps, plan[0]) else null
+            if (planned != null) plan[0] = planned
+            val shown = planned?.let { TurnRow.Plan("plan${part.first().key}", it, goesOn) }
+            // Where it was first made: over the work put away, or among what goes on.
+            val planAt = part.indexOfFirst { item -> item is ChatItem.Tools && item.steps.any { it.act?.verb == Act.Verb.Plan } }
+            val inFold = folds && planAt < head.size
+            if (shown != null && goesOn && inFold) out += shown
             if (folds) {
-                val began = woke?.at ?: user?.at ?: 0
-                val ended = (did[answer] as ChatItem.Reply).at
-                out += TurnRow.Fold("fold${head.first().key}", head.toList(), if (began in 1 until ended) ended - began else 0)
+                val began = (part.first() as? ChatItem.Woke)?.at ?: user?.at ?: 0
+                val ended = ((if (goesOn) head.lastOrNull { it is ChatItem.Reply } else part[answer]) as? ChatItem.Reply)?.at ?: 0
+                out += TurnRow.Fold("fold${head.first().key}", head.toList(), if (began in 1 until ended) ended - began else 0, shown.takeIf { !goesOn && inFold })
             }
-            for (i in (if (folds) answer else 0) until did.size) {
+            for (i in (if (folds) head.size else 0) until part.size) {
+                if (i == planAt && shown != null) out += shown
+                // What ended in the background is in the chat's menu; here it's only what came of it.
+                if (part[i] is ChatItem.Woke) continue
                 out +=
                     when {
-                        i != answer -> TurnRow.One(did[i])
-                        n != last -> TurnRow.One(did[i], true, given = given(part))
-                        else -> TurnRow.One(did[i], true, changes(items), user?.uuid.orEmpty(), given(part), shownIn(parts.take(n).flatten()))
+                        i != answer -> TurnRow.One(part[i])
+                        n != last -> TurnRow.One(part[i], true, given = given(part))
+                        else -> TurnRow.One(part[i], true, changes(items), user?.uuid.orEmpty(), given(part), shownIn(parts.take(n).flatten()))
                     }
             }
         }
@@ -310,17 +396,18 @@ private fun Transcript(
     onChanges: (String) -> Unit,
     onTask: (ChatTask) -> Unit,
     onAgent: (String) -> Unit,
+    onOther: (ChatWho) -> Unit,
 ) {
     val opened = remember { mutableStateMapOf<String, Boolean>() }
     val turnRows = remember { TurnRows() }
     val shown =
         ChatTimes
             .of("rows", ChatTimes.FRAME_MS, { r: List<TurnRow> -> "${r.size}" }) { turnRows.of(session.items.toList(), session.busy, store.thoughts != ChatThoughts.Never) }
-            .flatMap { row -> if (row is TurnRow.Fold && opened[row.key] == true) listOf(row) + row.items.map { TurnRow.One(it) } else listOf(row) }
+            .flatMap { row -> if (row is TurnRow.Fold && opened[row.key] == true) listOf(row) + listOfNotNull(row.plan) + row.items.map { TurnRow.One(it) } else listOf(row) }
             .asReversed()
     if (shown.isEmpty()) {
         if (session.loading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { BasicText(stringResource(R.string.chat_loading), style = Sans.copy(color = Faint)) }
+            Box(Modifier.fillMaxSize().padding(top = LocalRoom.current.top, bottom = LocalRoom.current.bottom), contentAlignment = Alignment.Center) { BasicText(stringResource(R.string.chat_loading), style = Sans.copy(color = Faint)) }
         } else {
             Welcome(store, session)
         }
@@ -365,52 +452,58 @@ private fun Transcript(
             repeat(30) { if (finding.y() == null) withFrameNanos {} }
             val y = finding.y()
             val box = window[0]
-            if (y != null && box != null && box.isAttached) list.scrollBy(box.positionInWindow().y + box.size.height / 2f - y)
+            if (y != null && box != null && box.isAttached) list.scrollBy(box.positionInWindow().y + list.layoutInfo.let { it.afterContentPadding + it.seen / 2f } - y)
         }
     }
     // Far in an answer that's longer than the screen is away from its end, too.
-    val away by remember { derivedStateOf { list.layoutInfo.let { info -> info.visibleItemsInfo.firstOrNull()?.let { it.index > 1 || -it.offset > info.viewportSize.height / 2 } == true } } }
+    val away by remember { derivedStateOf { list.firstVisibleItemIndex > 1 || list.firstVisibleItemScrollOffset > list.layoutInfo.seen / 2 } }
     // An answer longer than the screen is read from its beginning, and it's the end that's shown when it comes.
     val tall by remember {
         derivedStateOf {
             val info = list.layoutInfo
             val first = info.visibleItemsInfo.firstOrNull()
             val answer = (rows.firstOrNull() as? TurnRow.One)?.answer == true
-            if (!working && answer && first?.index == 0 && list.firstVisibleItemScrollOffset < END_PX) (first.size - (info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding)).coerceAtLeast(0) else 0
+            if (!working && answer && first?.index == 0) (first.size - info.seen).coerceAtLeast(0) else 0
         }
+    }
+    val toStart: () -> Unit = {
+        reading.follows = false
+        scope.launch { list.scrollToItem(0, tall) }
     }
     Box(Modifier.fillMaxSize().onGloballyPositioned {
         window[0] = it
         reading.window = it
     }) {
         // From the bottom, so it stays at the newest words while they come, and where the user scrolled to otherwise.
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            state = list,
-            reverseLayout = true,
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
-        ) {
+        Rows(list) {
             if (working) item(key = WORKING) { Working(session) }
             itemsIndexed(shown, key = { _, row -> keyOf(row) }) { i, row -> Placed(reading, keyOf(row), newest = i == 0) {
                 if (row is TurnRow.Fold) {
                     WorkFold(row, opened[row.key] == true) {
                         val opens = opened[row.key] != true
                         // Under its line, which stays.
-                        reading.unfold(row.key, if (opens) row.items.size else -row.items.size)
+                        reading.unfold(row.key, (row.items.size + if (row.plan != null) 1 else 0).let { if (opens) it else -it })
                         opened[row.key] = opens
                         scope.launch { reading.look() }
                     }
                     return@Placed
                 }
+                if (row is TurnRow.Plan) {
+                    Checklist(row.lines, row.live && session.busy)
+                    return@Placed
+                }
                 when (val item = (row as TurnRow.One).item) {
-                    is ChatItem.User -> UserBubble(item) { onHold(item) }
+                    is ChatItem.User ->
+                        Pulled({ quoteOf(item)?.let(session::reply) }) {
+                            val from = ChatFrom.of(item.text)
+                            if (from != null && item.quote == null) FromBubble(item, from.first, from.second) { onHold(item) } else UserBubble(item, session.who, { session.find = ChatFind(it.mark, it, item.key) }) { onHold(item) }
+                        }
                     is ChatItem.Reply -> {
                         val made = made(store, session, row)
-                        Reply(item, row.answer, live = i == 0 && session.busy, made, row.given + createdFor(made).filter { it !in row.seen }, { onChanges(row.asked) }) { onMore(item) }
+                        if (shownWords(item).isNotEmpty()) Pulled({ quoteOf(item)?.let(session::reply) }) { Reply(item, row.answer, live = i == 0 && session.busy, made, row.given + createdFor(made).filter { it !in row.seen } + fresh(store, session, item, live = i == 0 && session.busy), { onChanges(row.asked) }, session::reply, toStart.takeIf { i == 0 && tall > END_PX }) { onMore(item) } }
                     }
                     is ChatItem.Woke -> WokeLine(item, onTask)
-                    is ChatItem.Tools -> if (item.ofAgents) AgentRun(session, item, onAgent) else WorkRun(item, live = i == 0 && session.busy, showThoughts = store.thoughts)
+                    is ChatItem.Tools -> if (item.ofAgents) AgentRun(session, item, onAgent) else WorkRun(item, live = i == 0 && session.busy && !session.retrying, showThoughts = store.thoughts)
                     is ChatItem.Note -> {
                         val goesOn = item.canContinue && i == 0 && !session.busy
                         if (goesOn && forNet(store, session, item)) {
@@ -418,34 +511,55 @@ private fun Transcript(
                             return@Placed
                         }
                         val later = if (goesOn && session.id != null && limited(item.until)) ChatLater(store.schedule.goOnOf(session.id) != null, { store.schedule.goOnAt(session, item.until) }, { session.id?.let(store.schedule::dropGoOn) }) else null
-                        Note(item, if (goesOn) session::goOn else null, later) { session.undoBack(item) }
+                        val others = if (goesOn && item.until > 0 && !session.busyElsewhere) store.othersThan(session.who) else emptyList()
+                        Note(item, if (goesOn) session::goOn else null, later, others, onOther) { session.undoBack(item) }
                     }
                 }
             } }
             if (session.hasEarlier) item(key = "earlier") { BasicText(stringResource(R.string.chat_loading_earlier), Modifier.fillMaxWidth().padding(vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, color = Faint, textAlign = TextAlign.Center)) }
         }
-        if (tall > END_PX) {
-            Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Container.compositeOver(Palette.background))) {
-                RoundButton(Mark.Up, stringResource(R.string.chat_to_start), Palette.foreground) {
-                    reading.follows = false
-                    scope.launch { list.scrollToItem(0, tall) }
-                }
-            }
-        }
         if (away) {
-            Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Container.compositeOver(Palette.background))) {
-                RoundButton(Mark.Down, stringResource(R.string.chat_to_end), Palette.foreground) {
-                    reading.follows = true
-                    scope.launch { list.scrollToItem(0) }
-                }
+            Jump(Mark.Down, stringResource(R.string.chat_to_end)) {
+                reading.follows = true
+                scope.launch { list.scrollToItem(0) }
             }
         }
     }
 }
 
+/** Where it's laid is read here: the talk above isn't made again as the keyboard comes. */
+@Composable
+private fun Rows(
+    list: LazyListState,
+    content: LazyListScope.() -> Unit,
+) {
+    val room = LocalRoom.current
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        state = list,
+        reverseLayout = true,
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = room.top + FADE, bottom = room.bottom + 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
+        content = content,
+    )
+}
+
+/** To the talk's end, over the field. */
+@Composable
+private fun BoxScope.Jump(
+    mark: Mark,
+    about: String,
+    onClick: () -> Unit,
+) = Box(Modifier.align(Alignment.BottomCenter).padding(bottom = LocalRoom.current.bottom + 8.dp).raised(22.dp)) { RoundButton(mark, about, Palette.foreground, size = 44, glyph = 18, onClick = onClick) }
+
 private const val WORKING = "working"
 
-private fun keyOf(row: TurnRow): Any = if (row is TurnRow.One) row.item.key else (row as TurnRow.Fold).key
+private fun keyOf(row: TurnRow): Any =
+    when (row) {
+        is TurnRow.One -> row.item.key
+        is TurnRow.Fold -> row.key
+        is TurnRow.Plan -> row.key
+    }
 
 @Composable
 private fun Placed(
@@ -473,15 +587,61 @@ private fun limited(until: Long): Boolean {
 
 private const val KNOWS = 6
 
+/** Files made for the user and named in an answer still being written: what else was made is known once it's whole. */
+@Composable
+private fun fresh(
+    store: ChatStore,
+    session: ChatSession,
+    item: ChatItem.Reply,
+    live: Boolean,
+): List<String> {
+    // They stay as it ends, until the rest is known.
+    val files by produceState(emptyList<String>(), item.key, live, if (live) item.text.length / SOME else 0) {
+        if (live) value = withContext(Dispatchers.IO) { toldIn(item.text).filter { path -> store.file(path)?.let { it.isFile && it.lastModified() >= session.startedAt } == true } }
+    }
+    return files
+}
+
+private const val SOME = 40
+
 @Composable
 private fun Welcome(
     store: ChatStore,
     session: ChatSession,
 ) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        BasicText(stringResource(R.string.chat_hello), style = Sans.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold))
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = LocalRoom.current.top + FADE, bottom = LocalRoom.current.bottom + FADE), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        val topic = session.topic
+        // Installed just now, too.
+        LaunchedEffect(store.there) { store.withWhoIsThere(session) }
+        BasicText(if (topic?.title != null) stringResource(topic.title, topic.name) else stringResource(R.string.chat_hello), style = Sans.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold))
+        // On a new phone Linux comes first, and whoever was picked with it.
+        val linux = LocalLinux.current
+        if (store.there.isEmpty() && (linux is LinuxState.Installing || linux is LinuxState.Failed)) {
+            Coming(linux, LocalInstall.current)
+            return@Column
+        }
+        // Nothing can be said before that.
+        if (!store.hasClaude && session.who == ChatWho.Claude) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                BasicText(stringResource(R.string.chat_no_claude), style = Sans)
+                Pill(stringResource(R.string.chat_install), filled = true, onClick = LocalInstall.current)
+            }
+            if (store.there.isEmpty()) return@Column
+        }
+        if (store.hasClaude && !store.signed && session.who == ChatWho.Claude) {
+            val login = LocalLogin.current
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                BasicText(stringResource(R.string.chat_sign_in), style = Sans)
+                Pill(stringResource(R.string.chat_login), filled = true) { login(ChatWho.Claude) }
+            }
+        }
+        if (topic?.title != null) {
+            topic.note?.let { BasicText(stringResource(it), style = Sans.copy(color = Faint)) }
+            return@Column
+        }
         // For whoever is new to it.
-        for (idea in if (store.saved.size > KNOWS) emptyList() else listOf(R.string.chat_idea_phone, R.string.chat_idea_widget, R.string.chat_idea_files)) {
+        // Fork: they're of this phone, not of another computer.
+        for (idea in if (store.saved.size > KNOWS || store.devices.of(session.cwd) != null) emptyList() else listOf(R.string.chat_idea_phone, R.string.chat_idea_widget, R.string.chat_idea_files)) {
             val text = stringResource(idea)
             BasicText(
                 text,
@@ -499,9 +659,47 @@ private fun Welcome(
             )
         }
         if (session.id == null) {
+            if ((store.there + session.who).distinct().size > 1) {
+                BasicText(stringResource(R.string.chat_who), Modifier.padding(top = 8.dp), style = Sans.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
+                Whos(store, session, session.who, onChoose = session::chooseWho)
+            }
+            Privacy(store, session.model, session.who)
+            // Fork: on this phone, or on another computer of the user's (ChatDevices).
+            // One not reached yet is there too: choosing it reaches it (ChatDevices.learn).
+            val devices = store.devices.all
+            val device = store.devices.of(session.cwd)
+            if (devices.isNotEmpty() && session.who == ChatWho.Claude) {
+                var learning by remember { mutableStateOf<String?>(null) }
+                var away by remember { mutableStateOf<ChatDevice?>(null) }
+                BasicText(stringResource(R.string.chat_where), Modifier.padding(top = 8.dp), style = Sans.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip(stringResource(R.string.chat_this_phone), device == null && learning == null) { if (device != null) session.cwd = store.home() }
+                    for (d in devices) {
+                        Chip(if (learning == d.ssh) d.name + "…" else d.name, device?.ssh == d.ssh || learning == d.ssh) {
+                            when {
+                                device?.ssh == d.ssh || learning != null -> Unit
+                                d.home.isNotEmpty() -> session.cwd = d.folders.firstOrNull() ?: d.home
+                                else -> {
+                                    learning = d.ssh
+                                    away = null
+                                    store.devices.learn(d) { got ->
+                                        learning = null
+                                        if (got != null && session.id == null) session.cwd = got.folders.firstOrNull() ?: got.home else away = d
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                away?.let { d ->
+                    BasicText(stringResource(if (d.vpn.isNotEmpty()) R.string.chat_device_unreached_vpn else R.string.chat_device_unreached, d.name), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
+                }
+            }
             BasicText(stringResource(R.string.chat_folder), Modifier.padding(top = 8.dp), style = Sans.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (folder in store.folders.take(8)) Chip(if (folder == "/root") stringResource(R.string.chat_home) else folderName(folder), session.cwd == folder) { session.cwd = folder }
+                val folders = if (device == null) store.folders else (device.folders + device.home).distinct()
+                // Fork: by the name the user gave it in the list, if any.
+                for (folder in folders.take(8)) Chip(store.view.names[folder] ?: if (folder == "/root" || folder == device?.home) stringResource(R.string.chat_home) else if (device != null) folder.replaceFirst(device.home, "~") else folderName(folder), session.cwd == folder) { session.cwd = folder }
             }
         }
     }
@@ -528,10 +726,11 @@ internal fun doing(session: ChatSession): String {
 @Composable
 private fun Working(session: ChatSession) {
     val words = session.stopping || session.retrying || session.doing == ChatDoing.Compacting || session.doing == ChatDoing.Waiting
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Pulse()
-        if (words) BasicText(doing(session), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        BasicText(since(session.startedAt), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
+    Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint)
+        Dots(if (session.retrying) Tone.waiting else Palette.accent)
+        if (words) BasicText(doing(session), Modifier.weight(1f, fill = false), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicText(lasts(session.startedAt), style = style, maxLines = 1, softWrap = false)
     }
 }
 
@@ -539,47 +738,47 @@ private fun Working(session: ChatSession) {
 private fun namedAbove(session: ChatSession) =
     (session.items.lastOrNull() as? ChatItem.Tools)?.let { last -> !last.ofAgents || last.steps.any { it.result == null && session.atWork(it) } } == true && !session.stopping && !session.retrying && session.doing != ChatDoing.Compacting
 
+/** What this chat is: how full it is, what it changed and where. How Claude works in it is under the field, and only there. What's done with it is in [ChatMenu]. */
 @Composable
 internal fun Details(
+    session: ChatSession,
+    onContext: () -> Unit,
+    onChanges: () -> Unit,
+    onDismiss: () -> Unit,
+) = Sheet(session.title.ifEmpty { stringResource(R.string.chat_new) }, onDismiss) {
+    val openFolder = LocalOpenFolder.current
+    val full = session.context100
+    Action(stringResource(R.string.chat_context), icon = ChatIcons.Compress, about = if (full < 0) wordsOf(session.who, R.string.chat_context_unknown) else contextValue(session), onClick = onContext)
+    Action(stringResource(R.string.chat_changes), icon = ChatIcons.Changes, about = wordsOf(session.who, R.string.chat_changes_about), onClick = onChanges)
+    Action(stringResource(R.string.chat_folder), icon = ChatIcons.Folder, about = folderName(session.cwd)) { openFolder(session.cwd) }
+}
+
+/** What can be done with this chat, and nothing that holds for all of them: that's in the settings, from the list. */
+@Composable
+internal fun ChatMenu(
     store: ChatStore,
     session: ChatSession,
-    onOptions: () -> Unit,
-    onChanges: () -> Unit,
-    onReady: () -> Unit,
+    onBehind: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    val chat = store.saved.firstOrNull { it.id == session.id }
-    if (renaming && chat != null) return Rename(store, chat) { renaming = false }
-    if (deleting && chat != null) return Delete(store, chat) { deleting = false }
-    Sheet(session.title.ifEmpty { stringResource(R.string.chat_new) }, onDismiss) {
-        BasicText(folderName(session.cwd), Modifier.padding(start = 14.dp, bottom = 6.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
-        Choice(stringResource(R.string.chat_options), store.modelName(session.model) + " · " + stringResource(session.mode.label), false, onOptions)
-        val openFolder = LocalOpenFolder.current
-        Action(stringResource(R.string.chat_changes), icon = ChatIcons.Changes, onClick = onChanges)
-        Action(stringResource(R.string.chat_ready), icon = ChatIcons.Ready, onClick = onReady)
-        // Refused in the list, it's still here.
-        if (store.name.unfinished && !store.name.offered) Action(stringResource(R.string.chat_from), icon = ChatIcons.Bell) { store.name.goOn() }
-        Action(stringResource(R.string.chat_open_folder), icon = ChatIcons.Folder) { openFolder(session.cwd) }
-        if (chat != null) {
-            val pinned = chat.id in store.pins
-            Action(stringResource(if (pinned) R.string.chat_unpin else R.string.chat_pin), icon = ChatIcons.Pin) { store.pin(chat.id, !pinned) }
-            Action(stringResource(R.string.chat_rename), icon = ChatIcons.Edit) { renaming = true }
+    val chat = store.saved.firstOrNull { it.id == session.id } ?: return
+    if (renaming) return Rename(store, chat, onDismiss)
+    if (deleting) return Delete(store, chat, onDismiss)
+    DropMenu(stringResource(R.string.chat_menu), onDismiss) {
+        val ended = ended(session.items)
+        if (session.tasks.isNotEmpty() || ended.isNotEmpty() || session.hasEarlier) {
+            val count = listOfNotNull(session.tasks.size.takeIf { it > 0 }?.let { stringResource(R.string.chat_behind_count_runs, it) }, ended.size.takeIf { it > 0 && !session.hasEarlier }?.let { stringResource(R.string.chat_behind_count_over, it) })
+            Action(stringResource(R.string.chat_behind_all), icon = ChatIcons.Clock, about = count.joinToString(" · ").ifEmpty { null }, onClick = onBehind)
         }
-        SheetHeading(stringResource(R.string.chat_text_size))
-        FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((scale, name) in listOf(0.88f to R.string.chat_text_small, 1f to R.string.chat_text_normal, 1.15f to R.string.chat_text_large)) {
-                Chip(stringResource(name), store.textScale == scale) { store.textScale = scale }
-            }
+        val pinned = chat.id in store.pins
+        Action(stringResource(if (pinned) R.string.chat_unpin else R.string.chat_pin), icon = ChatIcons.Pin) {
+            store.pin(chat.id, !pinned)
+            onDismiss()
         }
-        SheetHeading(stringResource(R.string.chat_show_thoughts))
-        FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((show, name) in listOf(ChatThoughts.Never to R.string.chat_thoughts_never, ChatThoughts.Live to R.string.chat_thoughts_live, ChatThoughts.Always to R.string.chat_thoughts_always)) {
-                Chip(stringResource(name), store.thoughts == show) { store.thoughts = show }
-            }
-        }
-        if (chat != null) Action(stringResource(R.string.chat_delete), Palette.red, ChatIcons.Delete) { deleting = true }
+        Action(stringResource(R.string.chat_rename), icon = ChatIcons.Edit) { renaming = true }
+        Action(stringResource(R.string.chat_delete), Palette.red, ChatIcons.Delete) { deleting = true }
     }
 }
 

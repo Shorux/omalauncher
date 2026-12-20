@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -63,7 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 
 /** Fork: the markdown Claude writes; what isn't known stays as written. */
 internal sealed interface Block {
@@ -320,7 +321,8 @@ internal fun styled(
 ): AnnotatedString = buildAnnotatedString { spans(text, accent, codeBackground, onFile) }
 
 /** A file's path, with the lines Claude names after it. */
-private val FILE = Regex("^(~|/root|/tmp|/sdcard|/etc|/usr|/var|/opt|/home)/[^\\s:*{}<>$|…]+(:\\d+(-\\d+)?)?$")
+/** With a space in it only a file of the phone's: elsewhere that's a command and what's given to it. */
+private val FILE = Regex("^(~|/root|/tmp|/sdcard|/etc|/usr|/var|/opt|/home)/[^\\s:*{}<>$|…]+(:\\d+(-\\d+)?)?$|^/sdcard/[^:*{}<>$|…\\n]+\\.[\\p{L}\\d]{1,8}$")
 private val LINE_OF = Regex("(:\\d+(-\\d+)?|#L\\d+(-L?\\d+)?)$")
 private val WEB = Regex("^(https?://|mailto:|tel:|sms:|tg:|geo:|market:)\\S+$")
 private val OTHER = Regex("^(#|\\w+:)")
@@ -466,10 +468,12 @@ internal fun FoundBlock(
 ) {
     val finding = LocalFinding.current
     val here = finding?.at?.let { it.key == key && it.block == block } == true
-    val words = finding?.words?.takeIf { it.length >= FIND_FROM }?.let { FoundWords(it, here) }
+    val words = finding?.words?.takeIf { it.length >= FIND_FROM && finding.what.quote == null }?.let { FoundWords(it, here) }
     val at = finding?.at
     val place = if (finding == null || at == null || !here) Modifier else Modifier.onGloballyPositioned { finding.place = at to it }
-    Box(place) { CompositionLocalProvider(LocalFoundWords provides words, content = content) }
+    val glowing = glowingIn(finding, key, block)
+    val whole = glowing != null && glowing.unsure(key, block)
+    Box(if (whole && finding != null) place.glowWhole(finding) else place) { CompositionLocalProvider(LocalFoundWords provides words, LocalGlowing provides glowing.takeIf { !whole }, content = content) }
 }
 
 @Composable
@@ -484,7 +488,8 @@ private fun Inline(
     val found = LocalFoundWords.current
     val onAccent = Palette.background
     val shown = remember(text, accent, code, openFile, found, onAccent) { styled(text, accent, code, openFile).let { if (found == null) it else it.marked(found, accent, onAccent) } }
-    BasicText(shown, modifier, style = style)
+    val glow = rememberGlowText()
+    BasicText(shown, modifier.glow(glow), style = style, onTextLayout = glow.onLayout)
 }
 
 /** Where there's more to the side, it goes out softly: cut off at a space it'd look whole. */
@@ -517,8 +522,9 @@ internal fun CodeCard(
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Palette.foreground.copy(alpha = 0.07f))) {
         if (title != null) {
             FlowRow(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-                BasicText(title, Modifier.padding(end = 8.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint), maxLines = 1)
-                Row {
+                DisableSelection { BasicText(title, Modifier.padding(end = 8.dp), style = Sans.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Faint), maxLines = 1) }
+                // Its buttons' names aren't words of the text.
+                DisableSelection { Row {
                     if (if (wrapped) folds else scroll.maxValue in 1 until Int.MAX_VALUE) {
                         CodeAction(stringResource(if (wrapped) R.string.chat_code_lines else R.string.chat_code_wrap)) {
                             tap()
@@ -526,12 +532,13 @@ internal fun CodeCard(
                         }
                     }
                     CodeAction(stringResource(R.string.chat_copy)) { copyText(context, text) }
-                }
+                } }
             }
         }
         Box((if (wrapped) Modifier else Modifier.sideways(scroll)).padding(start = 14.dp, end = 14.dp, top = if (title == null) 14.dp else 0.dp, bottom = 14.dp)) {
             val shown = colored(text, language)
-            if (title == null) SelectionContainer { BasicText(shown, style = CodeStyle, softWrap = wrapped) } else BasicText(withFound(shown), style = CodeStyle, softWrap = wrapped, onTextLayout = { folds = it.lineCount > text.count { c -> c == '\n' } + 1 })
+            val glow = rememberGlowText()
+            if (title == null) SelectionContainer { BasicText(shown, style = CodeStyle, softWrap = wrapped) } else BasicText(withFound(shown), Modifier.glow(glow), style = CodeStyle, softWrap = wrapped, onTextLayout = { glow.onLayout(it); folds = it.lineCount > text.count { c -> c == '\n' } + 1 })
         }
     }
 }

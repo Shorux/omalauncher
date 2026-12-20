@@ -2,6 +2,8 @@
 
 package dev.omalauncher.ui.chat
 
+import dev.omalauncher.chat.ChatWho
+import dev.omalauncher.chat.ChatModel
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -19,7 +21,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.runtime.withFrameNanos
+import dev.omalauncher.chat.ChatQuote
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -72,8 +79,7 @@ import dev.omalauncher.chat.ChatQueued
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.ChatTask
-import dev.omalauncher.chat.ChatThread
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.rememberAskPermission
 import dev.omalauncher.voice.Speech
 import kotlinx.coroutines.delay
@@ -82,7 +88,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /** What the sheet of how Claude works is opened for. */
-internal enum class OptionsOf { Mode, Model, All }
+internal enum class OptionsOf { Mode, Model }
 
 @Composable
 internal fun Composer(
@@ -93,7 +99,7 @@ internal fun Composer(
     onWhole: (Boolean) -> Unit,
     onOptions: (OptionsOf) -> Unit,
     onAttach: () -> Unit,
-    onLimits: () -> Unit,
+    onContext: () -> Unit,
     onReady: (ReadyScreen) -> Unit,
     onTask: (ChatTask) -> Unit,
 ) {
@@ -122,7 +128,7 @@ internal fun Composer(
         finishing = false
         sends = false
         // Pauses to think are part of it.
-        speech.start(hold = true, quietStop = QUIET_MS, waitStop = 8000) {
+        speech.start(hold = true, quietStop = store.pause * 1000L, waitStop = 8000) {
             write(it)
             if (sends) send()
             finishing = false
@@ -145,38 +151,56 @@ internal fun Composer(
     }
     // Fork: the launcher can go while one writes, too.
     LaunchedEffect(session) {
-        snapshotFlow { session.draft.text.toString() to session.files.toList() }.drop(1).collectLatest {
+        snapshotFlow { Triple(session.draft.text.toString(), session.files.toList(), session.quote) }.drop(1).collectLatest {
             delay(KEEP_MS)
             store.keepDrafts()
         }
     }
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(session) {
+        snapshotFlow { session.replies }.drop(1).collect {
+            // After the sheet it was chosen in, which takes the keyboard away.
+            repeat(2) { withFrameNanos {} }
+            runCatching { focus.requestFocus() }
+            keyboard?.show()
+        }
+    }
+    LaunchedEffect(session) {
+        if (!session.toWrite) return@LaunchedEffect
+        session.toWrite = false
+        repeat(2) { withFrameNanos {} }
+        runCatching { focus.requestFocus() }
+        keyboard?.show()
+    }
     BackHandler(whole) { onWhole(false) }
-    val hint = stringResource(if (session.busy) R.string.chat_message_queue else if (session.busyElsewhere) R.string.chat_message_elsewhere else R.string.chat_message)
+    val hint = stringResource(session.topic?.hint?.takeIf { session.unused } ?: if (session.busy) R.string.chat_message_queue else if (session.runningOn != null) R.string.chat_message_there else if (session.busyElsewhere) R.string.chat_message_elsewhere else R.string.chat_message)
     val large = LocalDensity.current.fontScale > 1.5f
-    Column(Modifier.fillMaxWidth().then(if (whole) Modifier.fillMaxHeight() else Modifier).padding(start = 12.dp, end = 12.dp, bottom = 10.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().then(if (whole) Modifier.fillMaxHeight() else Modifier).padding(start = 12.dp, end = 12.dp, bottom = FOOT, top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!whole && (session.tasks.isNotEmpty() || session.queued.isNotEmpty())) {
-            // What's in the background is only a line of small text; a card is for what waits to be read.
-            val card = session.queued.isNotEmpty()
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (card) Container else Color.Transparent).heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(vertical = if (card) 4.dp else 0.dp)) {
+            Column(Modifier.fillMaxWidth().raised().heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                 Tasks(session, onTask)
                 for (message in session.queued.toList()) Queued(session, message)
             }
         }
         // The field with its buttons comes first when there's little room.
         val offers = if (whole) Modifier else Modifier.weight(1f, fill = false)
-        Commands(store, session.draft, offers)
+        // They're Claude Code's own.
+        if (session.who == ChatWho.Claude) Commands(store, session.draft, offers)
         Paths(store, session, offers)
         session.editing?.let { Editing(session) }
-        val idle = empty && !speech.listening
-        if (idle) NearlyFull(session, onLimits)
+        val idle = empty && session.quote == null && !speech.listening
+        if (idle) NearlyFull(session, onContext)
+        if (!whole && !speech.listening) Another(store, session, empty)
         ReadyRow(store, session, idle, onReady)
-        speech.error?.let { BasicText(it.replaceFirstChar(Char::uppercase), Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Tone.bad)) }
-        Column((if (whole) Modifier.weight(1f) else Modifier).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Container).padding(6.dp)) {
+        speech.error?.let { BasicText(it.replaceFirstChar(Char::uppercase), Modifier.raised().semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp, vertical = 10.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Tone.bad)) }
+        Column((if (whole) Modifier.weight(1f) else Modifier).fillMaxWidth().raised(28.dp).padding(6.dp)) {
             var lines by remember { mutableIntStateOf(1) }
             val growing = whole || lines >= MANY_LINES
             // Its button has room of its own under it.
             val around = Modifier.padding(start = 14.dp, end = 14.dp, top = if (growing) 2.dp else 12.dp, bottom = 12.dp)
             if (growing) Box(Modifier.align(Alignment.End)) { Words(stringResource(if (whole) R.string.chat_less else R.string.chat_field_whole), Faint, if (whole) Mark.Down else Mark.Up) { onWhole(!whole) } }
+            session.quote?.let { Answering(session, it) }
             Attachments(session)
             Box(Modifier.weight(1f, fill = whole).fillMaxWidth()) {
                 val paste = remember(session) { longPaste { text -> context.mainExecutor.execute { attachPaste(context, session, text) } } }
@@ -188,6 +212,7 @@ internal fun Composer(
                         .fillMaxWidth()
                         .then(if (whole) Modifier.fillMaxHeight() else Modifier)
                         .alpha(if (speech.listening) 0f else 1f)
+                        .focusRequester(focus)
                         .onFocusChanged { if (it.isFocused) touched = true }
                         .contentReceiver { content ->
                             // A picture or a file, from the keyboard or the clipboard.
@@ -220,10 +245,10 @@ internal fun Composer(
                             if (!large) BasicText(since(began), Modifier.clearAndSetSemantics {}, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 1)
                         }
                     }
-                    RoundButton(Mark.Check, stringResource(R.string.chat_dictate_done), if (finishing) Faint else Palette.foreground, background = Container, enabled = !finishing, onClick = finish)
+                    RoundButton(Mark.Check, stringResource(R.string.chat_dictate_done), if (finishing) Faint else Palette.foreground, background = Container, enabled = !finishing, size = BUTTON, glyph = 18, onClick = finish)
                     Spacer(Modifier.size(6.dp))
                     val ready = !sends && session.copying.isEmpty() && (!empty || speech.text.isNotBlank())
-                    RoundButton(Mark.Send, stringResource(R.string.chat_send), if (ready) Palette.background else Faint, background = if (ready) Palette.accent else Container, enabled = ready) {
+                    RoundButton(Mark.Send, stringResource(R.string.chat_send), if (ready) Palette.background else Faint, background = if (ready) Palette.accent else Container, enabled = ready, size = BUTTON, glyph = 18) {
                         // With what's said last, too.
                         sends = true
                         finish()
@@ -233,27 +258,26 @@ internal fun Composer(
             }
             val options: @Composable (Modifier) -> Unit = {
                 Fitting(it) {
-                    Option(stringResource(session.mode.label), stringResource(R.string.chat_options_mode), if (session.mode == ChatMode.Plan) Tone.thought else Faint) { onOptions(OptionsOf.Mode) }
-                    Option(store.modelName(session.model), stringResource(R.string.chat_options_model), Faint) { onOptions(OptionsOf.Model) }
+                    Option(stringResource(session.mode.label), stringResource(R.string.chat_options_mode), if (session.mode == ChatMode.Plan) Tone.thought else Palette.foreground) { onOptions(OptionsOf.Mode) }
+                    Option(store.modelName(session.model, session.who), stringResource(R.string.chat_options_model), Palette.foreground, Modifier.padding(start = 4.dp)) { onOptions(OptionsOf.Model) }
                 }
             }
             // In big letters they need a line of their own.
-            if (large) options(Modifier.fillMaxWidth().padding(horizontal = 4.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(Mark.Plus, stringResource(R.string.chat_attach), Palette.foreground) { onAttach() }
+            if (large) options(Modifier.fillMaxWidth().padding(bottom = 8.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                RoundButton(Mark.Plus, stringResource(R.string.chat_attach), Palette.foreground, background = Container, size = BUTTON, glyph = 18) { onAttach() }
                 if (large) Spacer(Modifier.weight(1f)) else options(Modifier.weight(1f))
                 if (speech.available) {
-                    RoundButton(Mark.Mic, stringResource(R.string.chat_dictate), Palette.foreground) {
+                    RoundButton(Mark.Mic, stringResource(R.string.chat_dictate), Palette.foreground, background = Container, size = BUTTON, glyph = 18) {
                         if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) hear() else askMic()
                     }
                 }
                 if (session.busy) {
-                    RoundButton(Mark.Stop, stringResource(R.string.chat_stop), if (session.stopping) Faint else Palette.foreground, background = Container) { session.stop() }
+                    RoundButton(Mark.Stop, stringResource(R.string.chat_stop), if (session.stopping) Faint else Palette.foreground, background = Container, size = BUTTON, glyph = 18) { session.stop() }
                 }
                 if (!session.busy || !empty) {
-                    Spacer(Modifier.size(6.dp))
-                    val ready = !empty && session.copying.isEmpty()
-                    RoundButton(Mark.Send, stringResource(R.string.chat_send), if (ready) Palette.background else Faint, background = if (ready) Palette.accent else Container, enabled = ready) { send() }
+                    val ready = session.sends
+                    RoundButton(Mark.Send, stringResource(R.string.chat_send), if (ready) Palette.background else Faint, background = if (ready) Palette.accent else Container, enabled = ready, size = BUTTON, glyph = 18) { send() }
                 }
             }
         }
@@ -262,16 +286,17 @@ internal fun Composer(
 
 private const val KEEP_MS = 800L
 
-/** One thinks for a while between two sentences. */
-private const val QUIET_MS = 5000L
+/** Compose takes touches for it from 48 dp around. */
+private const val BUTTON = 40
 
 @Composable
 private fun Option(
     text: String,
     about: String,
     color: Color,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
-) = Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = "$about: $text" }.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+) = Box(modifier.clip(RoundedCornerShape(20.dp)).background(Container).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = "$about: $text" }.heightIn(min = BUTTON.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
     BasicText(text, Modifier.clearAndSetSemantics {}, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = color), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
@@ -286,14 +311,15 @@ private fun Queued(
         BasicText(
             buildAnnotatedString {
                 withStyle(SpanStyle(color = if (message.urgent) Tone.working else Faint)) { append(stringResource(if (message.urgent) R.string.chat_queued_now else R.string.chat_queued) + "  ") }
-                append(message.message.substringBefore(ChatThread.FILES_MARK))
+                append(ChatQuote.without(message.message))
             },
             Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { more = !more }.padding(vertical = 10.dp),
             style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp),
             maxLines = if (more) 8 else 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (!message.urgent) {
+        // Codex reads it at its next step in any case.
+        if (!message.urgent && session.who == ChatWho.Claude) {
             Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) { session.readNow(message) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                 BasicText(stringResource(R.string.chat_now), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
             }
@@ -364,7 +390,6 @@ private val ABOUT =
         "insights" to R.string.chat_cmd_insights,
         "mcp" to R.string.chat_cmd_mcp,
         "fast" to R.string.chat_cmd_fast,
-        "autocompact" to R.string.chat_cmd_autocompact,
         "docx" to R.string.chat_cmd_docx,
         "xlsx" to R.string.chat_cmd_xlsx,
         "pptx" to R.string.chat_cmd_pptx,
@@ -401,7 +426,7 @@ private fun Commands(
 /** A message written anew: what follows it goes. */
 @Composable
 private fun Editing(session: ChatSession) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(top = 4.dp, bottom = 4.dp)) {
+    Column(Modifier.fillMaxWidth().raised().padding(top = 4.dp, bottom = 4.dp)) {
         Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
                 BasicText(stringResource(R.string.chat_editing), style = Sans.copy(fontSize = 12.sp, lineHeight = 17.sp, color = Palette.accent))
@@ -450,50 +475,138 @@ internal fun Options(
     session: ChatSession,
     of: OptionsOf,
     onDismiss: () -> Unit,
-) = Sheet(stringResource(if (of == OptionsOf.Mode) R.string.chat_options_mode else if (of == OptionsOf.Model) R.string.chat_options_model else R.string.chat_options), onDismiss) {
-    if (of != OptionsOf.Model) {
-        if (of == OptionsOf.All) SheetHeading(stringResource(R.string.chat_options_mode))
-        for (mode in ChatMode.entries) Choice(stringResource(mode.label), stringResource(mode.about), session.mode == mode, one = true) { session.chooseMode(mode) }
+) = Sheet(stringResource(if (of == OptionsOf.Mode) R.string.chat_options_mode else R.string.chat_options_model), onDismiss) {
+    if (of == OptionsOf.Mode) {
+        for (mode in session.who.modes) Choice(stringResource(mode.label), stringResource(mode.about), session.mode == mode, one = true) { session.chooseMode(mode) }
+        return@Sheet
     }
-    if (of == OptionsOf.Mode) return@Sheet
-    if (of == OptionsOf.All) SheetHeading(stringResource(R.string.chat_options_model))
-    if (store.models.isEmpty()) Meaning(stringResource(R.string.chat_models_later))
-    // The newest go by short names; older ones by their whole.
-    val (older, newest) = store.models.partition { it.id.startsWith("claude-") }
-    var all by remember { mutableStateOf(older.any { it.id == session.model }) }
-    for (model in if (all) newest + older else newest) {
-        val id = model.id.takeIf { it != "default" }
+    // Fork: in a chat that has begun the other is a way to go on.
+    var other by remember { mutableStateOf<ChatWho?>(null) }
+    val begun = session.id != null || session.items.isNotEmpty()
+    Whos(store, session, other ?: session.who, Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp)) { who -> if (begun) other = who.takeIf { it != session.who } else session.chooseWho(who) }
+    other?.let { return@Sheet GoOnWith(store, session, it, onDismiss = onDismiss) }
+    Models(store, session.model, true, session.effort, session::chooseModel, session.who, session::chooseEffort)
+}
+
+/** Who answers, where there's more than one to choose from. */
+@Composable
+internal fun Whos(
+    store: ChatStore,
+    session: ChatSession,
+    chosen: ChatWho,
+    modifier: Modifier = Modifier,
+    onChoose: (ChatWho) -> Unit,
+) {
+    val all = ChatWho.entries.filter { it in store.there || it == session.who }
+    if (all.size < 2) return
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (who in all) Chip(who.title, chosen == who) { onChoose(who) }
+    }
+}
+
+/** What becomes of what's said to a free model: before it's said. */
+@Composable
+internal fun Privacy(
+    store: ChatStore,
+    model: String?,
+    who: ChatWho,
+    modifier: Modifier = Modifier,
+) {
+    val learns = store.modelOf(model, who)?.learns ?: return
+    BasicText(stringResource(if (learns) R.string.chat_free_learns else R.string.chat_free_keeps_nothing, store.modelName(model, who)), modifier, style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = if (learns) Palette.foreground else Faint))
+}
+
+/** [on]: what it was at goes on at once. */
+@Composable
+internal fun GoOnWith(
+    store: ChatStore,
+    session: ChatSession,
+    who: ChatWho,
+    on: Boolean = false,
+    onDismiss: () -> Unit,
+) {
+    LaunchedEffect(who) { store.ask(who) }
+    Meaning(stringResource(R.string.chat_go_on_with_about, who.title, who.server))
+    Privacy(store, store.optionsOf(null, who).model, who, Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+    if (session.busy || session.busyElsewhere) return Meaning(stringResource(R.string.chat_go_on_with_busy, session.who.title))
+    Pill(stringResource(R.string.chat_go_on_with, who.title), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), filled = true) {
+        onDismiss()
+        store.goOnWith(session, who, on)
+    }
+}
+
+internal fun effortsOf(
+    store: ChatStore,
+    model: String?,
+    who: ChatWho = ChatWho.Claude,
+) = store.modelsOf(who).firstOrNull { it.id == (model ?: "default") }?.efforts.orEmpty()
+
+/** [model] null is Claude Code's own choice; [chosen]: whether it's any of them. */
+@Composable
+internal fun Models(
+    store: ChatStore,
+    model: String?,
+    chosen: Boolean,
+    effort: String?,
+    onModel: (String?) -> Unit,
+    who: ChatWho = ChatWho.Claude,
+    onEffort: (String?) -> Unit,
+) {
+    val models = store.modelsOf(who)
+    LaunchedEffect(who) { store.ask(who) }
+    if (models.isEmpty()) Meaning(stringResource(if (who != ChatWho.Claude) R.string.chat_models_coming else R.string.chat_models_later))
+    // The newest go by short names; older ones by their whole. The others' come the newest first.
+    val (older, newest) = if (who == ChatWho.Claude) models.partition { it.id.startsWith("claude-") } else models.drop(who.newest) to models.take(who.newest)
+    var all by remember { mutableStateOf(older.any { it.id == model }) }
+    for (one in if (all) newest + older else newest) {
+        val id = one.id.takeIf { it != "default" }
         val about =
-            when (model.id) {
-                "default" -> store.modelName(null) + " · " + stringResource(R.string.chat_model_default_about)
+            when (one.id) {
+                "default" -> store.modelName(null, who) + " · " + (freeAbout(one) ?: wordsOf(who, R.string.chat_model_default_about))
                 "opus" -> stringResource(R.string.chat_model_opus)
                 "fable" -> stringResource(R.string.chat_model_fable)
                 "sonnet" -> stringResource(R.string.chat_model_sonnet)
                 "haiku" -> stringResource(R.string.chat_model_haiku)
-                else -> model.about
+                else -> freeAbout(one) ?: codexModelAbout(one) ?: one.about
             }
-        Choice(if (id == null) stringResource(R.string.chat_model_default) else model.name, about, session.model == id, one = true) { session.chooseModel(id) }
+        Choice(if (id == null) stringResource(R.string.chat_model_default) else one.name, about, chosen && model == id, one = true) { onModel(id) }
     }
     if (!all && older.isNotEmpty()) Action(stringResource(R.string.chat_models_older), Faint) { all = true }
     // Under the models: not each has them, and what's over them would move from under the finger.
-    val efforts = store.models.firstOrNull { it.id == (session.model ?: "default") }?.efforts.orEmpty()
-    if (efforts.isEmpty()) return@Sheet
+    val efforts = if (chosen) effortsOf(store, model, who) else emptyList()
+    if (efforts.isEmpty()) return
     SheetHeading(stringResource(R.string.chat_options_effort))
     Meaning(stringResource(R.string.chat_effort_about))
     FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chip(stringResource(R.string.chat_effort_default), session.effort == null) { session.chooseEffort(null) }
-        for (effort in efforts) Chip(effortName(effort), session.effort == effort) { session.chooseEffort(effort) }
+        Chip(stringResource(R.string.chat_effort_default), effort == null) { onEffort(null) }
+        for (one in efforts) Chip(effortName(one), effort == one) { onEffort(one) }
     }
 }
 
 @Composable
-private fun effortName(effort: String) =
+private fun freeAbout(model: ChatModel): String? = model.learns?.let { stringResource(if (it) R.string.chat_model_free_learns else R.string.chat_model_free_keeps_nothing) }
+
+/** By its family: Codex says it in English. */
+@Composable
+private fun codexModelAbout(model: ChatModel): String? =
+    when {
+        !model.id.startsWith("gpt-") -> null
+        model.id.endsWith("-astra") -> stringResource(R.string.chat_model_astra)
+        model.id.endsWith("-sol") -> stringResource(R.string.chat_model_sol)
+        model.id.endsWith("-terra") -> stringResource(R.string.chat_model_terra)
+        model.id.endsWith("-luna") -> stringResource(R.string.chat_model_luna)
+        else -> null
+    }
+
+@Composable
+internal fun effortName(effort: String) =
     when (effort) {
         "low" -> stringResource(R.string.chat_effort_low)
         "medium" -> stringResource(R.string.chat_effort_medium)
         "high" -> stringResource(R.string.chat_effort_high)
         "xhigh" -> stringResource(R.string.chat_effort_xhigh)
         "max" -> stringResource(R.string.chat_effort_max)
+        "ultra" -> stringResource(R.string.chat_effort_ultra)
         else -> effort
     }
 

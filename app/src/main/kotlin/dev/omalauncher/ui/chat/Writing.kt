@@ -36,14 +36,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
@@ -66,8 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
 import dev.omalauncher.chat.ChatSession
-import dev.omalauncher.ui.Palette
-import dev.omalauncher.ui.decodeSampled
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.voice.isImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -79,19 +75,7 @@ internal const val LINES = 7
 /** From so many on, the field can take the whole screen. */
 internal const val MANY_LINES = 5
 
-/** While the field has all the room, the talk above it stays as it was laid out, and is where it was afterwards. */
-@Composable
-internal fun Modifier.steady(held: Boolean): Modifier {
-    val kept = remember { IntArray(1) }
-    return clipToBounds().layout { it, limits ->
-        if (!held) kept[0] = limits.maxHeight
-        val height = if (held && kept[0] > 0) kept[0] else limits.maxHeight
-        val drawn = it.measure(limits.copy(minHeight = if (held) height else limits.minHeight, maxHeight = height))
-        layout(drawn.width, if (held) limits.maxHeight else drawn.height) { drawn.place(0, 0) }
-    }
-}
-
-/** Those that fit whole; the first one always. */
+/** Those there is room for, the last of them cut short if need be; the first one always. */
 @Composable
 internal fun Fitting(
     modifier: Modifier,
@@ -102,7 +86,7 @@ internal fun Fitting(
         all
             .asSequence()
             .withIndex()
-            .takeWhile { (i, one) -> i == 0 || one.maxIntrinsicWidth(Constraints.Infinity) <= left }
+            .takeWhile { (i, one) -> i == 0 || left >= 88.dp.roundToPx() || one.maxIntrinsicWidth(Constraints.Infinity) <= left }
             .map { (_, one) -> one.measure(Constraints(maxWidth = left.coerceAtLeast(0), maxHeight = limits.maxHeight)).also { left -= it.width } }
             .toList()
     val height = (drawn.maxOfOrNull { it.height } ?: 0).coerceIn(limits.minHeight, limits.maxHeight)
@@ -253,7 +237,6 @@ private fun Attached(
     val focus = LocalFocusManager.current
     val name = shownName(path)
     val size by produceState(0L, path) { value = withContext(Dispatchers.IO) { store.file(path)?.length() ?: 0L } }
-    val image by produceState<ImageBitmap?>(null, path) { if (isImage(path)) value = withContext(Dispatchers.IO) { store.file(path)?.let { f -> runCatching { decodeSampled(f, 160, maxBytes = 8L * 1024 * 1024) }.getOrNull()?.asImageBitmap() } } }
     Row(Modifier.heightIn(min = 64.dp).clip(RoundedCornerShape(18.dp)).background(Container), verticalAlignment = Alignment.CenterVertically) {
         val opens =
             Modifier.clickable(onClickLabel = stringResource(R.string.chat_look), role = Role.Button) {
@@ -262,7 +245,10 @@ private fun Attached(
                 open(path)
             }
         if (isImage(path)) {
-            Box(Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(Container).then(opens).semantics { contentDescription = name }) { image?.let { Image(it, null, Modifier.size(64.dp), contentScale = ContentScale.Crop) } }
+            val image = small(path)
+            Box(Modifier.size(64.dp).shows(path, 18.dp, label = stringResource(R.string.chat_look), before = { focus.clearFocus() }).semantics { contentDescription = name }) {
+                image?.let { Image(it, null, Modifier.size(64.dp), alignment = if (it.height > it.width) Alignment.TopCenter else Alignment.Center, contentScale = ContentScale.Crop) }
+            }
         } else {
             Row(opens.heightIn(min = 64.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Image(ChatIcons.File, null, Modifier.size(22.dp), colorFilter = ColorFilter.tint(toneOfFile(path)))
@@ -346,7 +332,7 @@ internal object Picked {
 internal fun Offers(
     modifier: Modifier,
     content: @Composable () -> Unit,
-) = Column(modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(20.dp)).background(Container).verticalScroll(rememberScrollState()).padding(6.dp)) { content() }
+) = Column(modifier.fillMaxWidth().heightIn(max = 260.dp).raised().verticalScroll(rememberScrollState()).padding(6.dp)) { content() }
 
 @Composable
 internal fun Offer(

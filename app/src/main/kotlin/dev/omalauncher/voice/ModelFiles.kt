@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import dev.omalauncher.R
 import dev.omalauncher.net.openHttp
 import dev.omalauncher.widgets.lang.hex
@@ -31,7 +32,11 @@ internal class ModelFiles(
         val url: String,
         val size: Long,
         val sha256: String,
-    )
+    ) {
+        init {
+            require("/resolve/main/" !in url) { "$url changes when its repository does: put a commit's id in place of main" }
+        }
+    }
 
     val size = parts.sumOf { it.size }
 
@@ -41,6 +46,11 @@ internal class ModelFiles(
         context: Context,
         part: Part,
     ) = File(dir(context), part.name)
+
+    private fun partial(
+        context: Context,
+        part: Part,
+    ) = File("${file(context, part).path}.${part.sha256.take(8)}$PARTIAL")
 
     fun downloaded(context: Context) = parts.all { file(context, it).length() == it.size }
 
@@ -59,7 +69,7 @@ internal class ModelFiles(
         on: Boolean,
     ) {
         onState { on }.value = on
-        prefs(context).edit().putBoolean(pref, on).apply()
+        prefs(context).edit { putBoolean(pref, on) }
     }
 
     fun used(context: Context) = on(context) && downloaded(context)
@@ -133,7 +143,7 @@ internal class ModelFiles(
         part: Part,
     ): Long {
         val f = file(context, part)
-        return if (f.length() == part.size) part.size else File(f.path + PARTIAL).length().coerceAtMost(part.size)
+        return if (f.length() == part.size) part.size else partial(context, part).length().coerceAtMost(part.size)
     }
 
     private fun fetchAll(context: Context) {
@@ -156,7 +166,8 @@ internal class ModelFiles(
         val target = file(context, part)
         if (target.length() == part.size) return progress(part.size)
         target.parentFile?.mkdirs()
-        val partial = File(target.path + PARTIAL)
+        File(target.path + PARTIAL).delete()
+        val partial = partial(context, part)
         var have = partial.length()
         if (have > part.size) {
             partial.delete()

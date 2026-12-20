@@ -10,7 +10,7 @@ import dev.omalauncher.storage.PhoneFolders
 import dev.omalauncher.storage.stampOf
 import dev.omalauncher.PickActivity
 import dev.omalauncher.R
-import dev.omalauncher.ui.files.mimeOf
+import dev.omalauncher.storage.mimeOf
 import dev.omalauncher.widgets.lang.Str
 import dev.omalauncher.widgets.runtime.battery
 import android.content.ActivityNotFoundException
@@ -19,6 +19,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import androidx.core.content.FileProvider
+import dev.omalauncher.system.copyText
 import dev.omalauncher.system.postLinuxNotification
 import dev.omalauncher.upgrade.Managed
 import dev.omalauncher.upgrade.Policy
@@ -33,8 +34,11 @@ import dev.omalauncher.widgets.lang.Value
 import dev.omalauncher.widgets.lang.bool
 import dev.omalauncher.widgets.runtime.Aap
 import dev.omalauncher.widgets.runtime.AirPods
+import dev.omalauncher.widgets.runtime.MediaListener
 import dev.omalauncher.widgets.runtime.PhoneCalendar
 import dev.omalauncher.widgets.runtime.PhoneLocation
+import dev.omalauncher.widgets.runtime.Wellbeing
+import dev.omalauncher.widgets.runtime.Surroundings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -61,11 +65,14 @@ class PhoneBridge(
     private val location: PhoneLocation,
     private val calendar: PhoneCalendar,
     private val airpods: () -> AirPods,
+    private val surroundings: () -> Surroundings,
     private val folders: PhoneFolders,
     private val link: () -> ComputerLink,
     private val deviceSync: () -> DeviceSync,
     /** Fork: has the launcher look for a newer one of itself. */
     private val update: () -> Unit,
+    private val wellbeing: () -> Wellbeing,
+    private val screen: () -> ScreenCommands,
     private val scope: CoroutineScope,
 ) {
     private val inbox = File(proot.runtimeDir, "phone")
@@ -110,7 +117,11 @@ class PhoneBridge(
                     "location" -> location()
                     "calendar" -> calendar(args.getOrNull(1))
                     "battery" -> battery()
+                    "copy" -> copy(args.getOrNull(1).orEmpty())
                     "update" -> Answer.Ok(null).also { update() }
+                    "steps" -> steps(args.getOrNull(1))
+                    "dismiss" -> dismiss(args.drop(1).filter { it.isNotEmpty() })
+                    "environment" -> environment()
                     "share" -> share(args.drop(1).filter { it.isNotEmpty() })
                     "version" -> Answer.Ok(Obj(mapOf("version" to Str(BuildConfig.VERSION_NAME), "versionCode" to Num(BuildConfig.VERSION_CODE.toDouble()), "commands" to Lst(COMMANDS.map(::Str)))))
                     "notify" -> notify(args.getOrNull(1).orEmpty(), args.getOrNull(2)?.takeIf { it.isNotEmpty() }, args.getOrNull(3)?.takeIf { it.isNotEmpty() })
@@ -124,6 +135,7 @@ class PhoneBridge(
                     "pick" -> pick(args.getOrNull(1)?.takeIf { it.isNotEmpty() } ?: Proot.GUEST_DOWNLOADS)
                     "link" -> link().handle(args.drop(1), deviceSync())
                     "devices" -> link().devices(args.drop(1), deviceSync())
+                    "screen" -> withContext(Dispatchers.Default) { screen().run(args.drop(1)) }
                     else -> Answer.Usage("unknown command '${args[0]}'")
                 }
             } catch (e: Exception) {
@@ -160,6 +172,36 @@ class PhoneBridge(
         if (title.isBlank()) return Answer.Usage("notify: a title")
         val posted = context.postLinuxNotification(title, text, chat)
         return if (posted) Answer.Ok(null) else Answer.Denied(NO_NOTIFICATIONS)
+    }
+
+    private suspend fun environment(): Answer {
+        val v = withTimeoutOrNull(ENVIRONMENT_MS) { surroundings().updates().first() } ?: return Answer.Error("the sensors didn't answer")
+        if ((v as Obj).fields.values.all { it == Null }) return Answer.Error("this phone has no air pressure, light, temperature or humidity sensor")
+        return Answer.Ok(v)
+    }
+
+    /** Fork: each day's steps from Health Connect. */
+    private suspend fun steps(days: String?): Answer {
+        val n = if (days.isNullOrEmpty()) 1 else days.toIntOrNull()?.takeIf { it in 1..MAX_STEP_DAYS } ?: return Answer.Usage("days: 1 to $MAX_STEP_DAYS")
+        val all = wellbeing()
+        if (!all.stepsGranted()) return Answer.Denied(NOT_ALLOWED.format("steps"))
+        val walked = withTimeoutOrNull(STEPS_MS) { withContext(Dispatchers.IO) { all.walked(n) } }
+        return if (walked != null) Answer.Ok(walked) else Answer.Error("Health Connect doesn't say; is the launcher in front?")
+    }
+
+    /** Fork: notifications a program took from their files. */
+    private suspend fun dismiss(ids: List<String>): Answer {
+        if (ids.isEmpty()) return Answer.Usage("dismiss: one or more ids")
+        val listener = MediaListener.connected ?: return Answer.Denied(NOT_ALLOWED.format("notifications"))
+        return Answer.Ok(Num(withContext(Dispatchers.IO) { NoticeFiles.dismiss(listener, ids) }.toDouble()))
+    }
+
+    /** Fork: wl-copy opens a window of its own to be let at the clipboard, which takes the keyboard from a field. */
+    private fun copy(text: String): Answer {
+        if (text.isEmpty()) return Answer.Usage("copy: a text")
+        if (text.length > MAX_COPY) return Answer.Usage("copy: $MAX_COPY characters at most")
+        context.copyText("Linux", text)
+        return Answer.Ok(null)
     }
 
     private fun battery(): Answer {
@@ -343,6 +385,10 @@ class PhoneBridge(
             value: Value?,
         ) : Answer("ok" + (value?.let { "\n" + (Json.write(it) ?: "null") } ?: ""))
 
+        class OkJson(
+            json: String,
+        ) : Answer("ok\n$json")
+
         /** Nothing to say: exit code 1. */
         class Error(
             message: String,
@@ -363,17 +409,21 @@ class PhoneBridge(
         const val COMMAND = "omalauncher"
         const val OLD_COMMAND = "phone"
         const val WAS = "--was="
+        const val MAX_COPY = 100_000
         const val SCRIPT = "$COMMAND.sh"
-        val COMMANDS = listOf("location", "calendar", "airpods", "battery", "notify", "share", "folders", "ls", "get", "put", "tree", "rm", "pick", "devices", "update", "version")
+        val COMMANDS = listOf("location", "calendar", "airpods", "battery", "environment", "notify", "share", "folders", "ls", "get", "put", "tree", "rm", "pick", "devices", "screen", "copy", "update", "steps", "dismiss", "version")
         const val NO_NOTIFICATIONS = "the launcher may not post notifications; turn them on in its settings (permissions), or the \"agents and scripts\" ones in Android's"
         const val NOT_ALLOWED = "the launcher isn't allowed the %s; a widget that shows it asks, or Android's settings for the app"
         const val LOCATION_MS = 10_000L
         const val AIRPODS_MS = 12_000L
         const val CONTROL_MS = 2_000L
+        const val ENVIRONMENT_MS = 3_000L
         /** Under the script's 2 minutes, so a picker left open says nothing was picked. */
         const val PICK_MS = 110_000L
         const val DAYS = 14
         const val MAX_DAYS = 366
+        const val MAX_STEP_DAYS = 30
+        const val STEPS_MS = 10_000L
         const val MAX_EVENTS = 1000
         val CONTROLS = Aap.MODES + listOf("next", "conversation", "oneBud", "earDetection", "adaptiveLevel")
 

@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.home
 
+import dev.omalauncher.widgets.AgentCommand
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.content.Context
@@ -25,7 +26,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.edit
+import dev.omalauncher.ScreenAgent
 import dev.omalauncher.storage.LauncherData
+import dev.omalauncher.ui.ScreenAccessRow
 import dev.omalauncher.R
 import dev.omalauncher.Runtime
 import dev.omalauncher.theme.Style
@@ -39,12 +43,13 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
 import dev.omalauncher.ui.BelowAnchorEnd
+import dev.omalauncher.ui.BracketAction
 import dev.omalauncher.ui.ChoicePopup
 import dev.omalauncher.ui.Glyph
-import dev.omalauncher.ui.LauncherStyle
+import dev.omalauncher.theme.LauncherStyle
 import dev.omalauncher.ui.Mono
 import dev.omalauncher.ui.OverlayPanel
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.ReadingWidth
 import dev.omalauncher.ui.Symbol
 import dev.omalauncher.ui.TextSize
@@ -63,17 +68,30 @@ class Gestures(
         get() = LauncherStyle.style[Style.SWIPE_DOWN]
         set(choice) = style.update { it.with(Style.SWIPE_DOWN, choice) }
 
+    var doubleTap: String
+        get() = LauncherStyle.style[Style.DOUBLE_TAP]
+        set(choice) = style.update { it.with(Style.DOUBLE_TAP, choice) }
+
+    val canLock: Boolean get() = ScreenAgent.declared(context)
+
+    fun forget(panel: String) {
+        if (swipeUp == panel) swipeUp = Style.SWIPE_UP.default
+        if (swipeDown == panel) swipeDown = Style.SWIPE_DOWN.default
+        if (doubleTap == panel) doubleTap = Style.DOUBLE_TAP.default
+    }
+
     init {
         // Launchers before style.toml kept swipe up in preferences; moved over once, and left there for a downgrade.
         val prefs = LauncherData.prefs(context)
         if (!prefs.getBoolean(MOVED, false)) {
             if (prefs.getString(OLD_SWIPE_UP, null) == NONE) swipeUp = NONE
-            prefs.edit().putBoolean(MOVED, true).apply()
+            prefs.edit { putBoolean(MOVED, true) }
         }
     }
 
     companion object {
         const val NONE = "none"
+        const val LOCK = "lock"
         private const val OLD_SWIPE_UP = "gesture_swipe_up"
         private const val MOVED = "gestures_in_style"
     }
@@ -82,7 +100,30 @@ class Gestures(
 internal fun Runtime.panelOf(choice: String) = choice.takeIf { it != Gestures.NONE }?.takeIf { widgets.panelInstance(it) != null }
 
 internal fun Runtime.gestureLabel(choice: String) =
-    if (choice == Gestures.NONE) gestures.context.getString(R.string.gestures_nothing) else widgets.panels().firstOrNull { it.file.name == choice }?.name ?: choice.removeSuffix(".owl")
+    when {
+        choice == Gestures.NONE -> gestures.context.getString(R.string.gestures_nothing)
+        choice == Gestures.LOCK && gestures.canLock -> gestures.context.getString(R.string.gestures_lock)
+        else -> widgets.panels().firstOrNull { it.file.name == choice }?.let(::panelName) ?: choice.removeSuffix(".owl")
+    }
+
+internal fun Runtime.panelName(spec: WidgetSpec) =
+    if (spec.file.name == WidgetEngine.DRAWER && spec.name == widgets.specs.firstOrNull { it.file.name == WidgetEngine.STOCK_DRAWER }?.name) {
+        gestures.context.getString(R.string.gestures_app_drawer)
+    } else {
+        spec.name
+    }
+
+internal fun Runtime.doubleTapAction(
+    state: LauncherState,
+    onLockOff: () -> Unit,
+): (() -> Unit)? {
+    val choice = gestures.doubleTap
+    return when {
+        choice == Gestures.NONE -> null
+        choice == Gestures.LOCK -> if (gestures.canLock) ({ if (!ScreenAgent.lock()) onLockOff() }) else null
+        else -> ({ panelOf(choice)?.let(state::openPull) })
+    }
+}
 
 internal fun Runtime.gestureProblems(): List<Pair<String, List<String>>> {
     val context = gestures.context
@@ -92,7 +133,8 @@ internal fun Runtime.gestureProblems(): List<Pair<String, List<String>>> {
     val drawerShows = context.getString(R.string.gestures_drawer_shows, drawer)
     val meanwhile =
         linkedMapOf(gestures.swipeUp to drawerShows, WidgetEngine.DRAWER to drawerShows) +
-            (gestures.swipeDown to context.getString(R.string.gestures_swipe_down_nothing))
+            (gestures.swipeDown to context.getString(R.string.gestures_swipe_down_nothing)) +
+            (gestures.doubleTap to context.getString(R.string.gestures_double_tap_nothing))
     val panels =
         meanwhile.mapNotNull { (choice, what) ->
             val spec = widgets.panels().firstOrNull { it.file.name == choice && it.error != null } ?: return@mapNotNull null
@@ -218,17 +260,33 @@ internal fun Modifier.pullSwipe(state: LauncherState): Modifier {
 fun GesturesScreen(
     runtime: Runtime,
     onDismiss: () -> Unit,
-    onAgent: (title: String, command: (bin: String) -> String) -> Unit,
+    onAgent: (title: String, command: (bin: String) -> AgentCommand) -> Unit,
+    onStore: () -> Unit,
+    onShare: (WidgetSpec) -> Unit,
 ) {
     val gestures = runtime.gestures
-    val panels = runtime.widgets.panels().map { it.file.name to if (it.program == null) stringResource(R.string.gestures_has_errors, it.name) else it.name }
+    val panels = runtime.widgets.panels().map { it.file.name to runtime.panelName(it).let { name -> if (it.program == null) stringResource(R.string.gestures_has_errors, name) else name } }
     val nothing = Gestures.NONE to stringResource(R.string.gestures_nothing)
     OverlayPanel(stringResource(R.string.gestures_title), onDismiss, contentWidth = ReadingWidth) {
         GestureRow(stringResource(R.string.gestures_swipe_up), panels + listOf(nothing), gestures.swipeUp) { gestures.swipeUp = it }
-        EditPanel(runtime, gestures.swipeUp, onAgent)
+        EditPanel(runtime, gestures.swipeUp, onAgent, onShare)
         Spacer(Modifier.height(8.dp))
         GestureRow(stringResource(R.string.gestures_swipe_down), listOf(nothing) + panels, gestures.swipeDown) { gestures.swipeDown = it }
-        EditPanel(runtime, gestures.swipeDown, onAgent)
+        EditPanel(runtime, gestures.swipeDown, onAgent, onShare)
+        Spacer(Modifier.height(8.dp))
+        val lock = if (gestures.canLock) listOf(Gestures.LOCK to stringResource(R.string.gestures_lock)) else emptyList()
+        GestureRow(stringResource(R.string.gestures_double_tap), listOf(nothing) + lock + panels, gestures.doubleTap) { gestures.doubleTap = it }
+        if (gestures.doubleTap == Gestures.LOCK && gestures.canLock) {
+            ScreenAccessRow(
+                stringResource(R.string.gestures_lock_on),
+                stringResource(R.string.gestures_lock_off),
+                stringResource(R.string.gestures_lock_why),
+                Modifier.padding(start = 6.dp, top = 2.dp),
+            )
+        }
+        EditPanel(runtime, gestures.doubleTap, onAgent, onShare)
+        Spacer(Modifier.height(8.dp))
+        BracketAction(stringResource(R.string.gestures_store), Palette.accent, Modifier.padding(start = 6.dp), onStore)
         BasicText(
             stringResource(R.string.gestures_hint),
             Modifier.padding(top = 12.dp, start = 14.dp, end = 14.dp),
@@ -241,27 +299,30 @@ fun GesturesScreen(
 private fun EditPanel(
     runtime: Runtime,
     choice: String,
-    onAgent: (title: String, command: (bin: String) -> String) -> Unit,
+    onAgent: (title: String, command: (bin: String) -> AgentCommand) -> Unit,
+    onShare: (WidgetSpec) -> Unit,
 ) {
-    EditFile(runtime.widgets.panels().firstOrNull { it.file.name == choice } ?: return, onAgent)
+    val spec = runtime.widgets.panels().firstOrNull { it.file.name == choice } ?: return
+    Row(
+        Modifier.padding(start = 6.dp, top = 2.dp).fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PanelAction(stringResource(R.string.gestures_edit)) { onAgent("Edit ${spec.name}") { editWidgetCommand(it, spec) } }
+        PanelAction(stringResource(R.string.gestures_share)) { onShare(spec) }
+        BasicText(spec.file.name, Modifier.padding(start = 8.dp), style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small))
+    }
 }
 
 @Composable
-private fun EditFile(
-    spec: WidgetSpec,
-    onAgent: (title: String, command: (bin: String) -> String) -> Unit,
+private fun PanelAction(
+    label: String,
+    onClick: () -> Unit,
 ) {
-    Row(
-        Modifier
-            .padding(start = 6.dp, top = 2.dp)
-            .fillMaxWidth()
-            .clickable { onAgent("Edit ${spec.name}") { editWidgetCommand(it, spec) } }
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BasicText("[ ${stringResource(R.string.gestures_edit)} ]", Modifier.padding(end = 8.dp), style = Mono.copy(color = Palette.accent))
-        BasicText(spec.file.name, style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small))
-    }
+    BasicText(
+        "[ $label ]",
+        Modifier.clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
+        style = Mono.copy(color = Palette.accent),
+    )
 }
 
 @Composable

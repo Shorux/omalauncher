@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.home
 
+import dev.omalauncher.widgets.AgentCommand
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.setValue
@@ -17,7 +18,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.Dispatchers
 import dev.omalauncher.Runtime
-import dev.omalauncher.ui.settings.SettingsPage
+import dev.omalauncher.SettingsPage
 
 class LauncherState {
     val drawer = Animatable(0f)
@@ -25,6 +26,8 @@ class LauncherState {
     var onSettings: (SettingsPage, Int) -> Unit = { _, _ -> }
 
     fun show(page: SettingsPage = SettingsPage.Settings) = onSettings(page, currentPage)
+
+    var uninstalling by mutableStateOf<Pair<dev.omalauncher.linux.LinuxApp, dev.omalauncher.linux.AppRemoval>?>(null)
 
     var sharing by mutableStateOf<dev.omalauncher.widgets.WidgetSpec?>(null)
 
@@ -57,12 +60,14 @@ class LauncherState {
 
     var barShift by mutableStateOf<() -> Float>({ 0f })
 
+    var homeMoving by mutableStateOf<() -> Boolean>({ false })
+
     var statusBarAway by mutableStateOf(false)
 
     val fullScreen: Boolean
         get() = statusBarAway && drawer.value < 0.01f && !homeMenuOpen && shared == null && sharing == null
 
-    var currentPage by mutableStateOf(1)
+    var currentPage by mutableIntStateOf(1)
 
     var query by mutableStateOf("")
 
@@ -76,6 +81,15 @@ class LauncherState {
     var folderShown: () -> Float by mutableStateOf({ 0f })
 
     var closeFolder: () -> Unit = {}
+
+    /** Fork: opens a folder with its name being typed. */
+    var nameFolder: (String) -> Unit = {}
+
+    /** Fork: the tile whose long-press menu shows, and where it is (HoldMenu). */
+    internal var hold by mutableStateOf<Hold?>(null)
+
+    /** Fork: where home was last pressed, in the window; its own menu opens there. */
+    var pressedAt = androidx.compose.ui.geometry.Offset.Zero
 
     /** Compose animations need a composition's frame clock. */
     private var composeScope: CoroutineScope? = null
@@ -100,7 +114,8 @@ class LauncherState {
             if (opening) {
                 androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
             } else {
-                androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+                // Off at once from under the finger, and down without a long crawl at the end.
+                androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.2f, 0.2f, 1f)
             }
         drawer.animateTo(target, androidx.compose.animation.core.tween((full * left).toInt().coerceAtLeast(120), easing = easing))
     } ?: scope.launch { drawer.snapTo(target) }
@@ -191,8 +206,8 @@ class LauncherState {
 fun LauncherState.withAgent(
     runtime: Runtime,
     title: String,
-    command: (bin: String) -> String,
+    command: (bin: String) -> AgentCommand,
 ) {
     val agent = runtime.agents.default ?: return show(SettingsPage.Agents)
-    runtime.terminal(command(agent.bin), title, agent)
+    runtime.ask(agent, title, command(agent.bin))
 }

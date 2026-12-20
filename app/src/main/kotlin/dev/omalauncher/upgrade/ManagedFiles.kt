@@ -95,6 +95,17 @@ class ManagedFiles(
 
     fun forgetAll() = manifest.delete()
 
+    /** Fork: [files] are written anew by the next [sync], also when the user deleted them. */
+    fun forget(files: List<File>) {
+        val recorded = load()
+        val next = recorded - files.map { it.relativeTo(base).path }.toSet()
+        if (next != recorded) save(next)
+    }
+
+    fun records(file: File) = file.relativeTo(base).path in load()
+
+    fun isUntouched(file: File) = load()[file.relativeTo(base).path]?.let { it == hash(file) } == true
+
     private fun load(): Map<String, String> {
         val json = Versioned.readFile(manifest, VERSION) ?: return emptyMap()
         return json.keys().asSequence().associateWith { json.getString(it) }

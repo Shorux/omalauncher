@@ -1,0 +1,33 @@
+# The launcher's style. The Style menu writes it too; settings left out have
+# their default, and defaults.toml next to this file lists them all.
+# Changes show on the phone within a second; errors.txt says what was ignored.
+
+version = 1
+theme = "ristretto"
+background = "plain-lightest.png"
+font = "sans"
+
+[home]
+app-tiles = false
+empty-page-left = false
+empty-page-right = false
+columns = 4
+
+[widgets]
+gaps-in = 12
+gaps-out = 14
+opacity = 0.55
+frost = true
+border-width = 0
+
+[screens]
+border-width = 0
+
+[keybar]
+border-width = 0
+
+[corners]
+scale = 1.6
+
+[terminal]
+built-in = true

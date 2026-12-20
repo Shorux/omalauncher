@@ -26,8 +26,8 @@ android {
         applicationId = "dev.omalauncher"
         minSdk = 29
         targetSdk = 37
-        versionCode = 51
-        versionName = "1.15.0"
+        versionCode = 60
+        versionName = "2.1.0"
         ndk { abiFilters += "arm64-v8a" }
     }
 
@@ -196,6 +196,7 @@ composeCompiler {
 
 dependencies {
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.navigationevent)
     implementation(libs.compose.runtime)
     implementation(libs.compose.foundation)
     implementation(libs.compose.ui)
@@ -234,6 +235,9 @@ android {
     }
 }
 
+// Fork: its look, put in place by the first screens (ui/setup/Look.kt): files/ and files.txt.
+android.sourceSets.getByName("main").assets.directories.add("../look")
+
 // Pictures of the chat's screens, to look at before a build: -Pshots, .github/workflows/shots.yml.
 if (project.hasProperty("shots")) {
     android {
@@ -247,7 +251,7 @@ if (project.hasProperty("shots")) {
     }
     tasks.withType<Test>().configureEach {
         // ChatShots is in four parts, each in a process of its own.
-        maxHeapSize = "2560m"
+        maxHeapSize = "2g"
         maxParallelForks = 4
         setForkEvery(1)
         systemProperty("only", findProperty("only") ?: "")

@@ -2,6 +2,7 @@ package dev.omalauncher.widgets
 
 import android.content.ComponentName
 import android.content.Context
+import androidx.core.content.edit
 import dev.omalauncher.apps.AndroidApp
 import dev.omalauncher.apps.AndroidShortcut
 import dev.omalauncher.apps.ShortcutRef
@@ -9,6 +10,7 @@ import androidx.compose.runtime.mutableStateListOf
 import dev.omalauncher.linux.LinuxApp
 import dev.omalauncher.upgrade.Versioned
 import dev.omalauncher.upgrade.mapObjects
+import dev.omalauncher.widgets.lang.STORE_APP
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -48,6 +50,8 @@ data class Shortcut(
     override val size get() = 1 to 1
     override val minSize get() = 1 to 1
     override val resizable get() = false
+
+    val isStore get() = key == STORE_APP
 }
 
 data class Folder(
@@ -210,6 +214,13 @@ class Shortcuts(
         page: Int,
     ) = add(Shortcut("linux:" + app.id, page, app.name, linux = app))
 
+    fun removeLinux(id: String) {
+        val key = "linux:$id"
+        if (items.none { it.key == key }) return
+        layout.remove(key)
+        remove(key)
+    }
+
     fun addAndroidShortcut(
         shortcut: AndroidShortcut,
         page: Int,
@@ -219,6 +230,11 @@ class Shortcuts(
         spec: WidgetSpec,
         page: Int,
     ) = add(Shortcut(keyOf(spec), page, spec.name, owl = spec.file.name))
+
+    fun addStore(
+        label: String,
+        page: Int,
+    ) = add(Shortcut(STORE_APP, page, label))
 
     fun removeOwl(spec: WidgetSpec) {
         val key = keyOf(spec)
@@ -346,11 +362,10 @@ class Shortcuts(
         }
         val folders = JSONArray()
         for (f in folderEntries) folders.put(JSONObject().put("key", f.key).put("page", f.page).putOpt("name", f.name))
-        prefs
-            .edit()
-            .putString(ITEMS, Versioned.write(VERSION, array))
-            .putString(FOLDERS, Versioned.write(VERSION, folders))
-            .apply()
+        prefs.edit {
+            putString(ITEMS, Versioned.write(VERSION, array))
+            putString(FOLDERS, Versioned.write(VERSION, folders))
+        }
         onSave()
     }
 

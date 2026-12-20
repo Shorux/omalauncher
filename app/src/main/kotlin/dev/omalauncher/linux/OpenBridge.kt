@@ -23,10 +23,13 @@ class OpenBridge(
     private val proot: Proot,
     private val onOpenFiles: (String) -> Unit,
     private val onOpenVoice: () -> Unit,
+    private val onOpenTerminal: () -> Unit,
     private val onEdit: (String, String) -> Unit,
     private val onOpenChat: (String?) -> Unit,
     /** A chat's id, the words, and whether it answers without a notification. */
     private val onSayInChat: (String, String, Boolean) -> Unit,
+    /** The words, and the folder it's to be in, if one was said. */
+    private val onBeginChat: (String, String?) -> Unit,
 ) {
     private val fifo = File(proot.runtimeDir, "open.fifo")
     private val guestFifo = "${Proot.GUEST_RUNTIME_DIR}/${fifo.name}"
@@ -56,14 +59,16 @@ class OpenBridge(
         if (url.startsWith(FILES_PREFIX)) return onOpenFiles(url.removePrefix(FILES_PREFIX))
         if (url == VOICE_PREFIX) return onOpenVoice()
         // Fork: chats with Claude Code.
-        SAY.matchEntire(url)?.destructured?.let { (id, how, name) ->
+        SAY.matchEntire(url)?.destructured?.let { (id, how, name, folder) ->
             val words = File(proot.runtimeDir, name)
             val text = runCatching { words.readText() }.getOrDefault("")
             words.delete()
-            if (text.isNotBlank() && text.length <= MAX_WORDS) onSayInChat(id, text, how == "hush")
+            if (text.isBlank() || text.length > MAX_WORDS) return
+            if (id == "new") onBeginChat(text, folder.ifEmpty { null }) else onSayInChat(id, text, how == "hush")
             return
         }
         if (url.startsWith(CHAT_PREFIX)) return onOpenChat(url.removePrefix(CHAT_PREFIX).takeIf { CHAT_ID.matches(it) })
+        if (url == TERMINAL_PREFIX) return onOpenTerminal()
         // Written by the omarchy-edit shim: its reply FIFO (no spaces, made by mktemp) and the file.
         if (url.startsWith(EDIT_PREFIX)) {
             val (reply, path) = url.removePrefix(EDIT_PREFIX).split(' ', limit = 2).takeIf { it.size == 2 } ?: return
@@ -110,10 +115,16 @@ class OpenBridge(
                 #!/bin/sh
                 # omalauncher: opens the chats with Claude Code; with a session's id that chat, with "new" a new one.
                 # <id> say [hush]: says there what's on stdin, without opening it; hush: no notification of the answer
+                # new say [folder]: begins a chat with what's on stdin, and opens it
                 if [ "${'$'}2" = say ]; then
                     words=${'$'}(mktemp ${Proot.GUEST_RUNTIME_DIR}/say.XXXXXX) || exit 1
                     cat > "${'$'}words"
-                    timeout 2 sh -c 'printf "%s\n" "${'$'}1" > $guestFifo' sh "$SAY_PREFIX${'$'}1 ${'$'}{3:-tell} ${'$'}{words##*/}" && exit 0
+                    if [ "${'$'}1" = new ]; then
+                        say="new tell ${'$'}{words##*/}${'$'}{3:+ ${'$'}(realpath -- "${'$'}3")}"
+                    else
+                        say="${'$'}1 ${'$'}{3:-tell} ${'$'}{words##*/}"
+                    fi
+                    timeout 2 sh -c 'printf "%s\n" "${'$'}1" > $guestFifo' sh "$SAY_PREFIX${'$'}say" && exit 0
                     rm -f "${'$'}words"
                     exit 4
                 fi
@@ -125,6 +136,13 @@ class OpenBridge(
                 #!/bin/sh
                 # omalauncher: opens the launcher's voice screen, a spoken conversation with an agent (see OpenBridge.kt)
                 timeout 2 sh -c 'printf "%s\n" "${'$'}1" > $guestFifo' sh "$VOICE_PREFIX"
+                """.trimIndent() + "\n"
+            },
+            Managed.text(File(bin, OMATERMINAL_COMMAND), Policy.Owned, executable = true) {
+                """
+                #!/bin/sh
+                # omalauncher: opens a new window of the launcher's own terminal (see OpenBridge.kt)
+                timeout 2 sh -c 'printf "%s\n" "${'$'}1" > $guestFifo' sh "$TERMINAL_PREFIX"
                 """.trimIndent() + "\n"
             },
             Managed.text(File(bin, EDIT_COMMAND), Policy.Owned, executable = true) {
@@ -159,7 +177,8 @@ class OpenBridge(
         const val CHAT_PREFIX = "omalauncher-chat:"
         val CHAT_ID = Regex("new|[0-9a-f-]{36}")
         const val SAY_PREFIX = "omalauncher-say:"
-        val SAY = Regex("$SAY_PREFIX([0-9a-f-]{36}) (tell|hush) (say\\.[A-Za-z0-9]{6})")
+        val SAY = Regex("$SAY_PREFIX(new|[0-9a-f-]{36}) (tell|hush) (say\\.[A-Za-z0-9]{6})(?: (/.*))?")
         const val MAX_WORDS = 64 * 1024
+        const val TERMINAL_PREFIX = "omaterminal:"
     }
 }

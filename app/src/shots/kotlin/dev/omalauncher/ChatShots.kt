@@ -1,7 +1,32 @@
 package dev.omalauncher
 
+import dev.omalauncher.theme.LightPair
+import dev.omalauncher.theme.Style
+import dev.omalauncher.theme.StyleFile
+import dev.omalauncher.ui.settings.ModeOption
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import dev.omalauncher.ui.setup.Step
+import dev.omalauncher.ui.setup.Looks
+import dev.omalauncher.ui.setup.HomeBefore
+import dev.omalauncher.ui.setup.Look
+import dev.omalauncher.ui.setup.FirstRunScreen
+import dev.omalauncher.ui.setup.FirstRun
+import dev.omalauncher.linux.Stage
+import dev.omalauncher.linux.LinuxState
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
+import dev.omalauncher.widgets.lang.OwlKind
+import dev.omalauncher.widgets.checkSecretsCommand
+import dev.omalauncher.widgets.reviewSharedWidgetCommand
+import dev.omalauncher.widgets.editWidgetCommand
+import dev.omalauncher.widgets.newOwlCommand
+import dev.omalauncher.widgets.WidgetSpec
+import dev.omalauncher.chat.ChatTrouble
+import dev.omalauncher.chat.ChatMode
+import dev.omalauncher.chat.ChatTopic
+import dev.omalauncher.chat.ChatWho
 import dev.omalauncher.chat.picked
 import dev.omalauncher.chat.labels
 import dev.omalauncher.chat.ChatQuestion
@@ -35,20 +60,32 @@ import dev.omalauncher.ui.chat.MessageMenu
 import dev.omalauncher.ui.chat.Changes
 import dev.omalauncher.chat.LineDiff
 import dev.omalauncher.chat.FileChange
+import dev.omalauncher.ui.chat.chosenWords
 import dev.omalauncher.ui.chat.find
+import dev.omalauncher.ui.chat.placeOf
+import dev.omalauncher.ui.chat.quoteOf
 import dev.omalauncher.ui.chat.Details
 import dev.omalauncher.ui.chat.Limits
 import dev.omalauncher.ui.chat.TurnRows
+import dev.omalauncher.chat.ChatChecklist
+import dev.omalauncher.chat.ChatStep
+import dev.omalauncher.voice.Act
 import dev.omalauncher.chat.changes
+import dev.omalauncher.chat.namedIn
 import dev.omalauncher.chat.ChatThread
+import dev.omalauncher.chat.ChatFind
+import dev.omalauncher.chat.ChatFill
 import dev.omalauncher.chat.ChatItem
+import dev.omalauncher.chat.ChatQuote
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import android.app.Application
+import android.content.Intent
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.os.Looper
 import android.os.SystemClock
@@ -63,15 +100,18 @@ import androidx.test.core.app.ApplicationProvider
 import dev.omalauncher.chat.ChatQueued
 import dev.omalauncher.chat.ChatReader
 import dev.omalauncher.chat.ChatSession
+import dev.omalauncher.chat.ChatConnector.Does
+import dev.omalauncher.chat.ChatLink
 import dev.omalauncher.chat.ChatNet
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.telegramAct
 import dev.omalauncher.linux.Proot
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.chat.ChatScreen
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -92,7 +132,7 @@ import java.time.Instant
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = Application::class, qualifiers = "ru-w384dp-h857dp-night-400dpi")
+@Config(sdk = [36], application = Application::class, shadows = [NoMagnifier::class], qualifiers = "ru-w384dp-h857dp-night-400dpi")
 open class ChatShots {
     /** Which of the [PARTS] it is. */
     protected open val part = 0
@@ -160,6 +200,7 @@ open class ChatShots {
             "changed" to ::changed,
             "message" to ::message,
             "editing" to ::editing,
+            "quotes" to ::quotes,
             "mention" to ::mention,
             "large" to ::large,
             "rewritten" to ::rewritten,
@@ -196,16 +237,35 @@ open class ChatShots {
             "reading" to ::reading,
             "markdown" to ::markdown,
             "steps" to ::steps,
+            "workLines" to ::workLines,
+            "checklist" to ::checklist,
+            "from" to ::from,
+            "autoUpdate" to ::autoUpdate,
+            "overTalk" to ::overTalk,
+            "behindMenu" to ::behindMenu,
+            "seenPictures" to ::seenPictures,
+            "devices" to ::devices,
+            "projects" to ::projects,
             "code" to ::code,
             "manyChanges" to ::manyChanges,
             "pictures" to ::pictures,
             "writing" to ::writing,
             "offline" to ::offline,
+            "codex" to ::codex,
+            "opencode" to ::opencode,
+            "first" to ::first,
+            "homeBefore" to ::homeBefore,
+            "mode" to ::mode,
             "toldRight" to ::toldRight,
             "behindLong" to ::behindLong,
-            // The last: it changes the screen.
+            "settings" to ::settings,
+            "spent" to ::spent,
+            "links" to ::links,
+            "topics" to ::topics,
+            // The last ones: they change the screen.
             "biggest" to ::biggest,
             "listedBig" to ::listedBig,
+            "firstBig" to ::firstBig,
         )
 
     private fun chats() {
@@ -221,6 +281,10 @@ open class ChatShots {
             .filter { it.intentFilter.hasAction(dev.omalauncher.chat.ChatNotice.ACTION) }
             .forEach { context.applicationContext.unregisterReceiver(it.broadcastReceiver) }
         File(context.filesDir, "arch").deleteRecursively()
+        // Claude Code is there, and signed in.
+        File(context.filesDir, "arch/root/.claude/.credentials.json").apply { parentFile!!.mkdirs() }.writeText("{}")
+        shim.parentFile!!.mkdirs()
+        shim.writeText("")
         File(context.noBackupFilesDir, "chat-undo").deleteRecursively()
         context.getSharedPreferences("chat-schedule", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("chat", Context.MODE_PRIVATE).edit().clear().commit()
@@ -265,11 +329,12 @@ open class ChatShots {
             user("Собери конспект", 60 * 24 * 20 + 1)
             say("Собрал.", 60 * 24 * 20)
         }
-        store.learned(JSONObject().put("models", JSONArray(MODELS)).put("commands", JSONArray(COMMANDS)))
+        store.learned(JSONObject().put("models", JSONArray(MODELS)).put("commands", JSONArray(COMMANDS)), ChatWho.Claude)
         store.limited(
             JSONObject()
                 .put("five_hour", JSONObject().put("utilization", 37).put("resets_at", Instant.ofEpochMilli(now + 2 * 3_600_000L + 60_000).toString()))
                 .put("seven_day", JSONObject().put("utilization", 88).put("resets_at", Instant.ofEpochMilli(now + 50 * 3_600_000L).toString())),
+            ChatWho.Claude,
         )
         store.pin(WORK, true)
         store.shown = true
@@ -326,6 +391,7 @@ open class ChatShots {
                 val c = tone.contrast(color, card)
                 assertTrue("$i of $theme: $c", c >= 4.5f)
             }
+            for (ground in listOf(card, Palette.background)) assertTrue("the ring in $theme", tone.contrast(tone.waitingMark, ground) >= 3f)
             assertEquals("$theme", all.size, all.toSet().size)
             assertTrue("a blue that's blue in $theme", tone.working.blue > tone.working.red)
         }
@@ -397,8 +463,11 @@ open class ChatShots {
         asks(
             s,
             "AskUserQuestion",
-            JSONObject("""{"questions":[{"question":"Какой размер плитки сделать основным?","header":"Размер","options":[{"label":"4×2","description":"Шире, влезает прогноз на три дня"},{"label":"2×2","description":"Только температура и значок"}],"multiSelect":false}]}"""),
+            JSONObject("""{"questions":[{"question":"Какой размер плитки сделать основным?","header":"Размер","options":[{"label":"4×2 (Recommended)","description":"Шире, влезает прогноз на три дня"},{"label":"2×2","description":"Только температура и значок"}],"multiSelect":false}]}"""),
         )
+        val q = s.asks.single().questions.single()
+        assertEquals(listOf("4×2", "2×2"), q.options.map { it.first })
+        assertEquals(setOf("4×2"), q.advised)
         shot("09-question") { App() }
     }
 
@@ -409,7 +478,11 @@ open class ChatShots {
 
     private fun details() {
         opened()
-        shot("11-details", MORE) { App() }
+        shot("11-details", HEADER) { App() }
+        shot("180-chat-menu", MORE) { App() }
+        Palette.apply(LIGHT)
+        shot("181-chat-menu-light", MORE) { App() }
+        Palette.apply(DARK)
     }
 
     private fun limits() {
@@ -420,6 +493,273 @@ open class ChatShots {
     private fun attach() {
         opened()
         shot("12-attach", PLUS) { App() }
+    }
+
+    /** A chat on the user's Mac: in the list with a laptop, begun there over ssh with Tailscale turned on, and when it doesn't answer. */
+    private fun devices() {
+        val mac = dev.omalauncher.chat.ChatDevice("Мак", "mac", dev.omalauncher.chat.ChatDevices.TAILSCALE, "/Users/demo", listOf("/Users/demo/work/app", "/Users/demo"))
+        store.devices.all = listOf(mac)
+        val told = ArrayList<String>()
+        store.devices.tell = { told += it }
+        val there = "/Users/demo/work/app"
+        val dir = File(context.filesDir, "arch/root/.claude/projects/-Users-demo-work-app").apply { mkdirs() }
+        val lines = Lines().apply {
+            user("Почему падает сборка приложения?", 6)
+            say("Не хватало ключа подписи в local.properties. Добавил, сборка проходит.", 5)
+        }.lines + JSONObject().put("type", "custom-title").put("customTitle", "Сборка на маке").toString()
+        File(dir, "${id(8)}.jsonl").apply {
+            writeText(lines.joinToString("\n", postfix = "\n").replace("\"SESSION\"", "\"${id(8)}\"").replace("\"/root/claude\"", "\"$there\"").replace("\"\\/root\\/claude\"", "\"$there\""))
+            setLastModified(now - 5 * 60_000L)
+        }
+        store.refresh()
+        settle { store.saved.size == 6 }
+        val saved = store.saved.first { it.id == id(8) }
+        assertEquals(there, saved.cwd)
+        assertEquals(mac, store.devices.of(saved.cwd))
+        assertNull(store.devices.of("/root/claude"))
+        // The phone's own folders don't take the Mac's.
+        assertFalse(store.folders.any { it.startsWith("/Users/") })
+        shot("272-device-list") { App() }
+        // Only its newest chats are here: the rest are a tap away.
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            assertTrue(screen.has("Ещё чаты: Мак"))
+            // The quick filter: this phone's alone, then the Mac's, then all again.
+            assertTrue(screen.has("Сборка на маке"))
+            screen.press("Телефон")
+            screen.pass()
+            assertFalse(screen.has("Сборка на маке"))
+            assertFalse(screen.has("Ещё чаты: Мак"))
+            screen.picture("272b-device-filter")
+            screen.press("Мак")
+            screen.pass()
+            assertTrue(screen.has("Сборка на маке"))
+            screen.press("Все")
+            screen.pass()
+        }
+        assertNull(store.view.where)
+
+        // A new one there: where it runs is chosen before the folder.
+        store.openNew()
+        settle { store.current != null }
+        val fresh = store.current!!
+        fresh.cwd = there
+        assertEquals(mac, fresh.device)
+        shot("273-device-new") { App() }
+        val command = fresh.command()
+        assertTrue(command, command.startsWith("exec ssh -T -o BatchMode=yes") && "'mac'" in command && "omarchat.env" in command && "exec claude -p" in command)
+        assertFalse("the phone's folders aren't there", "/sdcard" in command)
+        assertTrue(store.devices.command(mac, there, "claude", waitForVpn = true).contains("getent hosts"))
+
+        // Tailscale: turned on for it, and off ten minutes after the last chat there, as it was this that turned it on.
+        shadowOf(context.packageManager).installPackage(
+            android.content.pm.PackageInfo().apply {
+                packageName = dev.omalauncher.chat.ChatDevices.TAILSCALE_APP
+                applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = dev.omalauncher.chat.ChatDevices.TAILSCALE_APP }
+            },
+        )
+        assertTrue(store.devices.wantVpn(mac))
+        assertEquals(listOf(dev.omalauncher.chat.ChatDevices.CONNECT), told)
+        store.devices.ended { false }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(9))
+        assertEquals(1, told.size)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(2))
+        assertEquals(listOf(dev.omalauncher.chat.ChatDevices.CONNECT, dev.omalauncher.chat.ChatDevices.DISCONNECT), told)
+        // One the user turned on is theirs: nothing is said to it after.
+        store.devices.ended { false }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(11))
+        assertEquals(2, told.size)
+
+        // The Mac doesn't answer: said in the chat's words, to go on from once it does.
+        store.openSaved(saved)
+        settle { store.current?.id == id(8) && store.current!!.items.size >= 2 }
+        val s = store.current!!
+        s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"${id(8)}","permissionMode":"default"}"""))
+        stream(s, """{"type":"message_start"}""")
+        assertTrue(s.busy)
+        s.ended(255, "ssh: Could not resolve hostname macbook-pro: Name or service not known")
+        val away = context.getString(R.string.chat_device_away_vpn, "Мак")
+        assertTrue(s.items.any { it is ChatItem.Note && it.text == away && it.canContinue })
+        shot("274-device-away") { App() }
+        assertTrue(dev.omalauncher.chat.ChatDevices.away("ssh: connect to host macbook-pro port 22: Operation timed out"))
+        assertFalse(dev.omalauncher.chat.ChatDevices.away("API Error: 500"))
+
+        // Begun there by something else (its scheduler) and still at it: not cut off, followed, and not gone on with here meanwhile.
+        val busyId = id(9)
+        File(dir, "$busyId.jsonl").writeText(
+            Lines().apply { user("Разбери задачу из трекера", 1) }.lines.joinToString("\n", postfix = "\n")
+                .replace("\"SESSION\"", "\"$busyId\"").replace("\"/root/claude\"", "\"$there\"").replace("\"\\/root\\/claude\"", "\"$there\""),
+        )
+        val heard = System.currentTimeMillis() / 1000
+        store.devices.all = listOf(mac.copy(running = setOf(busyId), ok = heard))
+        store.refresh()
+        settle { store.saved.any { it.id == busyId } }
+        store.openSaved(store.saved.first { it.id == busyId })
+        settle { store.current?.id == busyId && store.current!!.items.isNotEmpty() }
+        val b = store.current!!
+        b.follow()
+        settle { b.runningOn == "Мак" }
+        assertTrue(b.busyElsewhere)
+        assertFalse(b.items.any { it is ChatItem.Note })
+        b.draft.edit { append("И ещё") }
+        assertFalse("a second Claude would split it", b.sends)
+        shot("275-device-running") { App() }
+        // Over there without an answer: cut off now, and said as of there, not of this phone.
+        store.devices.all = listOf(mac.copy(running = emptySet(), ok = heard))
+        b.follow()
+        settle { b.runningOn == null && b.items.any { it is ChatItem.Note } }
+        assertTrue(b.items.any { it is ChatItem.Note && it.text == context.getString(R.string.chat_cut_there, "Мак") && it.canContinue })
+        assertTrue(b.sends)
+        b.draft.edit { replace(0, length, "") }
+
+        // One never reached yet has no home, and is still offered: choosing it reaches it (it once wasn't, and nothing could begin there).
+        store.devices.all = listOf(mac.copy(home = "", folders = emptyList()))
+        store.openNew()
+        settle { store.current?.id == null }
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            assertTrue(screen.has("Где"))
+            assertTrue(screen.has("Мак"))
+        }
+    }
+
+    /** A chat in [cwd], [minutesAgo] old. */
+    private fun chatIn(
+        id: String,
+        cwd: String,
+        title: String,
+        minutesAgo: Int,
+    ) {
+        val dir = File(context.filesDir, "arch/root/.claude/projects/" + cwd.replace('/', '-')).apply { mkdirs() }
+        val lines = Lines().apply {
+            user("Вопрос про $title", minutesAgo + 1)
+            say("Ответ про $title.", minutesAgo)
+        }.lines + JSONObject().put("type", "custom-title").put("customTitle", title).toString()
+        File(dir, "$id.jsonl").apply {
+            writeText(lines.joinToString("\n", postfix = "\n").replace("\"SESSION\"", "\"$id\"").replace("\"/root/claude\"", "\"$cwd\"").replace("\"\\/root\\/claude\"", "\"$cwd\""))
+            setLastModified(now - minutesAgo * 60_000L)
+        }
+    }
+
+    /** The list by projects (ChatListView): pinned ones above, projects in the user's order, folded, a few of each, filters. */
+    private fun projects() {
+        // The order: by the latest chat until one is moved, then as put, and a new one on top.
+        val latest = mapOf("a" to 3L, "b" to 2L, "c" to 1L)
+        assertEquals(listOf("a", "b", "c"), dev.omalauncher.chat.ChatListView.sorted(latest, emptyList()))
+        assertEquals(listOf("a", "c", "b"), dev.omalauncher.chat.ChatListView.sorted(latest, listOf("c", "b", "gone")))
+        // One older than all those put, brought later from another computer, goes after them.
+        assertEquals(listOf("a", "c", "b", "d"), dev.omalauncher.chat.ChatListView.sorted(latest + ("d" to 0L), listOf("c", "b")))
+        val site = "/root/projects/site"
+        val sites = (1..7).map { "00000000-0000-0000-0000-0000000001%02d".format(it) }
+        for ((i, id) in sites.withIndex()) chatIn(id, site, "Сайт, задача ${i + 1}", 30 + i)
+        chatIn("00000000-0000-0000-0000-000000000201", "/root/notes", "Заметки к экзамену", 60 * 48)
+        store.refresh()
+        settle { store.saved.size == 13 }
+        val view = store.view
+        assertFalse(view.byProjects)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            assertFalse(screen.has("site, чатов"))
+            screen.press("Вид списка")
+            screen.picture("278-view")
+            screen.press("По проектам")
+            assertTrue(view.byProjects)
+            screen.back()
+            // Only what's on the screen is there to find: the list is lazy.
+            assertTrue(screen.has("claude, чатов: 3") && screen.has("site, чатов: 7"))
+            // Pinned ones are above all projects, whichever they're of.
+            assertTrue(screen.y("Закреплённые") < screen.y("claude, чатов"))
+            assertTrue(screen.y("Отступы в виджете погоды") < screen.y("claude, чатов"))
+            assertTrue(screen.y("claude, чатов") < screen.y("site, чатов"))
+            screen.picture("275-projects")
+            // Folded, its header alone, kept.
+            screen.press("claude, чатов")
+            assertTrue("/root/claude" in view.folded)
+            assertFalse(screen.has("Учебные заметки"))
+            // Five of a project, then the rest on asking.
+            assertTrue(screen.has("Сайт, задача 5") && !screen.has("Сайт, задача 6"))
+            screen.press("Ещё 2")
+            assertTrue(screen.has("Сайт, задача 6"))
+            screen.press("site, чатов")
+            assertFalse(screen.has("Сайт, задача 1"))
+            // The latest first, until moved.
+            assertTrue(screen.y("site, чатов") < screen.y("Домашняя, чатов: 1") && screen.y("Домашняя, чатов") < screen.y("notes, чатов: 1"))
+            // Moved by its sheet: to the top, then one down.
+            screen.hold("notes, чатов")
+            screen.press("Наверх")
+            assertTrue(screen.y("notes, чатов") < screen.y("claude, чатов"))
+            assertEquals("/root/notes", view.order.first())
+            screen.hold("claude, чатов")
+            screen.press("Ниже")
+            assertTrue(screen.y("site, чатов") < screen.y("claude, чатов"))
+            // Still under the pinned ones.
+            assertTrue(screen.y("Закреплённые") < screen.y("notes, чатов"))
+            // The order sheet: arrows beside each, and a drag by the handle.
+            screen.hold("notes, чатов")
+            screen.press("Порядок проектов")
+            screen.picture("277-order")
+            screen.press("Ниже · notes")
+            assertEquals(listOf(site, "/root/notes"), view.order.take(2))
+            val handle = screen.y("Перетащить «Домашняя»")
+            val density = context.resources.displayMetrics.density
+            val tall = 857 * density
+            // From the last place to the first, by the middle of its handle.
+            screen.drag(40f / 384, (handle + 24 * density) / tall, byY = -3 * 56 * density / tall)
+            assertEquals("Домашняя on top: ${view.order}", "/root", view.order.first())
+            screen.press("Снова по свежести")
+            assertTrue(view.order.isEmpty())
+            screen.press("Свернуть все")
+            assertTrue(view.folded.containsAll(listOf(site, "/root/notes", "/root", "/root/claude")))
+            screen.press("Развернуть все")
+            assertTrue(view.folded.isEmpty())
+            screen.back()
+
+            // A folder by a name of the user's: in its header, the chips of the list by time and of a new chat; empty, its path's again.
+            screen.hold("site, чатов")
+            screen.press("Переименовать")
+            screen.replace("Сайт клиента")
+            screen.press("Сохранить")
+            assertEquals("Сайт клиента", view.names[site])
+            assertTrue(screen.has("Сайт клиента, чатов: 7"))
+            screen.picture("279-folder-renamed")
+            view.byProjects(false)
+            screen.pass()
+            assertTrue(screen.has("Сайт клиента") && !screen.has("site"))
+            view.byProjects(true)
+            screen.pass()
+            screen.hold("Сайт клиента, чатов")
+            screen.press("Переименовать")
+            screen.replace("")
+            screen.press("Сохранить")
+            assertNull(view.names[site])
+            assertTrue(screen.has("site, чатов: 7"))
+
+            // A chat's own: the command to go on with it, its folder.
+            screen.hold("Учебные заметки")
+            assertTrue(screen.has("Открыть папку"))
+            screen.press("Скопировать команду продолжения")
+            val copied = context.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
+            assertEquals(dev.omalauncher.ui.chat.resumeCommand(store.saved.first { it.id == id(5) }), copied)
+            assertTrue(copied, copied.startsWith("cd ") && copied.endsWith("claude --resume ${id(5)}"))
+
+            // Unread only: the rest out of sight, and the button says so.
+            store.unread = setOf(id(3))
+            view.unreadOnly(true)
+            screen.pass()
+            assertTrue(screen.has("Расходы за ноябрь") && !screen.has("Учебные заметки") && !screen.has("Отступы в виджете погоды"))
+            assertTrue(screen.has("Вид списка, Только непрочитанные"))
+            store.unread = emptySet()
+            screen.pass()
+            assertTrue(screen.has("Непрочитанных нет"))
+            screen.press("Показать все")
+            assertFalse(view.unreadOnly)
+            assertTrue(screen.has("Учебные заметки"))
+            // The view itself stays as chosen.
+            assertTrue(view.byProjects)
+        }
+        Palette.apply(LIGHT)
+        shot("276-projects-light") { App() }
+        Palette.apply(DARK)
     }
 
     private fun fresh() {
@@ -680,10 +1020,13 @@ open class ChatShots {
         val go = context.getString(R.string.chat_updated_message)
         me.lastUpdateTime = System.currentTimeMillis()
         val after = again()
-        settle { after.open.size == 2 && after.open.all { go in said(it) || it.items.any { i -> i is ChatItem.Note } } }
+        settle { after.open.size == 2 && after.open.all { said(it).any { w -> w.startsWith(go) } || it.items.any { i -> i is ChatItem.Note } } }
         val two = after.open.first { it.id == id(2) }
         println("updated: " + after.open.map { said(it) + it.queued.map { q -> q.message } + it.draft.text })
         assertTrue(go in said(two))
+        // Claude isn't told by itself of what was in the background.
+        val third = after.open.first { it.id == id(3) }
+        assertTrue("${said(third)}", said(third).any { it.startsWith(go) && "Жду сборку" in it })
         val all = said(two) + two.queued.map { it.message } + two.draft.text.toString()
         assertEquals("$all", 1, all.count { "И проверь размер" in it })
         assertTrue("$all", "Черновик" in two.draft.text)
@@ -703,6 +1046,9 @@ open class ChatShots {
         store.shown = true
         gone.openSaved(gone.saved.first { it.id == id(3) })
         val three = gone.current!!
+        // Fork: Claude hears it was cut off with the next words, which the chat shows without that.
+        assertTrue(three.cutOff)
+        assertEquals("Привет", (dev.omalauncher.chat.CUT_WORDS + "Привет").replace(ChatThread.CUT_NOTE, ""))
         settle { three.items.lastOrNull() is ChatItem.Note }
         assertTrue((three.items.last() as ChatItem.Note).let { it.canContinue && "Жду сборку" in it.text })
         shot("93-behind-lost") { App() }
@@ -764,12 +1110,39 @@ open class ChatShots {
         val usage = """{"input_tokens":2,"cache_creation_input_tokens":12000,"cache_read_input_tokens":187998,"output_tokens":0}"""
         val line = file.readLines().last { "\"type\":\"assistant\"" in it }
         file.appendText(JSONObject(line).put("parentUuid", JSONObject(line).getString("uuid")).put("uuid", "context-1").apply { getJSONObject("message").put("model", "claude-opus-5-5").put("usage", JSONObject(usage)) }.toString() + "\n")
-        store.learnRoom("claude-opus-5-5[1m]", 1_000_000)
+        store.learnRoom("claude-opus-5-5[1m]", 1_000_000, ChatWho.Claude)
         store.refresh()
         val s = opened()
         settle { s.context100 == 20 }
         assertEquals(200_000, s.contextTokens)
         shot("79-context", LIMITS) { App() }
+        // And with what, as Claude Code tells it.
+        s.fill =
+            ChatFill.of(
+                JSONObject(
+                    """{"categories":[{"id":"system_prompt","tokens":3100,"kind":"used"},{"id":"system_tools","tokens":5000,"kind":"used"},{"id":"mcp_tools","tokens":700,"kind":"used"},
+                    {"id":"mcp_instructions","tokens":3400,"kind":"used"},{"id":"mcp_tools_deferred","tokens":244000,"kind":"deferred"},{"id":"memory_files","tokens":4690,"kind":"used"},
+                    {"id":"skills","tokens":7550,"kind":"used"},{"id":"messages","tokens":175560,"kind":"used"},{"id":"something_new","tokens":300,"kind":"used"},{"id":"free_space","tokens":800000,"kind":"free"}],
+                    "memoryFiles":[{"path":"/root/.claude/CLAUDE.md","tokens":630},{"path":"/root/.claude/projects/-root-claude/memory/MEMORY.md","tokens":4060}],
+                    "mcpTools":[{"name":"mcp__claude_ai_Notes__read","serverName":"claude_ai_Notes","tokens":700,"isLoaded":true},{"name":"mcp__claude_ai_Mail__send","serverName":"claude_ai_Mail","tokens":900,"isLoaded":false}],
+                    "mcpInstructions":[{"serverName":"claude.ai Notes","tokens":2900},{"serverName":"claude.ai Mail","tokens":500}],
+                    "skills":{"skillFrontmatter":[{"name":"pdf","tokens":250},{"name":"weather","path":"/root/.claude/skills/weather/SKILL.md","tokens":7300}]}}""",
+                ),
+            )
+        assertEquals(listOf(ChatFill.What.Talk, ChatFill.What.Itself, ChatFill.What.Skills, ChatFill.What.Rules, ChatFill.What.Connectors, ChatFill.What.Rest), s.fill.map { it.what })
+        assertEquals(listOf("Notes" to 3600, "Mail" to 500), s.fill.first { it.what == ChatFill.What.Connectors }.parts.map { it.name to it.tokens })
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("Отступы в виджете погоды")
+            screen.press("Контекст")
+            screen.shows("20%, 200 тыс. из 1 млн токенов")
+            screen.shows("176 тыс.")
+            screen.picture("224-context-fill")
+            screen.press("Правила и память")
+            screen.shows("~/.claude/CLAUDE.md")
+            screen.picture("225-context-fill-open")
+            assertEquals(emptyList<String>(), screen.nameless())
+        }
         // Since it was compacted there's less.
         assertEquals(17_000, ChatThread.filled(listOf(line, """{"type":"system","subtype":"compact_boundary","compactMetadata":{"postTokens":17000}}"""))!!.first)
         // What Claude said last is in the list.
@@ -874,6 +1247,178 @@ open class ChatShots {
         val s = opened()
         s.edit(s.items.filterIsInstance<ChatItem.User>().first())
         shot("22-editing") { App() }
+    }
+
+    /** A message that answers another, or some words of it, on its whole way. */
+    private fun quotes() {
+        val part = ChatQuote.of("было 28, стало 36", own = false, part = true)!!
+        val said = part.before("А на узкой?")
+        assertEquals("В ответ на слова из твоего сообщения:\n> было 28, стало 36\n\nА на узкой?", said)
+        assertEquals(part to "А на узкой?", ChatQuote.split(said))
+        val lines = ChatQuote.of("- раз  \n\n\n\n> два\n\n", own = true)!!
+        assertEquals("- раз\n\n> два", lines.text)
+        assertEquals(lines to "", ChatQuote.split(lines.before("")))
+        assertEquals(lines to "> своё", ChatQuote.split(lines.before("> своё")))
+        assertEquals(null to "> просто цитата", ChatQuote.split("> просто цитата"))
+        assertEquals("А на узкой?", ChatQuote.without(said + ChatThread.FILES_MARK + "/root/a.png"))
+        assertEquals("А на узкой?", ChatThread.ownWords(said))
+        assertEquals("", ChatThread.ownWords(said.take(50)))
+        assertNull(ChatQuote.of(" \n ", own = true))
+        val long = ChatQuote.of("слово ".repeat(200), own = false)!!
+        assertTrue(long.text, long.text.length <= 301 && long.text.endsWith("слово…"))
+        assertEquals("стало крупнее", ChatQuote.of("- да\n2. стало крупнее", own = false)!!.mark)
+        assertEquals("/compact\n\n" + part.before(""), ChatQuote.said(part, "/compact"))
+        assertEquals(part.before("/root/a.txt посмотри"), ChatQuote.said(part, "/root/a.txt посмотри"))
+        assertEquals("Вступление\n- раз\n- два\n3. три", chosenWords(listOf("Вступление", "•", "раз", "•", "два", "", "3.", "три")))
+
+        // Where it's from goes with it, and comes back out of it.
+        val at = java.util.Calendar.getInstance().apply { set(2026, 11, 4, 12, 20, 0) }.timeInMillis
+        val around = "Что проверить:\n\n1. Готово.\n2. Не готово."
+        val placed = ChatQuote.of("Готово.", own = false, part = true, at = at, around = around)!!
+        assertEquals(
+            "В ответ на слова из твоего сообщения:\n> Готово.\nСообщение от 04.12.2026, 12:20, это место в нём:\n| Что проверить:\n|\n| 1. Готово.\n| 2. Не готово.\n\nТочно?",
+            placed.before("Точно?"),
+        )
+        for (one in listOf(placed, placed.copy(from = ""), placed.copy(around = ""), placed.copy(from = "", around = ""), ChatQuote.of("Готово.", own = true, at = at)!!)) {
+            for (words in listOf("Точно?", "", "| таблица", "> своё\n\n| и ещё")) assertEquals(one to words, ChatQuote.split(one.before(words)))
+            val whole = one.before("Точно?")
+            for (n in 0 until whole.length - 8) assertFalse(whole.take(n), n > 45 && ChatThread.ownWords(whole.take(n)).isNotBlank())
+        }
+        assertEquals("", ChatQuote.of("Готово.", own = false, part = true, around = " Готово.\n")!!.around)
+
+        val list = listOf("Что проверить:", "1.", "Готово.", "2.", "Не Готово.", "Остальное я уже посмотрел на снимках, там всё ровно, и на телефоне тоже, в светлой теме и в тёмной, на узком экране и на широком.")
+        assertEquals(list.last(), placeOf(list, listOf("ровно"), list.last().indexOf("ровно")))
+        assertTrue(placeOf(list, listOf("Готово."), 3).let { "2. Не Готово." in it && "Что проверить" !in it.lines().last() })
+        assertEquals("- раз и ещё много слов, чтобы этого одного хватило: ${"слово ".repeat(20)}", placeOf(listOf("до", "•", "раз и ещё много слов, чтобы этого одного хватило: ${"слово ".repeat(20)}", "после"), listOf("раз"), 0))
+        val huge = "слово ".repeat(1000)
+        assertTrue(placeOf(listOf(huge), listOf("слово"), 3000).let { it.length in 900..902 && it.startsWith("…") && it.endsWith("…") })
+        assertEquals("мало", placeOf(listOf(huge, "мало", huge), listOf("мал"), 0))
+        assertEquals("", placeOf(listOf("а"), listOf("б"), 0))
+
+        val answer = "Сделал: было 28, стало 36. Виджет уже обновился на главном экране."
+        val written = "А на узкой плитке поместится?"
+        val own = ChatQuote("Отлично, а температуру сделай крупнее", own = true)
+        val nameless = ArrayList<String>()
+        val s = opened()
+        fun ChatQuote?.bare() = this?.copy(from = "", around = "")
+        assertEquals(ChatQuote(answer, own = false), quoteOf(s.items.last()).bare())
+        assertEquals(ChatQuote.time((s.items.last() as ChatItem.Reply).at), quoteOf(s.items.last())!!.from)
+        LiveScreen(context, out).use { screen ->
+            screen.show(keyboard = 290) { App() }
+            // The whole answer.
+            screen.press("Ответить")
+            assertEquals(ChatQuote(answer, own = false), s.quote.bare())
+            screen.type(written)
+            screen.shows("Убрать цитату")
+            nameless += screen.nameless()
+            screen.picture("201-quote-answer")
+            // There's no Claude here to take it: all of it is in the field again.
+            val sent = s.said
+            screen.press("Отправить")
+            assertEquals(sent + 1, s.said)
+            settle { !s.busy }
+            screen.pass()
+            assertEquals(written, s.draft.text.toString())
+            assertEquals(ChatQuote(answer, own = false), s.quote.bare())
+            screen.press("Убрать цитату")
+            assertNull(s.quote)
+            assertEquals(written, s.draft.text.toString())
+
+            // Some words of it.
+            val menu = screen.choose("Сделал: было 28")
+            screen.picture("202-quote-chosen")
+            assertEquals(menu.toString(), "Ответить", menu.firstOrNull())
+            assertEquals("and the usual ones: $menu", 3, menu.size)
+            screen.pick("Ответить")
+            assertEquals(ChatQuote("Сделал", own = false, part = true), s.quote.bare())
+            assertEquals(answer, s.quote!!.around)
+
+            // Pulled a little it's only looked at.
+            s.quote = null
+            screen.pull("Отлично, а температуру", 0.1f)
+            assertNull(s.quote)
+            screen.pull("Отлично, а температуру", 0.4f) { screen.picture("207-quote-pull") }
+            assertEquals(own, s.quote.bare())
+            screen.picture("203-quote-own")
+        }
+        // Kept while the chat is closed, and in the list it's the draft's own words that are seen.
+        store.show(null)
+        assertEquals(written, dev.omalauncher.ui.chat.draftWords(store.drafts[WORK]))
+        store.open.clear()
+        val again = opened()
+        assertEquals(written, again.draft.text.toString())
+        assertEquals(own, again.quote.bare())
+        again.rewrite("")
+        assertNull(again.quote)
+        store.show(null)
+
+        val marks = "2. Значки в «Подключениях» одной формы."
+        chat(id(8), "Ответы на части", 1) {
+            user("Что проверить после обновления?", 30)
+            say("Проверь два места:\n\n1. Картинка под ответом должна **пропасть**.\n$marks\n\n" + "Остальное я уже посмотрел на снимках, там всё ровно.\n\n".repeat(12), 29)
+            for (n in 1..8) {
+                user("Вопрос $n", 28 - n)
+                say("Ответ $n", 28 - n)
+            }
+            user(ChatQuote(marks, own = false, part = true).before("Да, теперь ровные"), 3)
+            say("Хорошо.", 3)
+            user(ChatQuote("Что проверить после обновления?", own = true).before("Напомни ещё раз"), 2)
+            say("Картинку и значки.", 2)
+        }
+        store.refresh()
+        settle { store.saved.size == 6 }
+        store.openSaved(store.saved.first { it.id == id(8) })
+        val quoted = store.current!!
+        settle { quoted.items.isNotEmpty() }
+        val last = quoted.items.filterIsInstance<ChatItem.User>().takeLast(2)
+        assertEquals(listOf("Да, теперь ровные", "Напомни ещё раз"), last.map { it.text })
+        assertEquals(listOf(false, true), last.map { it.quote!!.own })
+        Palette.apply(LIGHT)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.picture("204-quoted-light")
+        }
+        Palette.apply(DARK)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.picture("205-quoted")
+            nameless += screen.nameless()
+            // To where it was said.
+            screen.press("2. Значки")
+            screen.pass(30)
+            screen.shows("должна пропасть")
+            screen.picture("206-quote-place")
+            settle {
+                screen.pass(5)
+                quoted.find == null
+            }
+            // All of a message, and only a word of one.
+            quoted.find = ChatFind("Проверь два места", ChatQuote("Проверь два места:", own = false))
+            screen.pass(30)
+            screen.picture("208-quote-place-whole")
+            quoted.find = ChatFind("под ответом", ChatQuote("под ответом должна пропасть", own = false, part = true))
+            screen.pass(30)
+            screen.picture("209-quote-place-words")
+            quoted.find = ChatFind("Что проверить", ChatQuote("Что проверить после обновления?", own = true))
+            screen.pass(30)
+            screen.picture("210-quote-place-own")
+        }
+        // The same words are said again later: what's around them, or their time, tells which are meant.
+        val items = quoted.items.toList()
+        val replies = items.filterIsInstance<ChatItem.Reply>()
+        val known = HashMap<Long, Pair<ChatItem, List<String>>>()
+
+        fun meant(quote: ChatQuote) = placeOf(quote, items, find(items, quote.mark, known), known)?.key
+        assertEquals(replies.last().key, meant(ChatQuote("значки", own = false, part = true)))
+        assertEquals(replies.first().key, meant(ChatQuote("значки", own = false, part = true, around = marks)))
+        assertNull(meant(ChatQuote("значки", own = false, part = true, around = "Такого здесь нет")))
+        assertEquals(replies[3].key, meant(ChatQuote("Ответ", own = false, from = ChatQuote.time(replies[3].at))))
+        // Changed, it still answers the same.
+        quoted.edit(last[0])
+        assertEquals(last[0].quote, quoted.quote)
+        quoted.stopEditing()
+        assertNull(quoted.quote)
+        assertEquals(emptyList<String>(), nameless)
     }
 
     private fun mention() {
@@ -1051,6 +1596,22 @@ open class ChatShots {
         undo.back(setOf(token), again, false) { _, t -> last = t }
         settle { last.isNotEmpty() }
         assertEquals(did, tree())
+        // While it only waits for something in the background, what comes may be anybody's.
+        begin("m2b")
+        put("mine.txt", "1")
+        undo.pause(this, false)
+        assertEquals("what it did", 1, since("m2b").size)
+        put("somebody's.png", "2")
+        begin("m2b")
+        put("mine too.txt", "3")
+        undo.end(this, false)
+        assertEquals(mapOf("mine.txt" to false, "somebody's.png" to true, "mine too.txt" to false), since("m2b").associate { it.path.removePrefix("/root/") to it.shared })
+        var made: Set<String>? = null
+        undo.did(setOf("m2b"), { it.endsWith("nothing") }) { list, _, _ -> made = list.mapTo(HashSet()) { it.path.removePrefix("/root/") } }
+        settle { made != null }
+        assertEquals(setOf("mine.txt", "mine too.txt"), made)
+        val named = namedIn(listOf(ChatItem.Tools(1, listOf(dev.omalauncher.chat.ChatStep("n1", null, "python3 draw.py --out /sdcard/Download/Отчёт/", "ok"))), ChatItem.Reply(2, "Вот: ![Итог](/sdcard/Pictures/итог.png)")))
+        assertEquals(listOf(true, true, false, false), listOf("/sdcard/Download/Отчёт/1/стр 2.png", "/sdcard/Pictures/итог.png", "/sdcard/Download/Мозг/R-1/чужое.png", "/sdcard/Download/чужое.png").map(named))
         // Changed by somebody else since, and read by another launcher.
         begin("m3")
         put("a.txt", "Claude's")
@@ -1135,6 +1696,33 @@ open class ChatShots {
         val many = made("m8")
         assertEquals(many.size, many.toSet().size)
         assertEquals((0 until 1200).filter { it % 100 == 0 || it % 40 == 5 }.mapTo(HashSet()) { "/root/many/${it % 40}/${it % 7}/$it.txt" } + "/root/many/new/one/two/three.txt", many.toSet())
+
+        // A repository's copy isn't what Claude wrote: a clone, and git's own second folder of one.
+        fun next(id: String) {
+            var on = false
+            wider.begin(this, id, false) { on = true }
+            settle { on }
+        }
+        next("m9")
+        for ((path, text) in listOf("clone/.git/HEAD" to "ref", "clone/.git/packed-refs" to "c1", "clone/a.kt" to "a", "clone/b.kt" to "b", "second/.git" to "gitdir: x", "second/a.kt" to "a", "mine/.git/HEAD" to "ref", "mine/a.kt" to "a", "bare.git/HEAD" to "ref")) put(path, text)
+        next("m10")
+        put("clone/a.kt", "changed")
+        put("second/a.kt", "changed too")
+        next("m11")
+        File(home, "second").deleteRecursively()
+        wider.end(this, false)
+        var written: List<FileChange>? = null
+        var came = emptySet<String>()
+        wider.did(setOf("m9", "m10", "m11"), { true }) { list, _, brought ->
+            written = list
+            came = brought
+        }
+        settle { written != null }
+        println("copies: " + written!!.map { it.path + " " + it.what + " " + it.at } + " / " + came)
+        assertEquals(listOf("clone/a.kt Changed", "mine/a.kt Created", "second/a.kt Changed"), written!!.map { it.path.removePrefix("/root/") + " " + it.what })
+        assertTrue("/root/clone/b.kt" in came)
+        // All of it would go back all the same.
+        assertTrue(made("m9").containsAll(listOf("/root/clone/a.kt", "/root/clone/b.kt", "/root/mine/a.kt")))
     }
 
     private fun branch() {
@@ -1418,7 +2006,7 @@ open class ChatShots {
 
         asks(s, "Bash", JSONObject().put("command", "rm -r ~/.cache/old-widgets").put("description", "Удалить старый кеш"))
         assertEquals(listOf("Отклонить", "Разрешить", "Иначе"), titles())
-        words("Просит разрешения", "Удалить старый кеш", "rm -r")
+        words("Ждёт разрешения", "Удалить старый кеш", "rm -r")
         val waits = now().color
         type("Сначала покажи, что там")
         settle { s.asks.isEmpty() && nm.activeNotifications.isEmpty() }
@@ -1521,7 +2109,7 @@ open class ChatShots {
         name.refuse()
         assertTrue(!name.offered && name.unfinished)
         val refusing = opened()
-        shot("72-name-details") { Over { Details(store, refusing, {}, {}, {}) {} } }
+        shot("72-name-settings") { Over { dev.omalauncher.ui.chat.SettingsScreen(store) {} } }
         store.show(null)
         shadowOf(nm).setNotificationsEnabled(true)
         name.look()
@@ -1573,6 +2161,11 @@ open class ChatShots {
 
         fun suggest(words: String) = s.read(JSONObject().put("type", "prompt_suggestion").put("suggestion", words))
         assertTrue("--prompt-suggestions" in s.command())
+        // Nothing to say to what's only told by the way.
+        s.items.add(ChatItem.Reply(-50, "${ChatPlan.QUIET} Проверка прошла."))
+        suggest("Выпусти обновление")
+        assertNull(s.suggested)
+        s.items.removeAt(s.items.lastIndex)
         suggest("Теперь подними влажность")
         shot("64-suggested") { App() }
 
@@ -1716,7 +2309,7 @@ open class ChatShots {
         shot("34-made") { App() }
         // All of the chat: with what its own tools did before files were kept.
         var all: List<FileChange>? = null
-        s.allMade { list, _ -> all = list }
+        s.allMade { list, _, whole -> if (whole) all = list }
         settle { all != null }
         assertEquals(5, all!!.size)
         assertTrue(all!!.any { it.path.endsWith("weather.owl") && it.added == 1 })
@@ -1741,6 +2334,29 @@ open class ChatShots {
         settle { gone != null }
         assertTrue("its folder stayed", !File(home, "new").exists())
         assertTrue(notes.exists() && !File(home, "old.txt").exists())
+
+        // Of a long chat its end is told of at once, and then all of it.
+        val long =
+            openedAs("Долгая работа") {
+                for (n in 1..40) {
+                    user("Вопрос $n", 100 - n)
+                    tool("e$n", "Edit", JSONObject().put("file_path", "/root/claude/part$n.kt").put("old_string", "было $n").put("new_string", "стало $n"), 100 - n)
+                    result("e$n", "ok", 100 - n)
+                    say("Ответ $n", 100 - n)
+                }
+            }
+        val told = ArrayList<Pair<Int, Boolean>>()
+        long.allMade { list, _, whole -> told += list.size to whole }
+        settle { told.size == 2 }
+        println("made: $told")
+        assertEquals(listOf(false, true), told.map { it.second })
+        assertEquals(40, told[1].first)
+        assertTrue("${told[0]}", told[0].first in 1..39)
+        LiveScreen(context, out).use { screen ->
+            screen.show { Over { Changes(store, long, null) {} } }
+            settle { screen.pass(2); screen.has("40 файлов") && !screen.has("смотрю, что было раньше") }
+            screen.picture("183-changes-all")
+        }
     }
 
     /** In a long chat, in folded work and in words with markdown among them. */
@@ -1830,6 +2446,264 @@ open class ChatShots {
         settle { store.saved.size == 6 }
         store.openSaved(store.saved.first { it.id == id(9) })
         return store.current!!.also { s -> settle { !s.loading && s.items.isNotEmpty() } }
+    }
+
+    /** For all chats: each choice does what it says, and what's under them is as it was. */
+    private fun settings() {
+        val claude = File(context.filesDir, "arch/root/.claude")
+        val file = File(claude, "settings.json")
+        file.writeText("{\n  \"theme\": \"dark\",\n  \"hooks\": {\"Stop\": [{\"command\": \"~/a/b \\\"c\\\"\"}]}\n}\n")
+        File(context.filesDir, "arch/root/.claude.json").writeText("""{"oauthAccount":{"emailAddress":"name@example.com"}}""")
+        File(context.filesDir, "arch/root/shop").mkdirs()
+        store.refresh()
+        settle { store.saved.isNotEmpty() }
+        val before = store.openNew()
+        assertEquals(dev.omalauncher.chat.ChatMode.Ask, before.mode)
+        // Without words in it it isn't kept.
+        before.draft.edit { append("Начатое") }
+        store.show(null)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.picture("172-list-gear")
+            screen.press("Настройки")
+            screen.picture("173-settings")
+            screen.press("Новые чаты")
+            screen.shows("Спрашивает, как выбрано последним")
+            screen.press("Разрешения")
+            screen.shows("Что выбрано в одном чате")
+            screen.picture("174-settings-mode")
+            screen.press("Решает сам")
+            screen.back()
+            assertEquals(dev.omalauncher.chat.ChatMode.Auto, store.newMode)
+            assertEquals("the one that's opened and not begun, too", dev.omalauncher.chat.ChatMode.Auto, before.mode)
+            screen.press("Модель")
+            screen.press("Sonnet 5.5")
+            assertEquals("sonnet", before.model)
+            screen.press("По умолчанию")
+            screen.press("Высокая")
+            screen.picture("175-settings-model")
+            screen.back()
+            screen.shows("Opus 5.5, глубина: высокая")
+            assertEquals(listOf(null, "high"), listOf(before.model, before.effort))
+            assertEquals("a chat that's there keeps its own", dev.omalauncher.chat.ChatMode.Ask, store.optionsOf(WORK).mode)
+            screen.picture("176-settings-new")
+            screen.back()
+            screen.press("Размер текста, мысли, команды")
+            screen.picture("177-settings-look")
+            screen.press("Переносить строки команд")
+            screen.picture("177-settings-look-wrapped")
+            screen.back()
+            screen.press("Что ответить, готовые просьбы")
+            screen.press("10 с")
+            assertEquals(listOf(true, 10), listOf(store.wraps, store.pause))
+            screen.picture("178-settings-writing")
+            screen.press("Готовые просьбы")
+            screen.press("Новая просьба")
+            screen.back()
+            screen.shows("Новая просьба")
+            screen.back()
+            screen.shows("Пауза в диктовке")
+            screen.back()
+            screen.press("О чём сообщать")
+            screen.press("Об ответах")
+            assertFalse(store.tellsAnswers)
+            screen.picture("178-settings-notices")
+            screen.back()
+            screen.press("Обрывы сети, общие правила")
+            settle { screen.pass(2); screen.has("name@example.com") }
+            screen.picture("178-settings-claude")
+            screen.back()
+            screen.press("Сколько хранить чаты")
+            settle { screen.pass(2); screen.has("30 дней") && !screen.has("…") }
+            screen.press("Год")
+            settle { store.claudeHas.days() == 365 }
+            assertEquals("{\n  \"theme\": \"dark\",\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"command\": \"~/a/b \\\"c\\\"\"\n      }\n    ]\n  },\n  \"cleanupPeriodDays\": 365\n}\n", file.readText())
+            // One that isn't to be understood stays as it is.
+            file.writeText("{ broken")
+            assertFalse(store.claudeHas.days(30))
+            assertEquals("{ broken", file.readText())
+            screen.picture("178-settings-kept")
+            assertEquals(emptyList<String>(), screen.nameless())
+            screen.back()
+            Palette.apply(LIGHT)
+            screen.pass()
+            screen.picture("179-settings-light")
+            Palette.apply(DARK)
+            screen.back()
+            assertFalse("back at the list", screen.has("Что ответить, готовые просьбы"))
+            // From a chat, which is there after it.
+            store.openSaved(store.saved.first { it.id == WORK })
+            screen.pass()
+            screen.press("Действия с чатом")
+            screen.press("Переименовать")
+            screen.back()
+            assertFalse("nothing is left of the menu", screen.has("Закрепить") || screen.has("Открепить"))
+            screen.press("Действия с чатом")
+            assertEquals(emptyList<String>(), screen.nameless())
+            assertFalse("what holds for all chats isn't there", screen.has("Настройки") || screen.has("Готовые просьбы"))
+            screen.back()
+            assertEquals(WORK, store.current?.id)
+            // What this chat holds is one thing, and the plan's limits another.
+            screen.press("Отступы в виджете погоды")
+            screen.press("Контекст")
+            screen.shows("Сжать контекст")
+            screen.picture("182-context")
+            screen.back()
+        }
+        // Of an answer there's no word, and of a question there is.
+        val nm = context.getSystemService(android.app.NotificationManager::class.java)
+        nm.cancelAll()
+        val s = store.current!!
+        settle { !s.loading }
+        store.shown = false
+        stream(s, """{"type":"message_start"}""")
+        s.read(JSONObject().put("type", "result").put("result", ANSWER))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0, nm.activeNotifications.size)
+        assertTrue("it's marked in the list", WORK in store.unread)
+        asks(s, "Bash", JSONObject().put("command", "ls"))
+        settle { nm.activeNotifications.isNotEmpty() }
+        store.shown = true
+    }
+
+    /** Which chats took most, when Claude compacts them, and that another thing is cheaper in a new one. */
+    private fun spent() {
+        val claude = File(context.filesDir, "arch/root/.claude")
+        val projects = File(claude, "projects")
+
+        fun answer(
+            id: String,
+            written: Int,
+            agoMs: Long = 0,
+            model: String = "claude-opus-5-5",
+        ) = JSONObject()
+            .put("type", "assistant")
+            .put("uuid", "spent-$id")
+            .put("timestamp", java.time.Instant.ofEpochMilli(System.currentTimeMillis() - agoMs).toString())
+            .put("message", JSONObject().put("id", id).put("model", model).put("role", "assistant").put("content", JSONArray()).put("usage", JSONObject().put("input_tokens", 0).put("cache_read_input_tokens", 0).put("cache_creation_input_tokens", written).put("output_tokens", 0)))
+            .toString() + "\n"
+
+        val usage = JSONObject("""{"input_tokens":1000000,"cache_read_input_tokens":1000000,"cache_creation_input_tokens":2000000,"cache_creation":{"ephemeral_5m_input_tokens":1000000},"output_tokens":1000000}""")
+        assertEquals(4 + 0.2 + 5 + 8 + 20, dev.omalauncher.chat.ChatSpent.cost("claude-opus-5-5", usage), 1e-9)
+        assertEquals(0.0, dev.omalauncher.chat.ChatSpent.cost("<synthetic>", usage), 0.0)
+        val dir = File(context.filesDir, "spent").apply { deleteRecursively() }
+        val one = File(dir, "p/one.jsonl").apply { parentFile!!.mkdirs() }
+        val agent = File(dir, "p/one/subagents/agent-1.jsonl").apply { parentFile!!.mkdirs() }
+        val two = File(dir, "p/two.jsonl")
+        val kept = File(dir, "kept")
+        val day = 24 * 3600_000L
+
+        fun costs(
+            spent: dev.omalauncher.chat.ChatSpent,
+            ago: Long = 7 * day,
+        ) = spent.since(System.currentTimeMillis() - ago).single().associate { (chat, cost) -> chat to (cost * 1000).toInt() }
+        // Each part of an answer says what it all took; what's long is no answer, and a line may be half written.
+        one.writeText(answer("a", 1_000) + answer("a", 125_000) + "x".repeat(5 shl 20) + "\n" + answer("b", 125_000, 3 * day) + answer("old", 125_000, 9 * day) + answer("c", 250_000).take(60))
+        one.setLastModified(System.currentTimeMillis() - 5_000)
+        agent.writeText(answer("d", 125_000))
+        agent.setLastModified(System.currentTimeMillis() - 4_000)
+        two.writeText(answer("a", 125_000) + answer("e", 125_000))
+        val spent = dev.omalauncher.chat.ChatSpent(dir, kept)
+        assertEquals(mapOf("one" to 3000, "two" to 1000), costs(spent))
+        assertEquals(mapOf("one" to 2000, "two" to 1000), costs(spent, day))
+        one.appendText(answer("c", 250_000).drop(60))
+        one.setLastModified(System.currentTimeMillis() - 5_000)
+        assertEquals("the rest of it, by what was kept", mapOf("one" to 5000, "two" to 1000), costs(dev.omalauncher.chat.ChatSpent(dir, kept)))
+        one.writeText(answer("f", 125_000) + " ".repeat(6 shl 20) + "\n")
+        one.setLastModified(System.currentTimeMillis() - 5_000)
+        assertEquals("written anew", mapOf("one" to 2000, "two" to 2000), costs(dev.omalauncher.chat.ChatSpent(dir, kept)))
+        kept.writeText("another")
+        assertEquals(mapOf("one" to 2000, "two" to 2000), costs(dev.omalauncher.chat.ChatSpent(dir, kept)))
+
+        File(projects, "-root-claude/$WORK.jsonl").appendText(answer("w", 520_000))
+        File(projects, "-root-claude/${id(2)}.jsonl").appendText(answer("l", 270_000, 2 * day))
+        File(projects, "-root/${id(3)}.jsonl").appendText(answer("r", 130_000, 2 * day))
+        File(projects, "-root-claude/${id(4)}.jsonl").appendText(answer("n", 60_000, 3 * day))
+        File(projects, "-root-claude/gone/subagents").apply { mkdirs() }.resolve("agent-2.jsonl").writeText(answer("g", 20_000, day * 2))
+        val file = File(claude, "settings.json")
+        file.writeText("""{"theme":"dark","modelSettings":{"claude-opus-5-5":{"autoCompactWindow":200000},"claude-sonnet-5-5":{"effortLevel":"high","autoCompactWindow":"auto"}}}""")
+        assertEquals(200_000, store.claudeHas.window())
+        store.refresh()
+        settle { store.saved.isNotEmpty() }
+        store.learnRoom("claude-opus-5-5", 400_000, ChatWho.Claude)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("Настройки")
+            screen.press("Что съедает лимит")
+            settle { screen.pass(2); screen.has("52%") && screen.has("Около 200 тыс. токенов") }
+            screen.shows("27%")
+            screen.shows("13%")
+            screen.shows("Остальные")
+            screen.picture("211-spent")
+            screen.press("Раньше")
+            settle { store.claudeHas.window() == 250_000 && store.roomOf("claude-opus-5-5") == 0 }
+            assertEquals("""{"theme":"dark","modelSettings":{"claude-sonnet-5-5":{"effortLevel":"high"}},"autoCompactWindow":250000}""", JSONObject(file.readText()).toString())
+            screen.pass()
+            assertFalse(screen.has("Около 200 тыс. токенов"))
+            screen.press("Обычно")
+            settle { store.claudeHas.window() == null }
+            assertFalse("autoCompactWindow" in file.readText())
+            screen.press("Сегодня")
+            screen.shows("100%")
+            assertFalse(screen.has("27%"))
+            Palette.apply(LIGHT)
+            screen.pass()
+            screen.picture("212-spent-today")
+            Palette.apply(DARK)
+            assertEquals(emptyList<String>(), screen.nameless())
+            screen.press("100%")
+            assertEquals(WORK, store.current?.id)
+            screen.pass()
+            assertFalse("the settings are closed", screen.has("Какие чаты тратят больше"))
+        }
+
+        // A long chat nobody wrote in for hours.
+        chat(id(9), "Большая переделка", 120) {
+            user("Переделай главный экран", 180)
+            say("Переделал, посмотри.", 120)
+        }
+        File(projects, "-root-claude/${id(9)}.jsonl").appendText(JSONObject(answer("big", 0, 120 * 60_000L)).apply { getJSONObject("message").put("content", JSONArray().put(JSONObject().put("type", "text").put("text", "И на телефоне тоже."))).getJSONObject("usage").put("cache_read_input_tokens", 180_000) }.toString() + "\n")
+        store.learnRoom("claude-opus-5-5", 400_000, ChatWho.Claude)
+        store.show(null)
+        store.refresh()
+        settle { store.saved.any { it.id == id(9) } }
+        store.openSaved(store.saved.first { it.id == id(9) })
+        val s = store.current!!
+        settle { !s.loading && s.contextTokens == 180_000 }
+        LiveScreen(context, out).use { screen ->
+            screen.show(keyboard = 300) { App() }
+            val offer = "Для нового дела выгоднее новый чат"
+            assertFalse("nothing is written", screen.has(offer))
+            s.draft.edit { append("Сделай виджет с курсом валют") }
+            screen.pass()
+            screen.shows(offer)
+            screen.picture("213-another")
+            assertEquals(emptyList<String>(), screen.nameless())
+            s.quote = ChatQuote.of("Переделал", own = false, part = true)
+            screen.pass()
+            assertFalse("it's an answer", screen.has(offer))
+            s.quote = null
+            screen.pass()
+            s.files += "/root/a.txt"
+            screen.press("Перенести")
+            val new = store.current!!
+            assertNull(new.id)
+            assertEquals(listOf("Сделай виджет с курсом валют", listOf("/root/a.txt"), s.cwd), listOf(new.draft.text.toString(), new.files.toList(), new.cwd))
+            assertEquals("", s.draft.text.toString())
+            assertTrue(s.files.isEmpty())
+            screen.pass()
+            assertFalse(screen.has(offer))
+            screen.picture("214-another-new")
+            store.openSaved(store.saved.first { it.id == id(9) })
+            val again = store.current!!
+            settle { !again.loading && again.contextTokens == 180_000 }
+            again.draft.edit { append("Ещё одно") }
+            screen.pass()
+            screen.press("Не предлагать в этом чате")
+            screen.pass()
+            assertFalse(screen.has(offer))
+            assertTrue("for good", id(9) in ChatStore(context, Proot(context)).stayed)
+        }
     }
 
     /** What's read stays where it is while more is written and cards open, and at the end the newest is in sight. */
@@ -2019,6 +2893,307 @@ open class ChatShots {
         org.robolectric.RuntimeEnvironment.setFontScale(1f)
     }
 
+    /** What's done is a line among the words, with the pictures looked at; the latest says for how long it goes on. */
+    private fun workLines() {
+        val home = File(context.filesDir, "arch/root/claude")
+        drawnPicture(File(home, "svetlaya.png"), 540, 1200, 0xFFB5651D)
+        drawnPicture(File(home, "temnaya.png"), 540, 1200, 0xFF356859)
+        val s = opened()
+        s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"$WORK","permissionMode":"auto"}"""))
+
+        fun say(text: String) {
+            stream(s, """{"type":"message_start"}""")
+            stream(s, """{"type":"content_block_start","content_block":{"type":"text"}}""")
+            s.read(JSONObject().put("type", "stream_event").put("event", JSONObject().put("type", "content_block_delta").put("delta", JSONObject().put("type", "text_delta").put("text", text))))
+        }
+
+        fun does(
+            id: String,
+            tool: String,
+            vararg input: Pair<String, String>,
+            done: Boolean = true,
+        ) {
+            s.read(JSONObject().put("type", "assistant").put("message", JSONObject().put("content", JSONArray().put(JSONObject().put("type", "tool_use").put("id", id).put("name", tool).put("input", JSONObject(input.toMap()))))))
+            if (done) s.read(JSONObject().put("type", "user").put("message", JSONObject().put("content", JSONArray().put(JSONObject().put("type", "tool_result").put("tool_use_id", id).put("content", "ok")))))
+        }
+        say("Проверяю, как виджет выглядит в обеих темах.")
+        does("w1", "Bash", "command" to "owl-check weather.owl", "description" to "Нарисовать виджет в светлой теме")
+        does("w2", "Bash", "command" to "owl-check weather.owl --dark", "description" to "Нарисовать виджет в тёмной теме")
+        does("w3", "Read", "file_path" to "/root/claude/svetlaya.png")
+        does("w4", "Read", "file_path" to "/root/claude/temnaya.png")
+        say("В тёмной теме подпись бледная. Делаю её ярче и заодно выравниваю температуру по верху.")
+        does("w5", "Read", "file_path" to "/root/claude/weather.owl")
+        does("w6", "Edit", "file_path" to "/root/claude/weather.owl", "old_string" to "color: muted", "new_string" to "color: foreground")
+        does("w7", "Grep", "pattern" to "muted")
+        does("w8", "mcp__claude_ai_Notion__search", "query" to "погода")
+        say("Теперь проверю ещё раз.")
+        does("w9", "Bash", "command" to "owl-check weather.owl", "description" to "Проверить обе темы и крупный шрифт", done = false)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.shows("Выполнено 2 команды, прочитано 2 файла")
+            screen.shows("Изменён weather.owl, 1 поиск по файлам, Notion")
+            screen.picture("241-work-lines")
+            screen.press("Выполнено 2 команды")
+            screen.shows("Прочитан temnaya.png")
+            screen.picture("242-work-lines-open")
+        }
+        Palette.apply(LIGHT)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("Изменён weather.owl")
+            screen.picture("243-work-lines-light")
+        }
+        Palette.apply(DARK)
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.picture("244-work-lines-big")
+            screen.press("Изменён weather.owl")
+            screen.picture("245-work-lines-big-open")
+        }
+        org.robolectric.RuntimeEnvironment.setFontScale(1f)
+    }
+
+    /** Claude's plan over its work, as the Claude app draws it, kept as the app's later calls move it on. */
+    /** The launcher updates itself only when the phone is free: put away a while, online, charged enough, no call, Claude done. */
+    private fun autoUpdate() {
+        var claude = false
+        val updates = dev.omalauncher.LauncherUpdates(context) { claude }
+        assertTrue("on unless the user turns it off", updates.auto)
+        val power = shadowOf(context.getSystemService(android.os.PowerManager::class.java))
+        power.setIsInteractive(true)
+        assertEquals("in use", updates.busyWith())
+        power.setIsInteractive(false)
+        updates.offSince = System.currentTimeMillis()
+        assertEquals("just put away", updates.busyWith())
+        updates.offSince = System.currentTimeMillis() - 4 * 60_000L
+        val net = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val offline = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+        shadowOf(offline).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(net).setNetworkCapabilities(net.activeNetwork, offline)
+        assertEquals("offline", updates.busyWith())
+        // Mobile data is as good as Wi-Fi.
+        val online = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+        shadowOf(online).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(online).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        shadowOf(online).addTransportType(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+        shadowOf(net).setNetworkCapabilities(net.activeNetwork, online)
+        val battery = shadowOf(context.getSystemService(android.os.BatteryManager::class.java))
+        battery.setIsCharging(false)
+        battery.setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 12)
+        assertEquals("battery", updates.busyWith())
+        battery.setIsCharging(true)
+        assertNotEquals("battery", updates.busyWith())
+        battery.setIsCharging(false)
+        battery.setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 80)
+        val audio = context.getSystemService(android.media.AudioManager::class.java)
+        audio.mode = android.media.AudioManager.MODE_IN_CALL
+        assertEquals("call", updates.busyWith())
+        audio.mode = android.media.AudioManager.MODE_NORMAL
+        claude = true
+        assertEquals("working", updates.busyWith())
+        claude = false
+        assertNull(updates.busyWith())
+        updates.auto(false)
+        assertFalse(dev.omalauncher.LauncherUpdates(context) { false }.auto)
+        updates.auto(true)
+    }
+
+    /** What a program said in the user's name ("[Мак] …") is shown as that program's, not as the user's. */
+    private fun from() {
+        assertEquals("Мак" to "✅ готово: сайт выложен", dev.omalauncher.chat.ChatFrom.of("[Мак] ✅ готово: сайт выложен"))
+        assertNull(dev.omalauncher.chat.ChatFrom.of("[x] купить хлеб"))
+        assertNull(dev.omalauncher.chat.ChatFrom.of("Почему [Мак] молчит?"))
+        assertEquals(13, dev.omalauncher.chat.ChatFrom.refAt("✅ готово: \"А\" [R-1]"))
+        assertEquals(-1, dev.omalauncher.chat.ChatFrom.refAt("смотри [оба варианта]"))
+        assertEquals(13, dev.omalauncher.chat.ChatFrom.refAt("✅ готово: \"А\" [R-1] (00:22)"))
+        val s = opened()
+        s.items += ChatItem.User(9001, "[Мак] ⚠️ не получилось: \"Медицинские ключи и «Butun vaqt» → «Rekord»\" [R-20261207-1342-med]", emptyList(), at = now)
+        s.items += ChatItem.Reply(9002, "Это старая ошибка: выкладка упала ещё вчера, когда у Мака пропала сеть. Поставил задачу заново, итог пришлю.", at = now)
+        s.items += ChatItem.User(9003, "[Расписание] Вечерний разбор. Сначала mozg.sh pull и правила разбора, потом итоги дня: траты, еда, сон, тренировки, что сделано по целям и что перенести на завтра. Спроси только то, чего нет в заметках, и запиши ответы в дневную заметку.", emptyList(), at = now)
+        s.items += ChatItem.User(9004, "Ок, спасибо", emptyList(), at = now)
+        shot("276-from-program") { App() }
+    }
+
+    private fun checklist() {
+        val home = File(context.filesDir, "arch/root/claude")
+        drawnPicture(File(home, "road1.png"), 540, 1200, 0xFF5B6B7A)
+        drawnPicture(File(home, "road2.png"), 540, 1200, 0xFF6B7A5B)
+        val s = opened()
+        s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"$WORK","permissionMode":"auto"}"""))
+
+        fun does(
+            id: String,
+            tool: String,
+            input: JSONObject,
+            done: Boolean = true,
+        ) {
+            s.read(JSONObject().put("type", "assistant").put("message", JSONObject().put("content", JSONArray().put(JSONObject().put("type", "tool_use").put("id", id).put("name", tool).put("input", input)))))
+            if (done) s.read(JSONObject().put("type", "user").put("message", JSONObject().put("content", JSONArray().put(JSONObject().put("type", "tool_result").put("tool_use_id", id).put("content", "ok")))))
+        }
+        stream(s, """{"type":"message_start"}""")
+        val plan = "mcp__ccd_turn__update_plan"
+        val items = JSONArray()
+        listOf("Найти комментарии к вопросам" to "in_progress", "Разобраться с номером машины №1279" to "pending", "Исправить картинку №1279" to "pending", "Показать и залить по слову" to "pending", "Разобрать три комментария про знаки" to "pending").forEach { (what, how) -> items.put(JSONObject().put("content", what).put("status", how)) }
+        does("c1", plan, JSONObject().put("items", items).put("scope", "continuation"))
+        does("c2", "Read", JSONObject().put("file_path", "/root/claude/road1.png"))
+        does("c3", plan, JSONObject().put("advance", true))
+        does("c4", "Read", JSONObject().put("file_path", "/root/claude/road2.png"))
+        does("c5", "Bash", JSONObject().put("command", "grep -rn 1279 questions/").put("description", "Найти вопрос №1279"), done = false)
+        val shown = TurnRows().of(s.items.toList(), true).filterIsInstance<dev.omalauncher.ui.chat.TurnRow.Plan>().single()
+        assertEquals(listOf(ChatChecklist.State.Done, ChatChecklist.State.Now, ChatChecklist.State.Next, ChatChecklist.State.Next, ChatChecklist.State.Next), shown.lines.map { it.state })
+        // The app's other way: what's done and where it starts, counted from 1.
+        val moved = ChatChecklist.of(sequenceOf(ChatStep("x", Act(Act.Verb.Plan), "done: 2, 3\nstart: 4")), shown.lines)!!
+        assertEquals(listOf(ChatChecklist.State.Done, ChatChecklist.State.Done, ChatChecklist.State.Done, ChatChecklist.State.Now, ChatChecklist.State.Next), moved.map { it.state })
+        // Claude Code's own tasks: numbered as made, moved and dropped by number.
+        fun task(
+            id: String,
+            detail: String,
+            result: String = "Updated task",
+        ) = ChatStep(id, Act(Act.Verb.Plan), detail, result)
+        val tasks =
+            ChatChecklist.of(
+                sequenceOf(
+                    task("t1", "subject: Найти вопрос\ndescription: Где он", "Task #1 created successfully: Найти вопрос"),
+                    task("t2", "subject: Исправить\ndescription:\n  status: completed", "Task #2 created successfully: Исправить"),
+                    task("t3", "subject: Лишнее", "Task #3 created successfully: Лишнее"),
+                    task("t4", "taskId: 1\nstatus: completed"),
+                    task("t5", "taskId: 2\nstatus: in_progress"),
+                    task("t6", "taskId: 3\nstatus: deleted"),
+                ),
+            )!!
+        assertEquals(listOf(ChatChecklist.State.Done to "Найти вопрос", ChatChecklist.State.Now to "Исправить"), tasks.map { it.state to it.text })
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.shows("Разобраться с номером машины №1279")
+            screen.shows("Разобрать три комментария про знаки")
+            screen.shows("Найти вопрос №1279")
+            screen.picture("246-checklist")
+        }
+        Palette.apply(LIGHT)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.picture("247-checklist-light")
+        }
+        Palette.apply(DARK)
+        // As the owner's phone has it: the marks stay in the middle of the words' line.
+        org.robolectric.RuntimeEnvironment.setFontScale(0.85f)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.picture("248-checklist-small")
+        }
+        org.robolectric.RuntimeEnvironment.setFontScale(1f)
+    }
+
+    /** What ended in the background, and what Claude said to itself of it, doesn't fill the talk: it's in the menu, and in the work that's put away. */
+    private fun behindMenu() {
+        fun notice(
+            id: String,
+            how: String,
+            about: String,
+        ) = "<task-notification>\n<task-id>$id</task-id>\n<status>$how</status>\n<summary>Background command \"$about\" $how (exit code 0)</summary>\n</task-notification>"
+        val s =
+            openedAs("Новая версия") {
+                user("Выпускай", 40)
+                say("Выпускаю. Сначала проверки, потом сборка.", 39)
+                user(notice("m1x", "completed", "Дождаться проверок"), 30)
+                tool("m1", "Bash", JSONObject().put("command", "git push").put("description", "Отправить на сборку"), 30)
+                result("m1", "ok", 29)
+                say("[quiet] Проверки прошли, идёт сборка.", 29)
+                user(notice("m2x", "failed", "Собрать версию"), 20)
+                tool("m2", "Edit", JSONObject().put("file_path", "/root/claude/build.txt").put("old_string", "a").put("new_string", "b"), 19)
+                result("m2", "ok", 18)
+                say("[quiet] Сборка упала на сети, запустил снова.", 18)
+                user(notice("m3x", "completed", "Собрать версию ещё раз"), 5)
+                say("Обновление готово: **1.16.0.150**.", 4)
+            }
+        assertEquals(3, s.items.count { it is ChatItem.Woke })
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.shows("Обновление готово")
+            screen.shows("Выпускаю")
+            for (gone in listOf("Дождаться проверок", "Собрать версию", "Проверки прошли", "Сборка упала")) assertFalse(gone, screen.has(gone))
+            screen.picture("257-behind-hidden")
+            screen.press("2 действия")
+            screen.shows("Проверки прошли")
+            screen.shows("Не вышло в фоне: Собрать версию")
+            screen.picture("258-behind-unfolded")
+            screen.press("2 действия")
+            screen.press("Действия с чатом")
+            screen.shows("Закончилось: 3")
+            screen.picture("259-behind-menu")
+            screen.press("Фоновые задачи")
+            screen.shows("Собрать версию ещё раз")
+            screen.shows("Не вышло · ")
+            assertEquals(emptyList<String>(), screen.nameless())
+            screen.picture("260-behind-all")
+            screen.press("Дождаться проверок")
+            screen.shows("Готово · ")
+        }
+        // While it goes on, what was before is put away already.
+        s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"${id(9)}","permissionMode":"auto"}"""))
+        s.read(JSONObject().put("type", "system").put("subtype", "background_tasks_changed").put("tasks", JSONArray().put(JSONObject().put("task_id", "m4x").put("description", "Следить за журналом"))))
+        Palette.apply(LIGHT)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("Действия с чатом")
+            screen.shows("Работает: 1 · Закончилось: 3")
+            screen.press("Фоновые задачи")
+            screen.shows("Следить за журналом")
+            screen.picture("261-behind-all-light")
+        }
+    }
+
+    /** The talk goes on under its heading and the field, and all that's over it is still read. */
+    private fun overTalk() {
+        val s = opened()
+
+        fun answer() {
+            s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"$WORK","permissionMode":"auto"}"""))
+            stream(s, """{"type":"message_start"}""")
+            stream(s, """{"type":"content_block_start","content_block":{"type":"text"}}""")
+        }
+        answer()
+        for (n in 1..14) stream(s, JSONObject().put("type", "content_block_delta").put("delta", JSONObject().put("type", "text_delta").put("text", "Часть $n: виджет берёт погоду раз в час и хранит последнюю, поэтому без интернета на экране остаётся прежняя, а не пустая плитка.\n\n")).toString())
+        s.read(JSONObject().put("type", "result").put("result", "Готово"))
+
+        fun both(
+            name: String,
+            keyboard: Int = 0,
+            by: Float = 1000f,
+        ) = LiveScreen(context, out).use { screen ->
+            screen.show(keyboard) { App() }
+            screen.shows("Часть 14")
+            assertTrue("the last words are over the field", screen.y("Часть 14") < screen.y("Сообщение"))
+            screen.picture("$name-end")
+            screen.scroll(by)
+            screen.shows("К последнему")
+            screen.picture("$name-middle")
+            assertEquals(emptyList<String>(), screen.nameless())
+        }
+        both("250-over")
+        both("251-over-keyboard", keyboard = 290)
+        Palette.apply(LIGHT)
+        both("252-over-light")
+        store.keepReady(null, ChatReady("Проверь на узкой плитке", true))
+        store.keepReady(null, ChatReady("Собери сводку по почте и задачам", false))
+        s.read(JSONObject().put("type", "prompt_suggestion").put("suggestion", "Сделай и для узкой плитки"))
+        both("253-over-light-ready")
+        Palette.apply(DARK)
+        both("254-over-ready")
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        both("255-over-big")
+        org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        answer()
+        s.read(JSONObject("""{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"c1x","description":"Собрать версию для телефона"}]}"""))
+        s.draft.edit { replace(0, length, "И для светлой темы") }
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.scroll(700f)
+            screen.picture("256-over-busy")
+        }
+    }
+
     /** What tools were given and gave is for people to read. */
     private fun steps() {
         val edit = dev.omalauncher.chat.toolDetail("Edit", JSONObject().put("file_path", "/root/a.owl").put("old_string", "a\nb\nc").put("new_string", "a\nB\nc"))
@@ -2039,6 +3214,20 @@ open class ChatShots {
         assertEquals("Использует: read mcp resource", words("ReadMcpResource"))
         assertEquals("Меняет расписание", words("CronCreate"))
 
+        fun step(
+            tool: String,
+            input: JSONObject,
+            failed: Boolean = false,
+        ) = dev.omalauncher.chat.ChatStep("$tool$input", dev.omalauncher.chat.chatAct(tool, input), dev.omalauncher.chat.toolDetail(tool, input), "ok", failed)
+
+        fun did(vararg steps: dev.omalauncher.chat.ChatStep) = dev.omalauncher.chat.runDone(context, steps.toList()).joinToString { (a, b) -> if (b.isEmpty()) a else "$a [$b]" }
+
+        fun path(name: String) = JSONObject().put("file_path", "/root/$name").put("old_string", "a").put("new_string", "b").put("content", "c")
+        val ran = step("Bash", JSONObject().put("command", "x"))
+        assertEquals("Создан [b.kt], изменено 2 файла, прочитан [kr.jpg], выполнено 2 команды", did(step("Read", path("kr.jpg")), step("Read", path("a.kt")), ran, step("Edit", path("a.kt")), step("Edit", path("a.kt")), step("Edit", path("c.kt")), step("Write", path("b.kt")), step("Edit", path("b.kt")), ran))
+        assertEquals("Прочитано 2 сайта, 1 поиск в интернете", did(step("WebFetch", JSONObject().put("url", "https://a.b/c")), step("WebSearch", JSONObject().put("query", "q")), step("WebFetch", JSONObject().put("url", "https://d.e/c")), step("ToolSearch", JSONObject().put("query", "q"))))
+        assertEquals("Выполнена 1 команда, Notion", did(ran, step("Edit", path("a.kt"), failed = true), step("mcp__claude_ai_Notion__search", JSONObject()), step("mcp__claude_ai_Notion__fetch", JSONObject())))
+
         openedAs("Сборка виджета") {
             user("Собери виджет", 4)
             tool("s1", "Bash", JSONObject().put("command", "cd ~/.config/omalauncher/widgets && owl-check weather.owl --width 320 --theme light > /tmp/out.txt 2>&1; tail -n 3 /tmp/out.txt").put("description", "Проверить виджет"), 4)
@@ -2053,11 +3242,14 @@ open class ChatShots {
         LiveScreen(context, out).use { screen ->
             screen.show { App() }
             screen.picture("126-steps-folded")
-            screen.press("4 действия")
+            screen.shows("Изменён weather.owl, выполнена 1 команда, Notion")
+            screen.press("выполнена 1 команда")
             screen.press("Проверить виджет")
             screen.picture("127-steps-open")
+            screen.shows("Переносить строки")
+            assertFalse("a command's lines are whole at first", screen.sees("Не переносить"))
             screen.press("Проверить виджет")
-            screen.press("Правит: weather.owl")
+            screen.press("Изменён weather.owl", last = true)
             screen.press("Notion: ищет")
             screen.picture("128-steps-more")
         }
@@ -2073,7 +3265,7 @@ open class ChatShots {
         }
         LiveScreen(context, out).use { screen ->
             screen.show { App() }
-            screen.press("60 действий")
+            screen.press("Выполнено 60 команд")
             assertFalse(screen.has("Проверка номер 20"))
             assertTrue(screen.has("Проверка номер 21"))
             screen.press("Показать ещё 20")
@@ -2210,6 +3402,8 @@ open class ChatShots {
         fun one(path: String) = FileChange(path, emptyList(), added = 1, removed = 0)
         val groups = dev.omalauncher.ui.chat.groups(List(20) { one("/root/a/src/ui/F$it.kt") } + List(5) { one("/root/a/src/data/D$it.kt") } + one("/root/a/README.md") + one("/etc/hosts") + one("/root/b/x.sh"))
         assertEquals(listOf("/root/a" to 1, "/root/a/src/data" to 5, "/root/a/src/ui" to 20, "" to 2), groups.map { it.folder to it.files.size })
+        // What changed last is first.
+        assertEquals(listOf("/root/b", "/root/a"), dev.omalauncher.ui.chat.groups(List(13) { one("/root/a/F$it.kt") } + List(13) { one("/root/b/F$it.kt").copy(at = 5) }).map { it.folder })
         assertEquals(listOf("/root/a/src/ui"), dev.omalauncher.ui.chat.groups(List(3) { one("/root/a/src/ui/F$it.kt") }).map { it.folder })
 
         val s = opened()
@@ -2355,7 +3549,87 @@ open class ChatShots {
             screen.drag(0.5f, 0.4f, byY = 0.4f)
             screen.pass(40)
             assertFalse("pulled down, it's gone", screen.has("3 из 6"))
+            // It grows out of its place, and goes back into it; a finger takes it along.
+            screen.press("b.png", frames = 2)
+            screen.picture("264-picture-comes")
+            screen.pass(1)
+            screen.picture("265-picture-comes-on")
+            screen.pass()
+            screen.shows("2 из 4")
+            screen.drag(0.5f, 0.4f, byX = 0.15f, byY = 0.3f) { screen.picture("266-picture-pulled") }
+            screen.pass(1)
+            screen.picture("267-picture-goes")
+            screen.pass()
+            assertFalse(screen.has("2 из 4"))
+            screen.picture("268-picture-back")
+            // One's own are small, and one that's gone is said as any file.
+            asked.items.add(ChatItem.User(-41, "И ещё один снимок, тут съехало", listOf("/root/claude/Экран (1).png")))
+            asked.items.add(ChatItem.User(-42, "", listOf("/root/claude/b.png", "/root/claude/пропал.png")))
+            asked.files += "/root/claude/c.png"
+            screen.pass(60)
+            for (room in 200..400) {
+                val side = dev.omalauncher.ui.chat.ownSide(9, room.toFloat())
+                assertTrue("$room: $side", side in 52f..80f)
+            }
+            assertEquals(80f, dev.omalauncher.ui.chat.ownSide(3, 260f))
+            screen.picture("269-own-pictures")
         }
+        val gone = openedAs("Файла нет") { say("Посмотрел.", 3) }
+        gone.items.add(ChatItem.User(-50, "", listOf("/root/claude/пропал.png", "/root/claude/пропал.pdf", "/root/claude/big.log")))
+        // Looked into, one that isn't there is made here, empty: so it's another name than above.
+        assertNull(store.file("/root/claude/пропал.png"))
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.pass(60)
+            screen.picture("271-gone")
+            screen.shows("Файла уже нет")
+            screen.shows("МБ")
+        }
+    }
+
+    /** A picture Claude looked at is there as it was, though its file is gone or was drawn over since. */
+    private fun seenPictures() {
+        val home = File(context.filesDir, "arch/root/claude")
+
+        fun drawn(color: Long): String {
+            val f = File(home, "tmp.png")
+            drawnPicture(f, 540, 1200, color)
+            return android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP).also { f.delete() }
+        }
+        val long = "/root/claude/1796402464486-Screenshot_20261204-214057_omalauncher.png"
+        val s =
+            openedAs("Снимки экрана") {
+                user("Проверь на телефоне", 9)
+                tool("g1", "Read", JSONObject().put("file_path", "/root/claude/ekran.png"), 8)
+                picture("g1", drawn(0xFF356859), 8)
+                tool("g2", "Read", JSONObject().put("file_path", "/root/claude/ekran.png"), 7)
+                picture("g2", drawn(0xFFB5651D), 7)
+                tool("g3", "Read", JSONObject().put("file_path", long), 6)
+                picture("g3", drawn(0xFF4C6FA5), 6)
+                say("Всё ровно:\n\n![](/root/claude/ekran.png)", 5)
+            }
+        // Drawn over since: it isn't what was seen.
+        drawnPicture(File(home, "ekran.png"), 540, 1200, 0xFF8E5572)
+        File(home, "ekran.png").delete()
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            settle { store.seen.there("g2", "/root/claude/ekran.png") != null }
+            screen.pass()
+            screen.picture("262-seen-answer")
+            assertFalse("the answer's is there", screen.has("Файла уже нет"))
+            drawnPicture(File(home, "ekran.png"), 540, 1200, 0xFF8E5572)
+            screen.press("3 действия")
+            screen.press("Прочитан")
+            screen.pass()
+            settle { listOf("g1", "g2").all { store.seen.there(it, "/root/claude/ekran.png") != null } && store.seen.there("g3", long) != null }
+            screen.pass()
+            screen.shows("Screenshot_20261204")
+            assertFalse(screen.has("1796402464486"))
+            screen.picture("263-seen-steps")
+        }
+        val seen = listOf("g1", "g2").map { BitmapFactory.decodeFile(store.file(store.seen.there(it, "/root/claude/ekran.png")!!)!!.path).getPixel(500, 1100) }
+        assertEquals(listOf(0xFF356859.toInt(), 0xFFB5651D.toInt()), seen)
+        assertNull(store.seen.take(store.transcript(s.id!!)!!, "нет", "/root/claude/ekran.png"))
     }
 
     /** Text twice as big as Android's usual on a narrow phone: nothing may be cut off that can't be read elsewhere. */
@@ -2366,7 +3640,7 @@ open class ChatShots {
         val item = s.items.filterIsInstance<ChatItem.User>().first()
         shot("50-big-chat") { App() }
         shot("51-big-limits") { Over { Limits(store, s) {} } }
-        shot("52-big-details") { Over { Details(store, s, {}, {}, {}) {} } }
+        shot("52-big-details") { Over { Details(s, {}, {}) {} } }
         shot("53-big-changes") { Over { Changes(store, s, item.uuid) {} } }
         shot("54-big-plan") { Over { PlanSheet(store, ChatPlan("morning", "Утренняя сводка", "Собери утреннюю сводку", days = emptySet())) {} } }
         shot("55-big-message") { Over { MessageMenu(s, item, {}, {}, {}, {}) {} } }
@@ -2401,7 +3675,7 @@ open class ChatShots {
         // The bottom of what's longer than the screen.
         org.robolectric.RuntimeEnvironment.setQualifiers("+w320dp-h1500dp")
         shot("58-big-plan-whole") { Over { PlanSheet(store, ChatPlan("morning", "Утренняя сводка", "Собери утреннюю сводку", days = emptySet())) {} } }
-        shot("59-big-details-whole") { Over { Details(store, w, {}, {}, {}) {} } }
+        shot("59-big-details-whole") { Over { Details(w, {}, {}) {} } }
     }
 
     /** What's written, how it's seen while it is, and what goes with it. */
@@ -2554,7 +3828,7 @@ open class ChatShots {
         val file = store.saved.first { it.id == WORK }.file
         val line = JSONObject(file.readLines().last { "\"type\":\"assistant\"" in it })
         file.appendText(line.put("parentUuid", line.getString("uuid")).put("uuid", "context-$tokens").apply { getJSONObject("message").put("model", "claude-opus-5-5").put("usage", JSONObject("""{"input_tokens":$tokens,"output_tokens":0}""")) }.toString() + "\n")
-        store.learnRoom("claude-opus-5-5[1m]", 1_000_000)
+        store.learnRoom("claude-opus-5-5[1m]", 1_000_000, ChatWho.Claude)
         store.refresh()
         return opened().also { s -> settle { s.context100 == tokens / 10_000 } }
     }
@@ -2799,7 +4073,7 @@ open class ChatShots {
     /** A sheet goes with the finger. */
     private fun pulled() {
         opened()
-        shot("31-pulled", MORE, pull = 700f) { App() }
+        shot("31-pulled", HEADER, pull = 700f) { App() }
     }
 
     private fun said() {
@@ -2936,6 +4210,24 @@ open class ChatShots {
             assertEquals(context.getString(R.string.chat_trouble_net), (s.items.last() as ChatItem.Note).text)
             assertTrue((s.items.last() as ChatItem.Note).canContinue)
             shot("132-no-net") { App() }
+            s.end()
+
+            // It broke off in the middle: what had come stays to be read, and isn't there twice once it's said again.
+            fun go(n: Int) = File(log.path + ".go$n").writeText("")
+            say(s, "break off")
+            until("thought lost") { s.retrying }
+            assertTrue("nothing is thought over meanwhile", s.items.last() is ChatItem.User)
+            shot("170-broke-off-thinking") { App() }
+            go(1)
+            until("half of it") { s.retrying && (s.items.last() as? ChatItem.Reply)?.text == "Half of the" }
+            shot("171-broke-off-words") { App() }
+            go(2)
+            until("whole") { !s.busy }
+            assertEquals("Half of the answer, and the rest", (s.items.last() as ChatItem.Reply).text)
+            assertEquals(1, s.items.takeLastWhile { it !is ChatItem.User }.size)
+            say(s, "break off whole")
+            until("said at once") { !s.busy && (s.items.last() as? ChatItem.Reply)?.text == "All at once" }
+            assertEquals(1, s.items.takeLastWhile { it !is ChatItem.User }.size)
             s.end()
 
             // A new chat's first words, with nothing of it written down yet.
@@ -3093,7 +4385,8 @@ open class ChatShots {
             assertEquals(1, said(s).count { it == "Проверь плитку на узком экране" })
             assertTrue(net.waits.isEmpty() && s.held.isEmpty() && s.items.none { it is ChatItem.Note })
 
-            // Claude gave up: it's the user who says that it goes on.
+            // Claude gave up, and the user wants to say themselves that it goes on.
+            store.goesOnByNet = false
             say(s, "no net")
             until("given up") { !s.busy }
             assertTrue(net.waits.isEmpty())
@@ -3135,11 +4428,803 @@ open class ChatShots {
             assertTrue(net.waits.isEmpty())
             until("other") { !s.busy && heard("Другое") == 1 }
             assertEquals(1, heard(go))
+
+            // Otherwise it goes on by itself, as after the launcher's update, and says nothing of it meanwhile.
+            store.goesOnByNet = true
+            // The answer before was told of.
+            settle { nm.activeNotifications.isNotEmpty() }
+            nm.cancelAll()
+            File(log.path + ".go").delete()
+            say(s, "no net, by itself")
+            until("trying") { s.retrying }
+            net.lost()
+            up = false
+            File(log.path + ".go").writeText("")
+            until("waits by itself") { !s.busy && WORK in net.waits }
+            assertEquals(emptyList<String>(), nm.activeNotifications.map { it.notification.extras.toString() })
+            up = true
+            net.found()
+            until("went on by itself") { !s.busy && heard(go) == 2 && net.waits.isEmpty() }
+            // With a network there and no way to Claude, the user is told: it may take them to make one.
+            settle { nm.activeNotifications.isNotEmpty() }
+            nm.cancelAll()
+            up = false
+            say(s, "no net, and no way")
+            until("waits for a way") { !s.busy && WORK in net.waits }
+            settle { nm.activeNotifications.isNotEmpty() }
+            s.stopWaiting()
+            assertTrue(net.waits.isEmpty())
         } finally {
             store.open.toList().forEach { it.end() }
             nm.cancelAll()
             store.shown = true
             claude.delete()
+        }
+    }
+
+    /** A new phone: the first screens, and the chat while Linux is on its way. */
+    private fun first() {
+        shadowOf(context.getSystemService(android.app.role.RoleManager::class.java)).addAvailableRole(android.app.role.RoleManager.ROLE_HOME)
+        val files = Look(context) { File(context.filesDir, "look/$it") }
+
+        class Run(
+            again: Boolean = false,
+            there: Set<ChatWho> = emptySet(),
+        ) : FirstRun(again = again, there = there) {
+            var put = 0
+            var over = false
+
+            override fun tint(look: Looks) {
+                if (look == Looks.Ours) Palette.apply(files.colors()!!)
+            }
+
+            override fun chosen() {
+                put++
+            }
+
+            override fun finish() {
+                over = true
+            }
+        }
+        val installed = ArrayList<Set<ChatWho>>()
+        var linux by mutableStateOf<LinuxState>(LinuxState.NotInstalled)
+        val run = Run()
+        LiveScreen(context, out).use { screen ->
+            screen.show { FirstRunScreen(run, linux) { installed += it } }
+            screen.picture("226-first-hello")
+            screen.press("Начать")
+            screen.picture("227-first-look")
+            screen.press("Дальше")
+            screen.shows("Есть бесплатные модели, входить не нужно")
+            assertEquals(setOf(ChatWho.OpenCode), run.picked)
+            screen.press("Codex")
+            screen.picture("228-first-chat")
+            assertEquals(emptyList<String>(), screen.nameless())
+            screen.press("Установить")
+            assertEquals(listOf(setOf(ChatWho.OpenCode, ChatWho.Codex)), installed.toList())
+            linux = LinuxState.Installing(Stage.Download, "", 0.4f, emptyList())
+            screen.pass()
+            screen.picture("229-first-home")
+            assertEquals("nothing is done on the way", 0, run.put)
+            // Back there's nothing more to install, and on again.
+            screen.back()
+            screen.press("Дальше")
+            assertEquals(1, installed.size)
+            screen.press("Позже")
+            screen.shows("Проведи вверх")
+            screen.picture("230-first-done")
+            screen.back()
+            assertEquals(Step.Done, run.step)
+            assertEquals(1, run.put)
+            screen.press("На главный экран")
+            assertTrue(run.over)
+        }
+        // Home begun anew from the settings: nothing is done till the last screen, and it can be left.
+        org.robolectric.RuntimeEnvironment.setQualifiers("+notnight")
+        Palette.apply(LIGHT)
+        val again = Run(again = true, there = setOf(ChatWho.Claude))
+        LiveScreen(context, out).use { screen ->
+            screen.show { FirstRunScreen(again, LinuxState.Installed) { installed += it } }
+            screen.shows("Отмена")
+            screen.press("Начать")
+            screen.picture("231-first-again")
+            screen.press("Omarchy")
+            settle { screen.pass(); again.look == Looks.Omarchy }
+            screen.pass(20)
+            screen.picture("231-first-again-omarchy")
+            screen.press("Дальше")
+            screen.shows("Уже установлен")
+            screen.picture("232-first-again-chat")
+            screen.back()
+            screen.back()
+            assertEquals(0, again.put)
+            screen.press("Отмена")
+            assertTrue(again.over)
+            assertEquals(1, installed.size)
+        }
+        org.robolectric.RuntimeEnvironment.setQualifiers("+night")
+        Palette.apply(DARK)
+        // The look's files, and its pages before those there are; what was there is kept, and it's placed once.
+        val layout = File(context.filesDir, "look/.config/omalauncher/home/layout.toml").apply { parentFile!!.mkdirs() }
+        val stock = "# Home\nversion = 1\ncolumns = 5\n\n[[page]]\ntiles = [\n  { widget = \"10-today.owl\", x = 0, y = 0, w = 4, h = 2 },\n]\n\n[cover]\nx = 1\n"
+        layout.writeText(stock)
+        val drawer = File(context.filesDir, "look/.config/omalauncher/widgets/drawer.owl").apply { parentFile!!.mkdirs() }
+        drawer.writeText("mine")
+        val told = ArrayList<String>()
+        kotlinx.coroutines.runBlocking {
+            files.put(chats = false, found = { told += "themes" + File(context.filesDir, "look/.config/omarchy/themes/ristretto/colors.toml").exists() }) {
+                told += "widgets" + (drawer.readText() != "mine")
+                // As the launcher does with new ones.
+                layout.writeText(stock.replace("h = 2 },\n", "h = 2 },\n  { widget = \"07-comic-header.owl\", x = 0, y = 2, w = 4, h = 3 },\n"))
+            }
+        }
+        assertEquals(listOf("themestrue", "widgetstrue"), told)
+        val placed = layout.readText()
+        assertTrue(placed, placed.startsWith("# Home\nversion = 1\ncolumns = 4\n\n[[page]]\ntiles = [\n  { widget = \"07-comic-header.owl\", x = 0, y = 0, w = 4, h = 3 },"))
+        assertTrue(placed, placed.endsWith("]\n\n[[page]]\ntiles = [\n  { widget = \"10-today.owl\", x = 0, y = 0, w = 4, h = 2 },\n]\n\n[cover]\nx = 1\n"))
+        assertEquals(1, Regex("07-comic-header").findAll(placed).count())
+        assertFalse("40-claude-history" in placed || File(drawer.parentFile, "40-claude-history.owl").exists())
+        assertTrue("40-claude-history" in Look.placed(stock, chats = true))
+        kotlinx.coroutines.runBlocking { files.put(chats = true, found = {}) {} }
+        assertEquals("its place is the user's since", placed, layout.readText())
+
+        // The chat before there's anyone in it.
+        shim.delete()
+        store.refresh()
+        settle { !store.hasClaude }
+        store.openNew()
+        linux = LinuxState.Installing(Stage.Packages, "", 0.5f, emptyList())
+        LiveScreen(context, out).use { screen ->
+            screen.show { ChatScreen(store, onEdit = {}, onFolder = {}, onLogin = {}, onExit = {}, linux = linux) }
+            screen.shows("Чат устанавливается")
+            screen.picture("233-chat-linux")
+            linux = LinuxState.Failed(Stage.Packages, "Нет связи", emptyList())
+            screen.pass()
+            screen.shows("Linux не установился")
+            // There, and with no account.
+            File(context.filesDir, "arch/root/.claude/.credentials.json").delete()
+            shim.parentFile!!.mkdirs()
+            java.nio.file.Files.createSymbolicLink(shim.toPath(), File("/root/.local/bin/mise").toPath())
+            linux = LinuxState.Installed
+            settle { screen.pass(2); store.hasClaude && !store.signed }
+            screen.shows("Чтобы Claude отвечал, войди в свой аккаунт Claude. Нужна платная подписка.")
+            screen.picture("234-chat-sign-in")
+        }
+    }
+
+    /** Light, dark or as the phone is, of a theme that has both. */
+    private fun mode() {
+        val both = { name: String -> name.takeIf { it in setOf("a", "a-light", "b") } }
+        assertEquals("a", LightPair.shown("a", LightPair.SYSTEM, both))
+        assertEquals("a-light", LightPair.shown("a", LightPair.LIGHT, both))
+        assertEquals("b", LightPair.shown("b", LightPair.LIGHT, both))
+        org.robolectric.RuntimeEnvironment.setQualifiers("+notnight")
+        assertEquals("a-light", LightPair.shown("a", LightPair.SYSTEM, both))
+        assertEquals("a", LightPair.shown("a", LightPair.DARK, both))
+        org.robolectric.RuntimeEnvironment.setQualifiers("+night")
+        assertEquals(listOf("a", "a", "b", "c-light"), listOf("a", "a-light", "b", "c-light").map { LightPair.of(it, setOf("a", "a-light", "b", "c-light")) })
+        assertTrue(LightPair.has("a-light", setOf("a", "a-light")) && !LightPair.has("b", setOf("a", "a-light", "b")))
+        val read = StyleFile.decode(mapOf("mode" to "dark"))
+        assertEquals(LightPair.DARK, read.style[Style.MODE])
+        assertEquals(1, StyleFile.decode(mapOf("mode" to "dusk")).problems.size)
+        var mode by mutableStateOf(LightPair.SYSTEM)
+        LiveScreen(context, out).use { screen ->
+            screen.show { Box(Modifier.fillMaxSize().background(Palette.background).padding(24.dp, 80.dp)) { ModeOption(mode) { mode = it } } }
+            screen.picture("240-mode")
+            screen.press("тёмный")
+            assertEquals(LightPair.DARK, mode)
+            screen.press("авто")
+            screen.shows("как в телефоне")
+            assertEquals(LightPair.SYSTEM, mode)
+        }
+    }
+
+    /** Home as on a new phone, the one before it back, and what's broken off on the way. */
+    private fun homeBefore() {
+        val root = File(context.filesDir, "reset").apply { deleteRecursively() }
+
+        fun file(name: String) = File(root, name)
+
+        fun write(
+            name: String,
+            text: String,
+        ) = file(name).apply { parentFile!!.mkdirs() }.writeText(text)
+        write("widgets/30-mine.owl", "mine")
+        write("widgets/10-today.owl", "mine, too")
+        write("widgets/.stock-drawer.owl", "stock")
+        write("widgets/data/kept.json", "{}")
+        write("widget-state/30-mine.owl.json", "what it keeps")
+        write("widget-state/30-mine.owl.secret", "secret")
+        write("style/style.toml", "theme = \"ristretto\"\n")
+        write("home/layout.toml", "my layout")
+        var android = "[1]"
+        val dropped = ArrayList<String>()
+        var breaks = false
+        val launcher =
+            object : HomeBefore.Launcher {
+                override suspend fun shows(names: Set<String>) {
+                    assertEquals(names, file("widgets").list()!!.filter { it.endsWith(".owl") && !it.startsWith(".") }.toSet())
+                    if (names.isEmpty()) file("widget-state").deleteRecursively()
+                    check(!breaks || names.isEmpty()) { "broken off" }
+                    // As the launcher writes it while widgets come and go.
+                    write("home/layout.toml", "places of ${names.sorted()}")
+                }
+
+                override fun stock() {
+                    write("widgets/10-today.owl", "stock")
+                    write("widgets/drawer.owl", "stock")
+                }
+
+                override fun takeAndroid() = android.also { android = "[]" }
+
+                override fun putAndroid(saved: String) {
+                    android = saved
+                }
+
+                override fun dropAndroid(saved: String) {
+                    dropped += saved
+                }
+            }
+
+        fun mine() {
+            assertEquals("mine", file("widgets/30-mine.owl").readText())
+            assertEquals("mine, too", file("widgets/10-today.owl").readText())
+            assertFalse(file("widgets/drawer.owl").exists())
+            assertEquals("what it keeps", file("widget-state/30-mine.owl.json").readText())
+            assertEquals("secret", file("widget-state/30-mine.owl.secret").readText())
+            assertEquals("theme = \"ristretto\"\n", file("style/style.toml").readText())
+            assertEquals("my layout", file("home/layout.toml").readText())
+            assertEquals("[1]", android)
+        }
+
+        fun new() {
+            assertEquals(setOf("10-today.owl", "drawer.owl", ".stock-drawer.owl", "data"), file("widgets").list()!!.toSet())
+            assertEquals("stock", file("widgets/10-today.owl").readText())
+            assertFalse("ristretto" in file("style/style.toml").readText())
+            assertEquals("[]", android)
+        }
+        val home = HomeBefore(root, launcher, readMs = 1)
+        assertNull(home.since)
+        kotlinx.coroutines.runBlocking { home.reset() }
+        new()
+        assertTrue("10-today.owl" in file("home/layout.toml").readText() && "my" !in file("home/layout.toml").readText())
+        assertTrue(home.since != null && !home.busy)
+        kotlinx.coroutines.runBlocking { home.back() }
+        mine()
+        // The other one is kept since, so going back is never a loss either.
+        kotlinx.coroutines.runBlocking { home.back() }
+        new()
+        // Broken off half way, the next one goes on from what's kept.
+        breaks = true
+        runCatching { kotlinx.coroutines.runBlocking { home.back() } }
+        assertFalse(home.busy)
+        breaks = false
+        val later = HomeBefore(root, launcher, readMs = 1)
+        assertTrue(later.since != null)
+        kotlinx.coroutines.runBlocking { later.back() }
+        mine()
+        assertEquals(emptyList<String>(), dropped)
+        kotlinx.coroutines.runBlocking { later.reset() }
+        assertEquals("the one kept before is gone for good", listOf("[]"), dropped)
+        new()
+    }
+
+    private fun firstBig() {
+        shadowOf(context.getSystemService(android.app.role.RoleManager::class.java)).addAvailableRole(android.app.role.RoleManager.ROLE_HOME)
+        org.robolectric.RuntimeEnvironment.setQualifiers("+w320dp-h700dp")
+        org.robolectric.RuntimeEnvironment.setFontScale(1.5f)
+        for ((i, step) in listOf(Step.Hello, Step.Look, Step.Chat, Step.Home, Step.Done).withIndex()) {
+            shot("${235 + i}-first-big-${step.name.lowercase()}") { FirstRunScreen(FirstRun(step).apply { asksHome = true }, LinuxState.Installing(Stage.Packages, "", 0.5f, emptyList())) {} }
+        }
+    }
+
+    private val shim get() = File(context.filesDir, "arch/root/.local/share/mise/shims/claude")
+
+    /** Begun by the launcher's own buttons: what Claude is told of it isn't in the chat, and what wasn't written in it leaves nothing. */
+    private fun topics() {
+        val widgets = Proot(context).hostFile("/root/.config/omalauncher/widgets").apply { mkdirs() }
+        File(widgets, "weather.owl").writeText("widget \"weather\" { }")
+        val spec = WidgetSpec(File(widgets, "weather.owl"), "Погода", 0, 0, null)
+        store.openNew().draft.edit { append("Начатое") }
+        val begun = store.current!!
+        store.beginOn(newOwlCommand("claude", OwlKind.Widget).topic)
+        val new = store.current!!
+        assertEquals("/root/.config/omalauncher/widgets", new.cwd)
+        assertTrue(new.command(), "I want you to create a home-screen widget" in new.command() && "page:" !in new.command())
+        shot("215-topic-new") { App() }
+        assertTrue(store.openNew() === begun)
+        assertTrue("nothing was written in it", new !in store.open)
+
+        val edit = editWidgetCommand("claude", spec)
+        assertTrue(edit.line, edit.line.startsWith("cd ~/.config/omalauncher/widgets && claude ") && edit.line.endsWith("Ask me what to change.'; exec bash"))
+        store.beginOn(edit.topic)
+        val s = store.current!!
+        assertEquals(listOf("/root/.config/omalauncher/widgets/weather.owl"), s.files.toList())
+        assertTrue(s.command(), "What to change I say in this chat." in s.command() && "Ask me what to change" !in s.command())
+        shot("216-topic-edit") { App() }
+        s.send()
+        assertTrue("a file alone isn't a wish", s.unused && s.files.size == 1)
+        store.keepDrafts()
+        assertEquals("only what the user wrote", "Начатое", store.drafts[""])
+        s.draft.edit { append("Крупнее") }
+        store.show(null)
+        assertTrue("what was written stays", s in store.open)
+        // It's told the same after the launcher was closed.
+        s.read(JSONObject().put("type", "system").put("subtype", "init").put("session_id", id(9)))
+        assertEquals(edit.topic.about, ChatStore(context, Proot(context)).aboutOf(id(9)))
+
+        // Someone else's widget is only looked at, and that's no choice for other chats.
+        val review = reviewSharedWidgetCommand("claude", "/root/shared.owl")
+        assertTrue(review.line, " --permission-mode plan " in review.line)
+        store.beginOn(review.topic, ChatWho.Claude, null)
+        val look = store.current!!
+        assertTrue(look.command(), "--permission-mode plan" in look.command() && "--allowedTools Read,Glob,Grep " in look.command())
+        look.read(JSONObject().put("type", "system").put("subtype", "init").put("session_id", id(8)))
+        assertTrue(store.optionsOf(null).mode != ChatMode.Plan && store.optionsOf(id(8)).mode == ChatMode.Plan)
+        assertEquals("Мне прислали виджет. Проверь, можно ли его добавлять.", context.getString(review.topic.words!!, review.topic.name))
+        assertTrue("«Погода»" in checkSecretsCommand("claude", spec).topic.let { context.getString(it.words!!, it.name) })
+        store.open.clear()
+
+        // A file for the user is there as soon as it's named.
+        val file = Proot(context).hostFile("/sdcard/Download/Текст для друга.txt")
+        file.parentFile!!.mkdirs()
+        val answers = working()
+        file.writeText("Привет")
+        File(file.parentFile, "старое.txt").writeText("x")
+        File(file.parentFile, "старое.txt").setLastModified(1000)
+        file.setLastModified(System.currentTimeMillis() + 60_000)
+        for (event in listOf("""{"type":"content_block_start","content_block":{"type":"text","text":""}}""", """{"type":"content_block_delta","delta":{"type":"text_delta","text":"Готово: `/sdcard/Download/Текст для друга.txt`, а `/sdcard/Download/старое.txt` не менял. Дальше расскажу, что в нём написано и как его отправить"}}""")) {
+            answers.read(JSONObject().put("type", "stream_event").put("event", JSONObject(event)))
+        }
+        settle { (answers.items.lastOrNull() as? ChatItem.Reply)?.text?.startsWith("Готово") == true }
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            repeat(10) {
+                screen.pass()
+                Thread.sleep(20)
+            }
+            screen.picture("218-file-at-once")
+        }
+        store.open.clear()
+
+        // Without Claude Code there's nobody to answer.
+        assertEquals(ChatTrouble.Missing, ChatTrouble.of("bash: line 1: exec: claude: not found"))
+        shim.delete()
+        store.refresh()
+        settle { !store.hasClaude }
+        store.openNew()
+        shot("217-no-claude") { App() }
+    }
+
+    /** Services Claude can reach: what they're like, signing in, turning off for all chats, adding. */
+    private fun links() {
+        val claude = File(context.filesDir, "arch/root/.claude")
+        val settings = File(claude, "settings.json").apply { writeText("""{"theme": "dark", "deniedMcpServers": [{"serverUrl": "https://*.bad.example/*"}]}""") }
+        val log = File(claude, "log").apply { delete() }
+
+        fun tools(vararg names: String) = JSONArray(names.map { JSONObject().put("name", it).put("annotations", JSONObject()) })
+
+        fun server(
+            status: String,
+            url: String,
+            vararg tools: String,
+        ) = JSONObject().put("status", status).put("source", "claudeai").put("config", JSONObject().put("type", "claudeai-proxy").put("url", url)).put("tools", tools(*tools))
+        File(claude, "links.json").writeText(
+            JSONObject()
+                .put("claude.ai Gmail", server("connected", "https://gmail.example.com/mcp/v1", "search_threads", "get_message", "create_draft", "update_label", "send_message", "trash_thread"))
+                .put("claude.ai Google Calendar", server("connected", "https://calendar.example.com/mcp", "list_events", "create_event", "delete_event").put("late", true))
+                .put("claude.ai Notion", server("needs-auth", "https://mcp.notion.com/mcp"))
+                .put("claude.ai Railway", server("slow", "https://mcp.railway.com", "list-projects", "deploy"))
+                .put("claude.ai MacroDroid", server("failed", "https://remote.macrodroid.com/mcp"))
+                .put("tg-user", JSONObject().put("status", "connected").put("source", "user").put("config", JSONObject().put("type", "stdio").put("command", "/root/.local/bin/python").put("env", JSONObject().put("KEY", "secret-key"))).put("tools", tools("tg_search", "tg_read_chat", "tg_send_confirm")))
+                .toString(),
+        )
+        val proot = File(context.filesDir, "native/libproot.so")
+        proot.parentFile!!.mkdirs()
+        proot.writeText("#!/bin/sh\nexec /usr/bin/python3 ${File("src/shots/python/links-fake.py").absolutePath} ${claude.path} \"\$@\"\n")
+        assertTrue(proot.setExecutable(true))
+        val links = store.links
+
+        fun state(title: String) = links.all.firstOrNull { it.title == title }?.state
+
+        fun times(word: String) = if (log.isFile) log.readLines().count { it.startsWith(word) } else 0
+
+        fun until(
+            what: String,
+            done: () -> Boolean,
+        ) = runCatching { settle(done) }.getOrElse { throw AssertionError("$what: ${links.all.map { it.title to it.state }} looking ${links.looking} silent ${links.silent} ${log.takeIf { it.isFile }?.readText()}") }
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("Настройки")
+            screen.press("Подключения")
+            until("all are known") { screen.pass(1); links.all.size == 6 && !links.looking }
+            assertEquals(listOf("Gmail", "Google Calendar", "MacroDroid", "Notion", "Railway", "Telegram"), links.all.map { it.title })
+            assertEquals("a slow one was connected anew by itself", ChatLink.State.On, state("Railway"))
+            assertEquals(ChatLink.State.Failed, state("MacroDroid"))
+            assertEquals("and one that had said nothing of itself", 3, links.all.first { it.title == "Google Calendar" }.does.size)
+            assertFalse("keys aren't kept", context.getSharedPreferences("chat", Context.MODE_PRIVATE).all.values.any { "secret-key" in it.toString() })
+            screen.pass()
+            screen.shows("Смотрит, меняет, отправляет")
+            assertEquals("what isn't known isn't harmless", setOf(Does.Look, Does.Edit), links.all.first { it.title == "Railway" }.does)
+            screen.picture("192-links")
+            assertEquals(emptyList<String>(), screen.nameless())
+            // Signing in, by way of the browser.
+            screen.press("Notion")
+            screen.picture("193-link-login")
+            screen.press("Войти")
+            var went: Intent? = null
+            until("the site is opened") { screen.pass(1); shadowOf(context.applicationContext as Application).nextStartedActivity?.let { went = it }; went != null }
+            assertEquals("https://claude.ai/start-auth?claude.ai+Notion", went!!.dataString)
+            File(claude, "signed").writeText("")
+            links.back()
+            until("signed in") { state("Notion") == ChatLink.State.On }
+            screen.back()
+            // Off for all chats.
+            screen.press("Gmail")
+            screen.shows("Создаёт, меняет, отправляет, удаляет")
+            screen.picture("194-link")
+            screen.press("Использовать")
+            until("turned off") { screen.pass(1); store.claudeHas.refused() == setOf("claude.ai Gmail") }
+            assertEquals(ChatLink.State.Off, state("Gmail"))
+            assertEquals("what's there stays", "dark", JSONObject(settings.readText()).getString("theme"))
+            assertEquals("https://*.bad.example/*", JSONObject(settings.readText()).getJSONArray("deniedMcpServers").getJSONObject(0).getString("serverUrl"))
+            screen.picture("195-link-off")
+            // More than the screen holds.
+            File(claude, "links.json").let { file -> file.writeText(JSONObject(file.readText()).apply { for (name in listOf("Docs", "Drive", "Sheets", "Slides")) put("claude.ai Google $name", server("connected", "https://$name.example.com/mcp", "read_file", "update_file")) }.put("claude.ai Obsidian", server("connected", "https://notes.example.com/mcp", "search_notes")).toString()) }
+            links.lookAgain()
+            screen.pass()
+            screen.shows("Проверяю…")
+            screen.picture("195-links-looking")
+            val seen = HashSet<ChatLink.State?>()
+            until("looked again") { seen += state("Railway"); !links.looking && links.ready }
+            assertEquals("what works isn't in motion each time", setOf<ChatLink.State?>(ChatLink.State.On), seen)
+            assertEquals("still there to be turned on", ChatLink.State.Off, state("Gmail"))
+            screen.pass()
+            screen.press("Использовать")
+            until("turned on") { screen.pass(1); state("Gmail") == ChatLink.State.On && !links.looking }
+            assertEquals(emptySet<String>(), store.claudeHas.refused())
+            screen.back()
+            screen.press("MacroDroid")
+            screen.picture("196-link-failed")
+            screen.back()
+            // By address.
+            assertEquals(listOf("https://mcp.linear.app/mcp", "http://192.168.1.5:3000/mcp", null, null, null), listOf(" mcp.linear.app/mcp", "http://192.168.1.5:3000/mcp", "http://mcp.linear.app/mcp", "linear", "").map(ChatLink.Companion::addressOf))
+            assertEquals(listOf("linear", "linear-2", "notes"), listOf(ChatLink.nameFor("https://mcp.linear.app/mcp", emptyList()), ChatLink.nameFor("https://mcp.linear.app/mcp", listOf("linear")), ChatLink.nameFor("https://api.notes.example.com/sse", emptyList())))
+            screen.press("Добавить подключение")
+            screen.picture("197-link-add")
+            screen.back()
+            screen.drag(0.5f, 0.8f, byY = -0.5f)
+            screen.pass()
+            screen.picture("197-links-scrolled")
+            screen.press("Добавить подключение")
+            screen.press("По адресу")
+            screen.picture("198-link-address")
+            screen.back()
+            var wrong: String? = "not yet"
+            links.add("mcp.linear.app/mcp", "a'key") { wrong = it }
+            until("added") { wrong == null && state("Linear") == ChatLink.State.Login && !links.looking }
+            assertEquals("""add linear {"type":"http","url":"https://mcp.linear.app/mcp","headers":{"Authorization":"Bearer a'key"}}""", log.readLines().last { it.startsWith("add") }.replace("\\/", "/"))
+            screen.pass()
+            Palette.apply(LIGHT)
+            screen.pass()
+            screen.picture("199-links-light")
+            Palette.apply(DARK)
+            screen.pass()
+            screen.press("Linear")
+            screen.press("Удалить")
+            screen.picture("200-link-remove")
+            screen.press("Удалить")
+            until("removed") { screen.pass(1); state("Linear") == null && !links.looking }
+            screen.back()
+            screen.pass()
+            settle { !links.ready }
+        }
+        // A chat that has been begun ends, and its next message finds another Claude, which knows of it.
+        store.openSaved(store.saved.first { it.id == WORK })
+        val s = store.current!!
+        settle { !s.loading }
+
+        fun say(words: String) {
+            s.draft.edit { replace(0, length, words) }
+            s.send()
+            until("$words: ${s.items.lastOrNull()}") { !s.busy && (s.items.lastOrNull() as? ChatItem.Reply)?.text?.endsWith("Done") == true && s.items.filterIsInstance<ChatItem.User>().last().text == words }
+        }
+        say("one")
+        say("two")
+        assertEquals("one Claude for both", 1, times("chat"))
+        var done = false
+        links.turn(links.all.first { it.title == "Telegram" }, false) { done = it }
+        settle { done }
+        say("three")
+        assertEquals("another Claude", 2, times("chat"))
+        // Begun by a program: what's written in a new one stays.
+        val begun = store.openNew().also { it.draft.edit { append("Начатое") } }
+        File(context.filesDir, "arch/root/shop").mkdirs()
+        store.beginWith("Разбери задачу", "/root/shop")
+        val told = store.current!!
+        assertEquals(listOf("/root/shop", "Разбери задачу"), listOf(told.cwd, (told.items.first() as ChatItem.User).text))
+        until("it's answered") { !told.busy && (told.items.lastOrNull() as? ChatItem.Reply)?.text?.endsWith("Done") == true }
+        assertTrue(begun in store.open && begun.draft.text.toString() == "Начатое")
+        store.beginWith("И ещё", "/root/gone")
+        assertEquals(store.home(), store.current!!.cwd)
+        store.open.toList().forEach { it.end() }
+    }
+
+    /** With the bridge as it is (assets/codex-chat.py) and a made-up Codex under it. */
+    private fun codex() {
+        val root = File(context.filesDir, "arch/root")
+        val log = File(context.filesDir, "codex.log").apply { delete() }
+        val proot = File(context.filesDir, "native/libproot.so")
+        proot.parentFile!!.mkdirs()
+        proot.writeText(PROOT_OF_CODEX.replace("@ROOT", root.path).replace("@LOG", log.path).replace("@BRIDGE", File("src/main/assets").absolutePath + "/").replace("@FAKE", File("src/shots/python/codex-fake.py").absolutePath))
+        assertTrue(proot.setExecutable(true))
+        assertTrue(File("src/shots/python/codex-fake.py").setExecutable(true))
+
+        fun sent(method: String) = if (log.isFile) log.readLines().map(::JSONObject).filter { it.optString("method") == method }.map { it.getJSONObject("params") } else emptyList()
+
+        fun until(
+            what: String,
+            done: () -> Boolean,
+        ) = runCatching { settle(done) }.getOrElse { throw AssertionError("$what: ${store.current?.items?.lastOrNull()} ${log.takeIf { it.isFile }?.readText()?.takeLast(1500)}") }
+
+        fun say(
+            s: ChatSession,
+            words: String,
+        ) {
+            s.draft.edit { replace(0, length, words) }
+            s.send()
+        }
+
+        fun last(s: ChatSession) = (s.items.lastOrNull() as? ChatItem.Reply)?.text
+        // Without Codex there's nothing of it to see.
+        assertFalse(ChatWho.Codex in store.there)
+        File(root, ".codex").mkdirs()
+        File(root, ".codex/auth.json").writeText("{}")
+        File(root.parentFile, "usr/bin").mkdirs()
+        File(root.parentFile, "usr/bin/python3").writeText("")
+        store.refresh()
+        until("there") { ChatWho.Codex in store.there }
+        try {
+            store.show(null)
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                screen.hold("Новый чат")
+                screen.shows("Codex")
+                screen.picture("184-who-new")
+                screen.press("Codex")
+                screen.shows("Кто отвечает")
+                assertEquals(ChatWho.Codex, store.current!!.who)
+                screen.press("Claude")
+                assertEquals(ChatWho.Claude, store.current!!.who)
+                screen.press("Codex")
+                until("models") { store.modelsOf(ChatWho.Codex).isNotEmpty() && store.limitsOf(ChatWho.Codex).isNotEmpty() }
+                screen.pass()
+                screen.picture("185-who-welcome")
+                screen.press("GPT-X")
+                screen.shows("По умолчанию")
+                screen.picture("186-codex-models")
+                screen.back()
+            }
+            val s = store.current!!
+            assertEquals(listOf(ChatMode.Ask, ChatMode.Edits, ChatMode.Plan), s.who.modes)
+            s.chooseMode(ChatMode.Ask)
+            say(s, "hello")
+            until("answered") { !s.busy && last(s) == "Answer to hello" }
+            assertEquals(ChatWho.Codex, store.whoOf(s.id))
+            say(s, "touch")
+            until("asks") { s.asks.size == 1 }
+            shot("187-codex-asks") { App() }
+            s.allow(s.asks.single(), always = false)
+            until("touched") { !s.busy && last(s) == "touched accept" }
+            say(s, "edit")
+            until("asks of a file") { s.asks.size == 1 }
+            assertEquals("Edit", s.asks.single().tool)
+            s.deny(s.asks.single(), "call it y")
+            until("not edited") { !s.busy && last(s)?.endsWith("Answer to The user said no to this, and: call it y") == true }
+            s.measure()
+            until("measured") { s.context100 == 50 }
+            store.goesOnByNet = false
+            say(s, "no net")
+            until("no net") { !s.busy && (s.items.lastOrNull() as? ChatItem.Note)?.text?.startsWith("Нет связи с Codex") == true }
+            say(s, "limit")
+            until("out of it") { !s.busy && (s.items.lastOrNull() as? ChatItem.Note)?.let { it.until > 0 } == true }
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                screen.picture("188-codex-limit")
+                screen.press("Продолжить в Claude")
+                screen.shows("Anthropic")
+                screen.back()
+                assertFalse(screen.sees("Anthropic"))
+            }
+            // What's chosen for a chat with Codex isn't for the next with Claude.
+            assertEquals(ChatWho.Claude, store.openNew().who)
+            store.refresh()
+            until("listed") { store.saved.any { it.id == s.id } }
+            store.show(null)
+            shot("189-codex-list") { App() }
+
+            // A chat with Claude goes on with Codex, which is told all of it, and stays as it was.
+            val old = opened()
+            val before = store.transcript(WORK)!!.readText()
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                screen.press(store.modelName(null))
+                screen.press("Codex")
+                screen.shows("OpenAI")
+                screen.picture("190-go-on-with")
+                screen.press("Продолжить в Codex")
+                screen.shows("продолжает Codex")
+                screen.picture("191-went-on")
+            }
+            val on = store.current!!
+            assertTrue(on !== old && on.who == ChatWho.Codex && on.title == old.title)
+            say(on, "hello")
+            until("answered there") { !on.busy && last(on) == "Answer to hello" }
+            val told = sent("thread/inject_items").last().toString()
+            assertTrue(told, "текст прилипает к краю" in told && "Виджет уже обновился" in told && "owl-check weather.owl" in told)
+            assertEquals(before, store.transcript(WORK)!!.readText())
+            // Changed by the user, a message goes on from before it.
+            val first = on.items.last { it is ChatItem.User } as ChatItem.User
+            on.edit(first)
+            on.draft.edit { replace(0, length, "hello instead") }
+            on.send()
+            until("instead") { !on.busy && last(on) == "Answer to hello instead" }
+            assertEquals(1, on.items.count { it is ChatItem.User && it.text.startsWith("hello") })
+
+            // Opened again it's as it was, and with Codex.
+            val id = on.id!!
+            on.end()
+            store.show(null)
+            store.open.clear()
+            store.refresh()
+            until("there again") { store.saved.any { it.id == id } }
+            store.openSaved(store.saved.first { it.id == id })
+            val again = store.current!!
+            until("read") { !again.loading && last(again) == "Answer to hello instead" }
+            assertEquals(ChatWho.Codex, again.who)
+            assertEquals(1, again.items.count { it is ChatItem.User && it.text.startsWith("hello") })
+            val deleted = sent("thread/delete").size
+            store.delete(store.saved.first { it.id == id })
+            until("deleted") { sent("thread/delete").size > deleted }
+        } finally {
+            store.open.toList().forEach { it.end() }
+            proot.delete()
+        }
+    }
+
+    /** With the bridge as it is (assets/acp-chat.py) and a made-up OpenCode under it. */
+    private fun opencode() {
+        val root = File(context.filesDir, "arch/root")
+        val log = File(context.filesDir, "acp.log").apply { delete() }
+        val proot = File(context.filesDir, "native/libproot.so")
+        proot.parentFile!!.mkdirs()
+        val fake = File("src/shots/python/acp-fake.py")
+        proot.writeText(PROOT_OF_CODEX.replace("@ROOT", root.path).replace("@LOG", log.path).replace("@BRIDGE", File("src/main/assets").absolutePath + "/").replace("@FAKE", fake.absolutePath))
+        assertTrue(proot.setExecutable(true) && fake.setExecutable(true))
+
+        fun sent(method: String) = if (log.isFile) log.readLines().map(::JSONObject).filter { it.optString("method") == method }.map { it.getJSONObject("params") } else emptyList()
+
+        fun until(
+            what: String,
+            done: () -> Boolean,
+        ) = runCatching { settle(done) }.getOrElse { throw AssertionError("$what: ${store.current?.items?.lastOrNull()} ${log.takeIf { it.isFile }?.readText()?.takeLast(1500)}") }
+
+        fun say(
+            s: ChatSession,
+            words: String,
+        ) {
+            s.draft.edit { replace(0, length, words) }
+            s.send()
+        }
+
+        fun last(s: ChatSession) = (s.items.lastOrNull() as? ChatItem.Reply)?.text?.trim()
+
+        val signs = listOf("root/.local/share/mise/shims/opencode", "usr/bin/python3").map { File(root.parentFile, it) }
+        for (one in signs) {
+            one.parentFile!!.mkdirs()
+            one.writeText("")
+        }
+        store.refresh()
+        until("there") { ChatWho.OpenCode in store.there }
+        try {
+            store.show(null)
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                screen.hold("Новый чат")
+                screen.press("OpenCode")
+                assertEquals(ChatWho.OpenCode, store.current!!.who)
+                until("models") { store.modelsOf(ChatWho.OpenCode).isNotEmpty() }
+                screen.pass()
+                // Before anything is said, what becomes of it.
+                screen.shows("DeepSeek V4.1 Flash: бесплатная модель. Написанное не хранят")
+                screen.picture("219-opencode-welcome")
+                screen.press("DeepSeek V4.1 Flash")
+                screen.shows("но может учиться на написанном")
+                screen.picture("220-opencode-models")
+                screen.press("Big Pickle")
+                screen.back()
+                screen.shows("личного лучше не писать")
+                screen.picture("221-opencode-learns")
+            }
+            val s = store.current!!
+            assertEquals("opencode/big-pickle", s.model)
+            s.chooseModel(null)
+            say(s, "hello")
+            until("answered") { !s.busy && last(s) == "You said: hello" }
+            assertEquals("opencode/deepseek-v4.1-flash-free", sent("session/set_config_option").first().getString("value"))
+            assertEquals(ChatWho.OpenCode, store.whoOf(s.id))
+            say(s, "run touch b")
+            until("asks") { s.asks.size == 1 }
+            shot("222-opencode-asks") { App() }
+            s.allow(s.asks.single(), always = false)
+            until("ran") { !s.busy && last(s) == "Ran it." }
+            say(s, "out")
+            until("signed out") { !s.busy && (s.items.lastOrNull() as? ChatItem.Note)?.text?.startsWith("Вход в OpenCode") == true }
+            store.goesOnByNet = false
+            say(s, "no net")
+            until("no net") { !s.busy && (s.items.lastOrNull() as? ChatItem.Note)?.text?.startsWith("Нет связи с OpenCode") == true }
+            say(s, "spent")
+            until("spent") { !s.busy && (s.items.lastOrNull() as? ChatItem.Note)?.text?.startsWith("Бесплатный лимит OpenCode закончился, обновится") == true }
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                screen.shows("Продолжить в Claude")
+                screen.picture("270-free-limit")
+            }
+            store.refresh()
+            until("listed") { store.saved.any { it.id == s.id } }
+
+            // A chat with Claude goes on with it, and it's told all of it.
+            val old = opened()
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                screen.press(store.modelName(null))
+                screen.press("OpenCode")
+                screen.shows("Написанное не хранят")
+                screen.picture("223-go-on-with-opencode")
+                screen.press("Продолжить в OpenCode")
+                screen.shows("продолжает OpenCode")
+            }
+            val on = store.current!!
+            assertTrue(on !== old && on.who == ChatWho.OpenCode)
+            say(on, "hello")
+            until("answered there") { !on.busy && last(on) == "You said: hello" }
+            assertTrue("текст прилипает к краю" in sent("session/prompt").last().toString())
+            // Changed by the user, a message goes on from before it.
+            on.edit(on.items.last { it is ChatItem.User } as ChatItem.User)
+            on.draft.edit { replace(0, length, "hello instead") }
+            on.send()
+            until("instead") { !on.busy && last(on) == "You said: hello instead" }
+            assertEquals(1, on.items.count { it is ChatItem.User && it.text.startsWith("hello") })
+            val told = sent("session/prompt").last().toString()
+            assertTrue(told, "текст прилипает к краю" in told && "You said: hello" !in told)
+            on.end()
+            val deleted = sent("session/delete").size
+            store.refresh()
+            until("there again") { store.saved.any { it.id == on.id } }
+            store.delete(store.saved.first { it.id == on.id })
+            until("deleted") { sent("session/delete").size > deleted }
+
+            // Where it's the only one, a new chat is with it.
+            store.open.toList().forEach { it.end() }
+            store.open.clear()
+            shim.delete()
+            store.refresh()
+            until("alone") { store.there == listOf(ChatWho.OpenCode) }
+            assertEquals(ChatWho.OpenCode, store.openNew().who)
+            store.current!!.chooseWho(ChatWho.Claude)
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                screen.pass()
+                assertEquals("installed while it was open", ChatWho.OpenCode, store.current!!.who)
+            }
+            store.beginOn(ChatTopic(readOnly = true), ChatWho.Claude, null)
+            store.withWhoIsThere(store.current!!)
+            assertEquals(ChatWho.OpenCode to ChatMode.Plan, store.current!!.who to store.current!!.mode)
+        } finally {
+            store.open.toList().forEach { it.end() }
+            proot.delete()
+            signs.first().delete()
+            shim.writeText("")
         }
     }
 
@@ -3181,7 +5266,7 @@ open class ChatShots {
         val middling = "cp -r ~/claude/widgets/weather ~/claude/widgets/old && rm -r ~/claude/widgets/weather/cache ~/claude/widgets/weather/tmp"
         ask(s, "n2", middling)
         assertEquals(listOf("Отклонить", "Разрешить", "Иначе"), titles())
-        assertFalse(s.asks.last().fits("Просит разрешения\nУбрать старое", 2f))
+        assertFalse(s.asks.last().fits("Ждёт разрешения\nУбрать старое", 2f))
         // No longer asked, the other is told of, and then nothing is.
         cancel(s, "n2")
         assertTrue("Прочитать целиком" in titles())
@@ -3568,6 +5653,7 @@ open class ChatShots {
 
     private companion object {
         val MORE = Touch(879f, 220f)
+        val HEADER = Touch(300f, 220f)
         val MODEL = Touch(519f, 1982f)
         val PLUS = Touch(105f, 1982f)
         val LIMITS = Touch(759f, 220f)
@@ -3601,6 +5687,15 @@ open class ChatShots {
                 "> Виджет лежит в `~/.config/omalauncher/widgets/weather.owl`."
 
         /** Claude Code's part of the talk, as far as messages go: in what order it says that it has one, and what it does with those that wait. */
+        val PROOT_OF_CODEX =
+            """
+            #!/usr/bin/python3
+            import os, shlex, sys
+            bridge, said = next((b, a) for a in sys.argv for b in ("codex-chat.py ", "acp-chat.py ") if b in a)
+            os.environ.update(HOME="@ROOT", PATH="/usr/bin:/bin", FAKE_LOG="@LOG", CODEX_CHAT_PROGRAM="@FAKE", ACP_CHAT_PROGRAM="@FAKE", CODEX_CHAT_CWD="/root", PYTHONDONTWRITEBYTECODE="1")
+            os.execv("/usr/bin/python3", ["python3", "@BRIDGE" + bridge.strip()] + shlex.split(said.split(bridge, 1)[1]))
+            """.trimIndent()
+
         val CLAUDE =
             """
             #!/usr/bin/python3
@@ -3633,6 +5728,29 @@ open class ChatShots {
                 if "work on" in text:
                     at_work = True
                     return
+                def words(some):
+                    event(type="content_block_start", content_block=dict(type="text"))
+                    event(type="content_block_delta", delta=dict(type="text_delta", text=some))
+                def said(some): out(type="assistant", parent_tool_use_id=None, message=dict(content=[dict(type="text", text=some)]))
+                def again(): out(type="system", subtype="api_retry", attempt=1, max_retries=10, error_status=None, error="unknown")
+                if "break off" in text:
+                    whole = "All at once"
+                    if "whole" in text:
+                        words("All at")
+                        again()
+                    else:
+                        whole = "Half of the answer, and the rest"
+                        event(type="content_block_start", content_block=dict(type="thinking"))
+                        again()
+                        while not os.path.exists("LOG.go1"): time.sleep(0.02)
+                        event(type="message_start")
+                        words("Half of the")
+                        again()
+                        while not os.path.exists("LOG.go2"): time.sleep(0.02)
+                        event(type="message_start")
+                        words(whole)
+                    said(whole)
+                    return out(type="result", is_error=False, result=whole)
                 event(type="content_block_start", content_block=dict(type="text"))
                 event(type="content_block_delta", delta=dict(type="text_delta", text="Answer to " + text))
                 out(type="result", is_error=False, result="Answer to " + text)

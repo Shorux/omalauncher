@@ -1,5 +1,7 @@
 package dev.omalauncher.linux
 
+import dev.omalauncher.widgets.BuildLimits
+import dev.omalauncher.widgets.WidgetEngine
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -144,6 +146,19 @@ class OmalauncherScriptTest {
         assertEquals(listOf("ls", "Camera"), received)
     }
 
+    @Test fun aCopiedTextGoesWhole() {
+        assertEquals(0, run("copy", "line one\nline two").code)
+        assertEquals(listOf("copy", "line one\nline two"), received)
+        assertEquals(2, run("copy", "two", "words").code)
+        assertEquals(2, run("copy", "").code)
+    }
+
+    @Test fun takenNotificationsAreNamedByTheirIds() {
+        assertEquals(0, run("dismiss", "1764835327000-0a1b", "1764835339000-2c3d").code)
+        assertEquals(listOf("dismiss", "1764835327000-0a1b", "1764835339000-2c3d"), received)
+        assertEquals(2, run("dismiss").code)
+    }
+
     @Test fun aStampGoesBeforeThePaths() {
         File(dir, "a.txt").writeText("a")
         assertEquals(0, run("put", "--was=12:3", "a.txt", "Notes/a b.txt").code)
@@ -157,6 +172,17 @@ class OmalauncherScriptTest {
             assertEquals(args.joinToString(" "), 2, run(*args).code)
         }
         assertEquals("nothing went to the launcher", null, received)
+    }
+
+    @Test fun aScreenShotPathGoesAbsolute() {
+        assertEquals(0, run("screen", "shot", "s.png").code)
+        assertEquals(listOf("screen", "shot", File(dir, "s.png").path), received)
+        assertEquals(0, run("screen", "type", "--", "-5 degrees").code)
+        assertEquals(listOf("screen", "type", "-5 degrees"), received)
+        assertEquals(0, run("screen", "swipe", "500", "1800", "500", "600", "800").code)
+        assertEquals(listOf("screen", "swipe", "500", "1800", "500", "600", "800"), received)
+        assertEquals(0, run("screen").code)
+        assertEquals(listOf("screen"), received)
     }
 
     @Test fun folderCopiesCheckTheirArguments() {
@@ -217,7 +243,7 @@ class OmalauncherScriptTest {
     @Test fun guideNamesEveryCommand() {
         val bridge = File("src/main/kotlin/dev/omalauncher/linux/PhoneBridge.kt").readText()
         val listed = Regex("""val COMMANDS = listOf\((.*?)\)""").find(bridge)!!.groupValues[1].let { l -> Regex("\"(\\w+)\"").findAll(l).map { it.groupValues[1] }.toList() }
-        val guide = File("src/main/kotlin/dev/omalauncher/widgets/WidgetEngine.kt").readText().substringAfter("val AGENT_GUIDE =").substringBefore("\"\"\".trimIndent()")
+        val guide = WidgetEngine.agentGuide(BuildLimits(readsTexts = true, readsCallLog = true, usesScreen = true))
         val missing = listed.filter { cmd -> !Regex("""(omalauncher |`)$cmd\b""").containsMatchIn(guide) }
         assertTrue("not in the guide: $missing", missing.isEmpty())
     }

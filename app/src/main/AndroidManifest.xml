@@ -51,6 +51,8 @@
 
     <queries>
         <package android:name="dev.omalauncher.my.claude" />
+        <!-- Fork: the VPN a chat on another computer is reached through (ChatDevices). -->
+        <package android:name="com.tailscale.ipn" />
         <!-- Fork: players' media button receivers, so play can wake a chosen player (Spotify) directly. -->
         <intent>
             <action android:name="android.intent.action.MEDIA_BUTTON" />
@@ -191,7 +193,7 @@
         <activity
             android:name=".LinuxWindowActivity"
             android:label="@string/activity_linux"
-            android:theme="@style/Theme.Omalauncher.Window"
+            android:theme="@style/Theme.Omalauncher.LinuxWindow"
             android:autoRemoveFromRecents="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode"
             android:documentLaunchMode="always"
@@ -204,6 +206,13 @@
             android:name=".TerminalWindow"
             android:exported="false"
             android:label="@string/activity_terminal"
+            android:targetActivity=".LinuxWindowActivity" />
+
+        <activity-alias
+            android:name=".OmaterminalWindow"
+            android:exported="false"
+            android:icon="@drawable/omaterminal"
+            android:label="omaterminal"
             android:targetActivity=".LinuxWindowActivity" />
 
         <activity-alias
@@ -399,6 +408,29 @@
             android:exported="true"
             android:permission="${applicationId}.permission.CHAT"
             android:targetActivity=".ChatActivity" />
+        <!-- Words chosen in another app. -->
+        <activity-alias
+            android:name=".AskChat"
+            android:exported="true"
+            android:label="@string/chat_name"
+            android:targetActivity=".ChatActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+        <!-- With it the launcher can be chosen as the phone's assistant: a new chat by the assistant's gesture or button. -->
+        <activity-alias
+            android:name=".AssistChat"
+            android:exported="true"
+            android:label="@string/chat_name"
+            android:targetActivity=".ChatActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
         <activity-alias
             android:name=".ShareToChat"
             android:exported="true"

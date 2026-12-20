@@ -30,7 +30,7 @@ import java.util.concurrent.Executors
 private const val TAG = "chat-name"
 
 /**
- * Fork: the little app «Чат Claude» (the module claude/), which shows the chats' notifications: Android puts the name and
+ * Fork: the little app Omarchat (the module claude/), which shows the chats' notifications: Android puts the name and
  * icon of the app that shows one on it. Its APK comes inside this one. Without it they're the launcher's, as before.
  */
 @MainThread
@@ -118,7 +118,7 @@ internal class ChatName(
                     putBoolean("again", again)
                     putString("chat", chat)
                     putString("title", title)
-                    putParcelable("person", face.claude(avatar))
+                    putParcelable("person", face.claude(avatar, chat))
                     putParcelable("icon", Icon.createWithAdaptiveBitmap(avatar))
                     putParcelable("summary", ChatNotice.summary(context, face))
                 }
@@ -141,7 +141,7 @@ internal class ChatName(
                     id,
                     Bundle().apply {
                         putString("title", title)
-                        putParcelable("person", face.claude(avatar))
+                        putParcelable("person", face.claude(avatar, id))
                         putParcelable("icon", Icon.createWithAdaptiveBitmap(avatar))
                     },
                 )

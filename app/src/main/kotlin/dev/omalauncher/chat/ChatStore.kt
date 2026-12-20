@@ -27,6 +27,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
@@ -40,6 +41,7 @@ import dev.omalauncher.voice.json
 import dev.omalauncher.voice.objects
 import java.lang.ref.Reference
 import kotlin.concurrent.thread
+import kotlin.reflect.KProperty
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -49,6 +51,7 @@ import java.time.OffsetDateTime
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 @Immutable
 data class SavedChat(
@@ -67,7 +70,10 @@ data class ChatModel(
     val name: String,
     val about: String,
     val efforts: List<String>,
-)
+) {
+    /** Free: whether those it belongs to may keep what's said and teach it with that; null for what's paid, or not known. */
+    val learns get() = if (about.endsWith("free, learns")) true else if (about.endsWith("free, keeps nothing")) false else null
+}
 
 /** [send]: goes at once, rather than into the field. */
 @Immutable
@@ -121,6 +127,9 @@ class ChatStore(
     var pins by mutableStateOf(prefs.getStringSet(PINS, null)?.toSet().orEmpty())
         private set
 
+    /** Fork: how the list is laid out (ChatListView). */
+    val view = ChatListView(prefs)
+
     private val pinsFile get() = File(proot.rootfs, "root/.local/state/claude-chats/pins")
 
     /** Pins chosen here and not in the file yet. */
@@ -130,11 +139,146 @@ class ChatStore(
         val mode: ChatMode,
         val model: String?,
         val effort: String?,
+        val who: ChatWho = ChatWho.Claude,
     )
 
-    internal fun optionsOf(id: String?): Options {
-        val (mode, model, effort) = (id?.let { prefs.getString(OPTIONS + it, null) } ?: prefs.getString(OPTIONS, null) ?: listOf("mode", "model", "effort").joinToString("|") { prefs.getString(it, null).orEmpty() }).split('|') + listOf("", "")
-        return Options(ChatMode.entries.firstOrNull { it.flag == mode } ?: ChatMode.Ask, model.ifEmpty { null }, effort.ifEmpty { null })
+    /** A choice of the user's for all chats. */
+    private inner class Kept<T>(
+        first: T,
+        private val changed: () -> Unit = {},
+        private val save: SharedPreferences.Editor.(T) -> Unit,
+    ) {
+        private var now by mutableStateOf(first)
+
+        operator fun getValue(
+            store: ChatStore,
+            property: KProperty<*>,
+        ) = now
+
+        operator fun setValue(
+            store: ChatStore,
+            property: KProperty<*>,
+            value: T,
+        ) {
+            now = value
+            prefs.edit { save(value) }
+            changed()
+        }
+    }
+
+    /** A command's long lines go on in the next one, rather than sideways. */
+    var wraps by Kept(prefs.getBoolean(WRAPS, false)) { putBoolean(WRAPS, it) }
+
+    /** Seconds of silence that end what's dictated. */
+    var pause by Kept(prefs.getInt(PAUSE, 5)) { putInt(PAUSE, it) }
+
+    /** A chat that broke off for want of a connection goes on once there is one. */
+    var goesOnByNet by Kept(prefs.getBoolean(BY_NET, true)) { putBoolean(BY_NET, it) }
+
+    /** Otherwise a notification comes only when Claude waits for the user, or broke off. */
+    var tellsAnswers by Kept(prefs.getBoolean(ANSWERS, true)) { putBoolean(ANSWERS, it) }
+
+    /** What a new chat begins with; null is what was chosen last, and an empty model Claude Code's own choice. */
+    var newMode by Kept<ChatMode?>(ChatMode.entries.firstOrNull { it.flag == prefs.getString(NEW_MODE, null) }, ::renew) { putString(NEW_MODE, it?.flag) }
+    var newModel by Kept<String?>(prefs.getString(NEW_MODEL, null), ::renew) { putString(NEW_MODEL, it) }
+    var newEffort by Kept<String?>(prefs.getString(NEW_EFFORT, null), ::renew) { putString(NEW_EFFORT, it) }
+    var newFolder by Kept<String?>(prefs.getString(NEW_FOLDER, null), ::renew) { putString(NEW_FOLDER, it) }
+
+    /** One that's opened and not begun is still new. */
+    private fun renew() = open.filter { it.unused && it.topic == null }.forEach { it.beginAs(optionsOf(null, it.who), home()) }
+
+    internal val claudeHas = ChatHeld(proot, File(context.noBackupFilesDir, "chat-undo"))
+
+    /** [who] begins a new one. */
+    internal fun optionsOf(
+        id: String?,
+        who: ChatWho = ChatWho.Claude,
+    ): Options {
+        if (id == null && who != ChatWho.Claude) return options(prefs.getString(OPTIONS_WITH + who.name, null).orEmpty(), who).let { Options(newMode?.takeIf { mode -> mode in who.modes } ?: it.mode, it.model, it.effort, who) }
+        val last = lastOptions(id)
+        if (id != null) return last
+        val model = newModel
+        return Options(newMode ?: last.mode, if (model == null) last.model else model.ifEmpty { null }, if (model == null) last.effort else newEffort)
+    }
+
+    private fun lastOptions(id: String?): Options {
+        val kept = (id?.let { prefs.getString(OPTIONS + it, null) } ?: prefs.getString(OPTIONS, null) ?: listOf("mode", "model", "effort").joinToString("|") { prefs.getString(it, null).orEmpty() })
+        return options(kept, whoIn(kept))
+    }
+
+    private fun whoIn(kept: String?) = ChatWho.named(kept?.split('|')?.getOrNull(3))
+
+    private fun options(
+        kept: String,
+        who: ChatWho,
+    ): Options {
+        val (mode, model, effort) = kept.split('|') + listOf("", "", "")
+        return Options(ChatMode.entries.firstOrNull { it.flag == mode && it in who.modes } ?: ChatMode.Ask, model.ifEmpty { null }, effort.ifEmpty { null }, who)
+    }
+
+    /** Who answers in the chat [id]. */
+    fun whoOf(id: String?): ChatWho = if (id == null) ChatWho.Claude else open.firstOrNull { it.id == id }?.who ?: whoIn(prefs.getString(OPTIONS + id, null))
+
+    /** Those that can answer, as far as it's known. */
+    var there by mutableStateOf(listOf(ChatWho.Claude))
+        private set
+
+    val hasClaude get() = ChatWho.Claude in there
+
+    /** Whether Claude Code has an account or a key: without one it's there and can't answer. */
+    var signed by mutableStateOf(true)
+        private set
+
+    private fun isSigned(): Boolean {
+        fun says(
+            file: String,
+            vararg words: String,
+        ) = runCatching { File(proot.home, file).readText().let { text -> words.any { it in text } } }.getOrDefault(false)
+        return File(proot.home, ".claude/.credentials.json").exists() || says(".claude.json", "\"oauthAccount\"", "\"primaryApiKey\"") || says(".claude/settings.json", "ANTHROPIC_", "apiKeyHelper", "CLAUDE_CODE_USE_")
+    }
+
+    /** Who can go on with what [who] was at. */
+    fun othersThan(who: ChatWho) = there - who
+
+    internal fun isThere(who: ChatWho) = who.isThere(proot)
+
+    @WorkerThread
+    private fun lookForAgents() {
+        val now = ChatWho.entries.filter(::isThere)
+        val has = ChatWho.Claude !in now || isSigned()
+        if (now != there || has != signed) {
+            main.post {
+                there = now
+                signed = has
+            }
+        }
+    }
+
+    /** A chat that hasn't begun waits for nobody who isn't there. */
+    fun withWhoIsThere(session: ChatSession) {
+        if (session.who !in there) there.firstOrNull()?.let(session::chooseWho)
+    }
+
+    private val askedAt = HashMap<ChatWho, Long>()
+
+    /** Its models and limits, for a chat that hasn't begun: a running one says them itself, and Claude's are known from the last. */
+    fun ask(who: ChatWho) {
+        val command = who.about ?: return
+        if (who !in there || System.currentTimeMillis() - (askedAt[who] ?: 0) < ASK_MS) return
+        askedAt[who] = System.currentTimeMillis()
+        thread(name = "chat-about", isDaemon = true) {
+            runCatching {
+                val p = proot.process(command).redirectErrorStream(false).start()
+                val said = p.inputStream.bufferedReader().readText()
+                p.waitFor()
+                JSONObject(said)
+            }.onSuccess {
+                main.post {
+                    learned(it, who)
+                    it.optJSONObject("rate_limits")?.let { limits -> limited(limits, who) }
+                }
+            }.onFailure { Log.w(TAG, "can't ask ${who.title}", it) }
+        }
     }
 
     /** Fork: the files as they were before each message. */
@@ -146,6 +290,12 @@ class ChatStore(
             },
             File(context.noBackupFilesDir, "chat-undo"),
         )
+
+    /** Fork: the services Claude can reach. */
+    val links by lazy { ChatLinks(proot, prefs, claudeHas, { net.absent }) { open.toList().forEach { it.beginAnew() } } }
+
+    /** Fork: the user's other computers, where a chat may run (chat-devices.toml). */
+    val devices by lazy { ChatDevices(context, proot) { refresh() } }
 
     /** Fork: chats that go on with the connection. */
     internal val net by lazy { ChatNet(context, this) }
@@ -201,6 +351,33 @@ class ChatStore(
         }
     }
 
+    /** A new chat that begins with [text]; what's written in another new one stays there. */
+    fun beginWith(
+        text: String,
+        folder: String?,
+        who: ChatWho = ChatWho.Claude,
+    ) = beginOn(ChatTopic(folder = folder), who, text)
+
+    /** A new chat for [topic]: with [text] or its own words it begins at once, without any the user is to write them. */
+    fun beginOn(
+        topic: ChatTopic,
+        who: ChatWho = ChatWho.Claude,
+        text: String? = topic.words?.let { context.getString(it, topic.name) },
+    ) {
+        val at = topic.folder?.takeIf { proot.guestFile(it)?.isDirectory == true } ?: home()
+        val session = ChatSession(context, proot, null, "", at, this, topic = topic)
+        val usual = optionsOf(null, who)
+        session.beginAs(if (topic.readOnly) Options(ChatMode.Plan, usual.model, usual.effort, who) else usual, at)
+        open += session
+        show(session)
+        if (text != null) {
+            session.sendWords(withFiles(text, topic.files))
+        } else {
+            session.files += topic.files
+            session.toWrite = true
+        }
+    }
+
     /** Says [text] in the chat [id] without showing it. [hush]: its answer is read elsewhere and needs no notification. */
     fun sayIn(
         id: String,
@@ -231,22 +408,31 @@ class ChatStore(
     }
 
     internal fun keepOptions(session: ChatSession) {
-        val options = listOf(session.mode.flag, session.model.orEmpty(), session.effort.orEmpty()).joinToString("|")
+        val options = listOf(session.mode.flag, session.model.orEmpty(), session.effort.orEmpty(), session.who.name).joinToString("|")
         prefs.edit {
             // A task's own aren't what the user chose last.
-            if (session.plan == null) putString(OPTIONS, options)
+            if (session.plan == null && session.topic?.readOnly != true) putString(if (session.who == ChatWho.Claude) OPTIONS else OPTIONS_WITH + session.who.name, options)
             session.id?.let { putString(OPTIONS + it, options) }
+            session.about?.let { about -> session.id?.let { putString(ABOUT + it, about) } }
         }
     }
 
-    fun modelName(model: String?) = models.firstOrNull { it.id == (model ?: "default") }?.let { if (model == null) it.about.substringBefore(" · ") else it.name } ?: model ?: "Claude"
+    internal fun aboutOf(id: String) = prefs.getString(ABOUT + id, null)
+
+    fun modelName(
+        model: String?,
+        who: ChatWho = ChatWho.Claude,
+    ) = modelOf(model, who)?.let { if (model == null) it.about.substringBefore(" · ") else it.name } ?: model ?: who.title
 
     /** A folder, too. */
     @WorkerThread
     fun place(guestPath: String): File? = proot.guestFile(guestPath)
 
+    /** Fork: beside what's shared, so that these can be, too. */
+    internal val seen = ChatSeen(File(context.cacheDir, "share/seen"))
+
     @WorkerThread
-    fun file(guestPath: String): File? = proot.guestFile(guestPath)?.takeIf { it.isFile }
+    fun file(guestPath: String): File? = (if (guestPath.startsWith(ChatSeen.SEEN)) seen.file(guestPath) else proot.guestFile(guestPath))?.takeIf { it.isFile } ?: devices.fetch(guestPath)
 
     private var savedThoughts by mutableStateOf(
         prefs.getString(SHOW_THOUGHTS, null)?.let { kept -> ChatThoughts.entries.firstOrNull { it.name == kept } } ?: if (prefs.getBoolean(THOUGHTS, false)) ChatThoughts.Always else ChatThoughts.Live,
@@ -266,9 +452,28 @@ class ChatStore(
     var commands by mutableStateOf(prefs.getString(COMMANDS, null)?.let(::parseCommands).orEmpty())
         private set
 
+    private val modelsOfOthers = mutableStateMapOf<ChatWho, List<ChatModel>>().apply { for (who in OTHERS_THAN_CLAUDE) put(who, prefs.getString(of(who) + MODELS, null)?.let(::parseModels).orEmpty()) }
+
+    fun modelsOf(who: ChatWho) = if (who == ChatWho.Claude) models else modelsOfOthers[who].orEmpty()
+
+    /** Null is its own choice. */
+    fun modelOf(
+        model: String?,
+        who: ChatWho,
+    ) = modelsOf(who).firstOrNull { it.id == (model ?: "default") }
+
+    private fun of(who: ChatWho) = if (who == ChatWho.Claude) "" else who.name.lowercase() + ":"
+
     /** As last said; one that has begun anew since says nothing. */
-    var limits by mutableStateOf(prefs.getString(LIMITS, null)?.let(::parseLimits).orEmpty().filter { it.resetsAt > System.currentTimeMillis() })
+    var limits by mutableStateOf(keptLimits(LIMITS))
         private set
+
+    private val limitsOfOthers = mutableStateMapOf<ChatWho, List<ChatLimit>>().apply { for (who in OTHERS_THAN_CLAUDE) put(who, keptLimits(of(who) + LIMITS)) }
+
+    private fun keptLimits(key: String) = prefs.getString(key, null)?.let(::parseLimits).orEmpty().filter { it.resetsAt > System.currentTimeMillis() }
+
+    /** Each has a plan of its own. */
+    fun limitsOf(who: ChatWho) = if (who == ChatWho.Claude) limits else limitsOfOthers[who].orEmpty()
 
     /** Chats with an answer the user hasn't seen. */
     var unread by mutableStateOf(prefs.getStringSet(UNREAD, null)?.toSet().orEmpty())
@@ -296,7 +501,16 @@ class ChatStore(
     var elsewhere by mutableStateOf<Set<String>>(emptySet())
         internal set
 
-    internal fun learned(init: JSONObject) {
+    internal fun learned(
+        init: JSONObject,
+        who: ChatWho,
+    ) {
+        if (who != ChatWho.Claude) {
+            // None are known to one that couldn't begin.
+            val said = init.optJSONArray("models")?.takeIf { it.length() > 0 }?.toString() ?: return
+            modelsOfOthers[who] = parseModels(said)
+            return prefs.edit { putString(of(who) + MODELS, said) }
+        }
         init.optJSONArray("models")?.toString()?.let {
             models = parseModels(it)
             prefs.edit { putString(MODELS, it) }
@@ -322,19 +536,85 @@ class ChatStore(
 
     val reader = ChatReader(context)
 
+    /** Claude Code compacts chats at another size from now on; how full each is comes out otherwise, and is known once it's asked. */
+    internal fun windowChanged() {
+        prefs.edit { for (key in prefs.all.keys) if (key.startsWith(ROOM)) remove(key) }
+        open.toList().forEach { it.beginAnew() }
+    }
+
+    private val spending by lazy { ChatSpent(projects, File(context.noBackupFilesDir, "chat-spent")) }
+
+    /** A chat's part of all, in a hundred; without one it's the rest of them. */
+    @Immutable
+    data class Spender(
+        val chat: SavedChat?,
+        val percent: Int,
+    )
+
+    /** What took most of the plan since each of [times]. */
+    @WorkerThread
+    internal fun spenders(vararg times: Long): List<List<Spender>> {
+        val files by lazy { transcripts().groupBy { it.name.removeSuffix(".jsonl") } }
+        return spending.since(*times).map { costs ->
+            val all = costs.sumOf { it.second }
+            if (all <= 0) return@map emptyList()
+            val top =
+                costs.take(SPENDERS).mapNotNull { (id, cost) ->
+                    val percent = (cost * 100 / all).roundToInt()
+                    if (percent < 1) null else files[id]?.maxByOrNull { it.lastModified() }?.let(::describe)?.let { Spender(it, percent) }
+                }
+            val rest = 100 - top.sumOf { it.percent }
+            if (rest > 0) top + Spender(null, rest) else top
+        }
+    }
+
+    /** Chats that aren't to be told any more that another thing is better begun in a new one. */
+    internal var stayed by mutableStateOf(prefs.getStringSet(STAYED, null)?.toSet().orEmpty())
+        private set
+
+    internal fun stay(session: ChatSession) {
+        stayed += session.id ?: return
+        prefs.edit { putStringSet(STAYED, stayed) }
+    }
+
+    /** What's written in [old] is another thing: it goes to a new chat, to be sent there. */
+    internal fun writeAnew(old: ChatSession) {
+        val words = old.draft.text.toString()
+        val files = old.files.toList()
+        old.rewrite("")
+        old.files.clear()
+        val new = openNew(old.who).also { it.cwd = old.cwd }
+        new.draft.edit {
+            // A new chat may have been begun and left.
+            append(if (length == 0) words else "\n\n" + words)
+            placeCursorAtEnd()
+        }
+        new.files += files.filter { it !in new.files }
+        keepDrafts()
+    }
+
     /** How many tokens a model has room for, as Claude Code last said; that of another is the best guess for one not asked yet. */
     fun roomOf(model: String?): Int = prefs.getInt(ROOM + model?.substringBefore('['), 0).takeIf { it > 0 } ?: prefs.getInt(ROOM, 0)
 
     internal fun learnRoom(
         model: String,
         room: Int,
+        who: ChatWho,
     ) {
-        if (room > 0) prefs.edit { putInt(ROOM + model.substringBefore('['), room).putInt(ROOM, room) }
+        if (room <= 0) return
+        prefs.edit {
+            putInt(ROOM + model.substringBefore('['), room)
+            // The best guess for another of Claude's.
+            if (who == ChatWho.Claude) putInt(ROOM, room)
+        }
     }
 
-    internal fun limited(o: JSONObject) {
-        limits = parseLimits(o.toString())
-        prefs.edit { putString(LIMITS, o.toString()) }
+    internal fun limited(
+        o: JSONObject,
+        who: ChatWho,
+    ) {
+        if (who == ChatWho.Claude) limits = parseLimits(o.toString()) else limitsOfOthers[who] = parseLimits(o.toString())
+        prefs.edit { putString(of(who) + LIMITS, o.toString()) }
     }
 
     private fun parseLimits(json: String): List<ChatLimit> =
@@ -347,7 +627,7 @@ class ChatStore(
         }.getOrElse { emptyList() }
 
     /** Where chats were held, the latest first, for a new one to begin in. */
-    val folders get() = (listOf(home()) + saved.map { it.cwd }).distinct()
+    val folders get() = (listOf(home(), usualHome(), Proot.GUEST_HOME) + saved.map { it.cwd }.filter { devices.of(it) == null }).distinct()
 
     fun rename(
         chat: SavedChat,
@@ -363,9 +643,33 @@ class ChatStore(
         }
     }
 
+    /**
+     * Fork: a chat goes on elsewhere, all of it: to the computer [to] or, when null, from the one it's on to here; in [cwd] of where it
+     * goes (chat-device.py move-to/move-from). Not while it works.
+     */
+    fun move(
+        chat: SavedChat,
+        to: ChatDevice?,
+        cwd: String,
+        done: (Boolean) -> Unit,
+    ) {
+        val device = to ?: devices.of(chat.cwd) ?: return done(false)
+        val session = open.firstOrNull { it.id == chat.id }
+        if (session != null && (session.busy || session.asks.isNotEmpty())) return done(false)
+        val what = if (to != null) proot.guestPath(chat.file) ?: return done(false) else chat.id
+        session?.end()
+        if (session != null) open -= session
+        if (current === session) current = null
+        devices.move(device, to != null, what, cwd) { ok ->
+            refresh()
+            done(ok)
+        }
+    }
+
     /** For good, as the user chose: with its agents' records, and all that was kept for it. */
     fun delete(chat: SavedChat) {
         val id = chat.id
+        val who = whoOf(id)
         val session = open.firstOrNull { it.id == id }
         session?.end()
         if (session != null) open -= session
@@ -381,9 +685,12 @@ class ChatStore(
         net.drop(id)
         face.forget(id)
         name.forget(id)
+        prefs.edit { remove(ABOUT + id) }
         files.execute {
             closeElsewhere(id)
             runCatching { erase(id) }.onFailure { Log.w(TAG, "can't delete the chat", it) }
+            // The others keep one of their own.
+            who.delete(id)?.let { command -> thread(name = "chat-delete", isDaemon = true) { runCatching { proot.process(command).start().also { it.inputStream.bufferedReader().readText() }.waitFor() } } }
             main.post { moving-- }
             refresh()
         }
@@ -427,6 +734,20 @@ class ChatStore(
         session.sendWords(message)
     }
 
+    /** All of [old] in a chat with the other, which [old] stays beside as it is. [on]: it was at work, and that goes on at once. */
+    fun goOnWith(
+        old: ChatSession,
+        who: ChatWho,
+        on: Boolean = false,
+    ) {
+        val session = ChatSession(context, proot, null, old.title, old.cwd, this)
+        session.goOnFrom(old, null, who)
+        open += session
+        show(session)
+        ask(who)
+        if (on) session.goOn()
+    }
+
     private fun branchOf(
         old: ChatSession,
         at: ChatItem,
@@ -446,23 +767,24 @@ class ChatStore(
     @WorkerThread
     internal fun copyUpTo(
         id: String,
-        last: String,
+        /** Null for all of it. */
+        last: String?,
         title: String,
     ): String {
         val from = transcript(id) ?: error("no transcript")
         val new = UUID.randomUUID().toString()
         val tmp = File(from.parentFile, "$new.tmp")
-        var whole = false
+        var whole = last == null
         try {
             tmp.bufferedWriter().use { to ->
                 from.bufferedReader().use { lines ->
-                    while (!whole) {
+                    while (last == null || !whole) {
                         val line = lines.readLine() ?: break
                         // What was said; the rest is Claude Code's notes of that session. Quotes within words are escaped, so these are names.
                         if ("\"parentUuid\":" !in line || "\"isSidechain\":true" in line) continue
                         to.write(line.replace("\"sessionId\":\"$id\"", "\"sessionId\":\"$new\""))
                         to.write("\n")
-                        whole = "\"uuid\":\"$last\"" in line
+                        if (last != null) whole = "\"uuid\":\"$last\"" in line
                     }
                 }
                 to.write(json("type" to "custom-title", "customTitle" to title, "sessionId" to new).toString() + "\n")
@@ -488,6 +810,7 @@ class ChatStore(
                 branchOf(old, at)
             }
         if (words == null) return
+        if (session.quote == null && session.draft.text.isEmpty()) session.quote = words.quote
         session.draft.edit {
             // A new chat may have been begun and left.
             replace(0, length, if (length == 0 || words.after != null) words.text else asCharSequence().toString() + "\n\n" + words.text)
@@ -737,7 +1060,7 @@ class ChatStore(
         keepDrafts()
         current = session
         // A new chat nothing was written in isn't kept.
-        open.removeAll { it !== session && (it.unused || it.unsent || it.atRest) && it.draft.text.isBlank() && it.files.isEmpty() }
+        open.removeAll { it !== session && (it.unused || it.unsent || it.atRest) && it.draft.text.isBlank() && (it.files.isEmpty() || it.untouched) }
         session?.let(::seen)
     }
 
@@ -751,9 +1074,9 @@ class ChatStore(
     private var tookNew = false
 
     /** The one begun and left without sending is still there. */
-    fun openNew(): ChatSession {
+    fun openNew(who: ChatWho? = null): ChatSession {
         val session =
-            open.firstOrNull { it.unused }
+            open.firstOrNull { it.unused && it.topic == null }
                 ?: ChatSession(context, proot, null, "", home(), this).also {
                     // Once the launcher has begun, those words are another new chat's, as long as that's here.
                     val free = !tookNew || open.none(::unwritten)
@@ -761,6 +1084,9 @@ class ChatStore(
                     if (free) restoreDraft(it)
                     tookNew = true
                 }
+        if (who != null) session.chooseWho(who) else withWhoIsThere(session)
+        // One who answers at once rather than one that asks to sign in first.
+        if (who == null && session.who == ChatWho.Claude && !signed) (there - ChatWho.Claude).firstOrNull()?.let(session::chooseWho)
         show(session)
         return session
     }
@@ -796,9 +1122,11 @@ class ChatStore(
     }
 
     /** Nothing of it is in a transcript: its words are in the new chat's field once the launcher begins anew. */
-    private fun unwritten(s: ChatSession) = s.beginning || s.id == null && !s.unsent && s.plan == null
+    private fun unwritten(s: ChatSession) = s.beginning || s.id == null && !s.unsent && s.plan == null && !s.untouched
 
-    private fun home() = if (proot.guestFile(WORK_DIR)?.isDirectory == true) WORK_DIR else Proot.GUEST_HOME
+    internal fun home() = newFolder?.takeIf { proot.guestFile(it)?.isDirectory == true } ?: usualHome()
+
+    private fun usualHome() = if (proot.guestFile(WORK_DIR)?.isDirectory == true) WORK_DIR else Proot.GUEST_HOME
 
     fun openSaved(
         chat: SavedChat,
@@ -807,20 +1135,22 @@ class ChatStore(
     ) {
         val there = open.firstOrNull { it.id == chat.id }
         if (there != null && there.stays) {
-            there.find = find
+            there.find = find?.let { ChatFind(it) }
             return show(there)
         }
         // It may have gone on in another window since.
         val session = ChatSession(context, proot, chat.id, chat.title, chat.cwd, this)
         if (there != null) {
             val (words, with) = there.unsaid
-            session.draft.edit { replace(0, length, words) }
+            session.rewrite(words)
             session.files += with
             open -= there
         }
         if (there == null) restoreDraft(session)
+        // Fork: opened after the launcher went away from it at work, Claude is told so with the next words.
+        if (chat.id in cut) session.cutOff = true
         cut -= chat.id
-        session.find = find
+        session.find = find?.let { ChatFind(it) }
         session.load(chat.file)
         open += session
         show(session)
@@ -839,7 +1169,7 @@ class ChatStore(
             text: String,
             files: List<String>,
         ) {
-            if (text.isBlank() && files.isEmpty()) now -= id else now[id] = withFiles(text, files)
+            if (ChatQuote.split(text).second.isBlank() && files.isEmpty()) now -= id else now[id] = withFiles(text, files)
         }
         prefs.edit {
             val new = open.filter(::unwritten)
@@ -918,7 +1248,7 @@ class ChatStore(
             val chats = update.mapNotNull(::describe)
             val told = other.mapNotNull(::describe)
             main.post {
-                for (chat in told) post(ChatNotice(chat.id, chat.title, ChatNotice.What.Cut, context.getString(R.string.chat_cut), cwd = chat.cwd))
+                for (chat in told) post(ChatNotice(chat.id, chat.title, ChatNotice.What.Cut, whoOf(chat.id).words(context, R.string.chat_cut), cwd = chat.cwd))
                 // The user's own doing, and nothing that would end it again.
                 chats.forEachIndexed { i, chat -> main.postDelayed({ goOnUpdated(chat) }, i * ONE_BY_ONE_MS) }
             }
@@ -934,9 +1264,11 @@ class ChatStore(
         restoreDraft(session, unread = false)
         session.load(chat.file)
         open += session
-        lost -= chat.id
+        val behind = lost.remove(chat.id).orEmpty()
+        // Fork: the words it hadn't heard go first, and say it was cut off.
+        if (first != null) session.cutOff = true
         // With nothing begun there's nothing to go on with.
-        session.sendWords(first ?: context.getString(R.string.chat_updated_message))
+        session.sendWords(first ?: goOnWords(context, R.string.chat_updated_message, behind))
         unread.forEach { session.sendWords(it) }
     }
 
@@ -979,7 +1311,10 @@ class ChatStore(
     }
 
     fun refresh(then: () -> Unit = {}) {
+        // Fork: the chats of the user's other computers come into the list now and then (ChatDevices).
+        devices.sync()
         files.execute {
+            lookForAgents()
             // A chat that moved to another folder has a transcript in each, the newest with all of it.
             val held = runCatching { pinsFile.readLines().filter { it.isNotBlank() }.toSet() }.getOrNull()
             val all = transcripts().sortedByDescending { it.lastModified() }.distinctBy { it.name }
@@ -1041,12 +1376,20 @@ class ChatStore(
     ): SavedChat? {
         var cwd = ""
         var first = ""
+        // Fork: a mirror of another computer's chat begins with where it was begun, what with and its name there (chat-device.py):
+        // what's brought of it may be only its end.
+        var titled = ""
         file.bufferedReader().useLines { lines ->
             for (line in lines.take(HEAD_LINES)) {
                 if (cwd.isNotEmpty() && first.isNotEmpty()) break
                 if ("\"cwd\"" !in line && "\"type\":\"user\"" !in line) continue
                 val o = runCatching { JSONObject(line) }.getOrNull() ?: continue
                 if (cwd.isEmpty()) cwd = o.optString("cwd")
+                if (o.optString("type") == ORIGIN) {
+                    first = o.optString("first")
+                    titled = o.optString("title")
+                    continue
+                }
                 if (first.isEmpty()) {
                     val one = ArrayList<ChatItem>()
                     ChatThread(one).saved(o, "")
@@ -1082,7 +1425,7 @@ class ChatStore(
                 if (named && last.isNotEmpty() && said > 0 && reply.isNotEmpty()) break
             }
         }
-        return SavedChat(file.name.removeSuffix(".jsonl"), title.ifEmpty { first.lineSequence().first().take(80) }, cwd.ifEmpty { Proot.GUEST_HOME }, if (said > 0) said else at, file, reply.ifEmpty { last }.ifEmpty { first }.replace('\n', ' ').take(200))
+        return SavedChat(file.name.removeSuffix(".jsonl"), title.ifEmpty { titled }.ifEmpty { first.lineSequence().first().take(80) }, cwd.ifEmpty { Proot.GUEST_HOME }, if (said > 0) said else at, file, reply.ifEmpty { last }.ifEmpty { first }.replace('\n', ' ').take(200))
     }
 
     /** Claude Code keeps ~/.claude/sessions/<pid>.json for each window; one that was killed leaves its file behind. */
@@ -1129,6 +1472,7 @@ class ChatStore(
         if (id != null) {
             // Looked at, it's no news.
             if (ask == null || !silent) read(id, false)
+            if (what == ChatNotice.What.Done && session.plan == null && !tellsAnswers) return
             told[id] = notice
             val wait = if (what != ChatNotice.What.Done) 0L else if (suggests && session.plan == null) patience else patience / 4
             if (wait > 0) return hold(id, wait)
@@ -1304,7 +1648,7 @@ class ChatStore(
 
     internal var wanted by mutableStateOf<Wanted?>(null)
 
-    internal val face = ChatFace(context)
+    internal val face = ChatFace(context, ::whoOf)
 
     /** The app they're from, when it's there. */
     internal val name = ChatName(context, face)
@@ -1401,7 +1745,7 @@ class ChatStore(
             val later = does == ChatNotice.Does.Later
             // Without a time it's for a connection that it waits.
             val what = if (until > 0) ChatNotice.What.Limit else ChatNotice.What.Cut
-            val notice = (told[id]?.takeIf { it.what == what } ?: ChatNotice(id, title, what, if (until > 0) null else context.getString(R.string.chat_trouble_net), until = until, cwd = cwd)).copy(planned = later)
+            val notice = (told[id]?.takeIf { it.what == what } ?: ChatNotice(id, title, what, if (until > 0) null else whoOf(id).words(context, R.string.chat_trouble_net), until = until, cwd = cwd)).copy(planned = later)
             told[id] = notice
             post(notice, again = true)
             when {
@@ -1457,18 +1801,36 @@ class ChatStore(
         const val ONE_BY_ONE_MS = 2_000L
         const val WORKING = "working"
         const val OPTIONS = "options:"
+        const val ABOUT = "about:"
         const val LIMITS = "limits"
+
+        /** Before a name of the same kept for Claude. */
+        val OTHERS_THAN_CLAUDE = ChatWho.entries - ChatWho.Claude
+        const val OPTIONS_WITH = "optionsWith:"
+        const val ASK_MS = 5 * 60_000L
         const val UNREAD = "unread"
         const val SCALE = "textScale"
+        const val WRAPS = "wraps"
+        const val PAUSE = "pause"
+        const val BY_NET = "goesOnByNet"
+        const val ANSWERS = "tellsAnswers"
+        const val NEW_MODE = "newMode"
+        const val NEW_MODEL = "newModel"
+        const val NEW_EFFORT = "newEffort"
+        const val NEW_FOLDER = "newFolder"
         val SKIPPED = setOf("node_modules", "build", "target", "dist", "__pycache__", "venv")
         const val THOUGHTS = "thoughts"
         const val SHOW_THOUGHTS = "showThoughts"
         const val MODELS = "models"
         const val COMMANDS = "commands"
         const val ROOM = "room"
+        const val STAYED = "stayed"
+
+        /** Of those that spent most, as many are named. */
+        const val SPENDERS = 6
 
         /** For the terminal, or with a place of their own here. */
-        val OTHERS = setOf("clear", "color", "config", "effort", "focus", "heapdump", "model", "output-style", "rename", "workflow-launch-exec", "design-consent", "design-revoke")
+        val OTHERS = setOf("autocompact", "clear", "color", "config", "effort", "focus", "heapdump", "model", "output-style", "rename", "workflow-launch-exec", "design-consent", "design-revoke")
         const val FILES_DIR = "${Proot.GUEST_DOWNLOADS}/chat"
 
         /** Chats Android's share sheet is told of. */
@@ -1479,6 +1841,9 @@ class ChatStore(
         /** Letters a search of the messages begins with. */
         const val FIND_FROM = 3
         const val HEAD_LINES = 60
+
+        /** Fork: the first line of a mirror of another computer's chat (chat-device.py). */
+        const val ORIGIN = "omarchat-origin"
         const val CLOSE_MS = 4_000L
         const val TITLE_BYTES = 128L * 1024
 

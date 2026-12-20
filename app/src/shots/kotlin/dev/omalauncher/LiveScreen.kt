@@ -6,9 +6,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import android.os.SystemClock
+import android.view.ActionMode
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
@@ -114,10 +116,79 @@ internal class LiveScreen(
         throw AssertionError("\"$words\" isn't in sight: " + find(words).map { "${it.positionInWindow} ${it.size} ${it.boundsInWindow}" })
     }
 
-    fun press(words: String) {
-        var node: SemanticsNode? = find(words).firstOrNull() ?: throw AssertionError("no \"$words\"")
-        while (node != null && node.config.getOrNull(SemanticsActions.OnClick) == null) node = node.parent
+    fun press(
+        words: String,
+        last: Boolean = false,
+        /** Few, to see what comes of it on its way. */
+        frames: Int = 25,
+    ) {
+        val named = find(words).let { if (last) it.reversed() else it }.ifEmpty { throw AssertionError("no \"$words\"") }
+        // A sheet's title may say the same as its button.
+        val node = named.firstNotNullOfOrNull { one -> generateSequence(one) { it.parent }.firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null } }
         assertTrue("\"$words\" isn't pressed", node?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
+        pass(frames)
+    }
+
+    /** The menu over chosen words. */
+    private var menu: ActionMode? = null
+
+    /** Keeps a finger on the first word there, as one does to choose it; what the menu then offers. */
+    fun choose(words: String): List<String> {
+        val text = find(words).first { it.boundsInWindow.height > 0 }.boundsInWindow
+        val window = screen.get().window
+        val usual = window.callback
+        window.callback =
+            object : Window.Callback by usual {
+                override fun onActionModeStarted(mode: ActionMode?) {
+                    menu = mode
+                    usual.onActionModeStarted(mode)
+                }
+            }
+        val density = context.resources.displayMetrics.density
+        val down = SystemClock.uptimeMillis()
+
+        fun send(action: Int) =
+            MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, text.left + 14 * density, text.top + 10 * density, 0).let {
+                view.dispatchTouchEvent(it)
+                it.recycle()
+            }
+        send(MotionEvent.ACTION_DOWN)
+        // Chosen, the word is on another color; how long that takes isn't the same each time.
+        val (atX, atY) = (text.left + 4 * density).toInt() to (text.top + 3 * density).toInt()
+        pass(1)
+        val before = frame().getPixel(atX, atY)
+        for (n in 1..200) if (frame().getPixel(atX, atY) == before) pass(1)
+        send(MotionEvent.ACTION_UP)
+        pass()
+        window.callback = usual
+        val shown = menu?.menu ?: return emptyList()
+        return (0 until shown.size()).map { shown.getItem(it).title.toString() }
+    }
+
+    fun pick(title: String) {
+        val shown = menu!!.menu
+        val one = (0 until shown.size()).map(shown::getItem).first { it.title.toString() == title }
+        assertTrue("\"$title\" does nothing", shown.performIdentifierAction(one.itemId, 0))
+        menu = null
+        pass()
+    }
+
+    /** Pulls what has these words to the left, by so much of the screen. */
+    fun pull(
+        words: String,
+        by: Float,
+        /** While the finger is still there. */
+        during: () -> Unit = {},
+    ) {
+        val place = find(words).first { it.boundsInWindow.height > 0 }.boundsInWindow
+        drag(place.center.x / view.width, (place.top + 12) / view.height, byX = -by, during = during)
+        pass()
+    }
+
+    /** Keeps a finger on it. */
+    fun hold(words: String) {
+        val one = find(words).flatMap { generateSequence(it) { n -> n.parent } }.firstOrNull { SemanticsActions.OnLongClick in it.config } ?: throw AssertionError("can't hold \"$words\"")
+        one.config[SemanticsActions.OnLongClick].action!!.invoke()
         pass()
     }
 
@@ -127,6 +198,7 @@ internal class LiveScreen(
         y: Float,
         byX: Float = 0f,
         byY: Float = 0f,
+        during: () -> Unit = {},
     ) {
         val down = SystemClock.uptimeMillis()
 
@@ -145,6 +217,7 @@ internal class LiveScreen(
             }
         }
         pass(1)
+        during()
         send(MotionEvent.ACTION_UP, 1f)
         pass(2)
     }
@@ -153,6 +226,13 @@ internal class LiveScreen(
     fun type(words: String) {
         val field = nodes().lastOrNull { it.config.getOrNull(SemanticsActions.InsertTextAtCursor) != null } ?: throw AssertionError("no field")
         assertTrue(field.config.getOrNull(SemanticsActions.InsertTextAtCursor)!!.action!!.invoke(AnnotatedString(words)))
+        pass()
+    }
+
+    /** The last field holds these words alone, as after selecting all and typing; "" empties it. */
+    fun replace(words: String) {
+        val field = nodes().lastOrNull { it.config.getOrNull(SemanticsActions.SetText) != null } ?: throw AssertionError("no field")
+        assertTrue(field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(words)))
         pass()
     }
 
@@ -171,6 +251,12 @@ internal class LiveScreen(
         val back = list.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)!!.reverseScrolling
         list.config.getOrNull(SemanticsActions.ScrollBy)!!.action!!.invoke(0f, if (back) by else -by)
         pass(40)
+    }
+
+    /** As by the phone's own gesture. */
+    fun back() {
+        screen.get().onBackPressedDispatcher.onBackPressed()
+        pass()
     }
 
     fun picture(name: String) {

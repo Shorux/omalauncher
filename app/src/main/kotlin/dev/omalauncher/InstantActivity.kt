@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -18,6 +17,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.view.doOnPreDraw
 import dev.omalauncher.ui.KeyIndicated
 import dev.omalauncher.ui.LauncherDirection
 import dev.omalauncher.ui.keyPressed
@@ -30,7 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.SystemBarsEffect
 import dev.omalauncher.ui.applySystemBars
 import java.util.Collections
@@ -79,6 +80,20 @@ abstract class InstantActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event) || escapeAsBack(event)
     }
 
+    /** Android shows no starting window, in a color fixed in the theme, for a translucent activity. */
+    protected fun openOverPrevious(onShown: () -> Unit) {
+        window.setBackgroundDrawable(Palette.background.toArgb().toDrawable())
+        val decor = window.decorView
+        decor.doOnPreDraw {
+            decor.viewTreeObserver.registerFrameCommitCallback {
+                decor.post {
+                    if (Build.VERSION.SDK_INT >= 30 && !leaving) setTranslucent(false)
+                    onShown()
+                }
+            }
+        }
+    }
+
     fun closeInstantly() = leave { finishAndRemoveTask() }
 
     fun backInstantly() = leave { moveTaskToBack(true) }
@@ -93,7 +108,7 @@ abstract class InstantActivity : ComponentActivity() {
         window.decorView.postDelayed({
             hidden = true
             background = window.decorView.background
-            window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            window.setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
             window.decorView.postOnAnimation(then)
         }, SEE_THROUGH_MS)
     }

@@ -337,7 +337,8 @@ class Media(
                 }.getOrDefault(false)
             if (sent) return
             // No receiver: open the app itself as the last resort, since playing something else is worse.
-            context.packageManager.getLaunchIntentForPackage(pkg)?.let { runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+            val app = context.packageManager.getLaunchIntentForPackage(pkg) ?: return dev.omalauncher.apps.StandIn.open(context, pkg)
+            runCatching { context.startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             return
         }
         val audio = context.getSystemService(android.media.AudioManager::class.java) ?: return

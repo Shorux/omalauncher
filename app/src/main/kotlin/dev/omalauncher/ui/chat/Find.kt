@@ -1,5 +1,8 @@
 package dev.omalauncher.ui.chat
 
+import android.widget.Toast
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -12,12 +15,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import dev.omalauncher.R
+import dev.omalauncher.chat.ChatFind
 import dev.omalauncher.chat.ChatItem
 import dev.omalauncher.chat.ChatPlan
+import dev.omalauncher.chat.ChatQuote
 import dev.omalauncher.chat.ChatSession
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -34,9 +41,14 @@ internal data class FoundAt(
 /** Fork: what a chat was found by in the list is come to and marked for a while, in folded work and long answers too. */
 @Stable
 internal class Finding(
-    val words: String,
+    val what: ChatFind,
 ) {
+    val words get() = what.words
+
     var at by mutableStateOf<FoundAt?>(null)
+
+    /** How much of its ground a quoted place has, see [glow]. */
+    val glow = Animatable(0f)
 
     /** Where the paragraph at [at] is, once it's drawn. */
     var place: Pair<FoundAt, LayoutCoordinates>? = null
@@ -66,7 +78,7 @@ internal const val FIND_FROM = 2
 /** A reply without what's for the launcher. */
 internal fun shownWords(item: ChatItem.Reply) = item.text.trim().removePrefix(ChatPlan.QUIET).trim()
 
-private fun plain(text: String) = styled(text, Color.Unspecified, Color.Unspecified) {}.text
+internal fun plain(text: String) = styled(text, Color.Unspecified, Color.Unspecified) {}.text
 
 /** What's seen of it, a text for each paragraph. */
 private fun texts(item: ChatItem): List<String> =
@@ -143,18 +155,51 @@ internal fun Find(
     session: ChatSession,
     finding: Finding,
 ) {
-    LaunchedEffect(finding) { session.loadAll() }
+    val context = LocalContext.current
     LaunchedEffect(finding, session.items.size, session.hasEarlier, session.loading) {
         if (finding.at != null) return@LaunchedEffect
-        val items = session.items.toList()
-        finding.at = withContext(Dispatchers.Default) { find(items, finding.words, finding.texts) }.firstOrNull()
-        if (finding.at == null && !session.hasEarlier && !session.loading) session.find = null
+        val what = finding.what
+        val quote = what.quote
+        val items = session.items.toList().let { all -> if (what.before == null) all else all.takeWhile { it.key != what.before } }.filter { quote == null || (it is ChatItem.User) == quote.own }
+        val places = withContext(Dispatchers.Default) { find(items, finding.words, finding.texts) }
+        // The same words elsewhere are only for when it isn't there.
+        finding.at = if (quote == null) places.firstOrNull() else placeOf(quote, items, places, finding.texts)
+        if (finding.at != null) return@LaunchedEffect
+        if (session.hasEarlier) return@LaunchedEffect session.loadAll()
+        if (session.loading) return@LaunchedEffect
+        finding.at = places.firstOrNull()
+        if (finding.at != null) return@LaunchedEffect
+        session.find = null
+        // Of a quote one knows that it was there.
+        if (quote != null) Toast.makeText(context, R.string.chat_quote_gone, Toast.LENGTH_SHORT).show()
     }
     LaunchedEffect(finding.at) {
         if (finding.at == null) return@LaunchedEffect
-        delay(MARKED_MS)
+        if (finding.what.quote == null) {
+            delay(MARKED_MS)
+        } else {
+            // Once it's come to.
+            delay(150)
+            finding.glow.animateTo(1f, tween(250))
+            delay(1400)
+            finding.glow.animateTo(0f, tween(900))
+        }
         session.find = null
     }
+}
+
+/** Of the [places] with its words, the one a quote is from: by what's around it there, or by its time. */
+internal fun placeOf(
+    quote: ChatQuote,
+    items: List<ChatItem>,
+    places: List<FoundAt>,
+    texts: Map<Long, Pair<ChatItem, List<String>>>,
+): FoundAt? {
+    val near = quote.near
+    if (near.isNotEmpty()) return places.firstOrNull { near in texts[it.key]?.second?.getOrNull(it.block).orEmpty() } ?: places.firstOrNull { at -> texts[at.key]?.second.orEmpty().any { near in it } }
+    if (quote.from.isEmpty()) return places.firstOrNull()
+    val then = items.filter { quote.from == ChatQuote.time((it as? ChatItem.User)?.at ?: (it as? ChatItem.Reply)?.at ?: 0) }.mapTo(HashSet()) { it.key }
+    return places.firstOrNull { it.key in then }
 }
 
 private const val MARKED_MS = 8_000L

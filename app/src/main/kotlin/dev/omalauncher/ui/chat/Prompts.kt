@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.Dp
 import dev.omalauncher.chat.ChatMode
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,9 +48,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
 import dev.omalauncher.chat.ChatAsk
+import dev.omalauncher.chat.RAW
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.telegramAct
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 
 /** Fork: for a moment it takes no touches: one meant for what was here before would agree to something unseen. */
 @Composable
@@ -58,9 +60,8 @@ internal fun Card(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(12.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(Container)
+            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = FOOT)
+            .raised(28.dp)
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     var early = false
@@ -85,7 +86,7 @@ private fun Head(
     session: ChatSession,
     title: @Composable () -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // TalkBack says that it has come: the field it took the place of may have been written in.
         Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             title()
@@ -131,14 +132,14 @@ internal fun Permission(
         Head(session) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!plan) Spot(Tone.waiting, 10)
-                BasicText(stringResource(if (plan) R.string.chat_ask_plan else R.string.chat_ask), style = if (plan) Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Tone.thought) else Sans.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold))
+                BasicText(wordsOf(session.who, if (plan) R.string.chat_ask_plan else R.string.chat_ask), style = if (plan) Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Tone.thought) else Sans.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold))
             }
         }
         val telegram = telegramAct(ask.tool) != null
         if (ask.agent != null) BasicText(stringResource(R.string.chat_agent_one, ask.agent), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
         val what = telegramTitle(ask) ?: stepLabel(ask.act)
         // A command Claude said nothing about is its own title: once is enough.
-        if (!plan && !ask.detail.startsWith(what.removeSuffix("…"), ignoreCase = true)) BasicText(what, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint))
+        if (!plan && !ask.act.what.startsWith(RAW) && !ask.detail.startsWith(what.removeSuffix("…"), ignoreCase = true)) BasicText(what, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint))
         if (ask.detail.isNotEmpty()) {
             when {
                 plan -> Whole(ask.detail, 380.dp) { Markdown(it, Sans) }
@@ -188,7 +189,7 @@ internal fun Questions(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Spot(Tone.waiting, 10)
                 BasicText(
-                    if (ask.questions.size > 1) stringResource(R.string.chat_notify_of, at + 1, ask.questions.size) else stringResource(R.string.chat_question),
+                    if (ask.questions.size > 1) stringResource(R.string.chat_notify_of, at + 1, ask.questions.size) else wordsOf(session.who, R.string.chat_question),
                     style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint),
                 )
             }
@@ -215,10 +216,16 @@ internal fun Questions(
                 ) {
                     Column(Modifier.weight(1f)) {
                         BasicText(label, style = Sans.copy(fontWeight = FontWeight.Medium))
+                        if (label in q.advised) BasicText(stringResource(R.string.chat_question_advised), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = if (on) Palette.foreground else Palette.accent))
                         if (about.isNotEmpty() && about != label) BasicText(about, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = if (on) Palette.foreground.copy(alpha = 0.9f) else Faint))
                     }
                     // Its place is kept, so the words don't move.
-                    Box(Modifier.size(18.dp)) { if (on) Glyph(Mark.Check, Palette.foreground, 18) }
+                    if (q.many) {
+                        val box = RoundedCornerShape(6.dp)
+                        Box(Modifier.size(22.dp).clip(box).then(if (on) Modifier.background(Palette.accent) else Modifier.border(2.dp, Faint, box)), contentAlignment = Alignment.Center) { if (on) Glyph(Mark.Check, Palette.background, 14) }
+                    } else {
+                        Box(Modifier.size(18.dp)) { if (on) Glyph(Mark.Check, Palette.foreground, 18) }
+                    }
                 }
             }
             key(at) { Field(other, stringResource(R.string.chat_other), Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Container).padding(horizontal = 16.dp, vertical = 14.dp)) }
