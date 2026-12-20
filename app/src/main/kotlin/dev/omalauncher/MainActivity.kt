@@ -12,6 +12,7 @@ import androidx.compose.runtime.derivedStateOf
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.content.edit
@@ -23,10 +24,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
-import dev.omalauncher.ui.BrowserPages
+import dev.omalauncher.widgets.render.BrowserPages
 import dev.omalauncher.ui.ImagePicker
 import dev.omalauncher.ui.WidgetAsks
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.theme.Style
 import dev.omalauncher.ui.KeyIndicated
 import dev.omalauncher.ui.LauncherDirection
@@ -35,7 +36,7 @@ import dev.omalauncher.ui.keysFocused
 import dev.omalauncher.ui.keysStartAgain
 import dev.omalauncher.ui.movesFocus
 import dev.omalauncher.ui.home.panelOf
-import dev.omalauncher.ui.LauncherStyle
+import dev.omalauncher.theme.LauncherStyle
 import dev.omalauncher.ui.SystemBarsEffect
 import dev.omalauncher.ui.applySystemBars
 import dev.omalauncher.ui.showStatusBar
@@ -43,6 +44,7 @@ import dev.omalauncher.ui.home.LauncherRoot
 import dev.omalauncher.ui.home.LauncherState
 import dev.omalauncher.ui.home.PromptRequest
 import dev.omalauncher.widgets.market.Share
+import dev.omalauncher.backup.Backup
 import dev.omalauncher.storage.LauncherData
 import dev.omalauncher.system.AppLanguage
 
@@ -84,6 +86,7 @@ class MainActivity : ComponentActivity() {
         }
         handleDebugExec(intent)
         handleSharedWidget(intent)
+        if (Backup.takeOutcomeToShow()) runtime.openSettings(SettingsPage.Backup)
         lifecycleScope.launch {
             snapshotFlow { runtime.launcherReady }.first { it }
             withResumed { requestHomeRole() }
@@ -159,7 +162,15 @@ class MainActivity : ComponentActivity() {
         val nothingOpen =
             state.drawer.value == 0f && state.pulled == null && !state.homeMenuOpen && state.shared == null &&
                 state.sharing == null && runtime.widgets.openScreen == null && state.editing == null
-        if (!away && nothingOpen && intent.hasCategory(Intent.CATEGORY_HOME)) state.onHomeAgain()
+        val homePressed = !away && intent.hasCategory(Intent.CATEGORY_HOME)
+        if (homePressed && nothingOpen) state.onHomeAgain()
+        if (homePressed) {
+            runtime.terminals.deactivate()
+            currentFocus?.let {
+                getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0)
+                it.clearFocus()
+            }
+        }
         state.close()
         if (!away) state.closePull()
         state.closeScreens()

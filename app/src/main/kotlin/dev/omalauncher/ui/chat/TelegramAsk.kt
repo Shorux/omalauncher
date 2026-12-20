@@ -20,7 +20,7 @@ import dev.omalauncher.chat.ChatAsk
 import dev.omalauncher.chat.telegramAct
 import dev.omalauncher.chat.telegramFields
 import dev.omalauncher.chat.telegramWords
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 
 @Composable
 internal fun telegramTitle(ask: ChatAsk): String? = telegramWords(LocalContext.current, ask)

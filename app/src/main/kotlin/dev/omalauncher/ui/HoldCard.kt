@@ -38,7 +38,9 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -52,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import dev.omalauncher.theme.LauncherStyle
+import dev.omalauncher.theme.Palette
 
 /** Fork: long-press menus as on Pixel: rows with icons on a raised card, its tail pointing at what was pressed. */
 internal val HoldFill: Color get() = Palette.background
@@ -66,7 +70,17 @@ internal fun Modifier.holdCard(): Modifier {
 
 @Composable
 internal fun HoldRow(
-    icon: ImageVector?,
+    icon: ImageVector,
+    label: String,
+    color: Color = Palette.foreground,
+    trail: @Composable RowScope.() -> Unit = {},
+    onClick: () -> Unit,
+) = HoldRow(rememberVectorPainter(icon), label, color, trail = trail, onClick = onClick)
+
+// Fork: the author's Icons are painters since 2.0.0 (pixel icons), ours in HoldIcons stay vectors.
+@Composable
+internal fun HoldRow(
+    icon: Painter?,
     label: String,
     color: Color = Palette.foreground,
     lead: (@Composable () -> Unit)? = null,

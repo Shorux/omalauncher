@@ -37,7 +37,7 @@ import dev.omalauncher.R
 import dev.omalauncher.chat.ChatReady
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 
 internal sealed interface ReadyScreen {
     data object All : ReadyScreen

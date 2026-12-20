@@ -64,7 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 
 /** Fork: the markdown Claude writes; what isn't known stays as written. */
 internal sealed interface Block {

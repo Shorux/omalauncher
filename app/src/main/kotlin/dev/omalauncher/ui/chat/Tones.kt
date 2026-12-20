@@ -8,8 +8,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import dev.omalauncher.chat.Shade
-import dev.omalauncher.ui.Palette
-import dev.omalauncher.ui.ThemePalette
+import dev.omalauncher.theme.Palette
+import dev.omalauncher.theme.ThemePalette
 
 /**
  * Fork: colors that mean something, the same everywhere in the chat; what they say is always in words or a shape, too.

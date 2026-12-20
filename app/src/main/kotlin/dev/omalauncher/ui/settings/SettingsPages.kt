@@ -1,6 +1,7 @@
 package dev.omalauncher.ui.settings
 
 import dev.omalauncher.widgets.AgentCommand
+import dev.omalauncher.SettingsPage
 import dev.omalauncher.widgets.lang.OwlKind
 import dev.omalauncher.widgets.checkSecretsCommand
 import dev.omalauncher.widgets.publishWidgetCommand
@@ -22,39 +23,11 @@ import androidx.compose.ui.Modifier
 import dev.omalauncher.Runtime
 import dev.omalauncher.linux.LinuxState
 import dev.omalauncher.ui.LocalPanelBack
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.home.GesturesScreen
 import dev.omalauncher.ui.home.PagesScreen
 import dev.omalauncher.ui.store.ShareWidgetScreen
 import dev.omalauncher.ui.store.StoreScreen
-
-enum class SettingsPage {
-    Settings,
-    Style,
-
-    Pages,
-
-    Themes,
-    Agents,
-    Store,
-
-    FaceStore,
-
-    AppStore,
-    Packages,
-
-    Linux,
-    Licenses,
-    Gestures,
-
-    Permissions,
-
-    Computers,
-
-    HallOfFame,
-
-    PanelStore,
-}
 
 fun SnapshotStateList<SettingsPage>.push(page: SettingsPage) {
     val at = indexOf(page)
@@ -121,30 +94,13 @@ private fun SettingsPage(
                 onPermissions = { stack.push(SettingsPage.Permissions) },
                 onComputers = { stack.push(SettingsPage.Computers) },
                 onHallOfFame = { stack.push(SettingsPage.HallOfFame) },
+                onBackup = { stack.push(SettingsPage.Backup) },
             )
         SettingsPage.Style -> StyleScreen(runtime, onDismiss = close, onBrowse = { stack.push(SettingsPage.Themes) }, onAgent = ::agent)
         SettingsPage.Pages -> {
             var sharing by remember { mutableStateOf<WidgetSpec?>(null) }
             PagesScreen(runtime, onDismiss = close, onAgent = ::agent, onShare = { sharing = it })
-            sharing?.let { spec ->
-                ShareWidgetScreen(
-                    spec,
-                    onPublish =
-                        if (runtime.widgets.isOwnWidget(spec)) {
-                            {
-                                sharing = null
-                                agent("Publish ${spec.name}") { publishWidgetCommand(it, spec) }
-                            }
-                        } else {
-                            null
-                        },
-                    onCheck = {
-                        sharing = null
-                        agent("Check ${spec.name}") { checkSecretsCommand(it, spec) }
-                    },
-                    onDismiss = { sharing = null },
-                )
-            }
+            sharing?.let { spec -> ShareOwl(runtime, spec, ::agent) { sharing = null } }
         }
         SettingsPage.Themes -> ThemeCatalogScreen(runtime.themes, onDismiss = close)
         SettingsPage.Agents ->
@@ -168,9 +124,40 @@ private fun SettingsPage(
         SettingsPage.Packages -> PackagesScreen(runtime, onDismiss = close)
         SettingsPage.Linux -> LinuxScreen(runtime, onDismiss = close)
         SettingsPage.Licenses -> LicensesScreen(onDismiss = close)
-        SettingsPage.Gestures -> GesturesScreen(runtime, onDismiss = close, onAgent = ::agent, onStore = { stack.push(SettingsPage.PanelStore) })
+        SettingsPage.Gestures -> {
+            var sharing by remember { mutableStateOf<WidgetSpec?>(null) }
+            GesturesScreen(runtime, onDismiss = close, onAgent = ::agent, onStore = { stack.push(SettingsPage.PanelStore) }, onShare = { sharing = it })
+            sharing?.let { spec -> ShareOwl(runtime, spec, ::agent) { sharing = null } }
+        }
         SettingsPage.Permissions -> PermissionsScreen(runtime, onDismiss = close)
         SettingsPage.Computers -> LinkedComputersScreen(runtime, onDismiss = close, onLinux = { stack.push(SettingsPage.Linux) })
+        SettingsPage.Backup -> BackupScreen(runtime, onDismiss = close)
         SettingsPage.HallOfFame -> HallOfFameScreen(runtime.hallOfFame, onDismiss = close)
     }
+}
+
+@Composable
+private fun ShareOwl(
+    runtime: Runtime,
+    spec: WidgetSpec,
+    agent: (title: String, command: (String) -> AgentCommand) -> Unit,
+    onDone: () -> Unit,
+) {
+    ShareWidgetScreen(
+        spec,
+        onPublish =
+            if (runtime.widgets.isOwnWidget(spec)) {
+                {
+                    onDone()
+                    agent("Publish ${spec.name}") { publishWidgetCommand(it, spec) }
+                }
+            } else {
+                null
+            },
+        onCheck = {
+            onDone()
+            agent("Check ${spec.name}") { checkSecretsCommand(it, spec) }
+        },
+        onDismiss = onDone,
+    )
 }

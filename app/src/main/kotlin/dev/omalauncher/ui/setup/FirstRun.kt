@@ -85,7 +85,7 @@ import dev.omalauncher.R
 import dev.omalauncher.chat.ChatWho
 import dev.omalauncher.linux.LinuxState
 import dev.omalauncher.linux.Stage
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.chat.ChatIcons
 import dev.omalauncher.ui.chat.Container
 import dev.omalauncher.ui.chat.Faint

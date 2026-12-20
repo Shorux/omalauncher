@@ -79,7 +79,7 @@ import dev.omalauncher.chat.ChatQueued
 import dev.omalauncher.chat.ChatSession
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.ChatTask
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.rememberAskPermission
 import dev.omalauncher.voice.Speech
 import kotlinx.coroutines.delay

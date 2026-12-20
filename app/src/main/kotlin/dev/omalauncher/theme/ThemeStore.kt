@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
+import androidx.annotation.WorkerThread
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,10 +19,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.edit
 import dev.omalauncher.storage.LauncherData
 import dev.omalauncher.R
+import dev.omalauncher.apps.retrying
 import dev.omalauncher.linux.Proot
 import dev.omalauncher.system.assetText
-import dev.omalauncher.ui.Palette
-import dev.omalauncher.ui.decodeForScreen
+import dev.omalauncher.graphics.decodeForScreen
 import dev.omalauncher.upgrade.appStamp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -128,7 +129,7 @@ class ThemeStore(
 
     fun pick(theme: BundledTheme) {
         Palette.apply(theme.colors)
-        style.update { it.with(Style.THEME, theme.name).with(Style.BACKGROUND, null) }
+        style.update { it.withTheme(theme.name) }
     }
 
     /** Fork: the picked theme, or its light twin by day. */
@@ -169,20 +170,41 @@ class ThemeStore(
             .onSuccess { Palette.apply(it) }
     }
 
-    var liveWallpaperActive by mutableStateOf(false)
+    var wallpaperShown by mutableStateOf(emptySet<WallpaperPlace>())
         private set
 
+    val liveWallpaperActive get() = WallpaperPlace.Home in wallpaperShown
+
     suspend fun refreshLiveWallpaper() {
-        liveWallpaperActive = WallpaperManager.getInstance(context).wallpaperInfo?.packageName == context.packageName
+        wallpaperShown = withContext(Dispatchers.IO) { WallpaperPlace.shown(context) }
         if (!liveWallpaperActive && wallpaper == null) wallpaper = decodeWallpaper(background)
     }
 
     private suspend fun decodeWallpaper(file: File?) = file?.let { withContext(Dispatchers.IO) { decodeForScreen(it, context)?.asImageBitmap() } }
 
     /** Android doesn't let apps set a live wallpaper silently. */
-    fun liveWallpaperIntent(): Intent =
-        Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+    fun liveWallpaperIntent(place: WallpaperPlace): Intent {
+        OmarchyWallpaperService.previewed = place
+        return Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
             .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, ComponentName(context, OmarchyWallpaperService::class.java))
+    }
+
+    suspend fun setWallpaper(
+        place: WallpaperPlace,
+        pick: WallpaperPick,
+    ) {
+        if (pick is WallpaperPick.Animated) prefs.edit { putString(LAST_ANIMATED, pick.file) }
+        style.update { it.withWallpaper(place, pick) }
+        if (place == WallpaperPlace.Home && pick is WallpaperPick.Image) pick.name?.let { current?.backgroundNamed(it) }?.let { showBackground(it) }
+    }
+
+    fun lockLikeHome() = style.update { it.with(Style.LOCK_WALLPAPER, null) }
+
+    val lastAnimated: String? get() = prefs.getString(LAST_ANIMATED, null)
+
+    val backdrop: File? get() = background.takeUnless { liveWallpaperActive && style.style.wallpaperOn(WallpaperPlace.Home) is WallpaperPick.Animated }
+
+    fun imageOn(place: WallpaperPlace): File? = (style.style.wallpaperOn(place) as? WallpaperPick.Image)?.name?.let { current?.backgroundNamed(it) } ?: background
 
     fun hasCurrentRelease() = release.isCurrent()
 
@@ -276,6 +298,12 @@ class ThemeStore(
             if (current == null) applyPicked() else reload()
             true
         }
+
+    suspend fun ensureReleaseRetrying() {
+        retrying(DOWNLOAD_AGAIN_MS, failed = { Log.w(TAG, "themes missing, trying again later") }) {
+            check(ensureRelease()) { "the themes aren't downloaded" }
+        }
+    }
 
     private suspend fun downloadThemes(): Boolean =
         withContext(Dispatchers.IO) {
@@ -375,7 +403,7 @@ class ThemeStore(
     suspend fun apply(theme: OmarchyTheme) {
         // Fork: the one that's picked already is as it is, with the background picked to it.
         if (theme.name == picked && current != null) return followPhone()
-        style.update { it.with(Style.THEME, theme.name).with(Style.BACKGROUND, null) }
+        style.update { it.withTheme(theme.name) }
         show(theme, theme.backgrounds().firstOrNull())
         followPhone()
     }
@@ -434,9 +462,9 @@ class ThemeStore(
     }
 
     /** Like omarchy-theme-bg-install, into ~/.config/omarchy/backgrounds/<theme>. Linux can't read HEIC or GIF. */
-    suspend fun addBackground(uri: Uri) {
-        val theme = current ?: return
-        val file = withContext(Dispatchers.IO) {
+    suspend fun addBackground(uri: Uri): File? {
+        val theme = current ?: return null
+        return withContext(Dispatchers.IO) {
             val dir = File(dirs.backgrounds, theme.name)
             val type = context.contentResolver.getType(uri)
             val ext = when (type) {
@@ -459,8 +487,7 @@ class ThemeStore(
                 out.delete()
                 Log.e(TAG, "background not added", it)
             }.getOrNull()
-        } ?: return
-        setBackground(file)
+        }
     }
 
     /** If it was showing, the theme's first takes its place, as on Omarchy. */
@@ -468,6 +495,7 @@ class ThemeStore(
         val theme = current ?: return
         if (!theme.isExtraBackground(file)) return
         withContext(Dispatchers.IO) { file.delete() }
+        if (style.style[Style.LOCK_WALLPAPER] == file.name) setWallpaper(WallpaperPlace.Lock, WallpaperPick.Image())
         if (file != background) return
         style.update { it.with(Style.BACKGROUND, null) }
         showBackground(theme.backgrounds().firstOrNull())
@@ -493,7 +521,9 @@ class ThemeStore(
         const val BACKGROUNDS_REF = "9296ce85bd77913e15ec20176d72e6d57d698295"
         const val RELEASE = "$OMARCHY_REF $BACKGROUNDS_REF"
 
+        private val DOWNLOAD_AGAIN_MS = listOf(5_000L, 15_000L, 60_000L, 300_000L, 900_000L, 3_600_000L)
         private const val RENDERED_BY = "rendered_by"
+        private const val LAST_ANIMATED = "last_animated"
         private const val DEFAULT_THEME = "tokyo-night"
 
         val changeListeners = CopyOnWriteArraySet<() -> Unit>()
@@ -507,14 +537,32 @@ class ThemeStore(
                 LauncherData.userBackgroundsDir(context),
             )
 
+        class SavedWallpaper(
+            val colors: Map<String, String>,
+            val sources: Map<WallpaperPlace, WallpaperSource>,
+        )
+
         /** Android can run the wallpaper service without the launcher (e.g. after a reboot). */
-        fun savedSelection(context: Context): Pair<Map<String, String>, File?>? {
+        @WorkerThread
+        fun savedWallpaper(
+            context: Context,
+            places: Set<WallpaperPlace>,
+        ): SavedWallpaper {
             val saved = StyleStore.read(context)
             // Unset is the default theme: first run leaves the one it showed unsaved.
             val name = saved[Style.THEME] ?: DEFAULT_THEME
-            val theme = runCatching { LightPair.shown(name, saved[Style.MODE], themeDirs(context)::load) }.getOrNull() ?: return null
-            val bg = saved[Style.BACKGROUND]?.let(theme::backgroundNamed) ?: theme.backgrounds().firstOrNull()
-            return theme.colors to bg
+            // Fork: the light twin by day ([LightPair]).
+            val theme = runCatching { LightPair.shown(name, saved[Style.MODE], themeDirs(context)::load) }.getOrNull()
+            val bg = theme?.let { saved[Style.BACKGROUND]?.let(it::backgroundNamed) ?: it.backgrounds().firstOrNull() }
+            return SavedWallpaper(
+                theme?.colors.orEmpty(),
+                places.associateWith { place ->
+                    when (val pick = saved.wallpaperOn(place)) {
+                        is WallpaperPick.Animated -> WallpaperSource(bg, pick.file)
+                        is WallpaperPick.Image -> WallpaperSource(pick.name?.let { theme?.backgroundNamed(it) } ?: bg, null)
+                    }
+                },
+            )
         }
     }
 }

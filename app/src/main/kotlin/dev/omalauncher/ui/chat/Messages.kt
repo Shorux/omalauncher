@@ -74,7 +74,7 @@ import dev.omalauncher.chat.ChatStep
 import dev.omalauncher.chat.ChatThread
 import dev.omalauncher.chat.soon
 import dev.omalauncher.chat.stepWords
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.voice.Act
 import dev.omalauncher.voice.isImage
 import kotlinx.coroutines.Dispatchers

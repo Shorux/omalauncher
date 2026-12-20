@@ -81,8 +81,22 @@ git diff            # решить, сохранив и правку автор�
   `git config remote.upstream.promisor true && git config remote.upstream.partialclonefilter blob:none`.
 - Чаще всего конфликтуют списки в `owl/…/lang/Builtins.kt` и `Schema.kt` (обе стороны дописывают одну строку: оставить
   оба слова), а также `HomeGrid.kt`, `Home.kt`, `Launcher.kt`, `LauncherState.kt`, `Folders.kt`, `AndroidApps.kt`, `Media.kt`.
+- С 15.12.2026 у автора палитра и стиль в `theme/`, картинки в `graphics/`, MIME в `storage/`, список приложений (`AppHit`,
+  `AppHandlers`, `actionWords`) в `apps/AppHits.kt`; код вне `ui/` и `widgets/render/` не должен звать `dev.omalauncher.ui` (`UiImportTest`).
+  После слияния с переездом файлов искать старые импорты `grep -rn "^import dev.omalauncher.<старый пакет>.<Имя>$" app/src` во
+  всех наборах (main, foss, shots): одноимённое вложенное имя (`HoldIcons.Palette`) прячет промах от проверок «есть ли такое имя».
+- `PhoneBridge(...)` в `Runtime.kt`: у автора `steps: StepCounter`, у нас вместо него `update` и `wellbeing` (шаги из Health Connect);
+  новые параметры автора (с 2.0.0 `screen`) дописывать к нашим. С 2.0.0 `Icons.*` у автора — `Painter` (пиксельные значки),
+  наши `HoldIcons` — `ImageVector`; `HoldRow` принимает оба.
 - Проверить, не изменил ли автор сборку: `git diff ORIG_HEAD HEAD -- .github/workflows/release.yml scripts`. Новые шаги
   из его `release.yml` нужно перенести в `fork.yml`.
+
+## Отправлено автору
+
+14.12.2026 по слову владельца: #533 (значок удалённого приложения), #534 (рамка у страницы, в которой печатают),
+#535 (прозрачный виджет). Ветки `pr/*` от `upstream/main`, копия `~/src/omalauncher-up`. Проверка — PR внутри форка
+в ветку `upstream-main`, на время включив `ci` (`gh workflow enable ci`, потом снова `disable`). Когда автор вольёт,
+при конфликте брать его вариант, а нашу правку убрать из списка ниже. Новое автору — только по слову владельца.
 
 ## Наши изменения
 
@@ -98,9 +112,13 @@ git diff            # решить, сохранив и правку автор�
   писать, только если файл не менялся с тех пор (`PhoneBridge.kt`, `PhoneFolders.kt`). Нужны синхронизации заметок Obsidian через Git.
 - `omalauncher steps [дней]` — шаги по дням из Health Connect (`PhoneBridge.kt`, `Wellbeing.walked`), можно и за прошлые дни. Пишут несколько приложений — общий итог больше, чем у любого из них: package нужного
   в `~/.config/omalauncher/steps`, и виджеты с командой берут только его; `sources` показывает, кто сколько насчитал.
+  С 1.22.0 у автора свой счётчик (`android.steps`, `steps("request")`, `StepCounter`, только в foss) и `omalauncher steps`
+  без аргументов: при слиянии команда остаётся нашей (Health Connect, `[дней]`), `StepCounter` в `PhoneBridge` не передаётся.
 - owl: `android.wellbeing` и `wellbeing("usage"|"steps")` (`runtime/Wellbeing.kt`); `media("play", "пакет")`.
 - Светлая пара темы: если рядом с темой `X` есть `X-light`, в светлом режиме телефона показывается она
   (`theme/LightPair.kt`), или как сказано в «Оформление → режим» (`mode` в style.toml: system, light, dark; строка видна, когда у темы есть пара). Пара к ristretto лежит на телефоне: `~/.config/omarchy/themes/ristretto-light`.
+  Обои (`ThemeStore.savedWallpaper`) берут цвета и картинку тоже у пары.
+- Обои: картинку, которую не удалось прочитать, сервис обоев читает заново при следующем показе (`OmarchyWallpaperService`, «Fork»); сам сервис — авторский (живые обои 1.21.0).
 - Значок удалённого приложения сам уходит с главного экрана и из папок (`HomeItems.removePackage`).
 - Меню по долгому нажатию как у Pixel (владелец попросил 04.12.2026): строки со значками и хвостик к иконке, появляется сразу под пальцем и уходит, когда тащишь. Плитки
   и пустое место — `ui/home/HoldMenu.kt` (рисуется поверх дока и строки, место плитки говорит `HoldAnchor`), вид, значки и `Popup` виджетов без своего фона — `ui/HoldCard.kt`, `ui/HoldIcons.kt`.

@@ -102,6 +102,10 @@ class ManagedFiles(
         if (next != recorded) save(next)
     }
 
+    fun records(file: File) = file.relativeTo(base).path in load()
+
+    fun isUntouched(file: File) = load()[file.relativeTo(base).path]?.let { it == hash(file) } == true
+
     private fun load(): Map<String, String> {
         val json = Versioned.readFile(manifest, VERSION) ?: return emptyMap()
         return json.keys().asSequence().associateWith { json.getString(it) }

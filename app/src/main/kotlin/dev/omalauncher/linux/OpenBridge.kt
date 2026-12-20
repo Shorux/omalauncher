@@ -23,6 +23,7 @@ class OpenBridge(
     private val proot: Proot,
     private val onOpenFiles: (String) -> Unit,
     private val onOpenVoice: () -> Unit,
+    private val onOpenTerminal: () -> Unit,
     private val onEdit: (String, String) -> Unit,
     private val onOpenChat: (String?) -> Unit,
     /** A chat's id, the words, and whether it answers without a notification. */
@@ -67,6 +68,7 @@ class OpenBridge(
             return
         }
         if (url.startsWith(CHAT_PREFIX)) return onOpenChat(url.removePrefix(CHAT_PREFIX).takeIf { CHAT_ID.matches(it) })
+        if (url == TERMINAL_PREFIX) return onOpenTerminal()
         // Written by the omarchy-edit shim: its reply FIFO (no spaces, made by mktemp) and the file.
         if (url.startsWith(EDIT_PREFIX)) {
             val (reply, path) = url.removePrefix(EDIT_PREFIX).split(' ', limit = 2).takeIf { it.size == 2 } ?: return
@@ -136,6 +138,13 @@ class OpenBridge(
                 timeout 2 sh -c 'printf "%s\n" "${'$'}1" > $guestFifo' sh "$VOICE_PREFIX"
                 """.trimIndent() + "\n"
             },
+            Managed.text(File(bin, OMATERMINAL_COMMAND), Policy.Owned, executable = true) {
+                """
+                #!/bin/sh
+                # omalauncher: opens a new window of the launcher's own terminal (see OpenBridge.kt)
+                timeout 2 sh -c 'printf "%s\n" "${'$'}1" > $guestFifo' sh "$TERMINAL_PREFIX"
+                """.trimIndent() + "\n"
+            },
             Managed.text(File(bin, EDIT_COMMAND), Policy.Owned, executable = true) {
                 """
                 #!/bin/sh
@@ -170,5 +179,6 @@ class OpenBridge(
         const val SAY_PREFIX = "omalauncher-say:"
         val SAY = Regex("$SAY_PREFIX(new|[0-9a-f-]{36}) (tell|hush) (say\\.[A-Za-z0-9]{6})(?: (/.*))?")
         const val MAX_WORDS = 64 * 1024
+        const val TERMINAL_PREFIX = "omaterminal:"
     }
 }

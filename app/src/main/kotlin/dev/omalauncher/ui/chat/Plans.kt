@@ -77,7 +77,7 @@ import dev.omalauncher.chat.ChatMode
 import dev.omalauncher.chat.ChatPlan
 import dev.omalauncher.chat.ChatSchedule
 import dev.omalauncher.chat.ChatStore
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import kotlinx.coroutines.delay
 import java.time.DayOfWeek
 import java.time.LocalDate

@@ -12,7 +12,7 @@ import dev.omalauncher.linux.AGENTS
 import dev.omalauncher.linux.LinuxState
 import dev.omalauncher.linux.Proot
 import dev.omalauncher.storage.LauncherData
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.settings.rememberLinuxInstall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

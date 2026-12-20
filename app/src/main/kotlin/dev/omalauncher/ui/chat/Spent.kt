@@ -37,7 +37,7 @@ import dev.omalauncher.R
 import dev.omalauncher.chat.ChatHeld
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.SavedChat
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

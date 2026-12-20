@@ -18,7 +18,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.omalauncher.ui.Palette
+import dev.omalauncher.theme.Palette
 import kotlin.math.abs
 
 /** Fork: what a quote is from has a faint ground for a moment once it's come to: all of a message, or the very words. */
