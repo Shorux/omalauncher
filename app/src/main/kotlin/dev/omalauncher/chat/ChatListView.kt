@@ -39,6 +39,18 @@ class ChatListView(
     var folded by mutableStateOf(prefs.getStringSet(FOLDED, null)?.toSet().orEmpty())
         private set
 
+    /** Projects on top of their own screen, the last pinned at the end. */
+    var pinned by mutableStateOf(read(prefs.getString(PROJECT_PINS, null)))
+        private set
+
+    fun pin(
+        project: String,
+        on: Boolean,
+    ) {
+        pinned = if (on) (pinned + project).distinct() else pinned - project
+        prefs.edit { putString(PROJECT_PINS, JSONArray(pinned).toString()) }
+    }
+
     /** As the user put them; empty until one was moved. */
     var order by mutableStateOf(read(prefs.getString(PROJECT_ORDER, null)))
         private set
@@ -122,6 +134,7 @@ class ChatListView(
         const val WHO = "listWho"
         const val FOLDED = "listFolded"
         const val PROJECT_ORDER = "listProjectOrder"
+        const val PROJECT_PINS = "listProjectPins"
         const val NAMES = "listFolderNames"
         const val WHERE = "listWhere"
         const val NAME_MAX = 60

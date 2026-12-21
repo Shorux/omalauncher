@@ -165,7 +165,8 @@ internal fun OrderSheet(
     allFolded: Boolean,
     onKeep: (List<String>) -> Unit,
     onByActivity: () -> Unit,
-    onFoldAll: () -> Unit,
+    /** Null where they aren't folded. */
+    onFoldAll: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) = Sheet(stringResource(R.string.chat_project_order), onDismiss) {
     Meaning(stringResource(R.string.chat_project_order_about))
@@ -245,7 +246,7 @@ internal fun OrderSheet(
         }
     }
     if (byHand) Action(stringResource(R.string.chat_order_by_activity), icon = ChatIcons.Clock, onClick = onByActivity)
-    Action(stringResource(if (allFolded) R.string.chat_unfold_all else R.string.chat_fold_all), icon = if (allFolded) ChatIcons.UnfoldAll else ChatIcons.FoldAll, onClick = onFoldAll)
+    if (onFoldAll != null) Action(stringResource(if (allFolded) R.string.chat_unfold_all else R.string.chat_fold_all), icon = if (allFolded) ChatIcons.UnfoldAll else ChatIcons.FoldAll, onClick = onFoldAll)
 }
 
 /** A folder's name in the list, kept here alone: the folder itself stays as it is. */

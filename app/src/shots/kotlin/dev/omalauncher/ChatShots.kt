@@ -246,6 +246,9 @@ open class ChatShots {
             "seenPictures" to ::seenPictures,
             "devices" to ::devices,
             "projects" to ::projects,
+            "tabs" to ::tabs,
+            "drawer" to ::drawer,
+            "created" to ::created,
             "code" to ::code,
             "manyChanges" to ::manyChanges,
             "pictures" to ::pictures,
@@ -266,6 +269,7 @@ open class ChatShots {
             "biggest" to ::biggest,
             "listedBig" to ::listedBig,
             "firstBig" to ::firstBig,
+            "tabsBig" to ::tabsBig,
         )
 
     private fun chats() {
@@ -760,6 +764,297 @@ open class ChatShots {
         Palette.apply(LIGHT)
         shot("276-projects-light") { App() }
         Palette.apply(DARK)
+    }
+
+    /** The bar with the tabs, the projects, and the names the icons say. */
+    private fun tabs() {
+        val site = "/root/projects/site"
+        for (i in 1..3) chatIn("00000000-0000-0000-0000-00000000030$i", site, "Сайт, задача $i", 40 + i)
+        store.refresh()
+        settle { store.saved.size == 8 }
+        store.unread = setOf("00000000-0000-0000-0000-000000000302")
+        val view = store.view
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            for (name in listOf("Чаты", "Проекты", "Задачи", "Созданное", "Меню")) assertTrue(name, screen.has(name))
+            assertEquals(emptyList<String>(), screen.nameless())
+            screen.picture("400-tabs-chats")
+            // Held, an icon says what it is, and says nothing after a while.
+            assertFalse(screen.says("Проекты"))
+            screen.hold("Проекты")
+            assertTrue(screen.says("Проекты"))
+            screen.picture("401-tabs-named")
+            screen.pass(70)
+            assertFalse(screen.says("Проекты"))
+
+            screen.press("Проекты", frames = 4)
+            screen.picture("402-tabs-going")
+            screen.pass()
+            assertTrue(screen.has("Удержи проект"))
+            assertTrue(screen.y("claude, чатов: 4") < screen.y("site, чатов: 3"))
+            assertEquals(emptyList<String>(), screen.nameless())
+            screen.picture("403-projects-none-pinned")
+            screen.hold("site, чатов")
+            screen.picture("404-project-menu")
+            screen.press("Закрепить")
+            assertEquals(listOf(site), view.pinned)
+            assertFalse(screen.has("Удержи проект"))
+            assertTrue(screen.y("site, чатов") < screen.y("claude, чатов"))
+            screen.picture("405-projects-pinned")
+            // Kept for another launcher over the same settings.
+            assertEquals(listOf(site), dev.omalauncher.chat.ChatListView(context.getSharedPreferences("chat", Context.MODE_PRIVATE)).pinned)
+
+            screen.press("site, чатов")
+            assertTrue(screen.has("Сайт, задача 1") && screen.has("Назад") && screen.has("Созданное") && !screen.has("Отступы в виджете погоды"))
+            screen.picture("406-project")
+            // The same menu as in the list, over the bar.
+            screen.hold("Сайт, задача 1")
+            assertTrue(screen.has("Скопировать команду продолжения"))
+            screen.picture("407-project-chat-menu")
+            screen.back()
+            assertFalse(screen.has("Скопировать команду продолжения"))
+            assertTrue(screen.has("Сайт, задача 1"))
+            // A new chat there is in that folder.
+            screen.press("Новый чат")
+            assertEquals(site, store.current!!.cwd)
+            // In a conversation there's no bar.
+            assertFalse(screen.has("Созданное"))
+            screen.back()
+            assertTrue("back where it was", screen.has("Сайт, задача 1"))
+            screen.back()
+            assertTrue(screen.has("claude, чатов: 4"))
+            screen.press("Порядок проектов")
+            assertTrue(screen.has("Перетащить") && !screen.has("Свернуть все"))
+            screen.back()
+
+            screen.press("Задачи")
+            assertTrue(screen.has("Задачи появятся здесь"))
+            screen.picture("408-tasks")
+            // Back goes to the first tab before it leaves.
+            screen.back()
+            assertTrue(screen.has("Отступы в виджете погоды"))
+        }
+        Palette.apply(LIGHT)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.picture("409-tabs-chats-light")
+            screen.press("Проекты")
+            screen.picture("410-projects-light")
+        }
+        Palette.apply(DARK)
+    }
+
+    /** The drawer: by its button, by a finger, and all its ways. */
+    private fun drawer() {
+        val mac = dev.omalauncher.chat.ChatDevice("Мак", "mac", "", "/Users/demo", listOf("/Users/demo/app", "/Users/demo"), ok = now / 1000)
+        store.devices.all = listOf(mac)
+        chatIn(id(8), "/Users/demo/app", "Сборка на маке", 8)
+        chatIn(id(7), "/root", "Утренняя сводка", 12)
+        chatIn(id(6), "/root/notes", "Заметки к экзамену", 14)
+        store.refresh()
+        settle { store.saved.size == 8 }
+        store.unread = setOf(id(2))
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("Меню", frames = 3)
+            screen.picture("420-drawer-coming")
+            screen.pass()
+            assertTrue(screen.has("Недавние") && screen.has("Ещё") && screen.has("Компьютеры"))
+            assertTrue(screen.has("На устройстве «Мак»") && screen.has("На телефоне"))
+            // What's behind it isn't there for TalkBack.
+            assertFalse(screen.has("Созданное"))
+            assertEquals(emptyList<String>(), screen.nameless())
+            screen.picture("421-drawer")
+            assertFalse(screen.has("Учебные заметки"))
+            screen.press("Показать больше")
+            assertTrue(screen.has("Учебные заметки"))
+            screen.back()
+            assertTrue(!screen.has("Недавние") && screen.has("Созданное"))
+
+            // By a finger from anywhere, there and back; let go early it returns.
+            screen.drag(0.2f, 0.6f, byX = 0.6f) { screen.picture("422-drawer-pulled") }
+            screen.pass()
+            assertTrue(screen.has("Недавние"))
+            screen.drag(0.7f, 0.6f, byX = -0.6f)
+            screen.pass()
+            assertFalse(screen.has("Недавние"))
+            // Up and down is the list's.
+            screen.drag(0.5f, 0.6f, byY = -0.2f)
+            screen.pass()
+            assertFalse(screen.has("Недавние"))
+
+            screen.press("Меню")
+            screen.press("По расписанию", last = true)
+            assertTrue(screen.has("Расписание") && !screen.has("Недавние"))
+            screen.back()
+
+            screen.press("Меню")
+            screen.press("Компьютеры")
+            assertTrue(screen.has("На связи"))
+            screen.picture("423-computers")
+            screen.press("Мак", last = true)
+            assertEquals("mac", store.view.where)
+            assertTrue(screen.has("Сборка на маке") && !screen.has("Заметки к экзамену"))
+            store.view.where(null)
+
+            // Its search is the list's, from any of the tabs.
+            screen.press("Проекты")
+            screen.press("Меню")
+            screen.press("Поиск", last = true)
+            screen.type("экзамен")
+            assertTrue(screen.has("Заметки к экзамену") && !screen.has("Сборка на маке"))
+            screen.picture("424-search")
+            screen.back()
+
+            // The filters are the same, too.
+            screen.press("Меню")
+            screen.press("Вид списка")
+            screen.press("Только непрочитанные")
+            screen.back()
+            assertTrue(screen.has("Недавние") && screen.has("Лаунчер, близкий к оригиналу") && !screen.has("Заметки к экзамену"))
+            store.view.unreadOnly(false)
+            screen.pass()
+            screen.press("Сборка на маке")
+            assertEquals(id(8), store.current?.id)
+            assertFalse(screen.has("Недавние"))
+            // In a conversation a finger to the side is the conversation's.
+            screen.drag(0.2f, 0.5f, byX = 0.6f)
+            screen.pass()
+            assertFalse(screen.has("Недавние"))
+            store.show(null)
+            screen.pass()
+            screen.press("Меню")
+            screen.press("Новый чат")
+            assertNull(store.current!!.id)
+            store.show(null)
+        }
+        // Where Android's animations are off it's there at once.
+        val part = LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("Меню", frames = 2)
+            screen.x("Недавние")
+        }
+        android.provider.Settings.Global.putFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        try {
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                screen.press("Меню", frames = 2)
+                val whole = screen.x("Недавние")
+                assertTrue("$part, then $whole", whole > part && whole >= 0f)
+                screen.pass()
+                assertEquals(whole, screen.x("Недавние"), 0.5f)
+            }
+        } finally {
+            android.provider.Settings.Global.putFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }
+        Palette.apply(LIGHT)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("Меню")
+            screen.picture("425-drawer-light")
+        }
+        Palette.apply(DARK)
+        store.devices.all = emptyList()
+    }
+
+    /** What Claude made in all the chats, by their transcripts. */
+    private fun created() {
+        val shop = File(context.filesDir, "arch/root/shop").apply { mkdirs() }
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("Созданное")
+            settle { screen.pass(1); store.created.all != null }
+            screen.pass()
+            assertTrue(screen.has("Пока ничего нет"))
+            screen.picture("430-created-none")
+        }
+
+        fun drawn(
+            name: String,
+            w: Int,
+            h: Int,
+            color: Int,
+        ) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).let { b ->
+            b.eraseColor(color)
+            Canvas(b).drawCircle(w / 2f, h / 3f, w / 4f, android.graphics.Paint().apply { this.color = android.graphics.Color.WHITE })
+            File(shop, name).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        drawn("logo.png", 400, 400, 0xFF336699.toInt())
+        drawn("page.png", 300, 900, 0xFF996633.toInt())
+        File(shop, "Отчёт о продажах.md").writeText("# Продажи за ноябрь\n\nВыручка выросла на 12 %.\n\n- Ковры: 40\n- Доставка: 12\n")
+        File(shop, "data.bin").writeBytes(ByteArray(300) { (it % 7).toByte() })
+        File(context.filesDir, "arch/tmp").mkdirs()
+        File(context.filesDir, "arch/tmp/try.txt").writeText("x")
+        chat(id(6), "Магазин", 3) {
+            user("Сделай логотип и отчёт", 9)
+            tool("w1", "Write", JSONObject().put("file_path", "/root/shop/Отчёт о продажах.md").put("content", "# Продажи"), 8)
+            result("w1", "ok", 8)
+            tool("w2", "Write", JSONObject().put("file_path", "/tmp/try.txt").put("content", "x"), 8)
+            result("w2", "ok", 8)
+            tool("w3", "Write", JSONObject().put("file_path", "/root/shop/gone.md").put("content", "x"), 7)
+            result("w3", "ok", 7)
+            tool("w4", "SendUserFile", JSONObject().put("files", JSONArray(listOf("/root/shop/logo.png", "/root/shop/page.png", "/root/shop/data.bin"))), 5)
+            result("w4", "ok", 5)
+            tool("w5", "Read", JSONObject().put("file_path", "/root/shop/unmade.md"), 4)
+            say("Готово.", 3)
+        }
+        store.refresh()
+        settle { store.saved.size == 6 }
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("Созданное")
+            settle { screen.pass(1); store.created.all?.size == 4 }
+            // Neither what's for a while only, nor what's gone.
+            assertEquals(setOf("logo.png", "page.png", "data.bin", "Отчёт о продажах.md"), store.created.all!!.map { it.path.substringAfterLast('/') }.toSet())
+            assertEquals("the newest first", "Отчёт о продажах.md", store.created.all!!.last().path.substringAfterLast('/'))
+            assertTrue(store.created.all!!.all { it.chat == id(6) })
+            screen.pass()
+            assertEquals(emptyList<String>(), screen.nameless())
+            screen.picture("431-created")
+            screen.press("Картинки")
+            assertTrue(screen.has("logo.png") && !screen.has("data.bin"))
+            screen.press("Файлы")
+            assertTrue(screen.has("data.bin") && !screen.has("logo.png"))
+            screen.press("Все")
+            screen.press("logo.png, действия")
+            assertTrue(screen.has("Магазин") && screen.has("Поделиться"))
+            screen.picture("432-created-menu")
+            screen.press("Открыть чат")
+            assertEquals(id(6), store.current?.id)
+            screen.back()
+            assertTrue("the same tab", screen.has("data.bin"))
+        }
+        // Read again from what was kept, and only what's new since.
+        val again = dev.omalauncher.chat.ChatCreated(File(context.filesDir, "arch/root/.claude/projects"), File(context.noBackupFilesDir, "chat-created")) { store.place(it) }
+        kotlinx.coroutines.runBlocking { again.look() }
+        assertEquals(store.created.all, again.all)
+        File(shop, "logo.png").delete()
+        kotlinx.coroutines.runBlocking { again.look() }
+        assertEquals(3, again.all!!.size)
+        Palette.apply(LIGHT)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("Созданное")
+            screen.pass()
+            screen.picture("433-created-light")
+        }
+        Palette.apply(DARK)
+        File(context.noBackupFilesDir, "chat-created").delete()
+    }
+
+    /** With letters twice as big, on a small screen. */
+    private fun tabsBig() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("+w320dp-h700dp")
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.hold("Созданное")
+            screen.picture("440-big-tabs")
+            screen.press("Проекты")
+            screen.picture("441-big-projects")
+            screen.press("Меню")
+            screen.picture("442-big-drawer")
+        }
     }
 
     private fun fresh() {
@@ -2465,6 +2760,7 @@ open class ChatShots {
         LiveScreen(context, out).use { screen ->
             screen.show { App() }
             screen.picture("172-list-gear")
+            screen.press("Меню")
             screen.press("Настройки")
             screen.picture("173-settings")
             screen.press("Новые чаты")
@@ -2628,6 +2924,7 @@ open class ChatShots {
         store.learnRoom("claude-opus-5-5", 400_000, ChatWho.Claude)
         LiveScreen(context, out).use { screen ->
             screen.show { App() }
+            screen.press("Меню")
             screen.press("Настройки")
             screen.press("Что съедает лимит")
             settle { screen.pass(2); screen.has("52%") && screen.has("Около 200 тыс. токенов") }
@@ -4835,6 +5132,7 @@ open class ChatShots {
         ) = runCatching { settle(done) }.getOrElse { throw AssertionError("$what: ${links.all.map { it.title to it.state }} looking ${links.looking} silent ${links.silent} ${log.takeIf { it.isFile }?.readText()}") }
         LiveScreen(context, out).use { screen ->
             screen.show { App() }
+            screen.press("Меню")
             screen.press("Настройки")
             screen.press("Подключения")
             until("all are known") { screen.pass(1); links.all.size == 6 && !links.looking }

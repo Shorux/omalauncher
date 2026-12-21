@@ -542,6 +542,9 @@ class ChatStore(
         open.toList().forEach { it.beginAnew() }
     }
 
+    /** Fork: what Claude made in all the chats here. */
+    val created by lazy { ChatCreated(projects, File(context.noBackupFilesDir, "chat-created"), ::place) }
+
     private val spending by lazy { ChatSpent(projects, File(context.noBackupFilesDir, "chat-spent")) }
 
     /** A chat's part of all, in a hundred; without one it's the rest of them. */

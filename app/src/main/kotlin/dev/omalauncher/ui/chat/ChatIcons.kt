@@ -2,6 +2,8 @@ package dev.omalauncher.ui.chat
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
@@ -15,6 +17,40 @@ internal object ChatIcons {
         .Builder(name, 24.dp, 24.dp, 24f, 24f)
         .addPath(PathParser().parsePathString(path).toNodes(), fill = SolidColor(Color.White))
         .build()
+
+    /** Drawn with a pen, as the Claude app's are; [solid] is filled, for the tab that's open. */
+    private fun line(
+        name: String,
+        pen: String,
+        solid: String = "",
+        width: Float = 1.7f,
+    ) = ImageVector
+        .Builder(name, 24.dp, 24.dp, 24f, 24f)
+        .apply {
+            if (solid.isNotEmpty()) addPath(PathParser().parsePathString(solid).toNodes(), fill = SolidColor(Color.White), stroke = SolidColor(Color.White), strokeLineWidth = width, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+            if (pen.isNotEmpty()) addPath(PathParser().parsePathString(pen).toNodes(), stroke = SolidColor(Color.White), strokeLineWidth = width, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+        }.build()
+
+    private const val BUBBLE = "M12 4C7.3 4 3.5 7.3 3.5 11.5C3.5 13.8 4.6 15.8 6.4 17.2L6 20.5L9.6 18.7C10.4 18.9 11.2 19 12 19C16.7 19 20.5 15.7 20.5 11.5S16.7 4 12 4Z"
+    private const val BASKET = "M5.6 10H18.4C19.6 10 20.4 11 20.2 12.1L19.1 18.4C18.9 19.6 17.9 20.5 16.7 20.5H7.3C6.1 20.5 5.1 19.6 4.9 18.4L3.8 12.1C3.6 11 4.4 10 5.6 10Z"
+    private const val CARD = "M12 8H18C19.1 8 20 8.9 20 10V18C20 19.1 19.1 20 18 20H12C10.9 20 10 19.1 10 18V10C10 8.9 10.9 8 12 8Z"
+    private const val CARD_BEHIND = "M7 16H6C4.9 16 4 15.1 4 14V6C4 4.9 4.9 4 6 4H12C13.1 4 14 4.9 14 6"
+    private const val ROWS = "M3.5 7L5.3 8.8L8.7 5.2M12.5 7H20.5M12.5 17H20.5"
+    private const val RING = "M4 17A2 2 0 1 0 8 17A2 2 0 1 0 4 17Z"
+
+    val TabChats by lazy { line("tab chats", BUBBLE) }
+    val TabChatsOn by lazy { line("tab chats on", "", BUBBLE) }
+    val TabProjects by lazy { line("tab projects", "M8.5 3.5H15.5M6.5 6.8H17.5$BASKET") }
+    val TabProjectsOn by lazy { line("tab projects on", "M8.5 3.5H15.5M6.5 6.8H17.5", BASKET) }
+    val TabTasks by lazy { line("tab tasks", ROWS + RING) }
+    val TabTasksOn by lazy { line("tab tasks on", ROWS, RING, width = 2.4f) }
+    val TabCreated by lazy { line("tab created", CARD + CARD_BEHIND) }
+    val TabCreatedOn by lazy { line("tab created on", CARD_BEHIND, CARD) }
+    val Menu by lazy { line("menu", "M4.5 9H19.5M4.5 15H13") }
+    val Filter by lazy { line("filter", "M4.5 7H19.5M7.5 12H16.5M10.5 17H13.5") }
+    val Search by lazy { line("search", "M11 5A6 6 0 1 0 11 17A6 6 0 1 0 11 5ZM15.5 15.5L19.5 19.5") }
+    val Phone by lazy { line("phone", "M8.5 3H15.5C16.6 3 17.5 3.9 17.5 5V19C17.5 20.1 16.6 21 15.5 21H8.5C7.4 21 6.5 20.1 6.5 19V5C6.5 3.9 7.4 3 8.5 3ZM11 18H13") }
+    val Compose by lazy { line("compose", "M12 5H7C5.9 5 5 5.9 5 7V17C5 18.1 5.9 19 7 19H17C18.1 19 19 18.1 19 17V12M10 14L10.5 11.5L18 4L20 6L12.5 13.5Z") }
 
     val Photo by lazy {
         icon("photo", "M21,19V5c0,-1.1 -0.9,-2 -2,-2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2zM8.5,13.5l2.5,3.01L14.5,12l4.5,6H5l3.5,-4.5z")

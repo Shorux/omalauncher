@@ -5,7 +5,6 @@ import androidx.annotation.WorkerThread
 import dev.omalauncher.upgrade.writeAtomically
 import org.json.JSONObject
 import java.io.File
-import java.io.RandomAccessFile
 import java.time.Instant
 
 /**
@@ -23,11 +22,11 @@ internal class ChatSpent(
     )
 
     private class Read(
-        var upTo: Long = 0,
-        /** What's right before that place: another there means it was written anew. */
-        var end: Int = 0,
-        val answers: LinkedHashMap<String, Answer> = LinkedHashMap(),
-    )
+        upTo: Long = 0,
+        end: Int = 0,
+    ) : SoFar(upTo, end) {
+        val answers = LinkedHashMap<String, Answer>()
+    }
 
     private var known: HashMap<String, Read>? = null
 
@@ -45,7 +44,7 @@ internal class ChatSpent(
         var new = all.keys.retainAll(names.toSet())
         for ((i, file) in files.withIndex()) {
             val read = all.getOrPut(names[i]) { Read() }
-            new = runCatching { goOn(file, read) }.onFailure { Log.w(TAG, "can't read ${file.name}", it) }.getOrDefault(false) || new
+            new = runCatching { read.goOn(file, read.answers::clear) { line, size -> take(line, size, read) } }.onFailure { Log.w(TAG, "can't read ${file.name}", it) }.getOrDefault(false) || new
             read.answers.values.removeAll { it.at < from }
         }
         if (new) runCatching { keep(all) }.onFailure { Log.w(TAG, "can't keep it", it) }
@@ -62,60 +61,6 @@ internal class ChatSpent(
         return costs.map { c -> c.toList().sortedByDescending { it.second } }
     }
 
-    private fun goOn(
-        file: File,
-        read: Read,
-    ): Boolean =
-        RandomAccessFile(file, "r").use { f ->
-            val length = f.length()
-            if (length < read.upTo || read.upTo > 0 && before(f, read.upTo) != read.end) {
-                read.upTo = 0
-                read.answers.clear()
-            }
-            if (length == read.upTo) return false
-            f.seek(read.upTo)
-            val part = ByteArray(PART)
-            var line = ByteArray(PART)
-            var n = 0
-            var at = read.upTo
-            while (true) {
-                val got = f.read(part)
-                if (got <= 0) break
-                var from = 0
-                for (i in 0 until got) {
-                    if (part[i] != NEWLINE) continue
-                    // One with a picture is long, and no answer.
-                    if (n + i - from <= LONGEST) {
-                        if (n + i - from > line.size) line = line.copyOf(n + i - from)
-                        part.copyInto(line, n, from, i)
-                        take(line, n + i - from, read)
-                    }
-                    n = 0
-                    from = i + 1
-                    read.upTo = at + from
-                }
-                val left = got - from
-                if (n + left <= LONGEST) {
-                    if (n + left > line.size) line = line.copyOf(maxOf(n + left, line.size * 2))
-                    part.copyInto(line, n, from, got)
-                }
-                n += left
-                at += got
-            }
-            read.end = before(f, read.upTo)
-            true
-        }
-
-    private fun before(
-        f: RandomAccessFile,
-        at: Long,
-    ): Int {
-        val bytes = ByteArray(minOf(at, 200L).toInt())
-        f.seek(at - bytes.size)
-        f.readFully(bytes)
-        return bytes.contentHashCode()
-    }
-
     private fun take(
         line: ByteArray,
         size: Int,
@@ -130,14 +75,6 @@ internal class ChatSpent(
         val id = message.optString("id").ifEmpty { return }
         val cost = cost(message.optString("model"), usage)
         if (cost > 0) read.answers[id] = Answer(at, cost)
-    }
-
-    private fun ByteArray.has(
-        what: ByteArray,
-        size: Int,
-    ): Boolean {
-        for (i in 0..size - what.size) if (this[i] == what[0] && what.indices.all { this[i + it] == what[it] }) return true
-        return false
     }
 
     private fun keep(all: Map<String, Read>) =
@@ -179,9 +116,6 @@ internal class ChatSpent(
     companion object {
         private const val TAG = "chat-spent"
         private const val KEEP_MS = 8 * 24 * 3600_000L
-        private const val PART = 1 shl 18
-        private const val LONGEST = 4 shl 20
-        private const val NEWLINE = '\n'.code.toByte()
 
         /** To be changed with the prices: what's kept is counted by them. */
         private const val FORMAT = "1"

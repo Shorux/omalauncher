@@ -103,6 +103,12 @@ internal class LiveScreen(
     /** Where the place with these words begins, from the window's top. */
     fun y(words: String): Float = find(words).firstOrNull()?.positionInWindow?.y ?: throw AssertionError("no \"$words\"")
 
+    /** The same from its left. */
+    fun x(words: String): Float = find(words).firstOrNull()?.positionInWindow?.x ?: throw AssertionError("no \"$words\"")
+
+    /** Written there, not only said to TalkBack. */
+    fun says(words: String) = nodes().any { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == words } }
+
     /** On the screen or past its edge. */
     fun has(words: String) = find(words).isNotEmpty()
 

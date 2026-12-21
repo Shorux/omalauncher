@@ -4,6 +4,9 @@ import android.widget.Toast
 import dev.omalauncher.chat.ChatDevice
 import dev.omalauncher.chat.ChatWho
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.Stable
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.layout.height
@@ -27,12 +30,8 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.foundation.Image
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.expandHorizontally
@@ -171,6 +170,17 @@ fun ChatScreen(
     val search = rememberTextFieldState()
     val list = rememberLazyListState()
     val folder = remember { mutableStateOf<String?>(null) }
+    // Fork: the main screens, and what each of them was left at.
+    var tab by rememberSaveable { mutableStateOf(Tab.Chats) }
+    val searching = rememberSaveable { mutableStateOf(false) }
+    val project = rememberSaveable { mutableStateOf<String?>(null) }
+    val projects = rememberLazyListState()
+    val created = rememberLazyGridState()
+    val picturesOnly = rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val drawer = rememberDrawer()
+    val over = rememberOverBar()
+    var viewing by remember { mutableStateOf(false) }
+    var computers by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val session = store.current
     var plans by remember { mutableStateOf(false) }
@@ -187,6 +197,8 @@ fun ChatScreen(
         when {
             session != null -> store.show(null)
             plans -> plans = false
+            // Fork: back to the first of the tabs, as Android's own apps go.
+            tab != Tab.Chats -> tab = Tab.Chats
             search.text.isNotEmpty() -> {
                 search.clearText()
                 focus.clearFocus()
@@ -198,18 +210,84 @@ fun ChatScreen(
     val chosen = remember(accent) { TextSelectionColors(accent, accent.copy(alpha = 0.4f)) }
     CompositionLocalProvider(LocalTextSelectionColors provides chosen, LocalStore provides store, LocalOpenFile provides openFile, LocalShowPictures provides showPictures, LocalLogin provides onLogin, LocalInstall provides onInstall, LocalLinux provides linux, LocalOpenSettings provides openSettings, LocalOpenFolder provides onFolder, LocalDensity provides Density(density.density, density.fontScale * store.textScale)) {
         Box(Modifier.fillMaxSize().background(Palette.background)) {
-            AnimatedContent(
-                session ?: if (plans) Plans else null,
-                transitionSpec = {
-                    val on = if (targetState != null && initialState !is ChatSession) 1 else -1
-                    (slideInHorizontally(tween(300)) { on * it / 8 } + fadeIn(tween(220, delayMillis = 60))) togetherWith (slideOutHorizontally(tween(300)) { -on * it / 8 } + fadeOut(tween(120)))
+            val main = session == null && !plans
+            val onMenu = {
+                focus.clearFocus()
+                drawer.to(true)
+            }
+            val onSearch = {
+                tab = Tab.Chats
+                searching.value = true
+                drawer.to(false)
+            }
+            DrawerHost(
+                drawer,
+                enabled = main && over.isEmpty(),
+                inside = {
+                    DrawerInside(
+                        store,
+                        onChat = {
+                            store.openSaved(it)
+                            drawer.to(false)
+                        },
+                        onView = { viewing = true },
+                        onPlans = {
+                            plans = true
+                            drawer.to(false)
+                        },
+                        onComputers = { computers = true },
+                        onSettings = {
+                            openSettings()
+                            drawer.to(false)
+                        },
+                        onSearch = onSearch,
+                        onNew = {
+                            store.openNew()
+                            drawer.to(false)
+                        },
+                    )
                 },
-            ) { shown ->
-                when (shown) {
-                    is ChatSession -> key(shown) { Conversation(store, shown) }
-                    Plans -> PlanList(store) { plans = false }
-                    else -> ChatList(store, search, list, folder) { plans = true }
+            ) {
+                AnimatedContent(
+                    session ?: if (plans) Plans else null,
+                    transitionSpec = {
+                        val on = if (targetState != null && initialState !is ChatSession) 1 else -1
+                        (slideInHorizontally(tween(300)) { on * it / 8 } + fadeIn(tween(220, delayMillis = 60))) togetherWith (slideOutHorizontally(tween(300)) { -on * it / 8 } + fadeOut(tween(120)))
+                    },
+                ) { shown ->
+                    when (shown) {
+                        is ChatSession -> key(shown) { Conversation(store, shown) }
+                        Plans -> PlanList(store) { plans = false }
+                        else ->
+                            MainScreens(tab, over, {
+                                // Pressed again, a tab goes back to its beginning.
+                                if (it == tab) {
+                                    if (it == Tab.Projects) project.value = null
+                                    scope.launch { if (it == Tab.Created) created.animateScrollToItem(0) else (if (it == Tab.Projects) projects else list).animateScrollToItem(0) }
+                                }
+                                focus.clearFocus()
+                                tab = it
+                            }) { one ->
+                                when (one) {
+                                    Tab.Chats -> ChatList(store, search, list, folder, searching, onMenu)
+                                    Tab.Projects -> ProjectsScreen(store, projects, project, onSearch, onMenu)
+                                    // LEAD: TasksScreen goes here, or into TasksSlot (Tabs.kt).
+                                    Tab.Tasks -> TasksSlot(store, onMenu)
+                                    Tab.Created -> CreatedScreen(store, created, picturesOnly, onMenu)
+                                }
+                            }
+                    }
                 }
+            }
+            if (viewing) ViewSheet(store.view, store.saved.map { store.whoOf(it.id) }.distinct().sortedBy { it.ordinal }) { viewing = false }
+            if (computers) {
+                Computers(store, onChats = {
+                    store.view.where(it.ssh)
+                    folder.value = null
+                    tab = Tab.Chats
+                    computers = false
+                    drawer.to(false)
+                }) { computers = false }
             }
             AnimatedVisibility(settings, enter = slideInHorizontally(tween(300)) { it / 8 } + fadeIn(tween(220)), exit = slideOutHorizontally(tween(300)) { it / 8 } + fadeOut(tween(180))) { SettingsScreen(store) { settings = false } }
             // After those of what's under it.
@@ -229,34 +307,24 @@ internal fun ChatList(
     search: TextFieldState,
     list: LazyListState,
     chosen: MutableState<String?>,
-    onPlans: () -> Unit,
+    searching: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
+    onMenu: () -> Unit,
 ) {
-    var menu by remember { mutableStateOf<SavedChat?>(null) }
-    var renaming by remember { mutableStateOf<SavedChat?>(null) }
-    var deleting by remember { mutableStateOf<SavedChat?>(null) }
+    val menu = remember { ChatMenu() }
     // Fork: how it's laid out (ChatListView), and what's open of the list by projects.
     var viewing by remember { mutableStateOf(false) }
     var project by remember { mutableStateOf<String?>(null) }
     var ordering by remember { mutableStateOf(false) }
     var whole by remember { mutableStateOf(emptySet<String>()) }
     var naming by remember { mutableStateOf<String?>(null) }
-    // Fork: a chat to go on elsewhere, and where: a computer, or this phone (null).
-    var moving by remember { mutableStateOf<Pair<SavedChat, ChatDevice?>?>(null) }
     val view = store.view
-    val context = LocalContext.current
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var searchOpen by searching
     val finding = searchOpen || search.text.isNotEmpty()
     BackHandler(finding) {
         search.clearText()
         searchOpen = false
     }
-    val openFolder = LocalOpenFolder.current
-    LaunchedEffect(Unit) {
-        while (true) {
-            if (store.shown) store.refresh()
-            delay(5000)
-        }
-    }
+    KeepFresh(store)
     LifecycleResumeEffect(store) {
         store.name.look()
         onPauseOrDispose {}
@@ -285,20 +353,10 @@ internal fun ChatList(
     val waits = store.open.filter { it.asks.isNotEmpty() }.mapNotNull { it.id }
     val busy = store.open.filter { it.busy || it.asks.isNotEmpty() || it.tasks.isNotEmpty() }.mapNotNull { it.id } + store.elsewhere
     val row: @Composable (SavedChat) -> Unit = { chat ->
-        ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, store.drafts[chat.id], word, { menu = chat }) { store.openSaved(chat, word.takeIf { chat.id in store.hits }) }
+        ChatRow(store, chat.id, chat.title, chat.last, chat.at, store.open.firstOrNull { it.id == chat.id }, store.drafts[chat.id], word, { menu.of = chat }) { store.openSaved(chat, word.takeIf { chat.id in store.hits }) }
     }
     // Fork: the list by projects: each folder's chats, newest first, the projects in the user's order.
-    val home = stringResource(R.string.chat_home)
-    val names = remember(folders) { folderNames(folders) }
-    val loose = stringResource(R.string.chat_no_folder)
-    val pathNameOf = { p: String ->
-        when {
-            p == Proot.GUEST_HOME || store.devices.of(p)?.home == p -> home
-            // Fork: the Claude app's chats begun without a folder (chat-device.py puts them all in this one).
-            p.endsWith("/Claude/scratch-workspaces") -> loose
-            else -> names[p] ?: p.substringAfterLast('/')
-        }
-    }
+    val pathNameOf = folderNamer(store, folders)
     val nameOf = { p: String -> view.names[p] ?: pathNameOf(p) }
     val groups = if (byProjects) others.filter { it.id !in busy }.groupBy { it.cwd }.mapValues { (_, c) -> c.sortedByDescending { it.at } } else emptyMap()
     val latest = groups.mapValues { (_, c) -> c.first().at }
@@ -307,38 +365,33 @@ internal fun ChatList(
         val device = store.devices.of(p)
         store.openNew(if (device != null) ChatWho.Claude else null).cwd = p
     }
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.ime)), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 128.dp)) {
-            // Fork: the search is a button by the others until it's used, then in the title's place: a row less of the screen.
-            if (!finding) item(key = "title") {
-                Row(Modifier.padding(start = 12.dp, top = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BasicText(stringResource(R.string.chat_title), Modifier.weight(1f), style = Sans.copy(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold))
-                    val look = stringResource(R.string.chat_search)
-                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { searchOpen = true }.semantics { contentDescription = look }, contentAlignment = Alignment.Center) { Glyph(Mark.Search, Palette.foreground, 22) }
-                    // Fork: a dot on it while some chats are left out of sight.
-                    Box {
-                        TopButton(ChatIcons.Sort, stringResource(R.string.chat_view) + if (view.filters) ", " + stringResource(if (view.unreadOnly) R.string.chat_unread_only else R.string.chat_view_who) else "") { viewing = true }
-                        if (view.filters) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(8.dp).clip(CircleShape).background(Palette.accent))
-                    }
-                    TopButton(ChatIcons.Clock, stringResource(R.string.chat_plans), onPlans)
-                    TopButton(ChatIcons.Gear, stringResource(R.string.chat_set), LocalOpenSettings.current)
-                }
+    val find: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Container).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Here rather than on a line of its own, which would move all that's found.
+            val looks = stringResource(R.string.chat_searching)
+            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) { if (store.found(word)) Glyph(Mark.Search, Faint, 18) else Box(Modifier.semantics { contentDescription = looks }) { Pulse(size = 12) } }
+            val focus = remember { FocusRequester() }
+            Field(search, stringResource(R.string.chat_search), Modifier.weight(1f).padding(vertical = 16.dp).focusRequester(focus), lines = 1)
+            LaunchedEffect(Unit) { if (search.text.isEmpty()) runCatching { focus.requestFocus() } }
+            // Emptied, it closes.
+            CloseSearch {
+                search.clearText()
+                searchOpen = false
             }
-            if (finding) item(key = "search") {
-                Row(Modifier.padding(top = 16.dp, bottom = 4.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Container).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    // Here rather than on a line of its own, which would move all that's found.
-                    val looks = stringResource(R.string.chat_searching)
-                    Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) { if (store.found(word)) Glyph(Mark.Search, Faint, 18) else Box(Modifier.semantics { contentDescription = looks }) { Pulse(size = 12) } }
-                    val focus = remember { FocusRequester() }
-                    Field(search, stringResource(R.string.chat_search), Modifier.weight(1f).padding(vertical = 16.dp).focusRequester(focus), lines = 1)
-                    LaunchedEffect(Unit) { if (search.text.isEmpty()) runCatching { focus.requestFocus() } }
-                    // Emptied, it closes.
-                    CloseSearch {
-                        search.clearText()
-                        searchOpen = false
-                    }
-                }
-            }
+        }
+    }
+    MainPage(
+        stringResource(R.string.chat_title),
+        onMenu,
+        buttons = {
+            IconButton(ChatIcons.Search, stringResource(R.string.chat_search), LeftOne) { searchOpen = true }
+            // Fork: a dot on it while some chats are left out of sight.
+            IconButton(ChatIcons.Filter, stringResource(R.string.chat_view) + if (view.filters) ", " + stringResource(if (view.unreadOnly) R.string.chat_unread_only else R.string.chat_view_who) else "", RightOne, dot = view.filters) { viewing = true }
+        },
+        // Fork: the search is a button by the others until it's used, then in the title's place: a row less of the screen.
+        instead = find.takeIf { finding },
+    ) {
+        LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 128.dp + TAB_BAR)) {
             if (word.isEmpty() && store.name.offered) item(key = "name") { NameOffer(store.name) }
             if (devices.isNotEmpty()) {
                 // One row, not two each with its «All»: where, then the folders there, each a second tap from all of them again.
@@ -428,12 +481,7 @@ internal fun ChatList(
                 }
             }
             if (store.hasOlder) {
-                item(key = "older") {
-                    // As long as the end of the list is in sight.
-                    var read by remember { mutableIntStateOf(0) }
-                    LaunchedEffect(read) { store.older { read++ } }
-                    BasicText(stringResource(R.string.chat_loading_earlier), Modifier.padding(12.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
-                }
+                item(key = "older") { Older(store) }
             } else if (folder == null && store.found(word) && (word.length >= 3 || word.isEmpty() && !view.filters)) {
                 // Fork: only the newest of another computer's chats are here; the older come when asked, or those with the words sought.
                 for (d in devices.filter { where == null || where == it.ssh }) {
@@ -462,129 +510,201 @@ internal fun ChatList(
                 }
             }
         }
-        val begin = stringResource(R.string.chat_new)
         var asksWho by remember { mutableStateOf(false) }
-        Row(
-            Modifier
-                .align(Alignment.BottomEnd)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(20.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Palette.accent)
-                // Fork: held, it asks with whom.
-                .combinedClickable(role = Role.Button, onLongClickLabel = stringResource(R.string.chat_who), onLongClick = if (store.there.size > 1) ({ asksWho = true }) else null) { store.openNew() }
-                // Its words go away as the list is scrolled.
-                .semantics { contentDescription = begin }
-                .padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Glyph(Mark.Plus, Palette.background, 20)
-            // Scrolled, it makes room for the chats under it.
-            val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 40 } }
-            AnimatedVisibility(atTop, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
-                BasicText(begin, Modifier.padding(start = 10.dp), style = Sans.copy(color = Palette.background, fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
-            }
-        }
-        if (asksWho) {
-            Sheet(begin, { asksWho = false }) {
-                for (who in store.there) {
-                    WhoAction(who) {
-                        asksWho = false
-                        store.openNew(who)
-                    }
-                }
-            }
-        }
-        menu?.let { chat ->
-            val held = chat.id in store.pins
-            Sheet(chat.title, { menu = null }) {
-                Action(stringResource(if (held) R.string.chat_unpin else R.string.chat_pin), icon = ChatIcons.Pin) {
-                    store.pin(chat.id, !held)
-                    menu = null
-                }
-                val unread = chat.id in store.unread
-                Action(stringResource(if (unread) R.string.chat_mark_read else R.string.chat_mark_unread), icon = ChatIcons.Chat) {
-                    store.mark(chat.id, unread)
-                    menu = null
-                }
-                Action(stringResource(R.string.chat_rename), icon = ChatIcons.Edit) {
-                    renaming = chat
-                    menu = null
-                }
-                // Fork: to go on with it in a terminal, here or on the computer it's on, as Orca's history offers.
-                if (store.whoOf(chat.id) == ChatWho.Claude) {
-                    Action(stringResource(R.string.chat_copy_resume), icon = ChatIcons.Copy) {
-                        copyText(context, resumeCommand(chat))
-                        menu = null
-                    }
-                }
-                // Fork: all of it goes on elsewhere, the phone or a computer, by one tap and the folder there.
-                if (store.whoOf(chat.id) == ChatWho.Claude && chat.id !in store.elsewhere) {
-                    if (store.devices.of(chat.cwd) != null) {
-                        Action(stringResource(R.string.chat_move_here), icon = ChatIcons.Laptop) {
-                            moving = chat to null
-                            menu = null
-                        }
-                    } else {
-                        for (d in store.devices.all.filter { it.home.isNotEmpty() }) {
-                            Action(stringResource(R.string.chat_move_to, d.name), icon = ChatIcons.Laptop) {
-                                moving = chat to d
-                                menu = null
+        val begin = stringResource(R.string.chat_new)
+        // Scrolled, it makes room for the chats under it. Fork: held, it asks with whom.
+        val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 40 } }
+        BeginButton(begin, atTop, if (store.there.size > 1) ({ asksWho = true }) else null) { store.openNew() }
+        val allFolded = order.isNotEmpty() && order.all { it in view.folded }
+        val foldAll = { view.foldAll(if (allFolded) view.folded - order.toSet() else view.folded + order) }
+        // Over the bar with the tabs, and there only while one of them is: the drawer waits for them to go.
+        if (asksWho || menu.any || viewing || project?.let { it in order } == true || naming != null || ordering) {
+            OverBar {
+                if (asksWho) {
+                    Sheet(begin, { asksWho = false }) {
+                        for (who in store.there) {
+                            WhoAction(who) {
+                                asksWho = false
+                                store.openNew(who)
                             }
                         }
                     }
                 }
-                if (store.devices.of(chat.cwd) == null) {
-                    Action(stringResource(R.string.chat_open_folder), icon = ChatIcons.Folder) {
-                        openFolder(chat.cwd)
-                        menu = null
-                    }
+                ChatMenuSheets(store, menu, pathNameOf)
+                if (viewing) ViewSheet(view, store.saved.map { store.whoOf(it.id) }.distinct().sortedBy { it.ordinal }) { viewing = false }
+                project?.takeIf { it in order }?.let { p ->
+                    ProjectSheet(
+                        nameOf(p),
+                        order.indexOf(p),
+                        order.size,
+                        allFolded,
+                        onMove = {
+                            view.move(latest, p, it)
+                            project = null
+                        },
+                        onTop = {
+                            view.toTop(latest, p)
+                            project = null
+                        },
+                        onOrder = {
+                            project = null
+                            ordering = true
+                        },
+                        onFoldAll = {
+                            foldAll()
+                            project = null
+                        },
+                        onRename = {
+                            project = null
+                            naming = p
+                        },
+                    ) { project = null }
                 }
-                Action(stringResource(R.string.chat_delete), Palette.red, ChatIcons.Delete) {
-                    deleting = chat
-                    menu = null
+                naming?.let { p -> RenameFolder(view, p, pathNameOf(p)) { naming = null } }
+                if (ordering) {
+                    OrderSheet(order, nameOf, store.devices::of, view.order.isNotEmpty(), allFolded, view::keep, { view.keep(emptyList()) }, foldAll) { ordering = false }
                 }
             }
         }
-        renaming?.let { Rename(store, it) { renaming = null } }
-        moving?.let { (chat, to) -> MoveChat(store, chat, to, pathNameOf) { moving = null } }
-        deleting?.let { Delete(store, it) { deleting = null } }
-        val allFolded = order.isNotEmpty() && order.all { it in view.folded }
-        val foldAll = { view.foldAll(if (allFolded) view.folded - order.toSet() else view.folded + order) }
-        if (viewing) ViewSheet(view, store.saved.map { store.whoOf(it.id) }.distinct().sortedBy { it.ordinal }) { viewing = false }
-        project?.takeIf { it in order }?.let { p ->
-            ProjectSheet(
-                nameOf(p),
-                order.indexOf(p),
-                order.size,
-                allFolded,
-                onMove = {
-                    view.move(latest, p, it)
-                    project = null
-                },
-                onTop = {
-                    view.toTop(latest, p)
-                    project = null
-                },
-                onOrder = {
-                    project = null
-                    ordering = true
-                },
-                onFoldAll = {
-                    foldAll()
-                    project = null
-                },
-                onRename = {
-                    project = null
-                    naming = p
-                },
-            ) { project = null }
-        }
-        naming?.let { p -> RenameFolder(view, p, pathNameOf(p)) { naming = null } }
-        if (ordering) {
-            OrderSheet(order, nameOf, store.devices::of, view.order.isNotEmpty(), allFolded, view::keep, { view.keep(emptyList()) }, foldAll) { ordering = false }
+    }
+}
+
+/** What's done with a chat of a list, held: its menu, and what that leads to. */
+@Stable
+internal class ChatMenu {
+    var of by mutableStateOf<SavedChat?>(null)
+    var renaming by mutableStateOf<SavedChat?>(null)
+    var deleting by mutableStateOf<SavedChat?>(null)
+
+    /** Fork: a chat to go on elsewhere, and where: a computer, or this phone (null). */
+    var moving by mutableStateOf<Pair<SavedChat, ChatDevice?>?>(null)
+    val any get() = of != null || renaming != null || deleting != null || moving != null
+}
+
+@Composable
+internal fun ChatMenuSheets(
+    store: ChatStore,
+    menu: ChatMenu,
+    nameOf: (String) -> String,
+) {
+    val context = LocalContext.current
+    val openFolder = LocalOpenFolder.current
+    menu.of?.let { chat ->
+        val held = chat.id in store.pins
+        Sheet(chat.title, { menu.of = null }) {
+            Action(stringResource(if (held) R.string.chat_unpin else R.string.chat_pin), icon = ChatIcons.Pin) {
+                store.pin(chat.id, !held)
+                menu.of = null
+            }
+            val unread = chat.id in store.unread
+            Action(stringResource(if (unread) R.string.chat_mark_read else R.string.chat_mark_unread), icon = ChatIcons.Chat) {
+                store.mark(chat.id, unread)
+                menu.of = null
+            }
+            Action(stringResource(R.string.chat_rename), icon = ChatIcons.Edit) {
+                menu.renaming = chat
+                menu.of = null
+            }
+            // Fork: to go on with it in a terminal, here or on the computer it's on, as Orca's history offers.
+            if (store.whoOf(chat.id) == ChatWho.Claude) {
+                Action(stringResource(R.string.chat_copy_resume), icon = ChatIcons.Copy) {
+                    copyText(context, resumeCommand(chat))
+                    menu.of = null
+                }
+            }
+            // Fork: all of it goes on elsewhere, the phone or a computer, by one tap and the folder there.
+            if (store.whoOf(chat.id) == ChatWho.Claude && chat.id !in store.elsewhere) {
+                if (store.devices.of(chat.cwd) != null) {
+                    Action(stringResource(R.string.chat_move_here), icon = ChatIcons.Laptop) {
+                        menu.moving = chat to null
+                        menu.of = null
+                    }
+                } else {
+                    for (d in store.devices.all.filter { it.home.isNotEmpty() }) {
+                        Action(stringResource(R.string.chat_move_to, d.name), icon = ChatIcons.Laptop) {
+                            menu.moving = chat to d
+                            menu.of = null
+                        }
+                    }
+                }
+            }
+            if (store.devices.of(chat.cwd) == null) {
+                Action(stringResource(R.string.chat_open_folder), icon = ChatIcons.Folder) {
+                    openFolder(chat.cwd)
+                    menu.of = null
+                }
+            }
+            Action(stringResource(R.string.chat_delete), Palette.red, ChatIcons.Delete) {
+                menu.deleting = chat
+                menu.of = null
+            }
         }
     }
+    menu.renaming?.let { Rename(store, it) { menu.renaming = null } }
+    menu.moving?.let { (chat, to) -> MoveChat(store, chat, to, nameOf) { menu.moving = null } }
+    menu.deleting?.let { Delete(store, it) { menu.deleting = null } }
+}
+
+/** The list stays as the chats are while it's in sight. */
+@Composable
+internal fun KeepFresh(store: ChatStore) =
+    LaunchedEffect(Unit) {
+        while (true) {
+            if (store.shown) store.refresh()
+            delay(5000)
+        }
+    }
+
+/** What a folder is called by its path, among [folders]. */
+@Composable
+internal fun folderNamer(
+    store: ChatStore,
+    folders: List<String>,
+): (String) -> String {
+    val home = stringResource(R.string.chat_home)
+    val names = remember(folders) { folderNames(folders) }
+    val loose = stringResource(R.string.chat_no_folder)
+    return { p ->
+        when {
+            p == Proot.GUEST_HOME || store.devices.of(p)?.home == p -> home
+            // Fork: the Claude app's chats begun without a folder (chat-device.py puts them all in this one).
+            p.endsWith("/Claude/scratch-workspaces") -> loose
+            else -> names[p] ?: p.substringAfterLast('/')
+        }
+    }
+}
+
+/** Over the bar, at the end: what's begun on this screen. Its [words] go away as the list is scrolled. */
+@Composable
+internal fun BoxScope.BeginButton(
+    about: String,
+    words: Boolean,
+    onHold: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) = Row(
+    Modifier
+        .align(Alignment.BottomEnd)
+        .windowInsetsPadding(WindowInsets.navigationBars)
+        .padding(end = 20.dp, bottom = TAB_BAR + 16.dp)
+        .clip(RoundedCornerShape(28.dp))
+        .background(Palette.accent)
+        .combinedClickable(role = Role.Button, onLongClickLabel = stringResource(R.string.chat_who).takeIf { onHold != null }, onLongClick = onHold, onClick = onClick)
+        .semantics { contentDescription = about }
+        .padding(18.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Glyph(Mark.Plus, Palette.background, 20)
+    AnimatedVisibility(words, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+        BasicText(about, Modifier.padding(start = 10.dp), style = Sans.copy(color = Palette.background, fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
+    }
+}
+
+/** At a list's end while there are chats before those listed: more come as long as it's in sight. */
+@Composable
+internal fun Older(store: ChatStore) {
+    var read by remember { mutableIntStateOf(0) }
+    LaunchedEffect(read) { store.older { read++ } }
+    BasicText(stringResource(R.string.chat_loading_earlier), Modifier.padding(12.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Faint))
 }
 
 /** Fork: what goes on with [chat] in a terminal, where it is. */
@@ -629,13 +749,6 @@ internal fun folderNames(folders: List<String>): Map<String, String> {
     val short = folders.groupingBy { it.substringAfterLast('/') }.eachCount()
     return folders.associateWith { f -> f.substringAfterLast('/').let { if (short[it] == 1) it else f.split('/').takeLast(2).joinToString("/") } }
 }
-
-@Composable
-private fun TopButton(
-    icon: ImageVector,
-    about: String,
-    onClick: () -> Unit,
-) = Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = about }, contentAlignment = Alignment.Center) { Image(icon, null, Modifier.size(26.dp), colorFilter = ColorFilter.tint(Palette.foreground)) }
 
 /** As wide as the screen though its list has margins: what scrolls sideways goes on to the edge. */
 private fun Modifier.toEdges(margin: Dp) =
@@ -718,8 +831,20 @@ internal fun draftWords(kept: String?) = kept?.split(ChatThread.FILES_MARK, limi
 @Composable
 private fun Heading(text: String) = BasicText(text, Modifier.semantics { heading() }.padding(start = 12.dp, top = 14.dp, bottom = 6.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
 
+/** Of a day the time, of a week the day, else the date. */
+internal fun shownTime(
+    at: Long,
+    /** Not under a day's name, which would tell yesterday's from today's. */
+    alone: Boolean = false,
+) = when (dayOf(at)) {
+    R.string.chat_today -> DateUtils.FORMAT_SHOW_TIME
+    R.string.chat_yesterday -> if (alone) DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY else DateUtils.FORMAT_SHOW_TIME
+    R.string.chat_week -> DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
+    else -> DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR
+}
+
 @Composable
-private fun ChatRow(
+internal fun ChatRow(
     store: ChatStore,
     id: String?,
     title: String,
@@ -730,6 +855,8 @@ private fun ChatRow(
     kept: String?,
     word: String,
     onMenu: (() -> Unit)?,
+    /** As [shownTime] has it. */
+    alone: Boolean = false,
     onOpen: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -750,13 +877,7 @@ private fun ChatRow(
             val tone = if (session != null && session.asks.isNotEmpty()) Tone.waiting else Tone.good
             BasicText(lit(title.ifEmpty { stringResource(R.string.chat_new) }, word), Modifier.weight(1f), style = Sans.copy(fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (at != null) {
-                val shown =
-                    when (dayOf(at)) {
-                        R.string.chat_today, R.string.chat_yesterday -> DateUtils.FORMAT_SHOW_TIME
-                        R.string.chat_week -> DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
-                        else -> DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR
-                    }
-                BasicText(DateUtils.formatDateTime(context, at, shown), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (unread) tone else Faint))
+                BasicText(DateUtils.formatDateTime(context, at, shownTime(at, alone)), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = if (unread) tone else Faint))
             }
             if (unread) Box(Modifier.size(10.dp).clip(CircleShape).background(tone))
         }
