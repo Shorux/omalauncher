@@ -4861,7 +4861,7 @@ open class ChatShots {
                 assertNull(store.current)
                 assertEquals("", store.tasks.draft.text.toString())
                 settle { log.readLines().any { "Собери отчёт" in it } }
-                val new = store.open.first { "Собери отчёт" in it.title }
+                val new = store.open.first { s -> s.items.any { it is ChatItem.User && "Собери отчёт" in it.text } }
                 settle { new.id != null }
                 screen.pass()
                 assertTrue(screen.has("Собери отчёт"))
