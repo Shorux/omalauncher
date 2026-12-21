@@ -786,8 +786,8 @@ open class ChatShots {
             screen.hold("Проекты")
             assertTrue(screen.says("Проекты"))
             screen.picture("401-tabs-named")
-            screen.pass(70)
-            assertFalse(screen.says("Проекты"))
+            // By the clock on the wall: such waits don't go by the frames.
+            settle { screen.pass(1); !screen.says("Проекты") }
 
             screen.press("Проекты", frames = 4)
             screen.picture("402-tabs-going")
@@ -5118,7 +5118,8 @@ open class ChatShots {
                 screen.drag(0.2f, 0.3f, byX = 0.6f)
                 screen.pass()
                 assertFalse(screen.has("Недавние"))
-                screen.back()
+                // Let go beside the sheet, that's a touch that closes it.
+                if (screen.has("Убрать в решённые")) screen.back()
                 screen.press("Утренняя сводка")
                 assertTrue(screen.has("Собери утреннюю сводку"))
                 screen.picture("${n + 2}-tab-tasks-plan")
