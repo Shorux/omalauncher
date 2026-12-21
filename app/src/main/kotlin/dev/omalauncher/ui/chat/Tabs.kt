@@ -1,7 +1,6 @@
 package dev.omalauncher.ui.chat
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -233,7 +232,7 @@ private fun RowScope.TabButton(
             Image(tab.iconOn, null, Modifier.size(24.dp).alpha(filled), colorFilter = ColorFilter.tint(Palette.foreground))
         }
         Box(Modifier.align(Alignment.TopCenter).offset(y = (-36).dp).wrapContentSize(unbounded = true)) {
-            AnimatedVisibility(told, enter = fadeIn(tween(120)), exit = fadeOut(tween(120))) {
+            androidx.compose.animation.AnimatedVisibility(told, enter = fadeIn(tween(120)), exit = fadeOut(tween(120))) {
                 BasicText(name, Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.foreground).padding(horizontal = 12.dp, vertical = 7.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = Palette.background), maxLines = 1, softWrap = false)
             }
         }
