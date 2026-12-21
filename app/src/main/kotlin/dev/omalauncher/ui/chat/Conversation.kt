@@ -30,7 +30,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.CircleShape
@@ -82,6 +81,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -93,6 +93,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.stringResource
@@ -637,10 +638,8 @@ private fun Modifier.arrives(
 ): Modifier {
     val there = remember { Animatable(if (arrivals.take(key)) 0f else 1f) }
     LaunchedEffect(Unit) { if (there.value < 1f) there.animateTo(1f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, 0.002f)) }
-    return graphicsLayer {
-        alpha = there.value
-        translationY = (1 - there.value) * 24.dp.toPx()
-    }
+    // Each by itself: half seen, it's drawn within its own place, which moves with it.
+    return graphicsLayer { translationY = (1 - there.value) * 24.dp.toPx() }.graphicsLayer { alpha = there.value }
 }
 
 private const val WORKING = "working"
@@ -702,14 +701,23 @@ private fun Welcome(
     session: ChatSession,
 ) {
     val room = LocalRoom.current
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val high = (maxHeight - room.top - room.bottom - FADE * 2).coerceAtLeast(0.dp)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = room.top + FADE, bottom = room.bottom + FADE).heightIn(min = high), verticalArrangement = Arrangement.SpaceBetween) {
-            // In the middle of what the choices leave, which are at hand by the field.
-            Spacer(Modifier)
-            Greeting(store, session)
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) { Beginnings(store, session) }
-        }
+    // The screen's height, which what's in it takes at least; measured with it, so it's never the one before.
+    var high by remember { mutableIntStateOf(0) }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .layout { it, limits ->
+                high = limits.maxHeight
+                it.measure(limits).let { drawn -> layout(drawn.width, drawn.height) { drawn.place(0, 0) } }
+            }.verticalScroll(rememberScrollState())
+            .layout { it, limits -> it.measure(limits.copy(minHeight = high)).let { drawn -> layout(drawn.width, drawn.height) { drawn.place(0, 0) } } }
+            .padding(start = 20.dp, end = 20.dp, top = room.top + FADE, bottom = room.bottom + FADE),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        // In the middle of what the choices leave, which are at hand by the field.
+        Spacer(Modifier)
+        Greeting(store, session)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) { Beginnings(store, session) }
     }
 }
 

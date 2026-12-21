@@ -462,7 +462,7 @@ internal fun Sheet(
                 Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).clip(CircleShape).background(Palette.foreground.copy(alpha = 0.3f)))
                 Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp).heightIn(min = 48.dp)) {
                     Column(Modifier.align(Alignment.Center).padding(horizontal = 52.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        BasicText(title, Modifier.semantics { heading() }, style = Sans.copy(fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center), maxLines = 4, overflow = TextOverflow.Ellipsis)
+                        BasicText(title, Modifier.semantics { heading() }, style = Sans.copy(fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center), maxLines = 6, overflow = TextOverflow.Ellipsis)
                         if (about != null) BasicText(about, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint, textAlign = TextAlign.Center))
                     }
                     RoundButton(Mark.Close, stringResource(R.string.chat_close), Palette.foreground, glyph = 16) { scope.launch { pull.leave() } }

@@ -766,6 +766,11 @@ open class ChatShots {
     private fun fresh() {
         store.openNew()
         shot("13-new") { App() }
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            val between = (screen.y("Сообщение") - screen.y("~/claude")) / context.resources.displayMetrics.density
+            assertTrue("the choices are clear of the field: $between", between > 60)
+        }
     }
 
     private fun folded() {
