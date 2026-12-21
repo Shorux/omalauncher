@@ -1400,11 +1400,13 @@ private fun PopupNode(
             }
         HoldPopup(above, onDismiss = { el.handlers["onDismiss"]?.run(env, emptyList()) }) {
             OwnDirection(inst.program.rtl) {
-                Column(
-                    Modifier.holdCard().then(mod).then(if (p.has("padding")) Modifier else Modifier.padding(4.dp)).holdsKeys(),
-                    verticalArrangement = Arrangement.spacedBy(gap),
-                    horizontalAlignment = align,
-                ) { Nodes(el.children, env, inst, this) }
+                CompositionLocalProvider(LocalLongPress provides true) {
+                    Column(
+                        Modifier.holdCard().then(mod).then(if (p.has("padding")) Modifier else Modifier.padding(4.dp)).holdsKeys(),
+                        verticalArrangement = Arrangement.spacedBy(gap),
+                        horizontalAlignment = align,
+                    ) { Nodes(el.children, env, inst, this) }
+                }
             }
         }
         return
@@ -1423,11 +1425,13 @@ private fun PopupNode(
             }
         // Android lays out a popup's window left to right whatever the widget runs.
         OwnDirection(inst.program.rtl) {
-            Column(
-                mod.holdsKeys(),
-                verticalArrangement = Arrangement.spacedBy(gap),
-                horizontalAlignment = align,
-            ) { Nodes(el.children, env, inst, this) }
+            CompositionLocalProvider(LocalLongPress provides true) {
+                Column(
+                    mod.holdsKeys(),
+                    verticalArrangement = Arrangement.spacedBy(gap),
+                    horizontalAlignment = align,
+                ) { Nodes(el.children, env, inst, this) }
+            }
         }
     }
 }
