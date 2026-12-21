@@ -71,7 +71,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
@@ -174,6 +173,7 @@ internal fun TasksScreen(
 
     val title = stringResource(R.string.chat_tasks_title)
     val edges = covered.asPaddingValues()
+    val under = covered.union(WindowInsets.ime)
     val density = LocalDensity.current
     var foot by remember { mutableIntStateOf(0) }
     Box(modifier.fillMaxSize().background(ground).semantics { paneTitle = title }) {
@@ -231,12 +231,10 @@ internal fun TasksScreen(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .onSizeChanged { foot = it.height }
-                // Rows fade before they'd go under it.
+                // Rows are seen beside it, and go away behind it: under it are the tabs.
                 .drawBehind {
-                    val fade = FADE.toPx()
-                    drawRect(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 1f to ground, startY = -fade, endY = 0f), Offset(0f, -fade), Size(size.width, fade))
-                    drawRect(ground)
-                }.windowInsetsPadding(covered.union(WindowInsets.ime).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+                    goesUnder(ground, (size.height - under.getBottom(this) - FOOT.toPx()).coerceAtLeast(0f))
+                }.windowInsetsPadding(under.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
         ) {
             // One field at a time: what's typed is to be plain to go to the search.
             androidx.compose.animation.AnimatedVisibility(!searching, enter = fadeIn(), exit = fadeOut()) {

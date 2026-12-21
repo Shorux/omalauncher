@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
@@ -70,7 +71,7 @@ internal fun Over(
         val wide = Constraints(minWidth = limits.maxWidth, maxWidth = limits.maxWidth, maxHeight = limits.maxHeight)
         val above = subcompose(Part.Head) { Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }.deskOver(desk, edge)) { head() } }.single().measure(wide)
         val below =
-            subcompose(Part.Foot) { Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = 1f }.fadesAround(ground, whole, bottom)) { foot() } }
+            subcompose(Part.Foot) { Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = 1f }.palerBelow(ground, whole, bottom)) { foot() } }
                 .single()
                 .measure(wide.copy(maxHeight = (limits.maxHeight - above.height).coerceAtLeast(0)))
         if (!whole || kept[0] == 0) kept[0] = below.height
@@ -119,20 +120,26 @@ private fun Modifier.deskOver(
 
 private val PAPER = 28.dp
 
-/** Nothing is to be seen between the cards, where only scraps of lines would be; the talk comes out again below the field. */
-private fun Modifier.fadesAround(
+/** The talk is seen beside the cards and between them, as in the Claude app; it's paler only below the field, by the system's bar. */
+private fun Modifier.palerBelow(
     ground: Color,
     whole: Boolean,
     bottom: WindowInsets,
 ) = drawBehind {
     if (whole) return@drawBehind drawRect(ground)
-    val from = -FADE.toPx()
-    val solid = 16.dp.toPx()
-    // Behind the field, where its going isn't seen.
-    val out = (size.height - bottom.getBottom(this) - FOOT.toPx() - 28.dp.toPx()).coerceAtLeast(solid)
-    drawRect(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.55f to ground.copy(alpha = 0.6f), 1f to ground, startY = from, endY = solid), Offset(0f, from), Size(size.width, solid - from))
-    drawRect(ground, Offset(0f, solid), Size(size.width, out - solid))
-    drawRect(Brush.verticalGradient(0f to ground.copy(alpha = 0.55f), 1f to ground.copy(alpha = 0.85f), startY = out, endY = size.height), Offset(0f, out), Size(size.width, size.height - out))
+    goesUnder(ground, size.height - bottom.getBottom(this) - FOOT.toPx(), 0.55f, 0.85f)
+}
+
+/** What's under a field that ends at [end] goes away behind it, down to the screen's edge; above it there's nothing over it. */
+internal fun DrawScope.goesUnder(
+    ground: Color,
+    end: Float,
+    atField: Float = 1f,
+    atEdge: Float = 1f,
+) {
+    val from = (end - 28.dp.toPx()).coerceAtLeast(0f)
+    if (end > from) drawRect(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 1f to ground.copy(alpha = atField), startY = from, endY = end), Offset(0f, from), Size(size.width, end - from))
+    if (size.height > end) drawRect(Brush.verticalGradient(0f to ground.copy(alpha = atField), 1f to ground.copy(alpha = atEdge), startY = end, endY = size.height), Offset(0f, end), Size(size.width, size.height - end))
 }
 
 /** Under the field, and what's in its place. */
