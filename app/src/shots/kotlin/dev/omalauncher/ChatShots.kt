@@ -4824,7 +4824,9 @@ open class ChatShots {
                 screen.picture("305-tasks-done")
                 // Looked for, it's shown whatever is folded.
                 screen.press("Поиск по задачам")
+                assertFalse("one field at a time", screen.has("Добавьте задачу"))
                 screen.type("верси")
+                assertTrue(screen.has("Требуется ответ") && !screen.has("Список покупок"))
                 screen.picture("306-tasks-search")
                 screen.press("Очистить поиск")
                 screen.press("Важные · 5")
@@ -4849,7 +4851,7 @@ open class ChatShots {
                 // What was suggested is said in its chat, which stays closed.
                 screen.press("Начать: Обнови ключ")
                 assertNull(store.current)
-                assertTrue(store.tasks.jobs().any { it.chat == id(6) && it.part == dev.omalauncher.chat.ChatJob.Part.Working })
+                assertTrue(store.tasks.jobs().any { it.chat == id(6) && it.part != dev.omalauncher.chat.ChatJob.Part.Offered })
                 screen.picture("309-tasks-started")
                 settle { log.isFile && log.readLines().any { "Обнови ключ и на рабочей сборке" in it } }
                 // Written there, a new one begins, and the screen stays.

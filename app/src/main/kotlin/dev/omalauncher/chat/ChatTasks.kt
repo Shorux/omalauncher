@@ -227,10 +227,12 @@ internal class ChatTasks(
                 device = s.device?.name,
                 unread = s.id != null && s.id in store.unread,
             )
+        // Since then Claude has waited.
+        val asked = job.copy(at = maxOf(at, s.startedAt))
         return when {
-            ask != null && ask.questions.isNotEmpty() -> job.copy(what = ChatJob.What.Question, about = ask.questions.getOrElse(ask.told.size) { ask.questions.last() }.question)
-            ask != null && ask.tool == "ExitPlanMode" -> job.copy(what = ChatJob.What.Plan, about = plainStart(ask.detail, 200))
-            ask != null -> job.copy(what = ChatJob.What.Permission, about = ask.detail.replace('\n', ' ').trim().take(200))
+            ask != null && ask.questions.isNotEmpty() -> asked.copy(what = ChatJob.What.Question, about = ask.questions.getOrElse(ask.told.size) { ask.questions.last() }.question)
+            ask != null && ask.tool == "ExitPlanMode" -> asked.copy(what = ChatJob.What.Plan, about = plainStart(ask.detail, 200))
+            ask != null -> asked.copy(what = ChatJob.What.Permission, about = ask.detail.replace('\n', ' ').trim().take(200))
             s.busy -> job.copy(at = s.startedAt)
             s.runningOn != null -> job.copy(what = ChatJob.What.There, device = s.runningOn)
             s.tasks.isNotEmpty() -> job.copy(what = ChatJob.What.Behind)

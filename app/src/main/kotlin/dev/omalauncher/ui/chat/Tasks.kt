@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -191,20 +190,21 @@ internal fun TasksScreen(
                     } else {
                         val name = folder?.let(nameOf) ?: stringResource(R.string.chat_tasks_all_projects)
                         val more = folders.size > 1
-                        Row(
-                            Modifier
-                                .weight(1f, fill = false)
-                                .clip(CircleShape)
-                                .clickable(enabled = more, role = Role.DropdownList) { choosing = true }
-                                .heightIn(min = 48.dp)
-                                .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            BasicText(name, Modifier.weight(1f, fill = false), style = Sans.copy(fontSize = 19.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (more) Glyph(Mark.Down, Palette.foreground, 14)
+                        Box(Modifier.weight(1f)) {
+                            Row(
+                                Modifier
+                                    .clip(CircleShape)
+                                    .clickable(enabled = more, role = Role.DropdownList) { choosing = true }
+                                    .heightIn(min = 48.dp)
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                // With no tasks there's nothing to choose of.
+                                if (all.isNotEmpty()) BasicText(name, Modifier.weight(1f, fill = false), style = Sans.copy(fontSize = 19.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (more) Glyph(Mark.Down, Palette.foreground, 14)
+                            }
                         }
-                        Spacer(Modifier.weight(1f))
                         if (all.isNotEmpty()) RoundButton(Mark.Search, stringResource(R.string.chat_tasks_search), Palette.foreground, glyph = 18) { searching = true }
                     }
                 }
@@ -237,11 +237,14 @@ internal fun TasksScreen(
                     drawRect(ground)
                 }.windowInsetsPadding(covered.union(WindowInsets.ime).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
         ) {
-            NewTask(store, folder?.let(nameOf)) { words ->
-                tasks.add(words, folder)
-                tasks.folded -= ChatJob.Part.Working
-                // Where it's seen to begin.
-                scope.launch { list.animateScrollToItem(0) }
+            // One field at a time: what's typed is to be plain to go to the search.
+            androidx.compose.animation.AnimatedVisibility(!searching, enter = fadeIn(), exit = fadeOut()) {
+                NewTask(store, folder?.let(nameOf)) { words ->
+                    tasks.add(words, folder)
+                    tasks.folded -= ChatJob.Part.Working
+                    // Where it's seen to begin.
+                    scope.launch { list.animateScrollToItem(0) }
+                }
             }
         }
         if (choosing) {
@@ -291,7 +294,7 @@ private fun Modifier.moves(of: LazyItemScope) =
         this@moves.animateItem(
             fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
             placementSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold),
-            fadeOutSpec = spring(stiffness = Spring.StiffnessMedium),
+            fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow),
         )
     }
 
@@ -508,7 +511,7 @@ private fun NewTask(
         focus.clearFocus()
         onAdd(words)
     }
-    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = FOOT), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = FOOT), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         speech.error?.let { BasicText(it.replaceFirstChar(Char::uppercase), Modifier.raised().semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp, vertical = 10.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Tone.bad)) }
         Row(Modifier.fillMaxWidth().raised(28.dp).heightIn(min = 56.dp).padding(4.dp), verticalAlignment = Alignment.Bottom) {
             val hint = if (project == null) stringResource(R.string.chat_tasks_add) else stringResource(R.string.chat_tasks_add_in, project)
