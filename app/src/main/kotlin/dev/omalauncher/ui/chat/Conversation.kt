@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
@@ -104,6 +105,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
@@ -605,6 +607,14 @@ private fun Rows(
     )
 }
 
+/** By as much as the foot is lower than the room kept for it. */
+@Composable
+private fun Modifier.lower(): Modifier {
+    val room = LocalRoom.current.bottom
+    val foot = LocalFoot.current
+    return offset { IntOffset(0, (room.roundToPx() - foot.intValue).coerceAtLeast(0)) }
+}
+
 /** To the talk's end, over the field; it grows out of its own middle, and goes back into it. */
 @Composable
 private fun BoxScope.Jump(
@@ -613,7 +623,7 @@ private fun BoxScope.Jump(
 ) = AnimatedVisibility(
     there,
     // Room for its shadow, which would be cut.
-    Modifier.align(Alignment.BottomCenter).padding(bottom = LocalRoom.current.bottom),
+    Modifier.align(Alignment.BottomCenter).padding(bottom = LocalRoom.current.bottom).lower(),
     enter = scaleIn(spring(0.7f, Spring.StiffnessMediumLow), 0.5f) + fadeIn(spring(stiffness = Spring.StiffnessMedium)),
     exit = scaleOut(spring(stiffness = Spring.StiffnessMedium), 0.5f) + fadeOut(spring(stiffness = Spring.StiffnessMedium)),
 ) {
@@ -660,7 +670,10 @@ private fun Modifier.arrives(
 ): Modifier {
     val flight = LocalFlight.current
     // The user's own comes from the field instead.
-    val there = remember { Animatable(if (arrivals.take(key) && !(mine && flight?.bind(key) == true)) 0f else 1f) }
+    val fresh = remember { arrivals.take(key) }
+    val way = remember { if (fresh && mine) flight?.bind(key) else null }
+    if (way != null) return flies(way)
+    val there = remember { Animatable(if (fresh) 0f else 1f) }
     LaunchedEffect(Unit) { if (there.value < 1f) there.animateTo(1f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, 0.002f)) }
     // Each by itself: half seen, it's drawn within its own place, which moves with it.
     return graphicsLayer { translationY = (1 - there.value) * 24.dp.toPx() }.graphicsLayer { alpha = there.value }

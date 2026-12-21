@@ -51,7 +51,7 @@ import kotlinx.coroutines.launch
 internal class Grown {
     class Place(
         val corner: Dp,
-        /** Of a button; a row has none of its own, and its words are seen till the page is over them. */
+        /** Of a button, which the page begins with; a row has none of its own. */
         val color: Color?,
     ) {
         var at: LayoutCoordinates? = null
@@ -244,7 +244,7 @@ internal fun GrowHost(
                     shape = Card(Rect((rect.left - left) / scale, 0f, (rect.right - left) / scale, rect.height / scale), round / scale)
                     clip = true
                     shadowElevation = 10.dp.toPx() * (1f - o + b).coerceIn(0f, 1f) * (o * 4f).coerceAtMost(1f)
-                    alpha = if (from == null) (o * 2f).coerceAtMost(1f) else if (from.color != null) 1f else (o / 0.15f).coerceAtMost(1f)
+                    alpha = (if (from == null) o * 2f else o / 0.15f).coerceAtMost(1f)
                 }.drawBehind {
                     if (!seen) return@drawBehind
                     drawRect(start?.color?.let { lerp(it, ground, (open.value / 0.4f).coerceAtMost(1f)) } ?: ground)

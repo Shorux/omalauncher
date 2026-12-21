@@ -10,8 +10,11 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.IntState
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -51,6 +54,9 @@ internal data class Room(
 /** Read only where it's laid: it changes with each frame of the keyboard's way. */
 internal val LocalRoom = compositionLocalOf { Room(0.dp, 0.dp) }
 
+/** How high the foot is now, in pixels: less than [Room.bottom] while it gives way. */
+internal val LocalFoot = staticCompositionLocalOf<IntState> { mutableIntStateOf(0) }
+
 private enum class Part { Head, Foot, Talk }
 
 @Composable
@@ -65,6 +71,7 @@ internal fun Over(
     talk: @Composable () -> Unit,
 ) {
     val kept = remember { IntArray(1) }
+    val now = remember { mutableIntStateOf(0) }
     val ground = Palette.background
     val desk = Desk
     val edge = Palette.foreground.copy(alpha = 0.1f)
@@ -77,9 +84,10 @@ internal fun Over(
                 .single()
                 .measure(wide.copy(maxHeight = (limits.maxHeight - above.height).coerceAtLeast(0)))
         if (!whole && !less || kept[0] == 0) kept[0] = below.height
+        now.intValue = below.height
         val room = Room(above.height.toDp(), kept[0].toDp())
         val under =
-            subcompose(Part.Talk) { Box(Modifier.semantics { isTraversalGroup = true }) { CompositionLocalProvider(LocalRoom provides room, content = talk) } }
+            subcompose(Part.Talk) { Box(Modifier.semantics { isTraversalGroup = true }) { CompositionLocalProvider(LocalRoom provides room, LocalFoot provides now, content = talk) } }
                 .single()
                 .measure(Constraints.fixed(limits.maxWidth, limits.maxHeight))
         layout(limits.maxWidth, limits.maxHeight) {

@@ -23,7 +23,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -43,24 +42,31 @@ import kotlin.math.sin
 
 /** Fork: a message goes to the talk from where it was written, or from the words offered that were tapped, as in Claude Duet. */
 internal class Flight {
+    /** By how much it's away, once it's laid where it goes: what's round it moves meanwhile, and it comes to where that ends. */
+    class Way(
+        val from: Rect,
+    ) {
+        var away: Offset? = null
+    }
+
     private var from: Rect? = null
     private var at = 0L
-    private var bound: Any? = null
+    private var bound: Pair<Any, Way>? = null
 
     fun begin(where: LayoutCoordinates?) {
         from = where?.takeIf { it.isAttached }?.boundsInWindow()?.takeIf { it.width > 0 && it.height > 0 } ?: return
         at = SystemClock.uptimeMillis()
-        bound = null
     }
 
-    /** The first message to come after it is the one; whether that's this one. */
-    fun bind(key: Any): Boolean {
-        if (from == null || bound != null || SystemClock.uptimeMillis() - at > SOON_MS) return false
-        bound = key
-        return true
+    /** The first message to come after it is the one. */
+    fun bind(key: Any): Way? {
+        val where = from ?: return null
+        from = null
+        if (SystemClock.uptimeMillis() - at > SOON_MS) return null
+        return Way(where).also { bound = key to it }
     }
 
-    fun take(key: Any): Rect? = from.takeIf { bound == key }?.also { from = null }
+    fun of(key: Any): Way? = bound?.takeIf { it.first == key }?.second
 
     private companion object {
         const val SOON_MS = 1200
@@ -75,28 +81,26 @@ internal class Whence {
     val modifier = Modifier.onGloballyPositioned { at = it }
 }
 
+/** What of a message is seen to go, a bubble within its row: it says where that ends. */
 @Composable
-internal fun Modifier.flies(key: Any): Modifier {
+internal fun Modifier.lands(key: Any): Modifier {
     val flight = LocalFlight.current
-    val from = remember { flight?.take(key) } ?: return this
+    val way = remember { flight?.of(key) } ?: return this
+    return onPlaced { if (way.away == null) way.away = way.from.topLeft - it.positionInWindow() }
+}
+
+/** The whole row goes: a bubble alone would be cut by it. */
+@Composable
+internal fun Modifier.flies(way: Flight.Way): Modifier {
     val gone = remember { Animatable(0f) }
-    // By how much it was away as it was first laid: what's round it moves meanwhile, and it comes to where that ends.
-    val away = remember { arrayOfNulls<Offset>(1) }
-    val small = remember { floatArrayOf(1f) }
     LaunchedEffect(Unit) { gone.animateTo(1f, spring(0.88f, 300f, 0.002f)) }
-    return onPlaced {
-        if (away[0] == null) {
-            away[0] = from.topLeft - it.positionInWindow()
-            small[0] = (from.height / it.size.height).coerceIn(0.6f, 1f)
-        }
-    }.graphicsLayer {
+    return graphicsLayer {
         val left = 1f - gone.value
-        val by = away[0] ?: return@graphicsLayer
-        transformOrigin = TransformOrigin(0f, 0f)
-        translationX = by.x * left
-        translationY = by.y * left
-        scaleX = 1f - (1f - small[0]) * left
-        scaleY = scaleX
+        val by = way.away
+        // Not seen where it ends before it's known how far that is.
+        alpha = if (by == null && left > 0.5f) 0f else 1f
+        translationX = (by?.x ?: 0f) * left
+        translationY = (by?.y ?: 0f) * left
     }
 }
 
