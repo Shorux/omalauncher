@@ -1274,10 +1274,24 @@ open class ChatShots {
                 screen.shows("Проверить узкую плитку")
                 assertEquals(emptyList<String>(), screen.nameless())
                 screen.picture("284-sheet-$name")
+                // A step is a page of the same sheet, which stays as high, and goes back to where the list was.
                 screen.press("Изменён weather.owl", last = true)
-                screen.press("Нашёл размер")
-                screen.shows("Поиск «lineHeight»")
+                screen.shows("fontWeight")
+                screen.shows("Завершено")
+                assertFalse(screen.has("Поиск «lineHeight»"))
+                assertEquals(emptyList<String>(), screen.nameless())
                 screen.picture("285-sheet-opened-$name")
+                screen.press("Назад", last = true)
+                screen.shows("Поиск «lineHeight»")
+                screen.press("Проверить узкую плитку")
+                screen.shows("Не вышло")
+                screen.shows("строка не помещается")
+                screen.picture("285-sheet-failed-$name")
+                screen.back()
+                screen.shows("Поиск «lineHeight»")
+                screen.press("Нашёл размер")
+                screen.shows("Сказано по ходу")
+                screen.picture("285-sheet-said-$name")
             }
         }
         Palette.apply(THEME_DARK)
@@ -2716,6 +2730,19 @@ open class ChatShots {
         s.items.removeAt(s.items.lastIndex)
         suggest("Теперь подними влажность")
         shot("64-suggested") { App() }
+        // It's in the field as a hint, and its button makes it the user's own words; nothing is sent by that.
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.shows("Теперь подними влажность")
+            assertFalse("the hint's own words are gone", screen.has("Сообщение"))
+            assertEquals(emptyList<String>(), screen.nameless())
+            screen.touch("Поставить подсказку в поле")
+            assertEquals("Теперь подними влажность", s.draft.text.toString())
+            assertFalse(s.busy)
+            assertFalse(screen.has("Поставить подсказку в поле"))
+            screen.picture("64-suggested-taken")
+        }
+        s.draft.edit { replace(0, length, "") }
 
         fun behind(vararg tasks: String) = s.read(JSONObject().put("type", "system").put("subtype", "background_tasks_changed").put("tasks", JSONArray(tasks.mapIndexed { i, about -> JSONObject().put("task_id", "t$i").put("description", about) })))
         behind("Жду проверку и картинки с буквами")
@@ -3325,12 +3352,11 @@ open class ChatShots {
             screen.press("6 действий")
             screen.shows("Проверить виджет 1")
             screen.picture("121-work-sheet")
-            // What's opened comes up as far as it takes to see it.
             screen.press("Проверить виджет 3")
             screen.shows("owl-check 3.owl")
             screen.picture("129-opened-at-bottom")
             assertFalse("a short line has nothing to wrap", screen.sees("Не переносить"))
-            screen.press("Проверить виджет 3")
+            screen.back()
             assertFalse(screen.has("owl-check 3.owl"))
             screen.press("Закрыть")
             assertFalse("the sheet is gone", screen.has("Проверить виджет 1"))
@@ -3793,8 +3819,7 @@ open class ChatShots {
             screen.picture("127-steps-open")
             screen.shows("Переносить строки")
             assertFalse("a command's lines are whole at first", screen.sees("Не переносить"))
-            screen.press("Проверить виджет")
-            screen.press("Изменён weather.owl", last = true)
+            screen.back()
             screen.press("Notion: ищет")
             screen.picture("128-steps-more")
         }

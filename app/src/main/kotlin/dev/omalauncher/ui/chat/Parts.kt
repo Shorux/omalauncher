@@ -328,6 +328,8 @@ internal fun Field(
     plain: Boolean = false,
     /** How many there are, when they're drawn. */
     onLines: ((Int) -> Unit)? = null,
+    /** Stands in the hint's place. */
+    instead: (@Composable () -> Unit)? = null,
 ) {
     BasicTextField(
         state = state,
@@ -340,8 +342,10 @@ internal fun Field(
         keyboardOptions = if (plain) KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri) else KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         decorator = { inner ->
             Box {
-                if (state.text.isEmpty()) BasicText(hint, style = Sans.copy(color = Faint), maxLines = if (lines == 1) 1 else 2, overflow = TextOverflow.Ellipsis)
+                if (state.text.isEmpty() && instead == null) BasicText(hint, style = Sans.copy(color = Faint), maxLines = if (lines == 1) 1 else 2, overflow = TextOverflow.Ellipsis)
                 inner()
+                // Over the field's own, for its button to be pressed.
+                if (state.text.isEmpty()) instead?.invoke()
             }
         },
     )
@@ -431,12 +435,16 @@ internal fun Sheet(
     half: Boolean = false,
     /** Under the title. */
     about: String? = null,
+    /** A page within it: its button goes back to what was there, and it stays as high as it was. */
+    onBack: (() -> Unit)? = null,
+    /** How much of its title is there, while one page takes another's place. */
+    shown: () -> Float = { 1f },
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scrolls = Modifier.verticalScroll(rememberScrollState())
     val focus = LocalFocusManager.current
     LaunchedEffect(Unit) { focus.clearFocus() }
-    BackHandler(onBack = onDismiss)
+    BackHandler(onBack = onBack ?: onDismiss)
     val away = remember { Animatable(1f) }
     // Compose ends it at once where the phone's animations are off.
     LaunchedEffect(Unit) { away.animateTo(0f, spring(Spring.DampingRatioNoBouncy, 380f, 0.0005f)) }
@@ -457,7 +465,7 @@ internal fun Sheet(
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(top = 24.dp)
-                .then(if (half) Modifier.halfHigh(pull) else Modifier)
+                .then(if (half) Modifier.halfHigh(pull, onBack != null) else Modifier)
                 .onSizeChanged { pull.height = it.height.coerceAtLeast(1) }
                 .graphicsLayer { translationY = away.value * size.height + pull.by }
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
@@ -474,12 +482,16 @@ internal fun Sheet(
             // By this it's pulled down.
             Column((if (tall || half) scrolls else Modifier).fillMaxWidth()) {
                 Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).clip(CircleShape).background(Palette.foreground.copy(alpha = 0.3f)))
-                Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp).heightIn(min = 48.dp)) {
+                Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp).heightIn(min = 48.dp).graphicsLayer { alpha = shown() }) {
                     Column(Modifier.align(Alignment.Center).padding(horizontal = 52.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         BasicText(title, Modifier.semantics { heading() }, style = Sans.copy(fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center), maxLines = 6, overflow = TextOverflow.Ellipsis)
                         if (about != null) BasicText(about, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint, textAlign = TextAlign.Center))
                     }
-                    RoundButton(Mark.Close, stringResource(R.string.chat_close), Palette.foreground, glyph = 16) { scope.launch { pull.leave() } }
+                    if (onBack != null) {
+                        RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground, onClick = onBack)
+                    } else {
+                        RoundButton(Mark.Close, stringResource(R.string.chat_close), Palette.foreground, glyph = 16) { scope.launch { pull.leave() } }
+                    }
                 }
             }
             CompositionLocalProvider(LocalGrow provides { scope.launch { pull.grow() } }) { content() }
@@ -487,12 +499,16 @@ internal fun Sheet(
     }
 }
 
-private fun Modifier.halfHigh(pull: Pull) =
+private fun Modifier.halfHigh(
+    pull: Pull,
+    /** No lower than it was. */
+    stays: Boolean,
+) =
     layout { it, limits ->
         val whole = limits.maxHeight
         val at = (whole * HALF).toInt()
         val now = (at + pull.up.toInt()).coerceAtMost(whole)
-        val drawn = it.measure(limits.copy(minHeight = 0, maxHeight = now))
+        val drawn = it.measure(limits.copy(minHeight = if (stays) pull.height.coerceAtMost(now) else 0, maxHeight = now))
         pull.room = (if (drawn.height < now) drawn.height - at else whole - at).coerceAtLeast(0).toFloat()
         layout(drawn.width, drawn.height) { drawn.place(0, 0) }
     }

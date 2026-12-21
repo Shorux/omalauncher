@@ -295,8 +295,8 @@
     <string name="chat_ready">Ready requests</string>
     <string name="chat_ready_about">Always over the empty field. Holding one opens its settings.</string>
     <string name="chat_suggest">Suggest what to say</string>
-    <string name="chat_suggest_about">The next message, from what the chat is about. A tap sends it, holding it puts it in the field. It uses a little of the limit, so from 95 % it stops.</string>
-    <string name="chat_suggested_change">Change before sending</string>
+    <string name="chat_suggest_about">The next message, from what the chat is about. It stands in the empty field, and its › puts it in, to be sent or changed. It uses a little of the limit, so from 95 % it stops.</string>
+    <string name="chat_suggested_take">Put the suggestion in the field</string>
     <string name="chat_notify_suggested">Suggestion: %1$s</string>
     <string name="chat_notify_send">Send suggestion</string>
     <string name="chat_you">You</string>
@@ -461,6 +461,9 @@
     <string name="chat_code_lines">Keep lines whole</string>
     <string name="chat_step_failed">failed</string>
     <string name="chat_step_refused">refused</string>
+    <string name="chat_step_done">done</string>
+    <string name="chat_step_goes">going on</string>
+    <string name="chat_work_said">Said on the way</string>
     <string name="chat_steps_failed">%1$d failed</string>
     <string name="chat_step_picture">picture</string>
     <string name="chat_step_schedule">Changes the schedule</string>

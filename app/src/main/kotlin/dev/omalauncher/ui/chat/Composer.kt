@@ -215,7 +215,9 @@ internal fun Composer(
         val idle = empty && session.quote == null && !speech.listening
         if (idle) NearlyFull(session, onContext)
         if (!whole && !speech.listening) Another(store, session, empty)
-        if (offers(store, session, idle)) AnimatedVisibility(!less) { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { ReadyRow(store, session, onReady) } }
+        val turn = turnIn(session, idle)
+        val suggested = session.suggested?.takeIf { turn && store.suggests }
+        if (turn && store.ready.isNotEmpty()) AnimatedVisibility(!less) { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { ReadyRow(store, session, onReady) } }
         speech.error?.let { BasicText(it.replaceFirstChar(Char::uppercase), Modifier.raised().semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp, vertical = 10.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Tone.bad)) }
         Column((if (whole) Modifier.weight(1f) else Modifier).fillMaxWidth().raised(28.dp).padding(8.dp)) {
             var lines by remember { mutableIntStateOf(1) }
@@ -248,6 +250,19 @@ internal fun Composer(
                     lines = if (whole) Int.MAX_VALUE else LINES,
                     input = paste,
                     onLines = { lines = it },
+                    instead =
+                        if (suggested != null) {
+                            {
+                                Suggested(suggested) {
+                                    session.draft.edit {
+                                        replace(0, length, suggested)
+                                        placeCursorAtEnd()
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        },
                 )
                 if (speech.listening) {
                     Heard(

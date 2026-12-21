@@ -196,6 +196,19 @@ internal class LiveScreen(
         pass()
     }
 
+    /** By a finger on its middle: what lies over it would get it instead. */
+    fun touch(words: String) {
+        val at = find(words).first().boundsInWindow.center
+        val began = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(began, SystemClock.uptimeMillis(), action, at.x, at.y, 0)
+            view.dispatchTouchEvent(event)
+            event.recycle()
+            pass(4)
+        }
+        pass()
+    }
+
     /** Keeps a finger on it. */
     fun hold(words: String) {
         val one = find(words).flatMap { generateSequence(it) { n -> n.parent } }.firstOrNull { SemanticsActions.OnLongClick in it.config } ?: throw AssertionError("can't hold \"$words\"")

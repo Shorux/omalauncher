@@ -1,20 +1,24 @@
 package dev.omalauncher.ui.chat
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
@@ -26,10 +30,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,14 +56,45 @@ internal sealed interface ReadyScreen {
     ) : ReadyScreen
 }
 
-/** Fork: what's likely said next, by Claude, and what the user asks for often. Only while there's nothing in the field and Claude does nothing. */
-/** Whether [ReadyRow] has anything to show over an [empty] field. */
-internal fun offers(
-    store: ChatStore,
+/** Whether the next words are the user's: there's nothing in the field and Claude does nothing. */
+internal fun turnIn(
     session: ChatSession,
     empty: Boolean,
-) = empty && !session.busy && !session.busyElsewhere && !session.loading && session.editing == null && (store.ready.isNotEmpty() || store.suggests && session.suggested != null)
+) = empty && !session.busy && !session.busyElsewhere && !session.loading && session.editing == null
 
+/** Fork: what's likely said next, by Claude: in the empty field, as in the Claude app, and its button makes it the user's words, to be sent or changed. */
+@Composable
+internal fun Suggested(
+    words: String,
+    onTake: () -> Unit,
+) {
+    val about = stringResource(R.string.chat_suggested_take)
+    val edge = Palette.foreground.copy(alpha = 0.24f)
+    val button =
+        InlineTextContent(Placeholder(38.sp, 25.sp, PlaceholderVerticalAlign.TextCenter)) {
+            Box(
+                Modifier.fillMaxSize().clip(CircleShape).border(1.dp, edge, CircleShape).clickable(role = Role.Button, onClick = onTake).semantics { contentDescription = about },
+                contentAlignment = Alignment.Center,
+            ) { Glyph(Mark.Right, Faint, 14) }
+        }
+    val shown = remember(words) { words.replace(Regex("\\s+"), " ").trim().let { if (it.length > SUGGESTED) it.take(SUGGESTED).trimEnd() + "…" else it } }
+    BasicText(
+        buildAnnotatedString {
+            append(shown)
+            append("  ")
+            appendInlineContent(TAKE, " ")
+        },
+        style = Sans.copy(color = Faint),
+        inlineContent = mapOf(TAKE to button),
+    )
+}
+
+private const val TAKE = "take"
+
+/** All of it is there once it's taken. */
+private const val SUGGESTED = 160
+
+/** Fork: what the user asks for often, over the empty field. */
 @Composable
 internal fun ReadyRow(
     store: ChatStore,
@@ -74,31 +112,6 @@ internal fun ReadyRow(
         if (send) session.send()
     }
     val flight = LocalFlight.current
-    // All of it is to be read: a tap sends it.
-    session.suggested?.takeIf { store.suggests }?.let { words ->
-        val here = remember { Whence() }
-        Row(
-            here.modifier
-                .raised(18.dp, Palette.accent.copy(alpha = 0.2f).compositeOver(Palette.background))
-                .combinedClickable(
-                    role = Role.Button,
-                    onClickLabel = stringResource(R.string.chat_send),
-                    onLongClickLabel = stringResource(R.string.chat_suggested_change),
-                    onLongClick = { say(words, send = false) },
-                ) {
-                    flight?.begin(here.at)
-                    say(words, send = true)
-                }
-                .heightIn(min = 36.dp)
-                .padding(start = 12.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Image(ChatIcons.Ready, null, Modifier.size(16.dp), colorFilter = ColorFilter.tint(Palette.accent))
-            BasicText(words, style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Palette.foreground))
-        }
-    }
-    if (store.ready.isEmpty()) return
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (ready in store.ready) {
             key(ready.text) {
