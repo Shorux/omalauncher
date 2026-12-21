@@ -615,9 +615,9 @@ private class Arrivals {
         if (loading) return
         // An empty chat's first words come as all others do.
         val new = if (begun) keys.takeWhile { it !in known } else emptyList()
-        known += if (begun) new else keys
+        known.addAll(if (begun) new else keys)
         begun = true
-        if (new.size <= AT_ONCE) fresh += new
+        if (new.size <= AT_ONCE) fresh.addAll(new)
     }
 
     /** Once. */
