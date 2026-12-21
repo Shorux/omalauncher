@@ -14,7 +14,8 @@
     <string name="chat_retrying">No answer, trying again</string>
     <string name="chat_back">Back</string>
     <string name="chat_loading">Opening the chat…</string>
-    <string name="chat_hello">What shall we do?</string>
+    <string name="chat_hello">Hi</string>
+    <string name="chat_hello_name">Hi, %1$s</string>
     <string name="chat_copy">Copy</string>
     <string name="chat_message">Message</string>
     <string name="chat_attach">Attach</string>
@@ -458,7 +459,6 @@
     <string name="chat_step_failed">failed</string>
     <string name="chat_step_refused">refused</string>
     <string name="chat_steps_failed">%1$d failed</string>
-    <string name="chat_steps_before">Show %1$d before</string>
     <string name="chat_step_picture">picture</string>
     <string name="chat_step_schedule">Changes the schedule</string>
     <string name="chat_files_more">%1$d more files</string>

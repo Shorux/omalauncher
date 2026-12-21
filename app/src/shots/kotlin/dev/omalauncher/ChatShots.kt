@@ -189,6 +189,7 @@ open class ChatShots {
             "attach" to ::attach,
             "fresh" to ::fresh,
             "folded" to ::folded,
+            "look" to ::look,
             "menu" to ::menu,
             "woke" to ::woke,
             "agents" to ::agents,
@@ -784,6 +785,120 @@ open class ChatShots {
         settle { store.current!!.items.size > 2 }
         shot("16-folded") { App() }
         shot("17-unfolded", FOLD) { App() }
+    }
+
+    /** As the Claude app looks and moves: the greeting, the heading, a turn's work in a sheet, what comes to the talk. */
+    private fun look() {
+        val account = File(context.filesDir, "arch/root/.claude.json")
+        val themes = listOf("dark" to THEME_DARK, "light" to THEME_LIGHT)
+        for ((name, colors) in themes) {
+            Palette.apply(colors)
+            account.writeText("""{"oauthAccount":{"displayName":"Вера Лисова"}}""")
+            store.openNew()
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                settle { screen.has("Привет, Вера") }
+                screen.pass()
+                screen.shows("Рабочая папка")
+                assertFalse(screen.has("Лисова"))
+                assertEquals(emptyList<String>(), screen.nameless())
+                screen.picture("280-greeting-$name")
+            }
+        }
+        account.delete()
+        store.openNew()
+        LiveScreen(context, out).use { screen ->
+            screen.show(keyboard = 290) { App() }
+            settle { screen.has("Привет") }
+            assertFalse("no name, no comma", screen.has("Привет,"))
+            screen.pass()
+            screen.picture("281-greeting-keyboard")
+        }
+        store.current = null
+        openedAs("Виджет погоды") {
+            user("Сделай температуру крупнее и проверь в обеих темах", 9)
+            thinking("Сначала посмотрю, как виджет устроен сейчас: где задан размер и какие у плитки отступы.", 9)
+            tool("l1", "Read", JSONObject().put("file_path", "/root/claude/weather.owl"), 8)
+            result("l1", "widget \"weather\" { }", 8)
+            say("Нашёл размер. Увеличу его и заодно подниму подпись влажности, иначе на узкой плитке она уедет на вторую строку.", 8)
+            tool("l2", "Edit", JSONObject().put("file_path", "/root/claude/weather.owl").put("old_string", "fontSize: 28").put("new_string", "fontSize: 36\nfontWeight: 700"), 7)
+            result("l2", "ok", 7)
+            tool("l3", "Bash", JSONObject().put("command", "owl-check weather.owl --width 320").put("description", "Проверить узкую плитку"), 6)
+            failedResult("l3", "Exit code 1\nweather.owl:12: строка не помещается", 6)
+            tool("l4", "Grep", JSONObject().put("pattern", "lineHeight"), 5)
+            result("l4", "weather.owl:14", 5)
+            tool("l5", "WebSearch", JSONObject().put("query", "перенос строк на узкой плитке"), 5)
+            result("l5", "ok", 5)
+            tool("l6", "mcp__claude_ai_Notion__search", JSONObject().put("query", "погода"), 4)
+            result("l6", "ok", 4)
+            tool("l7", "Bash", JSONObject().put("command", "owl-check weather.owl").put("description", "Проверить обе темы"), 4)
+            result("l7", "ok", 3)
+            say("Температура крупнее, подпись на месте. В обеих темах плитка ровная.", 2)
+        }
+        for ((name, colors) in themes) {
+            Palette.apply(colors)
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                screen.picture("282-talk-$name")
+                screen.press("7 действий", frames = 4)
+                screen.picture("283-sheet-comes-$name")
+                screen.pass()
+                screen.shows("Проверить узкую плитку")
+                assertEquals(emptyList<String>(), screen.nameless())
+                screen.picture("284-sheet-$name")
+                screen.press("Изменён weather.owl", last = true)
+                screen.press("Нашёл размер")
+                screen.picture("285-sheet-opened-$name")
+            }
+        }
+        Palette.apply(THEME_DARK)
+        // Drawn up by a finger it's as high as it can be, and the words of its steps go on from there.
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("7 действий")
+            val at = screen.y("Прочитан weather.owl")
+            screen.drag(0.5f, 0.8f, byY = -0.35f)
+            screen.pass()
+            assertTrue("it's higher", screen.y("Прочитан weather.owl") < at - 100)
+            screen.shows("Проверить обе темы")
+            screen.picture("286-sheet-high")
+            screen.drag(0.5f, 0.3f, byY = 0.5f)
+            screen.pass()
+            assertFalse("and away with the finger", screen.has("Проверить узкую плитку"))
+        }
+        // What comes, comes in; what was there is there.
+        val s = store.current!!
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"${id(9)}","permissionMode":"auto"}"""))
+            stream(s, """{"type":"message_start"}""")
+            stream(s, """{"type":"content_block_start","content_block":{"type":"text"}}""")
+            stream(s, JSONObject().put("type", "content_block_delta").put("delta", JSONObject().put("type", "text_delta").put("text", "Проверяю ещё раз на широкой плитке.")).toString())
+            screen.pass(4)
+            screen.picture("287-words-come")
+            screen.pass()
+            screen.picture("288-words-came")
+        }
+        // Where the phone's animations are off nothing moves.
+        android.provider.Settings.Global.putFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        shadowOf(Looper.getMainLooper()).idle()
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("7 действий", frames = 3)
+            val at = screen.y("Прочитан weather.owl")
+            screen.pass()
+            assertEquals("it's in its place at once", at, screen.y("Прочитан weather.owl"), 1f)
+        }
+        android.provider.Settings.Global.putFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        // Twice as large letters still have room.
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("7 действий")
+            screen.picture("289-sheet-big")
+        }
+        org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        Palette.apply(DARK)
     }
 
     /** Claude goes on by itself after what it left in the background; its answer from before stays in sight. */
@@ -2754,7 +2869,7 @@ open class ChatShots {
             }
             screen.shows("Часть 44")
         }
-        // Folded work opens under its line.
+        // Folded work opens in a sheet over the talk, which stays as it was.
         store.current = null
         openedAs("Свёрнутая работа") {
             for (n in 1..5) {
@@ -2771,24 +2886,18 @@ open class ChatShots {
         }
         LiveScreen(context, out).use { screen ->
             screen.show { App() }
-            val line = screen.y("6 действий")
             screen.press("6 действий")
-            assertEquals("the line stays under the finger", line, screen.y("6 действий"), 2f)
-            screen.picture("121-unfolded-in-place")
-            // At the bottom it comes up, as there'd be nothing to see.
-            screen.press("Проверить виджет 2")
-            screen.shows("owl-check 2.owl")
+            screen.shows("Проверить виджет 1")
+            screen.picture("121-work-sheet")
+            // What's opened comes up as far as it takes to see it.
+            screen.press("Проверить виджет 5")
+            screen.shows("owl-check 5.owl")
             screen.picture("129-opened-at-bottom")
-            screen.press("Проверить виджет 2")
-            screen.scroll(-700f)
-            val step = screen.y("Проверить виджет 3")
-            screen.press("Проверить виджет 3")
-            assertEquals("a step stays, too", step, screen.y("Проверить виджет 3"), 2f)
-            screen.shows("owl-check 3.owl")
             assertFalse("a short line has nothing to wrap", screen.sees("Не переносить"))
-            screen.press("Проверить виджет 3")
-            assertEquals("and when it's closed", step, screen.y("Проверить виджет 3"), 2f)
-            screen.press("6 действий")
+            screen.press("Проверить виджет 5")
+            assertFalse(screen.has("owl-check 5.owl"))
+            screen.press("Закрыть")
+            assertFalse("the sheet is gone", screen.has("Проверить виджет 1"))
             screen.shows("Все шесть в порядке")
         }
         store.current = null
@@ -3118,7 +3227,7 @@ open class ChatShots {
             screen.shows("Проверки прошли")
             screen.shows("Не вышло в фоне: Собрать версию")
             screen.picture("258-behind-unfolded")
-            screen.press("2 действия")
+            screen.back()
             screen.press("Действия с чатом")
             screen.shows("Закончилось: 3")
             screen.picture("259-behind-menu")
@@ -3253,7 +3362,7 @@ open class ChatShots {
             screen.press("Notion: ищет")
             screen.picture("128-steps-more")
         }
-        // Of very many the latest are shown at first.
+        // All are there from the first, however many.
         store.current = null
         chats()
         openedAs("Долгая работа") {
@@ -3266,10 +3375,9 @@ open class ChatShots {
         LiveScreen(context, out).use { screen ->
             screen.show { App() }
             screen.press("Выполнено 60 команд")
-            assertFalse(screen.has("Проверка номер 20"))
-            assertTrue(screen.has("Проверка номер 21"))
-            screen.press("Показать ещё 20")
-            assertTrue(screen.has("Проверка номер 20"))
+            screen.shows("Проверка номер 1")
+            repeat(8) { screen.scroll(-3000f) }
+            screen.shows("Проверка номер 60")
         }
     }
 
@@ -5793,6 +5901,13 @@ open class ChatShots {
 
         val DARK =
             mapOf("mode" to "dark", "accent" to "#f38d70", "muted" to "#72696a", "background" to "#2c2525", "lighter_background" to "#3d2f2a", "foreground" to "#e6d9db", "dark_foreground" to "#72696a", "red" to "#fd6883", "green" to "#adda78")
+
+        /** The theme "claude", as in assets/themes. */
+        val THEME_DARK =
+            mapOf("mode" to "dark", "accent" to "#d97757", "muted" to "#8c8c8c", "background" to "#181818", "lighter_background" to "#252525", "foreground" to "#efefef", "dark_foreground" to "#8c8c8c", "red" to "#e5675f", "green" to "#83b88a")
+
+        val THEME_LIGHT =
+            mapOf("mode" to "light", "accent" to "#b9532f", "muted" to "#6b6a65", "background" to "#faf9f5", "lighter_background" to "#ffffff", "foreground" to "#141413", "dark_foreground" to "#6b6a65", "red" to "#c0392b", "green" to "#3f7d4a")
 
         val LIGHT =
             mapOf("mode" to "light", "accent" to "#b94a2a", "muted" to "#c9b6ac", "background" to "#fffaf7", "lighter_background" to "#f3e8e1", "foreground" to "#2c2525", "dark_foreground" to "#796a64", "red" to "#c22f4a", "green" to "#4a761c")
