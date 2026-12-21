@@ -946,7 +946,7 @@ open class ChatShots {
             screen.pass()
             assertTrue(screen.has("Прикрепить"))
             screen.shows("Часть 14")
-            screen.press("Меню чата", frames = 0)
+            screen.press("Действия с чатом", frames = 0)
             screen.film("464-menu", 6)
             screen.back()
         }

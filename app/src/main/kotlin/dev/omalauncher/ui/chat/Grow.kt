@@ -102,7 +102,7 @@ internal fun rememberSeed(
 }
 
 /** Where a page begins, within the host. */
-private class Start(
+private class Outset(
     val rect: Rect,
     val corner: Dp,
     val color: Color?,
@@ -144,19 +144,19 @@ internal fun GrowHost(
     var side by remember { mutableFloatStateOf(1f) }
     var lift by remember { mutableFloatStateOf(0f) }
     var last by remember { mutableStateOf(page) }
-    var start by remember { mutableStateOf<Start?>(null) }
+    var start by remember { mutableStateOf<Outset?>(null) }
     val pressed = remember { arrayOfNulls<Any>(1) }
     val host = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
 
-    fun startOf(keys: List<Any?>): Start? {
+    fun startOf(keys: List<Any?>): Outset? {
         val box = host[0]?.takeIf { it.isAttached } ?: return null
         for (key in keys) {
             val place = grown.places[key ?: continue] ?: continue
             val at = place.at?.takeIf { it.isAttached } ?: continue
             val rect = box.localBoundingBoxOf(at, clipBounds = true)
-            if (rect.width > 1f && rect.height > 1f) return Start(rect, place.corner, place.color)
+            if (rect.width > 1f && rect.height > 1f) return Outset(rect, place.corner, place.color)
         }
         return null
     }
@@ -178,7 +178,7 @@ internal fun GrowHost(
             focus.clearFocus()
             // Its place is where the list lays it, which was just made again.
             val keys = keysOf(gone) + pressed[0]
-            var into: Start? = null
+            var into: Outset? = null
             for (i in 0 until 4) {
                 into = startOf(keys)
                 if (into != null) break
