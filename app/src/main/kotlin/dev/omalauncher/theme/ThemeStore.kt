@@ -246,7 +246,10 @@ class ThemeStore(
         themes = withContext(Dispatchers.IO) { scan() }
     }
 
-    private fun scan(): List<OmarchyTheme> = dirs.scan { name, e -> Log.w(TAG, "bad theme $name", e) }
+    private fun scan(): List<OmarchyTheme> {
+        runCatching { OwnThemes.put(dirs.builtIn) { context.assetText("themes/$it.toml") } }.onFailure { Log.w(TAG, "own themes", it) }
+        return dirs.scan { name, e -> Log.w(TAG, "bad theme $name", e) }
+    }
 
     private val downloading = Mutex()
 

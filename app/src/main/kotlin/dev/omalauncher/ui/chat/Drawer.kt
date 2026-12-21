@@ -251,7 +251,7 @@ private fun Way(
     horizontalArrangement = Arrangement.spacedBy(16.dp),
 ) {
     Image(icon, null, Modifier.size(24.dp), colorFilter = ColorFilter.tint(Palette.foreground))
-    BasicText(text, Modifier.padding(vertical = 6.dp), style = Sans, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    BasicText(text, Modifier.padding(vertical = 6.dp), style = Sans.copy(fontSize = held(16, 1.6f), lineHeight = held(23, 1.6f)), maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

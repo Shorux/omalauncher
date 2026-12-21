@@ -265,6 +265,7 @@ open class ChatShots {
             "spent" to ::spent,
             "links" to ::links,
             "topics" to ::topics,
+            "tasks" to ::tasks,
             // The last ones: they change the screen.
             "biggest" to ::biggest,
             "listedBig" to ::listedBig,
@@ -293,6 +294,7 @@ open class ChatShots {
         context.getSharedPreferences("chat-schedule", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("chat", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("chat-name", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("chat-tasks", Context.MODE_PRIVATE).edit().clear().commit()
         Palette.apply(DARK)
         // The phone hears, so the microphone is there.
         val speaks = ComponentName(context, "dev.omalauncher.SpeakNow")
@@ -828,7 +830,7 @@ open class ChatShots {
             screen.back()
 
             screen.press("Задачи")
-            assertTrue(screen.has("Задачи появятся здесь"))
+            assertTrue(screen.has("Все проекты") && screen.has("Добавь задачу"))
             screen.picture("408-tasks")
             // Back goes to the first tab before it leaves.
             screen.back()
@@ -3943,6 +3945,11 @@ open class ChatShots {
         shot("55-big-message") { Over { MessageMenu(s, item, {}, {}, {}, {}) {} } }
         store.show(null)
         shot("56-big-list") { App() }
+        val answered = File(context.filesDir, "arch/root/.claude/projects/-root-claude/${id(2)}.jsonl").readLines().last { "\"assistant\"" in it }.let { JSONObject(it).getString("uuid") }
+        store.keepSuggested(id(2), "Проверь, как новая версия ведёт себя после перезагрузки", answered)
+        store.unread = setOf(id(3))
+        shot("312-big-tasks", long = true) { dev.omalauncher.ui.chat.TasksScreen(store, onPlan = {}) }
+        store.unread = emptySet()
         val w = working()
         asks(w, "Bash", JSONObject().put("command", "rm -r ~/.cache/old-widgets").put("description", "Удалить старый кеш"), """[{"type":"addRules"}]""")
         shot("57-big-permission") { App() }
@@ -5016,6 +5023,187 @@ open class ChatShots {
     }
 
     private val shim get() = File(context.filesDir, "arch/root/.local/share/mise/shims/claude")
+
+    /** A theme as the launcher has it. */
+    private fun themeOf(name: String) = Regex("(?m)^(\\w+) = \"(.*)\"$").findAll(File("src/main/assets/themes/$name.toml").readText()).associate { it.groupValues[1] to it.groupValues[2] }
+
+    /** The screen of tasks: every state there is from chats and the schedule, how it folds, and what's begun and put away there. */
+    private fun tasks() {
+        val claude = File(context.filesDir, "native/libproot.so")
+        val log = File(context.filesDir, "tasks.log").apply { delete() }
+        val plans = ArrayList<String>()
+        var sheet = false
+
+        @Composable
+        fun Tasks() = dev.omalauncher.ui.chat.TasksScreen(store, onPlan = { plans += it.name }, onSheet = { sheet = it })
+
+        fun jobs(what: dev.omalauncher.chat.ChatJob.What) = store.tasks.jobs().filter { it.what == what }
+
+        fun seen(done: () -> Boolean) =
+            runCatching {
+                store.refresh { store.tasks.look() }
+                settle { store.tasks.look().let { done() } }
+            }.getOrElse { throw AssertionError(store.tasks.jobs().joinToString("\n") { "${it.what} ${it.title}: ${it.about}" }) }
+
+        // Nothing at all.
+        File(context.filesDir, "arch/root/.claude/projects").deleteRecursively()
+        store.refresh()
+        settle { store.saved.isEmpty() }
+        Palette.apply(themeOf("claude"))
+        shot("300-tasks-none") { Tasks() }
+
+        chats()
+        Palette.apply(themeOf("claude"))
+        chat(id(6), "Сборка приложения падает", 50) {
+            user("Почему падает сборка?", 55)
+            say("Нашёл причину: устарел ключ подписи. Исправил и проверил на стенде.", 50)
+        }
+        chat(id(7), "Перевод статьи о кофе", 95) {
+            user("Переведи статью", 100)
+            say("Перевёл первую половину.", 96)
+        }
+        val limited = File(context.filesDir, "arch/root/.claude/projects/-root-claude/${id(7)}.jsonl")
+        limited.appendText(JSONObject().put("type", "assistant").put("uuid", "limit").put("sessionId", id(7)).put("cwd", "/root/claude").put("isApiErrorMessage", true).put("timestamp", Instant.ofEpochMilli(now - 95 * 60_000L).toString()).put("message", JSONObject("""{"content":[{"type":"text","text":"You've hit your session limit · resets 3pm"}]}""")).toString() + "\n")
+        chat(id(8), "Список покупок", 200) {
+            user("Собери список", 210)
+            say("Собрал, 12 позиций.", 200)
+        }
+        // Suggested after its last answer, and one from before it.
+        fun last(id: String) = File(context.filesDir, "arch/root/.claude/projects/-root-claude/$id.jsonl").readLines().last { "\"assistant\"" in it }.let { JSONObject(it).getString("uuid") }
+        store.keepSuggested(id(6), "Обнови ключ и на рабочей сборке", last(id(6)))
+        store.keepSuggested(id(8), "Это уже не к месту", "another")
+        val soon = java.time.LocalTime.now().plusHours(2).withSecond(0).withNano(0)
+        store.schedule.put(ChatPlan("morning", "Утренняя сводка", "Собери утреннюю сводку: погода, встречи, письма", time = soon))
+        store.schedule.put(ChatPlan("night", "Резервная копия", "Сделай копию", time = java.time.LocalTime.of(22, 30), on = false))
+        store.schedule.keepForCheck(store.schedule.kept + ("night" to ChatSchedule.Kept(now, runs = listOf(ChatSchedule.Run(now - 9 * 3_600_000L, now - 9 * 3_600_000L, now - 9 * 3_600_000L + 5000, ChatSchedule.Run.How.Failed, null, "Не хватило места на диске")))))
+        store.refresh()
+        settle { store.saved.size == 8 }
+        store.unread = setOf(id(3))
+        store.cut = setOf(id(4))
+        store.openSaved(store.saved.first { it.id == id(2) })
+        val asking = store.current!!
+        settle { !asking.loading }
+        asking.read(JSONObject("""{"type":"system","subtype":"init","session_id":"${id(2)}","permissionMode":"auto"}"""))
+        stream(asking, """{"type":"message_start"}""")
+        asks(asking, "AskUserQuestion", JSONObject("""{"questions":[{"question":"Какую версию оставить: новую или прежнюю?","header":"Версия","options":[{"label":"Новую","description":""},{"label":"Прежнюю","description":""}]}]}"""))
+        working()
+        store.show(null)
+        seen { jobs(dev.omalauncher.chat.ChatJob.What.Limit).size == 1 && jobs(dev.omalauncher.chat.ChatJob.What.Suggested).size == 1 }
+        val all = store.tasks.jobs()
+        assertEquals(
+            listOf("Working ${WORK}", "Question ${id(2)}", "Limit ${id(7)}", "Cut ${id(4)}", "RunFailed null", "Ready ${id(3)}", "Suggested ${id(6)}", "Soon null", "Done ${id(8)}"),
+            all.map { "${it.what} ${it.chat}" },
+        )
+        assertEquals(5, store.tasks.waiting)
+        assertEquals(all.size, all.map { it.key }.toSet().size)
+        shot("301-tasks") { Tasks() }
+        Palette.apply(themeOf("claude-light"))
+        shot("302-tasks-light") { Tasks() }
+        Palette.apply(DARK)
+        shot("303-tasks-own-theme") { Tasks() }
+        // In its place, between the title and the tabs, which say how many wait.
+        for ((theme, n) in listOf("claude" to 411, "claude-light" to 414)) {
+            Palette.apply(themeOf(theme))
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                assertTrue(screen.tells("Задачи, ждут тебя: 5"))
+                screen.press("Задачи, ждут")
+                assertTrue(screen.has("Важные · 5") && screen.has("Добавь задачу"))
+                assertEquals(emptyList<String>(), screen.nameless())
+                assertTrue("its field is over the tabs", screen.y("Добавь задачу") + 40 * context.resources.displayMetrics.density < screen.y("Созданное"))
+                screen.picture("$n-tab-tasks")
+                screen.hold("Длинное название чата")
+                screen.picture("${n + 1}-tab-tasks-menu")
+                // No drawer from under a sheet.
+                screen.drag(0.2f, 0.3f, byX = 0.6f)
+                screen.pass()
+                assertFalse(screen.has("Недавние"))
+                screen.back()
+                screen.press("Утренняя сводка")
+                assertTrue(screen.has("Собери утреннюю сводку"))
+                screen.picture("${n + 2}-tab-tasks-plan")
+                screen.back()
+                screen.press("Лаунчер, близкий к оригиналу")
+                assertEquals(id(2), store.current?.id)
+                assertFalse(screen.has("Созданное"))
+                screen.back()
+                assertTrue("back among the tasks", screen.has("Важные · 5"))
+            }
+        }
+        Palette.apply(themeOf("claude"))
+
+        claude.parentFile!!.mkdirs()
+        claude.writeText(CLAUDE.replace("LOG", log.path))
+        assertTrue(claude.setExecutable(true))
+        try {
+            LiveScreen(context, out).use { screen ->
+                screen.show { Tasks() }
+                assertTrue(screen.has("Важные · 5") && screen.has("Требуется ответ"))
+                assertFalse(screen.has("Это уже не к месту"))
+                // On its way, and folded.
+                screen.press("Важные · 5", frames = 4)
+                screen.picture("304-tasks-folding")
+                screen.pass()
+                assertFalse(screen.has("Требуется ответ"))
+                screen.press("Решённые · 1")
+                assertTrue(screen.has("Список покупок"))
+                screen.picture("305-tasks-done")
+                // Looked for, it's shown whatever is folded.
+                screen.press("Поиск по задачам")
+                assertFalse("one field at a time", screen.has("Добавь задачу"))
+                screen.type("верси")
+                assertTrue(screen.has("Требуется ответ") && !screen.has("Список покупок"))
+                screen.picture("306-tasks-search")
+                screen.press("Очистить поиск")
+                screen.press("Важные · 5")
+                // Put away, a failed run is no more news, and a chat is among those done.
+                screen.hold("Длинное название чата")
+                assertTrue(sheet)
+                screen.picture("307-tasks-menu")
+                screen.press("Убрать в решённые")
+                assertFalse(sheet)
+                assertTrue(screen.has("Важные · 4"))
+                assertTrue(store.tasks.jobs().any { it.chat == id(4) && it.what == dev.omalauncher.chat.ChatJob.What.Done })
+                // A chat of another project.
+                screen.press("Все проекты")
+                screen.picture("308-tasks-projects")
+                screen.press("Домашняя")
+                assertTrue(screen.has("Важные · 1") && screen.has("Расходы за ноябрь"))
+                screen.press("Домашняя")
+                screen.press("Все проекты")
+                // A task of the schedule is the caller's to show.
+                screen.press("Утренняя сводка")
+                assertEquals(listOf("morning"), plans)
+                // What was suggested is said in its chat, which stays closed.
+                screen.press("Начать: Обнови ключ")
+                assertNull(store.current)
+                assertTrue(store.tasks.jobs().any { it.chat == id(6) && it.part != dev.omalauncher.chat.ChatJob.Part.Offered })
+                screen.picture("309-tasks-started")
+                settle { log.isFile && log.readLines().any { "Обнови ключ и на рабочей сборке" in it } }
+                // Written there, a new one begins, and the screen stays.
+                screen.type("Собери отчёт, work on")
+                screen.picture("310-tasks-written")
+                screen.press("Начать задачу")
+                assertNull(store.current)
+                assertEquals("", store.tasks.draft.text.toString())
+                settle { log.readLines().any { "Собери отчёт" in it } }
+                val new = store.open.first { s -> s.items.any { it is ChatItem.User && "Собери отчёт" in it.text } }
+                settle { new.id != null }
+                screen.pass()
+                assertTrue(screen.has("Собери отчёт"))
+                screen.picture("311-tasks-added")
+                // Opened, it's in front.
+                screen.press("Лаунчер, близкий к оригиналу")
+                assertEquals(id(2), store.current?.id)
+                store.show(null)
+            }
+        } finally {
+            claude.delete()
+            store.open.toList().forEach { it.end() }
+        }
+        // What was put away is so after the launcher begins anew, until there's something newer.
+        assertFalse(dev.omalauncher.chat.ChatTasks(context, store).jobs().any { it.chat == id(4) && it.part == dev.omalauncher.chat.ChatJob.Part.Waiting })
+    }
 
     /** Begun by the launcher's own buttons: what Claude is told of it isn't in the chat, and what wasn't written in it leaves nothing. */
     private fun topics() {

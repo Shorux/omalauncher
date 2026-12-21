@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -69,6 +71,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -94,7 +97,7 @@ internal enum class Tab(
 ) {
     Chats(R.string.chat_title),
     Projects(R.string.chat_tab_projects),
-    Tasks(R.string.chat_tab_tasks),
+    Tasks(R.string.chat_tasks_title),
     Created(R.string.chat_tab_created),
     ;
 
@@ -146,6 +149,8 @@ internal fun rememberOverBar(): SnapshotStateList<@Composable () -> Unit> = reme
 @Composable
 internal fun MainScreens(
     tab: Tab,
+    /** How many tasks wait for the user. */
+    waits: Int,
     over: SnapshotStateList<@Composable () -> Unit>,
     onTab: (Tab) -> Unit,
     screen: @Composable (Tab) -> Unit,
@@ -153,13 +158,14 @@ internal fun MainScreens(
     CompositionLocalProvider(LocalOverBar provides over) {
         AnimatedContent(tab, transitionSpec = { fadeIn(tween(200, delayMillis = 40)) togetherWith fadeOut(tween(160)) }, label = "tab") { screen(it) }
     }
-    TabBar(tab, onTab)
+    TabBar(tab, waits, onTab)
     for (one in over) key(one) { one() }
 }
 
 @Composable
 private fun BoxScope.TabBar(
     tab: Tab,
+    waits: Int,
     onTab: (Tab) -> Unit,
 ) {
     val at by animateFloatAsState(tab.ordinal.toFloat(), spring(dampingRatio = 0.82f, stiffness = 420f), label = "pill")
@@ -172,8 +178,8 @@ private fun BoxScope.TabBar(
     val panel = Panel
     val pill = Palette.foreground.copy(alpha = 0.12f)
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-        // The list goes away into it.
-        Box(Modifier.fillMaxWidth().height(20.dp).background(Brush.verticalGradient(listOf(panel.copy(alpha = 0f), panel))))
+        // The list goes away into it; the tasks' own field does that for theirs.
+        if (tab != Tab.Tasks) Box(Modifier.fillMaxWidth().height(20.dp).background(Brush.verticalGradient(listOf(panel.copy(alpha = 0f), panel))))
         Box(Modifier.fillMaxWidth().background(panel).pointerInput(Unit) { detectTapGestures {} }.windowInsetsPadding(WindowInsets.navigationBars), contentAlignment = Alignment.Center) {
             Row(
                 Modifier
@@ -190,7 +196,7 @@ private fun BoxScope.TabBar(
                     },
             ) {
                 for (one in Tab.entries) {
-                    TabButton(one, one == tab, one == told, { told = one }) {
+                    TabButton(one, one == tab, one == told, if (one == Tab.Tasks) waits else 0, { told = one }) {
                         told = null
                         onTab(one)
                     }
@@ -208,10 +214,12 @@ private fun RowScope.TabButton(
     tab: Tab,
     on: Boolean,
     told: Boolean,
+    waits: Int,
     onTell: () -> Unit,
     onClick: () -> Unit,
 ) {
     val name = stringResource(tab.title)
+    val said = if (waits > 0) stringResource(R.string.chat_tab_waits, name, waits) else name
     val source = remember { MutableInteractionSource() }
     val filled by animateFloatAsState(if (on) 1f else 0f, tween(180), label = "filled")
     Box(
@@ -221,7 +229,7 @@ private fun RowScope.TabButton(
             .zIndex(if (told) 1f else 0f)
             .combinedClickable(interactionSource = source, indication = null, role = Role.Tab, onLongClick = onTell, onClick = onClick)
             .semantics {
-                contentDescription = name
+                contentDescription = said
                 selected = on
             },
         contentAlignment = Alignment.Center,
@@ -230,10 +238,16 @@ private fun RowScope.TabButton(
         Box(Modifier.size(PILL_WIDTH.dp, PILL_HEIGHT.dp).clip(CircleShape).indication(source, LocalIndication.current), contentAlignment = Alignment.Center) {
             Image(tab.icon, null, Modifier.size(24.dp).alpha(1f - filled), colorFilter = ColorFilter.tint(Faint))
             Image(tab.iconOn, null, Modifier.size(24.dp).alpha(filled), colorFilter = ColorFilter.tint(Palette.foreground))
+            // By the icon's corner, as Material 3 puts a badge.
+            if (waits > 0) {
+                Box(Modifier.offset(x = 13.dp, y = (-9).dp).defaultMinSize(minWidth = 17.dp).height(17.dp).clip(CircleShape).background(Tone.waiting).padding(horizontal = 4.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+                    BasicText(if (waits > 99) "99+" else waits.toString(), style = Sans.copy(fontSize = held(11, 1.1f), lineHeight = held(15, 1.1f), fontWeight = FontWeight.Bold, color = Palette.background), maxLines = 1, softWrap = false)
+                }
+            }
         }
         Box(Modifier.align(Alignment.TopCenter).offset(y = (-36).dp).wrapContentSize(unbounded = true)) {
             androidx.compose.animation.AnimatedVisibility(told, enter = fadeIn(tween(120)), exit = fadeOut(tween(120))) {
-                BasicText(name, Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.foreground).padding(horizontal = 12.dp, vertical = 7.dp), style = Sans.copy(fontSize = held(14, 1.3f), lineHeight = held(18, 1.3f), fontWeight = FontWeight.Medium, color = Palette.background), maxLines = 1, softWrap = false)
+                BasicText(name, Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.foreground).padding(horizontal = 10.dp, vertical = 7.dp), style = Sans.copy(fontSize = held(14, 1.2f), lineHeight = held(18, 1.2f), fontWeight = FontWeight.Medium, color = Palette.background), maxLines = 1, softWrap = false)
             }
         }
     }
@@ -286,14 +300,18 @@ internal fun IconButton(
     if (dot) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(8.dp).clip(CircleShape).background(Palette.accent).border(1.dp, Palette.background, CircleShape))
 }
 
-/**
- * LEAD: the slot of the tasks tab. Replace what's in [MainPage] with `TasksScreen` (ui/chat/Tasks.kt), or call it instead of
- * this in `ChatScreen`; it keeps [onMenu] for the drawer, and [TAB_BAR] free at its bottom.
- */
+/** What's to be done over all chats ([TasksScreen]), between this screen's title and its tabs. */
 @Composable
-internal fun TasksSlot(
-    @Suppress("unused") store: ChatStore,
+internal fun TasksTab(
+    store: ChatStore,
     onMenu: () -> Unit,
-) = MainPage(stringResource(R.string.chat_tab_tasks), onMenu) {
-    Box(Modifier.padding(8.dp)) { EmptyNote(stringResource(R.string.chat_tasks_none), null) }
+) {
+    var plan by remember { mutableStateOf<String?>(null) }
+    MainPage(stringResource(R.string.chat_tasks_title), onMenu) {
+        TasksScreen(store, covered = WindowInsets.navigationBars.add(WindowInsets(bottom = TAB_BAR)), ground = Panel, onPlan = { plan = it.name })
+    }
+    // As the schedule itself shows one.
+    val shown = plan?.let { name -> store.schedule.plans.firstOrNull { it.name == name } } ?: return
+    var edited by remember(plan) { mutableStateOf(false) }
+    OverBar { if (edited) PlanSheet(store, shown) { edited = false } else PlanView(store, shown, { edited = true }) { plan = null } }
 }

@@ -215,6 +215,7 @@ fun ChatScreen(
                 focus.clearFocus()
                 drawer.to(true)
             }
+            val waits by remember(store) { derivedStateOf { store.tasks.waiting } }
             val onSearch = {
                 tab = Tab.Chats
                 searching.value = true
@@ -259,7 +260,7 @@ fun ChatScreen(
                         is ChatSession -> key(shown) { Conversation(store, shown) }
                         Plans -> PlanList(store) { plans = false }
                         else ->
-                            MainScreens(tab, over, {
+                            MainScreens(tab, waits, over, {
                                 // Pressed again, a tab goes back to its beginning.
                                 if (it == tab) {
                                     if (it == Tab.Projects) project.value = null
@@ -271,8 +272,7 @@ fun ChatScreen(
                                 when (one) {
                                     Tab.Chats -> ChatList(store, search, list, folder, searching, onMenu)
                                     Tab.Projects -> ProjectsScreen(store, projects, project, onSearch, onMenu)
-                                    // LEAD: TasksScreen goes here, or into TasksSlot (Tabs.kt).
-                                    Tab.Tasks -> TasksSlot(store, onMenu)
+                                    Tab.Tasks -> TasksTab(store, onMenu)
                                     Tab.Created -> CreatedScreen(store, created, picturesOnly, onMenu)
                                 }
                             }
@@ -650,7 +650,7 @@ internal fun ChatMenuSheets(
 internal fun KeepFresh(store: ChatStore) =
     LaunchedEffect(Unit) {
         while (true) {
-            if (store.shown) store.refresh()
+            if (store.shown) store.refresh { store.tasks.look() }
             delay(5000)
         }
     }

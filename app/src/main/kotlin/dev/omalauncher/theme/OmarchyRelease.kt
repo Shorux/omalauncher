@@ -132,7 +132,7 @@ internal fun keepDroppedTheme(
     userThemes: File,
     name: String,
 ) {
-    if (!ThemeDirs.isValidName(name)) return
+    if (!ThemeDirs.isValidName(name) || name in OwnThemes.names) return
     val from = File(old, name)
     if (!from.isDirectory || File(new, name).exists()) return
     val to = File(userThemes, name)
