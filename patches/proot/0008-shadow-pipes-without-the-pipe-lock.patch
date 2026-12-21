@@ -1,0 +1,189 @@
+Never take a pipe's lock in the tracer
+
+shadow_pipes_reap() asked whether a shadowed pipe was full with
+fcntl(F_GETPIPE_SZ) and ioctl(FIONREAD), and shadow_new_pipe() opened
+the pipe again through /proc/<pid>/fd.  All three take pipe->mutex and
+wait for it uninterruptibly.  When its holder waits for a tracee (a
+splice from the pipe into a socket that a stopped tracee should drain,
+say), the tracer sleeps in D state and every tracee in ptrace_stop:
+nothing moves again until something is killed.  Claude Code froze so
+on a Pixel 9 Pro, mid-step, with timers never firing.
+
+The shadow is now a dup of the tracee's own file (pidfd_getfd, which
+opens nothing; /proc only on kernels before 5.6), and reaping only
+polls, which reads a pipe's state without the lock.  A shadow is let
+go on POLLHUP, when the pipe holds data at two looks in a row (in
+place of "the pipe is full"), or after SHADOW_MAX_AGE_MS, so a writer
+whose reader left early (`yes | head -1`) still ends within a few
+ticks.
+
+--- a/src/syscall/pipe_shadow.c	2026-12-21 12:13:01.353221688 +0500
++++ b/src/syscall/pipe_shadow.c	2026-12-21 12:13:03.005221689 +0500
+@@ -51,8 +51,8 @@
+  * reader closes early, the writer then blocks in write() instead of
+  * dying from EPIPE, and whoever wait()s on it waits forever).  A
+  * shadow is therefore released as soon as it can no longer help: all
+- * write ends are gone (POLLHUP), the pipe is too full for a writer to
+- * make progress, or the race it was opened for is long over.
++ * write ends are gone (POLLHUP), the writer has written, or the race
++ * it was opened for is long over.
+  *
+  * Dropping a shadow is always safe: it is a bonus reference, real
+  * readers hold their own.  The only risk of dropping one too early is
+@@ -63,24 +63,23 @@
+ #include <stdio.h>    /* snprintf */
+ #include <string.h>   /* strncmp */
+ #include <strings.h>  /* bzero */
+-#include <fcntl.h>    /* open, fcntl, O_RDONLY, O_CLOEXEC, F_GETPIPE_SZ */
++#include <fcntl.h>    /* open, O_RDONLY, O_CLOEXEC */
+ #include <unistd.h>   /* readlink, close */
+ #include <poll.h>     /* poll, POLLHUP */
+ #include <stdbool.h>  /* bool, true, false */
+-#include <limits.h>   /* PIPE_BUF */
+ #include <time.h>     /* clock_gettime(2), CLOCK_MONOTONIC */
+-#include <sys/ioctl.h> /* ioctl(2), FIONREAD */
++#include <sys/syscall.h> /* syscall(2), SYS_pidfd_open, SYS_pidfd_getfd */
+ #include <sys/time.h>  /* setitimer(2), ITIMER_REAL */
+ #include <sys/types.h>
+ 
+ #include "syscall/pipe_shadow.h"
+ 
+-#ifndef F_GETPIPE_SZ
+-#define F_GETPIPE_SZ 1032
++#ifndef SYS_pidfd_open
++#define SYS_pidfd_open 434
+ #endif
+ 
+-#ifndef FIONREAD
+-#define FIONREAD 0x541B
++#ifndef SYS_pidfd_getfd
++#define SYS_pidfd_getfd 438
+ #endif
+ 
+ #define MAX_SHADOW_PIPES 32
+@@ -105,6 +104,7 @@
+ typedef struct {
+ 	int fd;			/* -1 when the slot is free */
+ 	struct timespec birth;
++	bool had_data;		/* it held data at the last look */
+ } Shadow;
+ 
+ static Shadow shadows[MAX_SHADOW_PIPES];
+@@ -143,32 +143,36 @@
+ 	     + (now.tv_nsec - since->tv_nsec) / 1000000;
+ }
+ 
++/* Nothing here may take a pipe's lock (pipe->mutex): fcntl(F_GETPIPE_SZ),
++ * ioctl(FIONREAD) and opening a pipe through /proc all do, and wait for
++ * it uninterruptibly.  Its holder can be waiting for a tracee -- a
++ * splice from the pipe into a socket that a stopped tracee should
++ * drain, say -- and every tracee waits for proot: then nothing ever
++ * moves again (Claude Code froze so for good, proot in D state in
++ * pipe_fcntl, all its threads in ptrace_stop).  poll() on a pipe reads
++ * its state without the lock, and a dup of the tracee's own file
++ * (pidfd_getfd) opens nothing.  */
++
+ /**
+- * Return true when @fd's pipe holds too much data for a writer to make
+- * progress.  Any blocked writer implies this: the kernel requires
+- * writes of up to PIPE_BUF bytes to land atomically, so it parks the
+- * writer as soon as that much room is missing.  The converse may be a
+- * false positive (the writer might not be blocked, or might not even
+- * exist), which is harmless — see the note on dropping shadows above.
++ * Return a reference of our own to @tracee_pid's @fd, or -1.
+  */
+-static bool writer_would_block(int fd)
++static int take_fd(pid_t tracee_pid, int fd, const char *path)
+ {
+-	int buffered;
+-	int capacity;
++	int pidfd;
++	int ours;
++
++	pidfd = syscall(SYS_pidfd_open, tracee_pid, 0);
++	if (pidfd >= 0) {
++		/* Close-on-exec, like every fd pidfd_getfd() returns.  */
++		ours = syscall(SYS_pidfd_getfd, pidfd, fd, 0);
++		close(pidfd);
++		if (ours >= 0)
++			return ours;
++	}
+ 
+-	capacity = fcntl(fd, F_GETPIPE_SZ);
+-	if (capacity <= 0)
+-		return false;
+-
+-	if (ioctl(fd, FIONREAD, &buffered) < 0)
+-		return false;
+-
+-	/* A pipe smaller than PIPE_BUF (the kernel falls back to a
+-	 * single page once the user's pipe quota is exhausted) can only
+-	 * be reported full.  Requiring data to be buffered still keeps
+-	 * the shadow for the whole window that matters: as long as the
+-	 * racing writer has not written, the pipe is empty.  */
+-	return buffered > (capacity > PIPE_BUF ? capacity - PIPE_BUF : 0);
++	/* Kernels before 5.6: opening it takes the lock, but the pipe
++	 * was made a moment ago by a tracee that is stopped.  */
++	return open(path, O_RDONLY | O_CLOEXEC);
+ }
+ 
+ void shadow_new_pipe(pid_t tracee_pid, int read_fd)
+@@ -200,13 +204,14 @@
+ 	if (i == MAX_SHADOW_PIPES)
+ 		return; /* No room; skip silently. */
+ 
+-	/* We do NOT set O_NONBLOCK: we never read from this fd, we just
+-	 * hold it open so the pipe's read-end reference count stays > 0.  */
+-	shadow_fd = open(path, O_RDONLY | O_CLOEXEC);
++	/* We never read from this fd, we just hold it so the pipe keeps a
++	 * reader.  */
++	shadow_fd = take_fd(tracee_pid, read_fd, path);
+ 	if (shadow_fd < 0)
+ 		return;
+ 
+ 	shadows[i].fd = shadow_fd;
++	shadows[i].had_data = false;
+ 	if (clock_gettime(CLOCK_MONOTONIC, &shadows[i].birth) < 0)
+ 		bzero(&shadows[i].birth, sizeof(shadows[i].birth));
+ 	shadows_held++;
+@@ -234,23 +239,29 @@
+ 		 * are closed (no more writers).  poll with timeout 0 is
+ 		 * non-blocking.  */
+ 		pfd.fd     = shadows[i].fd;
+-		pfd.events = 0; /* interested in POLLHUP only */
++		pfd.events = POLLIN; /* besides POLLHUP */
+ 		pfd.revents = 0;
+ 
+-		if (poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLHUP)) {
++		if (poll(&pfd, 1, 0) < 0)
++			pfd.revents = 0;
++		if (pfd.revents & POLLHUP) {
+ 			release_shadow(i);
+ 			continue;
+ 		}
+ 
+-		/* The pipe is full: a writer is blocked on it, or is
+-		 * about to be.  Nothing will ever drain this shadow, so
+-		 * keeping it would hang that writer — and whoever waits
+-		 * on it — where without proot the write would simply
+-		 * fail with EPIPE.  */
+-		if (writer_would_block(shadows[i].fd)) {
+-			release_shadow(i);
+-			continue;
+-		}
++		/* Data at two looks in a row: the racing writer has
++		 * written, and whoever reads has an end of its own.
++		 * Whether the pipe is full, so that the writer hangs on
++		 * this shadow (`yes | head -1`), can't be asked without
++		 * the pipe's lock (see take_fd), so let go either way.  */
++		if (pfd.revents & POLLIN) {
++			if (shadows[i].had_data) {
++				release_shadow(i);
++				continue;
++			}
++			shadows[i].had_data = true;
++		} else
++			shadows[i].had_data = false;
+ 
+ 		/* Backstop: the race is long over, and slots are few.  */
+ 		if (elapsed_ms(&shadows[i].birth) >= SHADOW_MAX_AGE_MS)
