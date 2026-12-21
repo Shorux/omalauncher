@@ -185,10 +185,11 @@ internal fun duration(ms: Long): String {
     }
 }
 
-/** A finished turn's work, put away behind its answer as Orca does. */
+/** A finished turn's work, put away behind its answer; what's in it is in [WorkSheet]. */
 @Composable
 internal fun WorkFold(
     fold: TurnRow.Fold,
+    /** Laid out in the talk, as something was found in it. */
     open: Boolean,
     onClick: () -> Unit,
 ) {
@@ -339,17 +340,15 @@ private fun Small(
 @Composable
 internal fun stepLabel(act: Act): String = stepWords(LocalContext.current, act)
 
-/** Thoughts and tool calls, as they come while Claude works and folded to a line after. */
+/** Thoughts and tool calls, as they come while Claude works: a line, and all of it in a sheet ([WorkSheet]). */
 @Composable
 internal fun WorkRun(
     item: ChatItem.Tools,
     live: Boolean,
     showThoughts: ChatThoughts,
+    /** Its steps are in a sheet of their own. */
+    onOpen: () -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
-    val opened = remember { mutableStateMapOf<String, Boolean>() }
-    var all by remember { mutableStateOf(false) }
-    val tap = rememberTap()
     val tools = item.steps.filter { it.act != null }
     val thoughts = item.steps.filter { it.act == null && it.detail.isNotBlank() }
     val latest = item.steps.last()
@@ -367,8 +366,8 @@ internal fun WorkRun(
             }
         // One that isn't the last was gone on from: it's told, not shouted.
         val failed = tools.count { it.failed && !it.refused }
-        val pictures = if (open || largeText) emptyList() else tools.filter { lookedAt(it) != null }.distinctBy { it.detail }.takeLast(2).mapNotNull { key(it.id) { asSeen(it) } }
-        WorkLine(open, { tap(); open = !open }, after = { if (pictures.isNotEmpty()) CompositionLocalProvider(LocalPictures provides remember(pictures) { Beside(pictures) }) { for (one in pictures) Mini(one) } }) { room ->
+        val pictures = if (largeText) emptyList() else tools.filter { lookedAt(it) != null }.distinctBy { it.detail }.takeLast(2).mapNotNull { key(it.id) { asSeen(it) } }
+        WorkLine(false, onOpen, after = { if (pictures.isNotEmpty()) CompositionLocalProvider(LocalPictures provides remember(pictures) { Beside(pictures) }) { for (one in pictures) Mini(one) } }) { room ->
             if (live) Dots()
             OneLine(words, room, Work)
             if (live && latest.at > 0 && latest.result == null) BasicText(lasts(latest.at), style = Work, maxLines = 1, softWrap = false)
@@ -376,30 +375,6 @@ internal fun WorkRun(
             if (failed > 0) BasicText(if (tools.size == 1) stringResource(R.string.chat_step_failed) else stringResource(R.string.chat_steps_failed, failed), style = Work.copy(fontSize = 13.sp, color = Tone.bad), maxLines = 1, softWrap = false)
         }
         when {
-            open -> Opened { Column(Modifier.padding(top = 6.dp).fillMaxWidth().outlined()) {
-                // Hundreds at once would take a while to draw, and it's the latest that are looked for.
-                val some = if (all || item.steps.size <= MANY + 5) item.steps else item.steps.takeLast(MANY)
-                if (some.size < item.steps.size) {
-                    Box(Modifier.fillMaxWidth().clickable { all = true }.heightIn(min = 48.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-                        BasicText(stringResource(R.string.chat_steps_before, item.steps.size - some.size), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = Palette.accent))
-                    }
-                }
-                some.forEachIndexed { i, step ->
-                    Column(Modifier.lineAbove(i > 0 || some.size < item.steps.size)) {
-                        if (step.act == null) {
-                            if (step.detail.isNotBlank()) Thought(step.detail, Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp))
-                        } else if (item.steps.size == 1) {
-                            // The only one is named above.
-                            Box(Modifier.padding(top = 8.dp)) { StepDetail(step) }
-                        } else {
-                            StepRow(step, step.act, opened[step.id] == true) {
-                                tap()
-                                opened[step.id] = opened[step.id] != true
-                            }
-                        }
-                    }
-                }
-            } }
             // What it has in mind stays in sight while it acts on it.
             live -> thoughts.lastOrNull()?.let { Thought(it.detail, Modifier.padding(top = 6.dp)) }
             showThoughts == ChatThoughts.Always -> thoughts.forEach { Thought(it.detail, Modifier.padding(top = 6.dp)) }
@@ -408,12 +383,10 @@ internal fun WorkRun(
 }
 
 /** One that went wrong didn't do it. */
-private fun stepShown(
+internal fun stepShown(
     context: Context,
     step: ChatStep,
 ) = if (step.failed) stepWords(context, step.act!!) to "" else stepDone(context, step.act!!)
-
-private const val MANY = 40
 
 /** What was done, how it ended if not well, and what of it there's to see. */
 @Composable
@@ -446,7 +419,7 @@ internal fun StepRow(
     if (open) Opened { StepDetail(step) }
 }
 
-private fun changes(act: Act?) = act?.verb == Act.Verb.Edit || act?.verb == Act.Verb.Write
+internal fun changes(act: Act?) = act?.verb == Act.Verb.Edit || act?.verb == Act.Verb.Write
 
 @Composable
 internal fun Thought(

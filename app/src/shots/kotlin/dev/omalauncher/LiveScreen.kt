@@ -256,8 +256,12 @@ internal class LiveScreen(
         }.map { "${it.boundsInWindow} ${it.config}" }
 
     /** Back to what was before, by so many pixels. */
-    fun scroll(by: Float) {
-        val list = nodes().filter { it.config.getOrNull(SemanticsActions.ScrollBy) != null && it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null }.maxBy { it.size.height }
+    fun scroll(
+        by: Float,
+        /** What lies over the rest, rather than the highest. */
+        over: Boolean = false,
+    ) {
+        val list = nodes().filter { it.config.getOrNull(SemanticsActions.ScrollBy) != null && it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null }.let { all -> if (over) all.last() else all.maxBy { it.size.height } }
         val back = list.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)!!.reverseScrolling
         list.config.getOrNull(SemanticsActions.ScrollBy)!!.action!!.invoke(0f, if (back) by else -by)
         pass(40)

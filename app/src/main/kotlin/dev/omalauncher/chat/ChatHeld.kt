@@ -83,8 +83,13 @@ internal class ChatHeld(
     }
 
     /** Who is logged in. */
-    fun account(): String? =
-        runCatching { JSONObject(proot.guestFile("${Proot.GUEST_HOME}/.claude.json")!!.readText()).optJSONObject("oauthAccount")?.optString("emailAddress") }.getOrNull()?.ifEmpty { null }
+    fun account(): String? = ofAccount("emailAddress")
+
+    /** What the user calls themselves there, the first word of it: to greet them by. */
+    fun firstName(): String? = ofAccount("displayName")?.trim()?.split(' ')?.first()?.ifEmpty { null }
+
+    private fun ofAccount(what: String): String? =
+        runCatching { JSONObject(proot.guestFile("${Proot.GUEST_HOME}/.claude.json")!!.readText()).optJSONObject("oauthAccount")?.optString(what) }.getOrNull()?.ifEmpty { null }
 
     /** The user's words to Claude for all chats: there to be written, if there are none yet. */
     fun rules(): String {

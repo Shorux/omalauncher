@@ -21,6 +21,26 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.clickable
@@ -61,6 +81,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -72,6 +93,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.stringResource
@@ -122,6 +144,7 @@ internal fun Conversation(
     var planned by remember { mutableStateOf<ChatPlan?>(null) }
     var task by remember { mutableStateOf<ChatTask?>(null) }
     var agent by remember { mutableStateOf<String?>(null) }
+    var work by remember { mutableStateOf<WorkOf?>(null) }
     val onTask: (ChatTask) -> Unit = {
         agent = session.agentStep(it.id)?.id
         if (agent == null) task = it
@@ -140,8 +163,8 @@ internal fun Conversation(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
             head = {
                 Heading(
-                    Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)).padding(horizontal = 8.dp, vertical = 4.dp),
-                    before = { RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground) { store.show(null) } },
+                    Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+                    before = { RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground, background = Container, glyph = 18) { store.show(null) } },
                     title = {
                         Column(
                             Modifier.clip(RoundedCornerShape(16.dp)).clickable(enabled = session.id != null, onClickLabel = stringResource(R.string.chat_details), role = Role.Button) { details = true }.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 4.dp),
@@ -160,8 +183,12 @@ internal fun Conversation(
                         }
                     },
                     after = {
-                        if (session.who.tellsLimits) LimitsButton(store, session) { limits = true }
-                        if (store.saved.any { it.id == session.id }) RoundButton(Mark.More, stringResource(R.string.chat_menu), Palette.foreground) { menu = true }
+                        // Side by side they're one shape, as in the Claude app.
+                        val ring = session.who.tellsLimits
+                        val more = store.saved.any { it.id == session.id }
+                        if (ring) Box(Modifier.clip(beside(first = true, last = !more)).background(Container)) { LimitsButton(store, session) { limits = true } }
+                        if (ring && more) Spacer(Modifier.size(2.dp))
+                        if (more) Box(Modifier.clip(beside(first = !ring, last = true)).background(Container)) { RoundButton(Mark.More, stringResource(R.string.chat_menu), Palette.foreground, glyph = 18, shape = RectangleShape) { menu = true } }
                     },
                 )
             },
@@ -171,7 +198,9 @@ internal fun Conversation(
                 }
             },
             whole = writing && ask == null,
-        ) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd), LocalSeenIn provides seenIn(session)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }, onOther = { other = it }) } }
+        ) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd), LocalSeenIn provides seenIn(session)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }, onOther = { other = it }, onWork = { work = it }) } }
+        // Before those that open from it, which are over it.
+        work?.let { CompositionLocalProvider(LocalOpenFile provides openHere(session.cwd), LocalSeenIn provides seenIn(session)) { WorkSheet(store, session, it, onTask, { one -> agent = one }) { work = null } } }
         if (behind) BehindSheet(session, onTask) { behind = false }
         task?.let { TaskSheet(store, session, it) { task = null } }
         agent?.let { AgentSheet(store, session, it, { one -> agent = one }) { agent = null } }
@@ -234,6 +263,11 @@ internal fun Conversation(
         }
     }
 }
+
+private fun beside(
+    first: Boolean,
+    last: Boolean,
+) = RoundedCornerShape(topStart = if (first) 24.dp else 8.dp, bottomStart = if (first) 24.dp else 8.dp, topEnd = if (last) 24.dp else 8.dp, bottomEnd = if (last) 24.dp else 8.dp)
 
 @Composable
 private fun seenIn(session: ChatSession): SeenIn? {
@@ -397,7 +431,9 @@ private fun Transcript(
     onTask: (ChatTask) -> Unit,
     onAgent: (String) -> Unit,
     onOther: (ChatWho) -> Unit,
+    onWork: (WorkOf) -> Unit,
 ) {
+    /** Laid out here rather than in a sheet: what was looked for is in it. */
     val opened = remember { mutableStateMapOf<String, Boolean>() }
     val turnRows = remember { TurnRows() }
     val shown =
@@ -405,6 +441,8 @@ private fun Transcript(
             .of("rows", ChatTimes.FRAME_MS, { r: List<TurnRow> -> "${r.size}" }) { turnRows.of(session.items.toList(), session.busy, store.thoughts != ChatThoughts.Never) }
             .flatMap { row -> if (row is TurnRow.Fold && opened[row.key] == true) listOf(row) + listOfNotNull(row.plan) + row.items.map { TurnRow.One(it) } else listOf(row) }
             .asReversed()
+    val arrivals = remember { Arrivals() }
+    arrivals.of(shown.map(::keyOf), session.loading)
     if (shown.isEmpty()) {
         if (session.loading) {
             Box(Modifier.fillMaxSize().padding(top = LocalRoom.current.top, bottom = LocalRoom.current.bottom), contentAlignment = Alignment.Center) { BasicText(stringResource(R.string.chat_loading), style = Sans.copy(color = Faint)) }
@@ -477,14 +515,18 @@ private fun Transcript(
         // From the bottom, so it stays at the newest words while they come, and where the user scrolled to otherwise.
         Rows(list) {
             if (working) item(key = WORKING) { Working(session) }
-            itemsIndexed(shown, key = { _, row -> keyOf(row) }) { i, row -> Placed(reading, keyOf(row), newest = i == 0) {
+            itemsIndexed(shown, key = { _, row -> keyOf(row) }) { i, row -> Placed(reading, keyOf(row), newest = i == 0, arrivals) {
                 if (row is TurnRow.Fold) {
-                    WorkFold(row, opened[row.key] == true) {
-                        val opens = opened[row.key] != true
-                        // Under its line, which stays.
-                        reading.unfold(row.key, (row.items.size + if (row.plan != null) 1 else 0).let { if (opens) it else -it })
-                        opened[row.key] = opens
-                        scope.launch { reading.look() }
+                    val open = opened[row.key] == true
+                    WorkFold(row, open) {
+                        if (!open) {
+                            onWork(WorkOf(row.items, row.took, row.plan))
+                        } else {
+                            // Under its line, which stays.
+                            reading.unfold(row.key, -(row.items.size + if (row.plan != null) 1 else 0))
+                            opened[row.key] = false
+                            scope.launch { reading.look() }
+                        }
                     }
                     return@Placed
                 }
@@ -503,7 +545,7 @@ private fun Transcript(
                         if (shownWords(item).isNotEmpty()) Pulled({ quoteOf(item)?.let(session::reply) }) { Reply(item, row.answer, live = i == 0 && session.busy, made, row.given + createdFor(made).filter { it !in row.seen } + fresh(store, session, item, live = i == 0 && session.busy), { onChanges(row.asked) }, session::reply, toStart.takeIf { i == 0 && tall > END_PX }) { onMore(item) } }
                     }
                     is ChatItem.Woke -> WokeLine(item, onTask)
-                    is ChatItem.Tools -> if (item.ofAgents) AgentRun(session, item, onAgent) else WorkRun(item, live = i == 0 && session.busy && !session.retrying, showThoughts = store.thoughts)
+                    is ChatItem.Tools -> if (item.ofAgents) AgentRun(session, item, onAgent) else WorkRun(item, live = i == 0 && session.busy && !session.retrying, showThoughts = store.thoughts) { onWork(WorkOf(listOf(item))) }
                     is ChatItem.Note -> {
                         val goesOn = item.canContinue && i == 0 && !session.busy
                         if (goesOn && forNet(store, session, item)) {
@@ -518,11 +560,9 @@ private fun Transcript(
             } }
             if (session.hasEarlier) item(key = "earlier") { BasicText(stringResource(R.string.chat_loading_earlier), Modifier.fillMaxWidth().padding(vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, color = Faint, textAlign = TextAlign.Center)) }
         }
-        if (away) {
-            Jump(Mark.Down, stringResource(R.string.chat_to_end)) {
-                reading.follows = true
-                scope.launch { list.scrollToItem(0) }
-            }
+        Jump(away) {
+            reading.follows = true
+            scope.launch { list.scrollToItem(0) }
         }
     }
 }
@@ -544,13 +584,63 @@ private fun Rows(
     )
 }
 
-/** To the talk's end, over the field. */
+/** To the talk's end, over the field; it grows out of its own middle, and goes back into it. */
 @Composable
 private fun BoxScope.Jump(
-    mark: Mark,
-    about: String,
+    there: Boolean,
     onClick: () -> Unit,
-) = Box(Modifier.align(Alignment.BottomCenter).padding(bottom = LocalRoom.current.bottom + 8.dp).raised(22.dp)) { RoundButton(mark, about, Palette.foreground, size = 44, glyph = 18, onClick = onClick) }
+) = AnimatedVisibility(
+    there,
+    // Room for its shadow, which would be cut.
+    Modifier.align(Alignment.BottomCenter).padding(bottom = LocalRoom.current.bottom),
+    enter = scaleIn(spring(0.7f, Spring.StiffnessMediumLow), 0.5f) + fadeIn(spring(stiffness = Spring.StiffnessMedium)),
+    exit = scaleOut(spring(stiffness = Spring.StiffnessMedium), 0.5f) + fadeOut(spring(stiffness = Spring.StiffnessMedium)),
+) {
+    val about = stringResource(R.string.chat_to_end)
+    Box(Modifier.padding(8.dp).size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = about }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).raised(22.dp), contentAlignment = Alignment.Center) { Image(ChatIcons.Down, null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(Palette.foreground)) }
+    }
+}
+
+/** What has just come to the talk, which is shown coming: what was there when it was opened, or was read in since, isn't. */
+private class Arrivals {
+    private val known = HashSet<Any>()
+    private val fresh = HashSet<Any>()
+    private var begun = false
+
+    /** The newest first. */
+    fun of(
+        keys: List<Any>,
+        loading: Boolean,
+    ) {
+        if (loading) return
+        // An empty chat's first words come as all others do.
+        val new = if (begun) keys.takeWhile { it !in known } else emptyList()
+        known.addAll(if (begun) new else keys)
+        begun = true
+        if (new.size <= AT_ONCE) fresh.addAll(new)
+    }
+
+    /** Once. */
+    fun take(key: Any) = fresh.remove(key)
+
+    private companion object {
+        /** More than that is another chat, or this one read anew. */
+        const val AT_ONCE = 3
+    }
+}
+
+/** Comes up from a little below, and out of nothing. */
+@Composable
+private fun Modifier.arrives(
+    arrivals: Arrivals,
+    key: Any,
+): Modifier {
+    val there = remember { Animatable(if (arrivals.take(key)) 0f else 1f) }
+    LaunchedEffect(Unit) { if (there.value < 1f) there.animateTo(1f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, 0.002f)) }
+    // Each by itself: half seen, it's drawn within its own place, which moves with it.
+    return graphicsLayer { translationY = (1 - there.value) * 24.dp.toPx() }.graphicsLayer { alpha = there.value }
+}
 
 private const val WORKING = "working"
 
@@ -566,8 +656,9 @@ private fun Placed(
     reading: Reading,
     key: Any,
     newest: Boolean,
+    arrivals: Arrivals,
     content: @Composable () -> Unit,
-) = Steady(reading, key, newest) { CompositionLocalProvider(LocalReading provides reading, LocalRow provides key, content = content) }
+) = Box(Modifier.arrives(arrivals, key)) { Steady(reading, key, newest) { CompositionLocalProvider(LocalReading provides reading, LocalRow provides key, content = content) } }
 
 /** As near the end as none but the eye can tell, and by how much an answer has to be too long to fit. */
 private const val END_PX = 100
@@ -609,98 +700,185 @@ private fun Welcome(
     store: ChatStore,
     session: ChatSession,
 ) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = LocalRoom.current.top + FADE, bottom = LocalRoom.current.bottom + FADE), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        val topic = session.topic
-        // Installed just now, too.
-        LaunchedEffect(store.there) { store.withWhoIsThere(session) }
-        BasicText(if (topic?.title != null) stringResource(topic.title, topic.name) else stringResource(R.string.chat_hello), style = Sans.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold))
-        // On a new phone Linux comes first, and whoever was picked with it.
-        val linux = LocalLinux.current
-        if (store.there.isEmpty() && (linux is LinuxState.Installing || linux is LinuxState.Failed)) {
-            Coming(linux, LocalInstall.current)
-            return@Column
-        }
-        // Nothing can be said before that.
-        if (!store.hasClaude && session.who == ChatWho.Claude) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                BasicText(stringResource(R.string.chat_no_claude), style = Sans)
-                Pill(stringResource(R.string.chat_install), filled = true, onClick = LocalInstall.current)
+    val room = LocalRoom.current
+    // The screen's height, which what's in it takes at least; measured with it, so it's never the one before.
+    var high by remember { mutableIntStateOf(0) }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .layout { it, limits ->
+                high = limits.maxHeight
+                it.measure(limits).let { drawn -> layout(drawn.width, drawn.height) { drawn.place(0, 0) } }
+            }.verticalScroll(rememberScrollState())
+            .layout { it, limits -> it.measure(limits.copy(minHeight = high)).let { drawn -> layout(drawn.width, drawn.height) { drawn.place(0, 0) } } }
+            .padding(start = 20.dp, end = 20.dp, top = room.top + FADE, bottom = room.bottom + FADE),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        // In the middle of what the choices leave, which are at hand by the field.
+        Spacer(Modifier)
+        Greeting(store, session)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) { Beginnings(store, session) }
+    }
+}
+
+/** The launcher's own owl, in lines: the eyes and the beak are what's cut out of it. */
+@Composable
+private fun Owl(color: Color) {
+    val eyes = Palette.background
+    Box(
+        Modifier.size(60.dp).drawBehind {
+            val s = size.width
+
+            fun at(
+                x: Float,
+                y: Float,
+            ) = Offset(x * s, y * s)
+            val head =
+                Path().apply {
+                    moveTo(0.12f * s, 0.06f * s)
+                    quadraticTo(0.3f * s, 0.2f * s, 0.5f * s, 0.2f * s)
+                    quadraticTo(0.7f * s, 0.2f * s, 0.88f * s, 0.06f * s)
+                    quadraticTo(0.98f * s, 0.3f * s, 0.96f * s, 0.54f * s)
+                    cubicTo(0.94f * s, 0.82f * s, 0.74f * s, 0.96f * s, 0.5f * s, 0.96f * s)
+                    cubicTo(0.26f * s, 0.96f * s, 0.06f * s, 0.82f * s, 0.04f * s, 0.54f * s)
+                    quadraticTo(0.02f * s, 0.3f * s, 0.12f * s, 0.06f * s)
+                    close()
+                }
+            drawPath(head, color)
+            for (x in listOf(0.31f, 0.69f)) {
+                drawCircle(eyes, 0.165f * s, at(x, 0.5f))
+                drawCircle(color, 0.075f * s, at(x, 0.5f))
             }
-            if (store.there.isEmpty()) return@Column
+            val beak =
+                Path().apply {
+                    moveTo(0.43f * s, 0.63f * s)
+                    lineTo(0.57f * s, 0.63f * s)
+                    lineTo(0.5f * s, 0.77f * s)
+                    close()
+                }
+            drawPath(beak, eyes)
+        },
+    )
+}
+
+@Composable
+private fun Greeting(
+    store: ChatStore,
+    session: ChatSession,
+) {
+    val topic = session.topic
+    // Installed just now, too.
+    LaunchedEffect(store.there) { store.withWhoIsThere(session) }
+    // Null until it's known, so the words don't change before one's eyes.
+    val name by produceState<String?>(null, store) { value = withContext(Dispatchers.IO) { store.claudeHas.firstName() }.orEmpty() }
+    val words = if (topic?.title != null) stringResource(topic.title, topic.name) else name?.let { if (it.isEmpty()) stringResource(R.string.chat_hello) else stringResource(R.string.chat_hello_name, it) } ?: return
+    val there = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { there.animateTo(1f, spring(0.8f, Spring.StiffnessMediumLow)) }
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 24.dp).graphicsLayer {
+            alpha = there.value.coerceIn(0f, 1f)
+            scaleX = 0.9f + 0.1f * there.value
+            scaleY = scaleX
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        Owl(Palette.accent)
+        BasicText(words, Modifier.semantics { heading() }, style = Serif.copy(fontSize = 28.sp, lineHeight = 36.sp, textAlign = TextAlign.Center))
+        topic?.note?.takeIf { topic.title != null }?.let { BasicText(stringResource(it), style = Sans.copy(color = Faint, textAlign = TextAlign.Center)) }
+    }
+}
+
+/** What to choose before the first words, and what they could be. */
+@Composable
+private fun ColumnScope.Beginnings(
+    store: ChatStore,
+    session: ChatSession,
+) {
+    // On a new phone Linux comes first, and whoever was picked with it.
+    val linux = LocalLinux.current
+    if (store.there.isEmpty() && (linux is LinuxState.Installing || linux is LinuxState.Failed)) {
+        Coming(linux, LocalInstall.current)
+        return
+    }
+    // Nothing can be said before that.
+    if (!store.hasClaude && session.who == ChatWho.Claude) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            BasicText(stringResource(R.string.chat_no_claude), style = Sans)
+            Pill(stringResource(R.string.chat_install), filled = true, onClick = LocalInstall.current)
         }
-        if (store.hasClaude && !store.signed && session.who == ChatWho.Claude) {
-            val login = LocalLogin.current
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                BasicText(stringResource(R.string.chat_sign_in), style = Sans)
-                Pill(stringResource(R.string.chat_login), filled = true) { login(ChatWho.Claude) }
-            }
+        if (store.there.isEmpty()) return
+    }
+    if (store.hasClaude && !store.signed && session.who == ChatWho.Claude) {
+        val login = LocalLogin.current
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            BasicText(stringResource(R.string.chat_sign_in), style = Sans)
+            Pill(stringResource(R.string.chat_login), filled = true) { login(ChatWho.Claude) }
         }
-        if (topic?.title != null) {
-            topic.note?.let { BasicText(stringResource(it), style = Sans.copy(color = Faint)) }
-            return@Column
+    }
+    // It has its own title and words over this.
+    if (session.topic?.title != null) return
+    // For whoever is new to it.
+    // Fork: they're of this phone, not of another computer.
+    for (idea in if (store.saved.size > KNOWS || store.devices.of(session.cwd) != null) emptyList() else listOf(R.string.chat_idea_phone, R.string.chat_idea_widget, R.string.chat_idea_files)) {
+        val text = stringResource(idea)
+        BasicText(
+            text,
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .border(1.dp, Palette.foreground.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                .clickable(role = Role.Button) {
+                    session.draft.edit {
+                        replace(0, length, text)
+                        placeCursorAtEnd()
+                    }
+                }.padding(horizontal = 18.dp, vertical = 14.dp),
+            style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp),
+        )
+    }
+    if (session.id == null) {
+        if ((store.there + session.who).distinct().size > 1) {
+            BasicText(stringResource(R.string.chat_who), Modifier.padding(top = 4.dp), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+            Whos(store, session, session.who, onChoose = session::chooseWho)
         }
-        // For whoever is new to it.
-        // Fork: they're of this phone, not of another computer.
-        for (idea in if (store.saved.size > KNOWS || store.devices.of(session.cwd) != null) emptyList() else listOf(R.string.chat_idea_phone, R.string.chat_idea_widget, R.string.chat_idea_files)) {
-            val text = stringResource(idea)
-            BasicText(
-                text,
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Container)
-                    .clickable {
-                        session.draft.edit {
-                            replace(0, length, text)
-                            placeCursorAtEnd()
-                        }
-                    }.padding(16.dp),
-                style = Sans,
-            )
-        }
-        if (session.id == null) {
-            if ((store.there + session.who).distinct().size > 1) {
-                BasicText(stringResource(R.string.chat_who), Modifier.padding(top = 8.dp), style = Sans.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
-                Whos(store, session, session.who, onChoose = session::chooseWho)
-            }
-            Privacy(store, session.model, session.who)
-            // Fork: on this phone, or on another computer of the user's (ChatDevices).
-            // One not reached yet is there too: choosing it reaches it (ChatDevices.learn).
-            val devices = store.devices.all
-            val device = store.devices.of(session.cwd)
-            if (devices.isNotEmpty() && session.who == ChatWho.Claude) {
-                var learning by remember { mutableStateOf<String?>(null) }
-                var away by remember { mutableStateOf<ChatDevice?>(null) }
-                BasicText(stringResource(R.string.chat_where), Modifier.padding(top = 8.dp), style = Sans.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip(stringResource(R.string.chat_this_phone), device == null && learning == null) { if (device != null) session.cwd = store.home() }
-                    for (d in devices) {
-                        Chip(if (learning == d.ssh) d.name + "…" else d.name, device?.ssh == d.ssh || learning == d.ssh) {
-                            when {
-                                device?.ssh == d.ssh || learning != null -> Unit
-                                d.home.isNotEmpty() -> session.cwd = d.folders.firstOrNull() ?: d.home
-                                else -> {
-                                    learning = d.ssh
-                                    away = null
-                                    store.devices.learn(d) { got ->
-                                        learning = null
-                                        if (got != null && session.id == null) session.cwd = got.folders.firstOrNull() ?: got.home else away = d
-                                    }
+        Privacy(store, session.model, session.who)
+        // Fork: on this phone, or on another computer of the user's (ChatDevices).
+        // One not reached yet is there too: choosing it reaches it (ChatDevices.learn).
+        val devices = store.devices.all
+        val device = store.devices.of(session.cwd)
+        if (devices.isNotEmpty() && session.who == ChatWho.Claude) {
+            var learning by remember { mutableStateOf<String?>(null) }
+            var away by remember { mutableStateOf<ChatDevice?>(null) }
+            BasicText(stringResource(R.string.chat_where), Modifier.padding(top = 4.dp), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip(stringResource(R.string.chat_this_phone), device == null && learning == null) { if (device != null) session.cwd = store.home() }
+                for (d in devices) {
+                    Chip(if (learning == d.ssh) d.name + "…" else d.name, device?.ssh == d.ssh || learning == d.ssh) {
+                        when {
+                            device?.ssh == d.ssh || learning != null -> Unit
+                            d.home.isNotEmpty() -> session.cwd = d.folders.firstOrNull() ?: d.home
+                            else -> {
+                                learning = d.ssh
+                                away = null
+                                store.devices.learn(d) { got ->
+                                    learning = null
+                                    if (got != null && session.id == null) session.cwd = got.folders.firstOrNull() ?: got.home else away = d
                                 }
                             }
                         }
                     }
                 }
-                away?.let { d ->
-                    BasicText(stringResource(if (d.vpn.isNotEmpty()) R.string.chat_device_unreached_vpn else R.string.chat_device_unreached, d.name), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
-                }
             }
-            BasicText(stringResource(R.string.chat_folder), Modifier.padding(top = 8.dp), style = Sans.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val folders = if (device == null) store.folders else (device.folders + device.home).distinct()
-                // Fork: by the name the user gave it in the list, if any.
-                for (folder in folders.take(8)) Chip(store.view.names[folder] ?: if (folder == "/root" || folder == device?.home) stringResource(R.string.chat_home) else if (device != null) folder.replaceFirst(device.home, "~") else folderName(folder), session.cwd == folder) { session.cwd = folder }
+            away?.let { d ->
+                BasicText(stringResource(if (d.vpn.isNotEmpty()) R.string.chat_device_unreached_vpn else R.string.chat_device_unreached, d.name), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint))
             }
+        }
+        BasicText(stringResource(R.string.chat_folder), Modifier.padding(top = 4.dp), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val folders = if (device == null) store.folders else (device.folders + device.home).distinct()
+            // Fork: by the name the user gave it in the list, if any.
+            for (folder in folders.take(8)) Chip(store.view.names[folder] ?: if (folder == "/root" || folder == device?.home) stringResource(R.string.chat_home) else if (device != null) folder.replaceFirst(device.home, "~") else folderName(folder), session.cwd == folder) { session.cwd = folder }
         }
     }
 }

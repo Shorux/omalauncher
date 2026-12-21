@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -59,16 +61,20 @@ internal fun LimitsButton(
     val about = stringResource(R.string.chat_limits) + if (used != null) ", $used%" else ""
     val track = Palette.foreground.copy(alpha = 0.22f)
     val color = fullness(used ?: 0)
-    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = about }, contentAlignment = Alignment.Center) {
-        Spacer(
-            Modifier.size(18.dp).drawBehind {
-                val w = 2.dp.toPx()
+    Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = about }, contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(30.dp).drawBehind {
+                val w = 3.dp.toPx()
                 val at = Offset(w / 2, w / 2)
                 val arc = Size(size.width - w, size.height - w)
                 drawArc(track, 0f, 360f, false, at, arc, style = Stroke(w))
                 if (used != null && used > 0) drawArc(color, -90f, 3.6f * used, false, at, arc, style = Stroke(w, cap = StrokeCap.Round))
             },
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            // As large as the ring lets it be whatever the letters' size: it's said to TalkBack, and larger in what this opens.
+            if (used != null) BasicText("$used", Modifier.clearAndSetSemantics {}, style = Sans.copy(fontSize = with(LocalDensity.current) { (if (used > 99) 9 else 11).dp.toSp() }, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
+        }
     }
 }
 
