@@ -1067,6 +1067,8 @@ class ChatStore(
         current = session
         // A new chat nothing was written in isn't kept.
         open.removeAll { it !== session && (it.unused || it.unsent || it.atRest) && it.draft.text.isBlank() && (it.files.isEmpty() || it.untouched) }
+        // Fork: what came meanwhile is marked in it.
+        session?.news = session?.id in unread
         session?.let(::seen)
     }
 

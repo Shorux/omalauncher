@@ -9,6 +9,17 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import java.io.File
@@ -97,6 +108,9 @@ internal fun Composer(
     /** The field has all the room there is, for a long message. */
     whole: Boolean,
     onWhole: (Boolean) -> Unit,
+    /** What was said before is being read, so the field needn't have all its buttons. */
+    back: Boolean,
+    onLess: (Boolean) -> Unit,
     onOptions: (OptionsOf) -> Unit,
     onAttach: () -> Unit,
     onContext: () -> Unit,
@@ -111,7 +125,10 @@ internal fun Composer(
     var finishing by remember { mutableStateOf(false) }
     var sends by remember { mutableStateOf(false) }
     val write = { said: String -> session.draft.put(spoken(session.draft, touched, said)) }
+    val flight = LocalFlight.current
+    val field = remember { Whence() }
     val send = {
+        flight?.begin(field.at)
         session.send()
         onWhole(false)
     }
@@ -156,6 +173,12 @@ internal fun Composer(
             store.keepDrafts()
         }
     }
+    var focused by remember { mutableStateOf(false) }
+    val less = back && empty && !focused && !whole && !session.busy && !speech.listening && session.quote == null && session.editing == null
+    val buttons = remember { MutableTransitionState(true) }
+    buttons.targetState = !less
+    // Until all of them are there again, too: the talk isn't to follow their way.
+    SideEffect { onLess(!buttons.isIdle || !buttons.currentState) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(session) {
@@ -192,7 +215,7 @@ internal fun Composer(
         val idle = empty && session.quote == null && !speech.listening
         if (idle) NearlyFull(session, onContext)
         if (!whole && !speech.listening) Another(store, session, empty)
-        ReadyRow(store, session, idle, onReady)
+        if (offers(store, session, idle)) AnimatedVisibility(!less) { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { ReadyRow(store, session, onReady) } }
         speech.error?.let { BasicText(it.replaceFirstChar(Char::uppercase), Modifier.raised().semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp, vertical = 10.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Tone.bad)) }
         Column((if (whole) Modifier.weight(1f) else Modifier).fillMaxWidth().raised(28.dp).padding(8.dp)) {
             var lines by remember { mutableIntStateOf(1) }
@@ -202,7 +225,7 @@ internal fun Composer(
             if (growing) Box(Modifier.align(Alignment.End)) { Words(stringResource(if (whole) R.string.chat_less else R.string.chat_field_whole), Faint, if (whole) Mark.Down else Mark.Up) { onWhole(!whole) } }
             session.quote?.let { Answering(session, it) }
             Attachments(session)
-            Box(Modifier.weight(1f, fill = whole).fillMaxWidth()) {
+            Box(field.modifier.weight(1f, fill = whole).fillMaxWidth()) {
                 val paste = remember(session) { longPaste { text -> context.mainExecutor.execute { attachPaste(context, session, text) } } }
                 // It stays while one speaks, though not seen: without it the keyboard would go, and the screen would jump.
                 Field(
@@ -213,7 +236,10 @@ internal fun Composer(
                         .then(if (whole) Modifier.fillMaxHeight() else Modifier)
                         .alpha(if (speech.listening) 0f else 1f)
                         .focusRequester(focus)
-                        .onFocusChanged { if (it.isFocused) touched = true }
+                        .onFocusChanged {
+                            focused = it.isFocused
+                            if (it.isFocused) touched = true
+                        }
                         .contentReceiver { content ->
                             // A picture or a file, from the keyboard or the clipboard.
                             val picture = content.hasMediaType(MediaType.Image)
@@ -262,27 +288,33 @@ internal fun Composer(
                     Option(store.modelName(session.model, session.who), stringResource(R.string.chat_options_model), Palette.foreground, Modifier.padding(start = 4.dp)) { onOptions(OptionsOf.Model) }
                 }
             }
-            // In big letters they need a line of their own.
-            if (large) options(Modifier.fillMaxWidth().padding(bottom = 8.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                RoundButton(Mark.Plus, stringResource(R.string.chat_attach), Palette.foreground, background = Container, size = BUTTON, glyph = 18) { onAttach() }
-                if (large) Spacer(Modifier.weight(1f)) else options(Modifier.weight(1f))
-                if (speech.available) {
-                    RoundButton(Mark.Mic, stringResource(R.string.chat_dictate), Palette.foreground, background = Container, size = BUTTON, glyph = 18) {
-                        if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) hear() else askMic()
+            AnimatedVisibility(buttons, enter = expandVertically(LESS, Alignment.Top) + fadeIn(tween(180, delayMillis = 60)), exit = shrinkVertically(LESS, Alignment.Top) + fadeOut(tween(120))) {
+                Column {
+                    // In big letters they need a line of their own.
+                    if (large) options(Modifier.fillMaxWidth().padding(bottom = 8.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        RoundButton(Mark.Plus, stringResource(R.string.chat_attach), Palette.foreground, background = Container, size = BUTTON, glyph = 18) { onAttach() }
+                        if (large) Spacer(Modifier.weight(1f)) else options(Modifier.weight(1f))
+                        if (speech.available) {
+                            RoundButton(Mark.Mic, stringResource(R.string.chat_dictate), Palette.foreground, background = Container, size = BUTTON, glyph = 18) {
+                                if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) hear() else askMic()
+                            }
+                        }
+                        if (session.busy) {
+                            RoundButton(Mark.Stop, stringResource(R.string.chat_stop), if (session.stopping) Faint else Palette.foreground, background = Container, size = BUTTON, glyph = 18) { session.stop() }
+                        }
+                        if (!session.busy || !empty) {
+                            val ready = session.sends
+                            RoundButton(Mark.Send, stringResource(R.string.chat_send), if (ready) Palette.background else Faint, background = if (ready) Palette.accent else Container, enabled = ready, size = BUTTON, glyph = 18) { send() }
+                        }
                     }
-                }
-                if (session.busy) {
-                    RoundButton(Mark.Stop, stringResource(R.string.chat_stop), if (session.stopping) Faint else Palette.foreground, background = Container, size = BUTTON, glyph = 18) { session.stop() }
-                }
-                if (!session.busy || !empty) {
-                    val ready = session.sends
-                    RoundButton(Mark.Send, stringResource(R.string.chat_send), if (ready) Palette.background else Faint, background = if (ready) Palette.accent else Container, enabled = ready, size = BUTTON, glyph = 18) { send() }
                 }
             }
         }
     }
 }
+
+private val LESS = spring(1f, 500f, IntSize.VisibilityThreshold)
 
 private const val KEEP_MS = 800L
 

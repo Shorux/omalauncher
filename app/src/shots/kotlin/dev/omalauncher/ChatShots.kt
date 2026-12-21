@@ -248,6 +248,8 @@ open class ChatShots {
             "devices" to ::devices,
             "projects" to ::projects,
             "tabs" to ::tabs,
+            "motion" to ::motion,
+            "motionTalk" to ::motionTalk,
             "drawer" to ::drawer,
             "created" to ::created,
             "code" to ::code,
@@ -845,6 +847,109 @@ open class ChatShots {
             screen.picture("410-projects-light")
         }
         Palette.apply(DARK)
+    }
+
+    /** How the chat moves, as Claude Duet: pages out of their rows and back, tabs aside, a message out of the field. */
+    private fun motion() {
+        store.unread = setOf(WORK)
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            val row = screen.y("Отступы в виджете погоды")
+            screen.press("Отступы в виджете погоды", frames = 0)
+            screen.film("450-row-grows", 9)
+            screen.pass()
+            val s = store.current!!
+            settle { screen.pass(1); !s.loading && s.items.isNotEmpty() }
+            screen.pass(40)
+            assertFalse("what's under it is gone", screen.has("Созданное"))
+            assertTrue(screen.has("Новое"))
+            screen.picture("451-news")
+            screen.scroll(500f)
+            screen.picture("452-news-seen")
+
+            // Held by the gesture, the list is seen behind it; taken back, all is as it was.
+            screen.backHeld(0.8f, goes = false) {
+                assertTrue(screen.has("Созданное"))
+                screen.picture("453-held")
+            }
+            screen.pass()
+            assertTrue(store.current === s && !screen.has("Созданное"))
+            screen.backHeld(0.8f, goes = true) {}
+            assertEquals(null, store.current)
+            screen.film("454-goes-back", 9)
+            screen.pass()
+            assertFalse(screen.has("Сообщение"))
+            assertEquals("the list is where it was", row, screen.y("Отступы в виджете погоды"), 1f)
+
+            // Read by now, it's opened without the line.
+            screen.press("Отступы в виджете погоды")
+            assertFalse(screen.has("Новое"))
+            screen.back()
+            screen.press("Новый чат", frames = 0)
+            screen.film("455-button-grows", 9)
+            screen.pass()
+            assertTrue(screen.has("Сообщение"))
+            screen.back()
+
+            screen.press("Проекты", frames = 0)
+            screen.film("456-tabs-aside", 8)
+            screen.pass()
+            screen.press("claude, чатов", frames = 0)
+            screen.film("457-project-grows", 8)
+            screen.pass()
+            assertTrue(screen.has("Назад"))
+            screen.back()
+            screen.press("Чаты", frames = 0)
+            screen.film("458-tabs-back", 8)
+            screen.pass()
+            screen.press("Меню", frames = 0)
+            screen.film("459-drawer", 8)
+            screen.pass()
+        }
+    }
+
+    /** The same within a talk: a message goes from what was tapped, the work's drop widens, the field gives way to reading. */
+    private fun motionTalk() {
+        val s = opened()
+        s.read(JSONObject().put("type", "prompt_suggestion").put("suggestion", "Проверь на узкой плитке"))
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.pass()
+            screen.press("Проверь на узкой плитке", frames = 0)
+            screen.film("460-words-fly", 10)
+            screen.pass()
+            s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"$WORK","permissionMode":"auto"}"""))
+            screen.film("461-drop", 10, each = 4)
+        }
+        s.read(JSONObject().put("type", "result").put("result", "Готово"))
+        s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"$WORK","permissionMode":"auto"}"""))
+        stream(s, """{"type":"message_start"}""")
+        stream(s, """{"type":"content_block_start","content_block":{"type":"text"}}""")
+        for (n in 1..14) stream(s, JSONObject().put("type", "content_block_delta").put("delta", JSONObject().put("type", "text_delta").put("text", "Часть $n: виджет берёт погоду раз в час и хранит последнюю, поэтому без интернета на экране остаётся прежняя, а не пустая плитка.\n\n")).toString())
+        s.read(JSONObject().put("type", "result").put("result", "Готово"))
+        store.keepReady(null, ChatReady("Сохрани в Git", true))
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.shows("Часть 14")
+            assertTrue(screen.has("Прикрепить"))
+            screen.scroll(600f)
+            val at = screen.y("Часть 11")
+            screen.scroll(600f)
+            // It's given way by now, and what's read went by as much as it was scrolled and no more.
+            screen.pass(20)
+            assertEquals(at + 600f, screen.y("Часть 11"), 3f)
+            assertFalse(screen.has("Прикрепить"))
+            screen.picture("462-field-less")
+            assertEquals(emptyList<String>(), screen.nameless())
+            screen.press("К последнему", frames = 0)
+            screen.film("463-field-again", 8)
+            screen.pass()
+            assertTrue(screen.has("Прикрепить"))
+            screen.shows("Часть 14")
+            screen.press("Меню чата", frames = 0)
+            screen.film("464-menu", 6)
+            screen.back()
+        }
     }
 
     /** The drawer: by its button, by a finger, and all its ways. */

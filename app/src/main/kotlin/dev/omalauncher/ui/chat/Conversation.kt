@@ -22,6 +22,9 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -78,6 +81,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -145,6 +150,10 @@ internal fun Conversation(
     var task by remember { mutableStateOf<ChatTask?>(null) }
     var agent by remember { mutableStateOf<String?>(null) }
     var work by remember { mutableStateOf<WorkOf?>(null) }
+    val flight = remember { Flight() }
+    /** Reading what was said before: the field takes less room meanwhile. */
+    val back = remember { mutableStateOf(false) }
+    var small by remember { mutableStateOf(false) }
     val onTask: (ChatTask) -> Unit = {
         agent = session.agentStep(it.id)?.id
         if (agent == null) task = it
@@ -157,7 +166,7 @@ internal fun Conversation(
     }
     val finding = remember(session.find) { session.find?.let(::Finding) }
     if (finding != null) Find(session, finding)
-    Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalFlight provides flight) { Box(Modifier.fillMaxSize()) {
         val ask = session.asks.firstOrNull()
         Over(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
@@ -194,11 +203,12 @@ internal fun Conversation(
             },
             foot = {
                 Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime).only(WindowInsetsSides.Bottom))) {
-                    if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, writing, { writing = it }, onOptions = { options = it }, onAttach = { attaching = true }, onContext = { context = true }, onReady = { ready = it }, onTask = onTask)
+                    if (ask != null) key(ask.id) { if (ask.questions.isEmpty()) Permission(session, ask) else Questions(session, ask) } else Composer(store, session, writing, { writing = it }, back.value, { small = it }, onOptions = { options = it }, onAttach = { attaching = true }, onContext = { context = true }, onReady = { ready = it }, onTask = onTask)
                 }
             },
             whole = writing && ask == null,
-        ) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd), LocalSeenIn provides seenIn(session)) { Transcript(store, session, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }, onOther = { other = it }, onWork = { work = it }) } }
+            less = small && ask == null,
+        ) { CompositionLocalProvider(LocalFinding provides finding, LocalOpenFile provides openHere(session.cwd), LocalSeenIn provides seenIn(session)) { Transcript(store, session, back, onHold = { held = it }, onMore = { answered = it }, onChanges = { changed = it }, onTask = onTask, onAgent = { agent = it }, onOther = { other = it }, onWork = { work = it }) } }
         // Before those that open from it, which are over it.
         work?.let { CompositionLocalProvider(LocalOpenFile provides openHere(session.cwd), LocalSeenIn provides seenIn(session)) { WorkSheet(store, session, it, onTask, { one -> agent = one }) { work = null } } }
         if (behind) BehindSheet(session, onTask) { behind = false }
@@ -261,7 +271,7 @@ internal fun Conversation(
                 behind = true
             }) { menu = false }
         }
-    }
+    } }
 }
 
 /** Buttons side by side are one shape, which these are the ends of. */
@@ -426,6 +436,8 @@ internal class TurnRows {
 private fun Transcript(
     store: ChatStore,
     session: ChatSession,
+    /** Whether the talk's end is out of sight. */
+    back: MutableState<Boolean>,
     onHold: (ChatItem.User) -> Unit,
     onMore: (ChatItem.Reply) -> Unit,
     onChanges: (String) -> Unit,
@@ -443,6 +455,13 @@ private fun Transcript(
             .flatMap { row -> if (row is TurnRow.Fold && opened[row.key] == true) listOf(row) + listOfNotNull(row.plan) + row.items.map { TurnRow.One(it) } else listOf(row) }
             .asReversed()
     val arrivals = remember { Arrivals() }
+    // What came while the chat wasn't open, until something is said to it.
+    val news = remember { arrayOfNulls<Any>(1) }
+    val saidBefore = remember { session.said }
+    if (session.news && !session.loading && shown.isNotEmpty()) {
+        news[0] = shown.firstOrNull { it is TurnRow.One && it.answer }?.let(::keyOf)
+        session.news = false
+    }
     arrivals.of(shown.map(::keyOf), session.loading)
     if (shown.isEmpty()) {
         if (session.loading) {
@@ -496,6 +515,7 @@ private fun Transcript(
     }
     // Far in an answer that's longer than the screen is away from its end, too.
     val away by remember { derivedStateOf { list.firstVisibleItemIndex > 1 || list.firstVisibleItemScrollOffset > list.layoutInfo.seen / 2 } }
+    SideEffect { back.value = away }
     // An answer longer than the screen is read from its beginning, and it's the end that's shown when it comes.
     val tall by remember {
         derivedStateOf {
@@ -516,7 +536,7 @@ private fun Transcript(
         // From the bottom, so it stays at the newest words while they come, and where the user scrolled to otherwise.
         Rows(list) {
             if (working) item(key = WORKING) { Working(session) }
-            itemsIndexed(shown, key = { _, row -> keyOf(row) }) { i, row -> Placed(reading, keyOf(row), newest = i == 0, arrivals) {
+            itemsIndexed(shown, key = { _, row -> keyOf(row) }) { i, row -> Placed(reading, keyOf(row), newest = i == 0, arrivals, mine = row is TurnRow.One && row.item is ChatItem.User, news = keyOf(row) == news[0] && session.said == saidBefore) {
                 if (row is TurnRow.Fold) {
                     val open = opened[row.key] == true
                     WorkFold(row, open) {
@@ -636,8 +656,11 @@ private class Arrivals {
 private fun Modifier.arrives(
     arrivals: Arrivals,
     key: Any,
+    mine: Boolean,
 ): Modifier {
-    val there = remember { Animatable(if (arrivals.take(key)) 0f else 1f) }
+    val flight = LocalFlight.current
+    // The user's own comes from the field instead.
+    val there = remember { Animatable(if (arrivals.take(key) && !(mine && flight?.bind(key) == true)) 0f else 1f) }
     LaunchedEffect(Unit) { if (there.value < 1f) there.animateTo(1f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, 0.002f)) }
     // Each by itself: half seen, it's drawn within its own place, which moves with it.
     return graphicsLayer { translationY = (1 - there.value) * 24.dp.toPx() }.graphicsLayer { alpha = there.value }
@@ -658,8 +681,23 @@ private fun Placed(
     key: Any,
     newest: Boolean,
     arrivals: Arrivals,
+    mine: Boolean,
+    news: Boolean,
     content: @Composable () -> Unit,
-) = Box(Modifier.arrives(arrivals, key)) { Steady(reading, key, newest) { CompositionLocalProvider(LocalReading provides reading, LocalRow provides key, content = content) } }
+) = Box(Modifier.arrives(arrivals, key, mine)) {
+    Steady(reading, key, newest) {
+        CompositionLocalProvider(LocalReading provides reading, LocalRow provides key) {
+            if (news) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    NewsLine()
+                    content()
+                }
+            } else {
+                content()
+            }
+        }
+    }
+}
 
 /** As near the end as none but the eye can tell, and by how much an answer has to be too long to fit. */
 private const val END_PX = 100
@@ -905,11 +943,21 @@ internal fun doing(session: ChatSession): String {
 @Composable
 private fun Working(session: ChatSession) {
     val words = session.stopping || session.retrying || session.doing == ChatDoing.Compacting || session.doing == ChatDoing.Waiting
-    Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // As in Claude Duet: a drop at first, which widens to say what it does. Only as the work begins: between its steps it's just there.
+    val told = remember { MutableTransitionState(System.currentTimeMillis() - session.startedAt > 1500) }
+    told.targetState = true
+    Row(
+        Modifier.heightIn(min = 36.dp).border(1.dp, Palette.foreground.copy(alpha = 0.12f), CircleShape).padding(horizontal = 9.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         val style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint)
         Dots(if (session.retrying) Tone.waiting else Palette.accent)
-        if (words) BasicText(doing(session), Modifier.weight(1f, fill = false), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        BasicText(lasts(session.startedAt), style = style, maxLines = 1, softWrap = false)
+        AnimatedVisibility(told, enter = expandHorizontally(tween(320, delayMillis = 180), Alignment.Start) + fadeIn(tween(260, delayMillis = 300))) {
+            Row(Modifier.padding(start = 8.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (words) BasicText(doing(session), Modifier.weight(1f, fill = false), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(lasts(session.startedAt), style = style.copy(fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false)
+            }
+        }
     }
 }
 

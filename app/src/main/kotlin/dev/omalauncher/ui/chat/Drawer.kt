@@ -30,7 +30,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -184,12 +184,20 @@ internal fun DrawerHost(
     }
 }
 
+/** All of it is there before the drawer is out whole, and while the back gesture holds it. */
+private fun Modifier.comes(
+    i: Int,
+    out: () -> Float,
+) = graphicsLayer { alpha = ((out() - 0.25f - 0.03f * i.coerceAtMost(RECENT + 1)) / 0.3f).coerceIn(0f, 1f) }
+
 private const val RECENT = 6
 private const val RECENT_MORE = 12
 
 @Composable
 internal fun DrawerInside(
     store: ChatStore,
+    /** How far it's out: what's in it comes one after another. */
+    out: () -> Float = { 1f },
     onChat: (SavedChat) -> Unit,
     onView: () -> Unit,
     onPlans: () -> Unit,
@@ -211,7 +219,7 @@ internal fun DrawerInside(
             }
         }
         if (store.listed && chats.isEmpty()) item(key = "none") { EmptyNote(stringResource(if (view.unreadOnly) R.string.chat_no_unread else R.string.chat_none), null) }
-        items(chats.take(most), key = { it.id }) { chat -> RecentChat(store, chat) { onChat(chat) } }
+        itemsIndexed(chats.take(most), key = { _, it -> it.id }) { i, chat -> Box(Modifier.comes(i, out)) { RecentChat(store, chat) { onChat(chat) } } }
         if (chats.size > most) {
             item(key = "more") {
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { most += RECENT_MORE }.heightIn(min = 48.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
@@ -220,8 +228,8 @@ internal fun DrawerInside(
             }
         }
         item(key = "else") { Quiet(stringResource(R.string.chat_drawer_else), Modifier.padding(top = 20.dp, bottom = 4.dp)) }
-        item(key = "plans") { Way(ChatIcons.Clock, stringResource(R.string.chat_scheduled), onPlans) }
-        item(key = "computers") { Way(ChatIcons.Laptop, stringResource(R.string.chat_computers), onComputers) }
+        item(key = "plans") { Box(Modifier.comes(RECENT, out)) { Way(ChatIcons.Clock, stringResource(R.string.chat_scheduled), onPlans) } }
+        item(key = "computers") { Box(Modifier.comes(RECENT + 1, out)) { Way(ChatIcons.Laptop, stringResource(R.string.chat_computers), onComputers) } }
     }
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         IconButton(ChatIcons.Gear, stringResource(R.string.chat_set), CircleShape, onClick = onSettings)

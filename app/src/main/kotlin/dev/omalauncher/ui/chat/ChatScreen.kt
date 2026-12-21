@@ -37,13 +37,11 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.AnimatedVisibility
 import kotlinx.coroutines.delay
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.AnimatedContent
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import dev.omalauncher.voice.isImage
@@ -193,10 +191,10 @@ fun ChatScreen(
                 settings = true
             }
         }
+    // A page over the main screens goes back by itself (GrowHost).
+    val grown = remember { Grown() }
     BackHandler {
         when {
-            session != null -> store.show(null)
-            plans -> plans = false
             // Fork: back to the first of the tabs, as Android's own apps go.
             tab != Tab.Chats -> tab = Tab.Chats
             search.text.isNotEmpty() -> {
@@ -208,7 +206,7 @@ fun ChatScreen(
     }
     val accent = Palette.accent
     val chosen = remember(accent) { TextSelectionColors(accent, accent.copy(alpha = 0.4f)) }
-    CompositionLocalProvider(LocalTextSelectionColors provides chosen, LocalStore provides store, LocalOpenFile provides openFile, LocalShowPictures provides showPictures, LocalLogin provides onLogin, LocalInstall provides onInstall, LocalLinux provides linux, LocalOpenSettings provides openSettings, LocalOpenFolder provides onFolder, LocalDensity provides Density(density.density, density.fontScale * store.textScale)) {
+    CompositionLocalProvider(LocalTextSelectionColors provides chosen, LocalStore provides store, LocalGrown provides grown, LocalOpenFile provides openFile, LocalShowPictures provides showPictures, LocalLogin provides onLogin, LocalInstall provides onInstall, LocalLinux provides linux, LocalOpenSettings provides openSettings, LocalOpenFolder provides onFolder, LocalDensity provides Density(density.density, density.fontScale * store.textScale)) {
         Box(Modifier.fillMaxSize().background(Palette.background)) {
             val main = session == null && !plans
             val onMenu = {
@@ -227,6 +225,7 @@ fun ChatScreen(
                 inside = {
                     DrawerInside(
                         store,
+                        out = { drawer.at.value },
                         onChat = {
                             store.openSaved(it)
                             drawer.to(false)
@@ -249,35 +248,30 @@ fun ChatScreen(
                     )
                 },
             ) {
-                AnimatedContent(
+                GrowHost(
+                    grown,
                     session ?: if (plans) Plans else null,
-                    transitionSpec = {
-                        val on = if (targetState != null && initialState !is ChatSession) 1 else -1
-                        (slideInHorizontally(tween(300)) { on * it / 8 } + fadeIn(tween(220, delayMillis = 60))) togetherWith (slideOutHorizontally(tween(300)) { -on * it / 8 } + fadeOut(tween(120)))
-                    },
-                ) { shown ->
-                    when (shown) {
-                        is ChatSession -> key(shown) { Conversation(store, shown) }
-                        Plans -> PlanList(store) { plans = false }
-                        else ->
-                            MainScreens(tab, waits, over, {
-                                // Pressed again, a tab goes back to its beginning.
-                                if (it == tab) {
-                                    if (it == Tab.Projects) project.value = null
-                                    scope.launch { if (it == Tab.Created) created.animateScrollToItem(0) else (if (it == Tab.Projects) projects else list).animateScrollToItem(0) }
-                                }
-                                focus.clearFocus()
-                                tab = it
-                            }) { one ->
-                                when (one) {
-                                    Tab.Chats -> ChatList(store, search, list, folder, searching, onMenu)
-                                    Tab.Projects -> ProjectsScreen(store, projects, project, onSearch, onMenu)
-                                    Tab.Tasks -> TasksTab(store, onMenu)
-                                    Tab.Created -> CreatedScreen(store, created, picturesOnly, onMenu)
-                                }
+                    keysOf = { if (it is ChatSession) listOf(it.id, it) else emptyList() },
+                    onBack = { if (store.current != null) store.show(null) else plans = false },
+                    under = {
+                        MainScreens(tab, waits, over, {
+                            // Pressed again, a tab goes back to its beginning.
+                            if (it == tab) {
+                                if (it == Tab.Projects) project.value = null
+                                scope.launch { if (it == Tab.Created) created.animateScrollToItem(0) else (if (it == Tab.Projects) projects else list).animateScrollToItem(0) }
                             }
-                    }
-                }
+                            focus.clearFocus()
+                            tab = it
+                        }) { one ->
+                            when (one) {
+                                Tab.Chats -> ChatList(store, search, list, folder, searching, onMenu)
+                                Tab.Projects -> ProjectsScreen(store, projects, project, onSearch, onMenu)
+                                Tab.Tasks -> TasksTab(store, onMenu)
+                                Tab.Created -> CreatedScreen(store, created, picturesOnly, onMenu)
+                            }
+                        }
+                    },
+                ) { shown -> if (shown is ChatSession) Conversation(store, shown) else PlanList(store) { plans = false } }
             }
             if (viewing) ViewSheet(store.view, store.saved.map { store.whoOf(it.id) }.distinct().sortedBy { it.ordinal }) { viewing = false }
             if (computers) {
@@ -681,23 +675,34 @@ internal fun BoxScope.BeginButton(
     words: Boolean,
     onHold: (() -> Unit)? = null,
     onClick: () -> Unit,
-) = Row(
-    Modifier
-        .align(Alignment.BottomEnd)
-        .windowInsetsPadding(WindowInsets.navigationBars)
-        .padding(end = 20.dp, bottom = TAB_BAR + 22.dp)
-        .clip(RoundedCornerShape(28.dp))
-        .background(Palette.accent)
-        .combinedClickable(role = Role.Button, onLongClickLabel = stringResource(R.string.chat_who).takeIf { onHold != null }, onLongClick = onHold, onClick = onClick)
-        .semantics { contentDescription = about }
-        .padding(18.dp),
-    verticalAlignment = Alignment.CenterVertically,
 ) {
-    Glyph(Mark.Plus, Palette.background, 20)
-    AnimatedVisibility(words, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
-        BasicText(about, Modifier.padding(start = 10.dp), style = Sans.copy(color = Palette.background, fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
+    val seed = rememberSeed(BEGIN, 28.dp, Palette.accent)
+    Row(
+        Modifier
+            .align(Alignment.BottomEnd)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(end = 20.dp, bottom = TAB_BAR + 22.dp)
+            .then(seed.modifier)
+            .clip(RoundedCornerShape(28.dp))
+            .background(Palette.accent)
+            .combinedClickable(role = Role.Button, onLongClickLabel = stringResource(R.string.chat_who).takeIf { onHold != null }, onLongClick = onHold, onClick = {
+                seed.press()
+                onClick()
+            })
+            .semantics { contentDescription = about }
+            .padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Glyph(Mark.Plus, Palette.background, 20)
+        AnimatedVisibility(words, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+            BasicText(about, Modifier.padding(start = 10.dp), style = Sans.copy(color = Palette.background, fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
+        }
     }
 }
+
+/** What a page is said to grow from where it has no chat yet: its row, or the button. */
+private const val NEW = "new"
+private const val BEGIN = "begin"
 
 /** At a list's end while there are chats before those listed: more come as long as it's in sight. */
 @Composable
@@ -862,11 +867,16 @@ internal fun ChatRow(
     val context = LocalContext.current
     val unread = id in store.unread
     val news = stringResource(R.string.chat_unread)
+    val seed = rememberSeed(id ?: session ?: NEW, 20.dp)
     Column(
         Modifier
             .fillMaxWidth()
+            .then(seed.modifier)
             .clip(RoundedCornerShape(20.dp))
-            .combinedClickable(onClick = onOpen, onLongClick = onMenu, onLongClickLabel = stringResource(R.string.chat_more))
+            .combinedClickable(onClick = {
+                seed.press()
+                onOpen()
+            }, onLongClick = onMenu, onLongClickLabel = stringResource(R.string.chat_more))
             .semantics { if (unread) stateDescription = news }
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),

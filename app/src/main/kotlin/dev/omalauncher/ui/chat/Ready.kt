@@ -50,15 +50,19 @@ internal sealed interface ReadyScreen {
 }
 
 /** Fork: what's likely said next, by Claude, and what the user asks for often. Only while there's nothing in the field and Claude does nothing. */
+/** Whether [ReadyRow] has anything to show over an [empty] field. */
+internal fun offers(
+    store: ChatStore,
+    session: ChatSession,
+    empty: Boolean,
+) = empty && !session.busy && !session.busyElsewhere && !session.loading && session.editing == null && (store.ready.isNotEmpty() || store.suggests && session.suggested != null)
+
 @Composable
 internal fun ReadyRow(
     store: ChatStore,
     session: ChatSession,
-    empty: Boolean,
     onScreen: (ReadyScreen) -> Unit,
 ) {
-    if (!empty || session.busy || session.busyElsewhere || session.loading || session.editing != null) return
-
     fun say(
         text: String,
         send: Boolean,
@@ -69,17 +73,22 @@ internal fun ReadyRow(
         }
         if (send) session.send()
     }
+    val flight = LocalFlight.current
     // All of it is to be read: a tap sends it.
     session.suggested?.takeIf { store.suggests }?.let { words ->
+        val here = remember { Whence() }
         Row(
-            Modifier
+            here.modifier
                 .raised(18.dp, Palette.accent.copy(alpha = 0.2f).compositeOver(Palette.background))
                 .combinedClickable(
                     role = Role.Button,
                     onClickLabel = stringResource(R.string.chat_send),
                     onLongClickLabel = stringResource(R.string.chat_suggested_change),
                     onLongClick = { say(words, send = false) },
-                ) { say(words, send = true) }
+                ) {
+                    flight?.begin(here.at)
+                    say(words, send = true)
+                }
                 .heightIn(min = 36.dp)
                 .padding(start = 12.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -93,10 +102,14 @@ internal fun ReadyRow(
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (ready in store.ready) {
             key(ready.text) {
+                val here = remember { Whence() }
                 Box(
-                    Modifier
+                    here.modifier
                         .raised(18.dp, lifted = false)
-                        .combinedClickable(role = Role.Button, onLongClickLabel = stringResource(R.string.chat_ready_one), onLongClick = { onScreen(ReadyScreen.One(ready)) }) { say(ready.text, ready.send) }
+                        .combinedClickable(role = Role.Button, onLongClickLabel = stringResource(R.string.chat_ready_one), onLongClick = { onScreen(ReadyScreen.One(ready)) }) {
+                            if (ready.send) flight?.begin(here.at)
+                            say(ready.text, ready.send)
+                        }
                         .heightIn(min = 36.dp)
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center,

@@ -60,6 +60,8 @@ internal fun Over(
     foot: @Composable () -> Unit,
     /** The field has all the room: the talk under it stays as it was laid out, and is where it was afterwards. */
     whole: Boolean,
+    /** The foot is smaller for a while, and the talk stays where it is. */
+    less: Boolean = false,
     talk: @Composable () -> Unit,
 ) {
     val kept = remember { IntArray(1) }
@@ -74,7 +76,7 @@ internal fun Over(
             subcompose(Part.Foot) { Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = 1f }.palerBelow(ground, whole, bottom)) { foot() } }
                 .single()
                 .measure(wide.copy(maxHeight = (limits.maxHeight - above.height).coerceAtLeast(0)))
-        if (!whole || kept[0] == 0) kept[0] = below.height
+        if (!whole && !less || kept[0] == 0) kept[0] = below.height
         val room = Room(above.height.toDp(), kept[0].toDp())
         val under =
             subcompose(Part.Talk) { Box(Modifier.semantics { isTraversalGroup = true }) { CompositionLocalProvider(LocalRoom provides room, content = talk) } }

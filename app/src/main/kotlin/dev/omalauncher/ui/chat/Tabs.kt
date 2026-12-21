@@ -1,6 +1,13 @@
 package dev.omalauncher.ui.chat
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -48,6 +55,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +86,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -127,6 +137,29 @@ internal val TAB_BAR = 64.dp
 internal val Panel: Color
     @Composable get() = Palette.foreground.copy(alpha = 0.045f).compositeOver(Palette.background)
 
+/**
+ * How one main screen goes to another, as in Claude Duet: the pages go sideways together, the way the pill does, and over
+ * them only the title changes.
+ */
+private class Slide(
+    val scope: AnimatedVisibilityScope,
+    /** 1 to the right, -1 to the left. */
+    val way: () -> Int,
+) {
+    fun page(modifier: Modifier) = with(scope) { modifier.animateEnterExit(slideInHorizontally(GOES) { way() * it }, slideOutHorizontally(GOES) { -way() * it }) }
+
+    fun title(modifier: Modifier) = with(scope) { modifier.animateEnterExit(fadeIn(tween(200, delayMillis = 60)), fadeOut(tween(120))) }
+
+    /** The same on each of them, it's as if it stayed. */
+    fun menu(modifier: Modifier) = with(scope) { modifier.animateEnterExit(fadeIn(snap()), fadeOut(snap())) }
+
+    private companion object {
+        val GOES = spring(1f, 420f, IntOffset.VisibilityThreshold)
+    }
+}
+
+private val LocalSlide = staticCompositionLocalOf<Slide?> { null }
+
 /** Sheets of the main screens, to be drawn over the bar and not under it. */
 private val LocalOverBar = staticCompositionLocalOf<SnapshotStateList<@Composable () -> Unit>?> { null }
 
@@ -155,8 +188,17 @@ internal fun MainScreens(
     onTab: (Tab) -> Unit,
     screen: @Composable (Tab) -> Unit,
 ) = Box(Modifier.fillMaxSize()) {
+    val was = remember { intArrayOf(tab.ordinal) }
+    var way by remember { mutableIntStateOf(1) }
+    if (was[0] != tab.ordinal) {
+        way = if ((tab.ordinal > was[0]) == (LocalLayoutDirection.current == LayoutDirection.Ltr)) 1 else -1
+        was[0] = tab.ordinal
+    }
     CompositionLocalProvider(LocalOverBar provides over) {
-        AnimatedContent(tab, transitionSpec = { fadeIn(tween(200, delayMillis = 40)) togetherWith fadeOut(tween(160)) }, label = "tab") { screen(it) }
+        AnimatedContent(tab, transitionSpec = { EnterTransition.None togetherWith ExitTransition.KeepUntilTransitionsFinished }, label = "tab") {
+            val slide = remember { Slide(this) { way } }
+            CompositionLocalProvider(LocalSlide provides slide) { screen(it) }
+        }
     }
     TabBar(tab, waits, onTab)
     for (one in over) key(one) { one() }
@@ -263,22 +305,26 @@ internal fun MainPage(
     instead: (@Composable () -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) = Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
+    val slide = LocalSlide.current
+    val fades = slide?.title(Modifier) ?: Modifier
     if (instead != null) {
-        Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)) { instead() }
+        Box(fades.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)) { instead() }
     } else {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) {
-                RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground, background = Container, glyph = 18, onClick = onBack)
-            } else {
-                IconButton(ChatIcons.Menu, stringResource(R.string.chat_drawer), CircleShape, onClick = onMenu)
+            Box(slide?.menu(Modifier) ?: Modifier) {
+                if (onBack != null) {
+                    RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground, background = Container, glyph = 18, onClick = onBack)
+                } else {
+                    IconButton(ChatIcons.Menu, stringResource(R.string.chat_drawer), CircleShape, onClick = onMenu)
+                }
             }
             Spacer(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { buttons() }
+            Row(fades, horizontalArrangement = Arrangement.spacedBy(2.dp)) { buttons() }
         }
-        BasicText(title, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp).semantics { heading() }, style = Sans.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicText(title, fades.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp).semantics { heading() }, style = Sans.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    Box(Modifier.weight(1f).fillMaxWidth().clip(shape).background(Panel), content = content)
+    Box((slide?.page(Modifier) ?: Modifier).weight(1f).fillMaxWidth().clip(shape).background(Panel), content = content)
 }
 
 @Composable

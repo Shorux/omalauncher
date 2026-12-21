@@ -349,11 +349,16 @@ private fun Job(
 ) {
     val news = stringResource(R.string.chat_unread)
     val large = largeText
+    val seed = rememberSeed(job.chat ?: job.session ?: job.key, 20.dp)
     Column(
         modifier
             .fillMaxWidth()
+            .then(seed.modifier)
             .clip(RoundedCornerShape(20.dp))
-            .combinedClickable(onClick = onOpen, onLongClick = onMenu, onLongClickLabel = stringResource(R.string.chat_more))
+            .combinedClickable(onClick = {
+                seed.press()
+                onOpen()
+            }, onLongClick = onMenu, onLongClickLabel = stringResource(R.string.chat_more))
             .semantics { if (job.unread) stateDescription = news }
             .heightIn(min = 64.dp)
             .padding(horizontal = 12.dp, vertical = 10.dp),

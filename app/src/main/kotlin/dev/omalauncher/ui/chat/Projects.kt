@@ -1,14 +1,6 @@
 package dev.omalauncher.ui.chat
 
 import android.text.format.DateUtils
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -79,53 +71,46 @@ internal fun ProjectsScreen(
     val begin = { p: String -> store.openNew(if (store.devices.of(p) != null) ChatWho.Claude else null).cwd = p }
     // Its last chat may be gone meanwhile.
     val shown = open.value?.takeIf { it in groups || !store.listed }
-    BackHandler(shown != null) { open.value = null }
-    AnimatedContent(
-        shown,
-        transitionSpec = {
-            val on = if (targetState != null) 1 else -1
-            (slideInHorizontally(tween(300)) { on * it / 8 } + fadeIn(tween(220, delayMillis = 60))) togetherWith (slideOutHorizontally(tween(300)) { -on * it / 8 } + fadeOut(tween(120)))
-        },
-        label = "project",
-    ) { project ->
-        if (project != null) {
-            val chats = rememberLazyListState()
-            MainPage(nameOf(project), onMenu, onBack = { open.value = null }, buttons = { store.devices.of(project)?.let { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { DeviceMark(it) } } }) {
-                LazyColumn(Modifier.fillMaxSize(), state = chats, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 128.dp + TAB_BAR)) {
-                    items(groups[project].orEmpty(), key = { it.id }) { one -> ChatRow(store, one.id, one.title, one.last, one.at, store.open.firstOrNull { it.id == one.id }, store.drafts[one.id], "", { chat.of = one }, alone = true) { store.openSaved(one) } }
-                    if (store.hasOlder) item(key = "older") { Older(store) }
+    // Fork: a project grows out of its row, as a chat does (GrowHost).
+    val grown = remember { Grown() }
+    GrowHost(grown, shown, { listOf(it) }, { open.value = null }, under = {
+        MainPage(stringResource(R.string.chat_tab_projects), onMenu, buttons = {
+            IconButton(ChatIcons.Search, stringResource(R.string.chat_search), beside(first = true, last = order.size <= 1), onClick = onSearch)
+            if (order.size > 1) IconButton(ChatIcons.Filter, stringResource(R.string.chat_project_order), beside(first = false, last = true)) { ordering = true }
+        }) {
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 20.dp, bottom = 40.dp + TAB_BAR)) {
+                if (store.listed && order.isEmpty()) {
+                    item(key = "none") { EmptyNote(stringResource(R.string.chat_projects_none), stringResource(R.string.chat_projects_none_about)) }
+                    return@LazyColumn
                 }
-                val atTop by remember { derivedStateOf { chats.firstVisibleItemIndex == 0 && chats.firstVisibleItemScrollOffset < 40 } }
-                BeginButton(stringResource(R.string.chat_new), atTop) { begin(project) }
-            }
-        } else {
-            MainPage(stringResource(R.string.chat_tab_projects), onMenu, buttons = {
-                IconButton(ChatIcons.Search, stringResource(R.string.chat_search), beside(first = true, last = order.size <= 1), onClick = onSearch)
-                if (order.size > 1) IconButton(ChatIcons.Filter, stringResource(R.string.chat_project_order), beside(first = false, last = true)) { ordering = true }
-            }) {
-                LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 20.dp, bottom = 40.dp + TAB_BAR)) {
-                    if (store.listed && order.isEmpty()) {
-                        item(key = "none") { EmptyNote(stringResource(R.string.chat_projects_none), stringResource(R.string.chat_projects_none_about)) }
-                        return@LazyColumn
+                val (pinned, others) = order.partition { it in view.pinned }
+                val row: @Composable (String) -> Unit = { p -> ProjectRow(store, rememberSeed(p, 20.dp, grown = grown), nameOf(p), groups.getValue(p), store.devices.of(p), { held = p }) { open.value = p } }
+                item(key = "pinned") { Quiet(stringResource(R.string.chat_pinned), Modifier.padding(bottom = 6.dp)) }
+                if (pinned.isEmpty() && order.isNotEmpty()) {
+                    item(key = "hint") {
+                        BasicText(
+                            stringResource(R.string.chat_projects_pin_about),
+                            Modifier.padding(horizontal = 12.dp).padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(horizontal = 32.dp, vertical = 28.dp),
+                            style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint, textAlign = TextAlign.Center),
+                        )
                     }
-                    val (pinned, others) = order.partition { it in view.pinned }
-                    val row: @Composable (String) -> Unit = { p -> ProjectRow(store, nameOf(p), groups.getValue(p), store.devices.of(p), { held = p }) { open.value = p } }
-                    item(key = "pinned") { Quiet(stringResource(R.string.chat_pinned), Modifier.padding(bottom = 6.dp)) }
-                    if (pinned.isEmpty() && order.isNotEmpty()) {
-                        item(key = "hint") {
-                            BasicText(
-                                stringResource(R.string.chat_projects_pin_about),
-                                Modifier.padding(horizontal = 12.dp).padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Container).padding(horizontal = 32.dp, vertical = 28.dp),
-                                style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Faint, textAlign = TextAlign.Center),
-                            )
-                        }
-                    }
-                    items(view.pinned.filter { it in pinned }, key = { it }) { row(it) }
-                    if (others.isNotEmpty()) item(key = "all") { Quiet(stringResource(R.string.chat_projects_all), Modifier.padding(top = 28.dp, bottom = 6.dp)) }
-                    items(others, key = { it }) { row(it) }
-                    if (store.hasOlder) item(key = "older") { Older(store) }
                 }
+                items(view.pinned.filter { it in pinned }, key = { it }) { row(it) }
+                if (others.isNotEmpty()) item(key = "all") { Quiet(stringResource(R.string.chat_projects_all), Modifier.padding(top = 28.dp, bottom = 6.dp)) }
+                items(others, key = { it }) { row(it) }
+                if (store.hasOlder) item(key = "older") { Older(store) }
             }
+        }
+    }) { one ->
+        val project = one as String
+        val chats = rememberLazyListState()
+        MainPage(nameOf(project), onMenu, onBack = { open.value = null }, buttons = { store.devices.of(project)?.let { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { DeviceMark(it) } } }) {
+            LazyColumn(Modifier.fillMaxSize(), state = chats, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 128.dp + TAB_BAR)) {
+                items(groups[project].orEmpty(), key = { it.id }) { one -> ChatRow(store, one.id, one.title, one.last, one.at, store.open.firstOrNull { it.id == one.id }, store.drafts[one.id], "", { chat.of = one }, alone = true) { store.openSaved(one) } }
+                if (store.hasOlder) item(key = "older") { Older(store) }
+            }
+            val atTop by remember { derivedStateOf { chats.firstVisibleItemIndex == 0 && chats.firstVisibleItemScrollOffset < 40 } }
+            BeginButton(stringResource(R.string.chat_new), atTop) { begin(project) }
         }
     }
     if (held != null || naming != null || ordering || chat.any) {
@@ -164,6 +149,7 @@ internal fun ProjectsScreen(
 @Composable
 private fun ProjectRow(
     store: ChatStore,
+    seed: Seed,
     name: String,
     chats: List<SavedChat>,
     device: ChatDevice?,
@@ -177,8 +163,12 @@ private fun ProjectRow(
     Row(
         Modifier
             .fillMaxWidth()
+            .then(seed.modifier)
             .clip(RoundedCornerShape(20.dp))
-            .combinedClickable(onLongClickLabel = stringResource(R.string.chat_more), onLongClick = onHold, onClick = onClick)
+            .combinedClickable(onLongClickLabel = stringResource(R.string.chat_more), onLongClick = onHold) {
+                seed.press()
+                onClick()
+            }
             .semantics {
                 contentDescription = said
                 if (unread) stateDescription = news

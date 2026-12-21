@@ -343,6 +343,9 @@ class ChatSession(
     /** Opened again, it's this one and not a new one read from its transcript. */
     internal val stays get() = process != null || busy || goingOn || copying.isNotEmpty() || held.isNotEmpty() || (items.lastOrNull() as? ChatItem.Note)?.canContinue == true
 
+    /** Fork: opened with an answer the user hasn't read; whoever shows it takes it. */
+    var news = false
+
     /** Fork: said, and not yet in Claude's transcript: if Claude goes before it is, it goes back to the field. */
     private var unheard by mutableStateOf<ChatQueued?>(null)
 

@@ -427,6 +427,7 @@
     <string name="chat_none_about">Tap “New chat” and say what you need.</string>
     <string name="chat_search_clear">Clear the search</string>
     <string name="chat_search_all">Look in all folders</string>
+    <string name="chat_news">New</string>
     <string name="chat_unread">Has a new answer</string>
     <string name="chat_mark_unread">Mark as unread</string>
     <string name="chat_mark_read">Mark as read</string>

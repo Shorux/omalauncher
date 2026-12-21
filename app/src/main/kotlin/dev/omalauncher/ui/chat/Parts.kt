@@ -102,6 +102,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -492,12 +493,18 @@ internal fun DropMenu(
 ) {
     val focus = LocalFocusManager.current
     LaunchedEffect(Unit) { focus.clearFocus() }
-    BackHandler(onBack = onDismiss)
+    // Put away, it goes back into its button; when something in it is chosen, that's what comes.
+    var leaving by remember { mutableStateOf(false) }
+    val dismiss by rememberUpdatedState(onDismiss)
+    BackHandler { leaving = true }
     val there = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { there.animateTo(1f, tween(160, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(leaving) {
+        there.animateTo(if (leaving) 0f else 1f, tween(if (leaving) 120 else 160, easing = FastOutSlowInEasing))
+        if (leaving) dismiss()
+    }
     val close = stringResource(R.string.chat_close)
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onDismiss).semantics { contentDescription = close })
+        Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, role = Role.Button) { leaving = true }.semantics { contentDescription = close })
         Column(
             Modifier
                 .align(Alignment.TopEnd)
@@ -602,20 +609,49 @@ internal fun Pulse(
     Box(Modifier.size(size.dp).alpha(strength).clip(CircleShape).background(color))
 }
 
-/** Someone's at it: dots that go round, each in its turn larger. */
+/** Someone's at it: a drop comes apart into two, which go round each other and run together again, as in Claude Duet. */
 @Composable
 internal fun Dots(color: Color = Palette.accent) {
-    val turn by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing)))
+    val turn by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing)))
     Box(
         Modifier.size(18.dp).drawBehind {
-            val middle = size.width / 2
-            for (i in 0 until 4) {
-                val angle = 2 * Math.PI * (turn + i / 4f)
-                val wave = (1 + sin(2 * Math.PI * (2 * turn - i / 4f))).toFloat() / 2
-                drawCircle(color, size.width * (0.07f + 0.08f * wave), Offset(middle + size.width * 0.34f * cos(angle).toFloat(), middle + size.width * 0.34f * sin(angle).toFloat()))
-            }
+            // Apart for most of the turn, one for the rest of it.
+            val apart = ((0.62f - cos(2 * Math.PI * turn).toFloat()) / 1.62f).coerceAtLeast(0f)
+            val angle = 2 * Math.PI * (turn + 0.12 * sin(2 * Math.PI * turn))
+            // As much of it in two as in one.
+            val r = size.width * (0.27f - 0.075f * apart)
+            val off = Offset(cos(angle).toFloat(), sin(angle).toFloat()) * (size.width * 0.3f * apart)
+            drawCircle(color, r, center + off)
+            drawCircle(color, r, center - off)
+            neck(center + off, center - off, r)?.let { drawPath(it, color) }
         },
     )
+}
+
+/** What still holds two drops of the same size together, thinner the further apart they are. */
+private fun neck(
+    one: Offset,
+    other: Offset,
+    r: Float,
+): Path? {
+    val gap = (other - one).getDistance()
+    if (gap < r * 0.05f || gap > r * 2.9f) return null
+    val along = (other - one) / gap
+    val across = Offset(-along.y, along.x)
+    // Where it leaves each of them: at their widest while they're one, near each other's side when it's about to break.
+    val far = (gap / (r * 2.9f)).coerceIn(0f, 1f)
+    val from = Math.PI / 2 * (1 - 0.45 * far)
+    val reach = along * (r * cos(from).toFloat())
+    val wide = across * (r * sin(from).toFloat())
+    val thin = (one + other) / 2f
+    val waist = across * (r * (1f - far) * (1f - far * 0.4f))
+    return Path().apply {
+        moveTo((one + reach + wide).x, (one + reach + wide).y)
+        quadraticTo((thin + waist).x, (thin + waist).y, (other - reach + wide).x, (other - reach + wide).y)
+        lineTo((other - reach - wide).x, (other - reach - wide).y)
+        quadraticTo((thin - waist).x, (thin - waist).y, (one + reach - wide).x, (one + reach - wide).y)
+        close()
+    }
 }
 
 /** So large that words need the room others would share with them. */

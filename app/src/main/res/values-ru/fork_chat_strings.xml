@@ -441,6 +441,7 @@
     <string name="chat_none_about">Нажми «Новый чат» и напиши, что нужно.</string>
     <string name="chat_search_clear">Очистить поиск</string>
     <string name="chat_search_all">Искать во всех папках</string>
+    <string name="chat_news">Новое</string>
     <string name="chat_unread">Есть новый ответ</string>
     <string name="chat_mark_unread">Отметить непрочитанным</string>
     <string name="chat_mark_read">Отметить прочитанным</string>

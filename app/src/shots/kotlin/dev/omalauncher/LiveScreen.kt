@@ -11,6 +11,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
@@ -271,6 +272,45 @@ internal class LiveScreen(
     fun back() {
         screen.get().onBackPressedDispatcher.onBackPressed()
         pass()
+    }
+
+    /** The phone's back gesture from the left edge, held at [far] of its way; [goes]: let go there, or taken back. */
+    fun backHeld(
+        far: Float,
+        goes: Boolean,
+        during: () -> Unit,
+    ) {
+        val by = screen.get().onBackPressedDispatcher
+
+        fun at(part: Float) = BackEventCompat(view.width * 0.4f * part, view.height * (0.4f + 0.2f * part), part, BackEventCompat.EDGE_LEFT)
+        by.dispatchOnBackStarted(at(0f))
+        for (i in 1..8) {
+            by.dispatchOnBackProgressed(at(far * i / 8))
+            pass(1)
+        }
+        during()
+        if (goes) by.onBackPressed() else by.dispatchOnBackCancelled()
+        pass(0)
+    }
+
+    /** How something moves: so many moments of it side by side, [each] frames of 32 ms apart. */
+    fun film(
+        name: String,
+        count: Int = 8,
+        each: Int = 1,
+    ) {
+        val wide = view.width * 0.42f
+        val whole = Bitmap.createBitmap(((wide + 8) * count).toInt(), (view.height * 0.42f).toInt(), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(whole)
+        for (i in 0 until count) {
+            val one = draw()
+            canvas.drawBitmap(one, null, android.graphics.RectF((wide + 8) * i, 0f, (wide + 8) * i + wide, whole.height.toFloat()), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+            one.recycle()
+            pass(each)
+        }
+        File(out, "$name.png").outputStream().use { whole.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        whole.recycle()
+        println("shot $name")
     }
 
     fun picture(name: String) {
