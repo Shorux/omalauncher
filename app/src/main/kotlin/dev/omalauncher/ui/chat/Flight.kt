@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -42,11 +41,14 @@ import kotlin.math.sin
 
 /** Fork: a message goes to the talk from where it was written, or from the words offered that were tapped, as in Claude Duet. */
 internal class Flight {
-    /** By how much it's away, once it's laid where it goes: what's round it moves meanwhile, and it comes to where that ends. */
     class Way(
         val from: Rect,
     ) {
-        var away: Offset? = null
+        /** Where it's laid, which moves meanwhile, as the field and what's under it change. */
+        var to: Offset? = null
+
+        /** By how much it's drawn away from there. */
+        var by = Offset.Zero
     }
 
     private var from: Rect? = null
@@ -86,7 +88,7 @@ internal class Whence {
 internal fun Modifier.lands(key: Any): Modifier {
     val flight = LocalFlight.current
     val way = remember { flight?.of(key) } ?: return this
-    return onPlaced { if (way.away == null) way.away = way.from.topLeft - it.positionInWindow() }
+    return onGloballyPositioned { way.to = it.positionInWindow() - way.by }
 }
 
 /** The whole row goes: a bubble alone would be cut by it. */
@@ -96,11 +98,12 @@ internal fun Modifier.flies(way: Flight.Way): Modifier {
     LaunchedEffect(Unit) { gone.animateTo(1f, spring(0.88f, 300f, 0.002f)) }
     return graphicsLayer {
         val left = 1f - gone.value
-        val by = way.away
+        val to = way.to
+        way.by = if (to == null) Offset.Zero else (way.from.topLeft - to) * left
         // Not seen where it ends before it's known how far that is.
-        alpha = if (by == null && left > 0.5f) 0f else 1f
-        translationX = (by?.x ?: 0f) * left
-        translationY = (by?.y ?: 0f) * left
+        alpha = if (to == null && left > 0.5f) 0f else 1f
+        translationX = way.by.x
+        translationY = way.by.y
     }
 }
 
