@@ -2024,7 +2024,8 @@ open class ChatShots {
         settle { s.items.isNotEmpty() }
 
         fun asked() = s.items.filterIsInstance<ChatItem.User>().map { it.text }
-        assertEquals((29..40).map { "Вопрос $it" }, asked())
+        // The last few are there at once, the rest comes by itself.
+        assertEquals((38..40).map { "Вопрос $it" }, asked())
         assertTrue("can't be written anew in its place", (s.items.first() as ChatItem.User).after != null)
         // While it works, too.
         s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"${id(8)}"}"""))

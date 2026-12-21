@@ -461,6 +461,10 @@ class ChatThread(
         private const val PAGE_ASKED = 12
         private const val PAGE_BYTES = 24L * 1024 * 1024
 
+        /** Fork: what's opened is there at once with only its last questions; the rest comes while they're read. */
+        private const val FIRST_ASKED = 3
+        private const val FIRST_BYTES = 1024L * 1024
+
         /** The voice screen's words to Claude, before the user's. */
         // Fork: the note that Claude's last turn was cut off (CUT_WORDS in ChatSession.kt), for Claude only.
         internal val CUT_NOTE = Regex("^\\(Your last turn was cut off part way.*?\\)\\s+", RegexOption.DOT_MATCHES_ALL)
@@ -500,6 +504,7 @@ class ChatThread(
             follows: String? = null,
         ): ChatPage {
             val lines = ArrayDeque<String>()
+            val atEnd = end == file.length()
             var start = end
             var asked = 0
             var before: String? = null
@@ -515,7 +520,7 @@ class ChatThread(
                     }
                     if (!asks(line)) continue
                     asked++
-                    if (asked >= PAGE_ASKED || end - start >= PAGE_BYTES) break
+                    if (asked >= PAGE_ASKED || end - start >= PAGE_BYTES || atEnd && asked >= FIRST_ASKED && end - start >= FIRST_BYTES) break
                 }
                 // What a question follows is where the chat goes on from when it's written anew.
                 while (before == null) {
@@ -535,7 +540,7 @@ class ChatThread(
             }
             thread.dropEmpty()
             thread.dropWoke()
-            return ChatPage(items, start, from, thread.lastAssistant, if (end == file.length()) filled(lines.filterIndexed { i, _ -> i !in gone }) else null)
+            return ChatPage(items, start, from, thread.lastAssistant, if (atEnd) filled(lines.filterIndexed { i, _ -> i !in gone }) else null)
         }
 
         internal fun ofAgent(

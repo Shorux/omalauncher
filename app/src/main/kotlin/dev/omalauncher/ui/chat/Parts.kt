@@ -177,7 +177,7 @@ internal fun copyText(
 internal fun Later(content: @Composable () -> Unit) {
     var on by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        delay(400)
+        delay(800)
         on = true
     }
     AnimatedVisibility(on, enter = fadeIn(tween(200))) { content() }

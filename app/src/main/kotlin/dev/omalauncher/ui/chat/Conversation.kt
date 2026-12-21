@@ -485,8 +485,8 @@ private fun Transcript(
         reading.follows = true
         list.scrollToItem(0)
     }
-    // More of it comes before the top is reached.
-    val nearTop by remember { derivedStateOf { list.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 4 } } }
+    // More of it comes long before the top is reached: coming into a talk that moves, it costs it a frame.
+    val nearTop by remember { derivedStateOf { list.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 12 } } }
     if (nearTop && session.hasEarlier) {
         LaunchedEffect(Unit) {
             while (true) {
