@@ -135,6 +135,8 @@ internal fun GrowHost(
     page: Any?,
     keysOf: (Any) -> List<Any?>,
     onBack: () -> Unit,
+    /** Behind the page, where it leaves it to this. */
+    ground: Color = Palette.background,
     under: @Composable () -> Unit,
     content: @Composable (Any) -> Unit,
 ) {
@@ -220,7 +222,6 @@ internal fun GrowHost(
                 }
             }
         }
-        val ground = Palette.background
         Box(
             Modifier
                 .fillMaxSize()

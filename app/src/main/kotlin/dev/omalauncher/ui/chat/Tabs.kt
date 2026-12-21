@@ -74,7 +74,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -133,10 +132,6 @@ internal enum class Tab(
 /** As much of a main screen's bottom as the bar takes, over the phone's own. */
 internal val TAB_BAR = 64.dp
 
-/** What the main screens lie on, a step from the page behind their titles. */
-internal val Panel: Color
-    @Composable get() = Palette.foreground.copy(alpha = 0.045f).compositeOver(Palette.background)
-
 /**
  * How one main screen goes to another, as in Claude Duet: the pages go sideways together, the way the pill does, and over
  * them only the title changes.
@@ -187,7 +182,7 @@ internal fun MainScreens(
     over: SnapshotStateList<@Composable () -> Unit>,
     onTab: (Tab) -> Unit,
     screen: @Composable (Tab) -> Unit,
-) = Box(Modifier.fillMaxSize()) {
+) = Box(Modifier.fillMaxSize().background(Desk)) {
     val was = remember { intArrayOf(tab.ordinal) }
     var way by remember { mutableIntStateOf(1) }
     if (was[0] != tab.ordinal) {
@@ -217,7 +212,7 @@ private fun BoxScope.TabBar(
         delay(1800)
         told = null
     }
-    val panel = Panel
+    val panel = Palette.background
     val pill = Palette.foreground.copy(alpha = 0.12f)
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
         // The list goes away into it; the tasks' own field does that for theirs.
@@ -313,9 +308,9 @@ internal fun MainPage(
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(slide?.menu(Modifier) ?: Modifier) {
                 if (onBack != null) {
-                    RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground, background = Container, glyph = 18, onClick = onBack)
+                    RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground, background = OnDesk, glyph = 18, onClick = onBack)
                 } else {
-                    IconButton(ChatIcons.Menu, stringResource(R.string.chat_drawer), CircleShape, onClick = onMenu)
+                    IconButton(ChatIcons.Menu, stringResource(R.string.chat_drawer), CircleShape, background = OnDesk, onClick = onMenu)
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -323,8 +318,7 @@ internal fun MainPage(
         }
         BasicText(title, fades.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp).semantics { heading() }, style = Sans.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    Box((slide?.page(Modifier) ?: Modifier).weight(1f).fillMaxWidth().clip(shape).background(Panel), content = content)
+    Box((slide?.page(Modifier) ?: Modifier).weight(1f).fillMaxWidth().paper(), content = content)
 }
 
 @Composable
@@ -350,7 +344,7 @@ internal fun TasksTab(
 ) {
     var plan by remember { mutableStateOf<String?>(null) }
     MainPage(stringResource(R.string.chat_tasks_title), onMenu) {
-        TasksScreen(store, covered = WindowInsets.navigationBars.add(WindowInsets(bottom = TAB_BAR)), ground = Panel, onPlan = { plan = it.name })
+        TasksScreen(store, covered = WindowInsets.navigationBars.add(WindowInsets(bottom = TAB_BAR)), onPlan = { plan = it.name })
     }
     // As the schedule itself shows one.
     val shown = plan?.let { name -> store.schedule.plans.firstOrNull { it.name == name } } ?: return

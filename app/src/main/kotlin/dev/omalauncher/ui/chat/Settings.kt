@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,10 +49,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -64,7 +61,6 @@ import dev.omalauncher.chat.ChatMode
 import dev.omalauncher.chat.ChatName
 import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.chat.ChatThoughts
-import dev.omalauncher.theme.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -125,7 +121,7 @@ internal fun SettingsScreen(
     LaunchedEffect(Unit) { room = withContext(Dispatchers.IO) { store.claudeHas.room() } }
     val lists = rememberScrollState()
     // Touches stay in it.
-    Box(Modifier.fillMaxSize().background(Palette.background).pointerInput(Unit) { detectTapGestures {} }.semantics { paneTitle = title }) {
+    Box(Modifier.fillMaxSize().background(Desk).pointerInput(Unit) { detectTapGestures {} }.semantics { paneTitle = title }) {
         AnimatedContent(
             page,
             transitionSpec = {
@@ -133,13 +129,8 @@ internal fun SettingsScreen(
                 (slideInHorizontally(tween(300)) { on * it / 8 } + fadeIn(tween(220, delayMillis = 60))) togetherWith (slideOutHorizontally(tween(300)) { -on * it / 8 } + fadeOut(tween(120)))
             },
         ) { shown ->
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-                Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground) { if (shown == null) onBack() else page = null }
-                    BasicText(shown?.let { stringResource(it.title) } ?: title, Modifier.weight(1f).padding(start = 8.dp, end = 12.dp).semantics { heading() }, style = Sans.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold))
-                    if (shown == Page.Links) LinksLooking(store)
-                }
-                Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).verticalScroll(if (shown == null) lists else rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            PaperPage(shown?.let { stringResource(it.title) } ?: title, { if (shown == null) onBack() else page = null }, after = { if (shown == Page.Links) LinksLooking(store) }) {
+                Column(Modifier.fillMaxSize().verticalScroll(if (shown == null) lists else rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (shown) {
                         null -> {
                             Group { for (one in Page.entries) Action(stringResource(one.title), icon = one.icon, about = if (one == Page.Links) linksAbout(store) else stringResource(one.about)) { page = one } }

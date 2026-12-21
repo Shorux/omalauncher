@@ -360,7 +360,7 @@ internal fun ChatList(
         store.openNew(if (device != null) ChatWho.Claude else null).cwd = p
     }
     val find: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Container).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(OnDesk).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // Here rather than on a line of its own, which would move all that's found.
             val looks = stringResource(R.string.chat_searching)
             Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) { if (store.found(word)) Glyph(Mark.Search, Faint, 18) else Box(Modifier.semantics { contentDescription = looks }) { Pulse(size = 12) } }
@@ -378,9 +378,9 @@ internal fun ChatList(
         stringResource(R.string.chat_title),
         onMenu,
         buttons = {
-            IconButton(ChatIcons.Search, stringResource(R.string.chat_search), beside(first = true, last = false)) { searchOpen = true }
+            IconButton(ChatIcons.Search, stringResource(R.string.chat_search), beside(first = true, last = false), background = OnDesk) { searchOpen = true }
             // Fork: a dot on it while some chats are left out of sight.
-            IconButton(ChatIcons.Filter, stringResource(R.string.chat_view) + if (view.filters) ", " + stringResource(if (view.unreadOnly) R.string.chat_unread_only else R.string.chat_view_who) else "", beside(first = false, last = true), dot = view.filters) { viewing = true }
+            IconButton(ChatIcons.Filter, stringResource(R.string.chat_view) + if (view.filters) ", " + stringResource(if (view.unreadOnly) R.string.chat_unread_only else R.string.chat_view_who) else "", beside(first = false, last = true), dot = view.filters, background = OnDesk) { viewing = true }
         },
         // Fork: the search is a button by the others until it's used, then in the title's place: a row less of the screen.
         instead = find.takeIf { finding },

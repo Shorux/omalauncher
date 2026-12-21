@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,8 +20,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.geometry.Offset
@@ -359,16 +356,9 @@ private fun Reader(
     var menu by remember { mutableStateOf(false) }
     val now = files.getOrNull(pager.currentPage) ?: return
     LaunchedEffect(pager.settledPage) { files.getOrNull(pager.settledPage)?.let { read[it.path] = it.edits.hashCode() } }
-    Column(Modifier.fillMaxSize().background(Palette.background).clickable(interactionSource = null, indication = null) {}.windowInsetsPadding(WindowInsets.statusBars)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground, onClick = onBack)
-            Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                BasicText(now.path.substringAfterLast('/'), Modifier.semantics { heading() }, style = Sans.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                BasicText(folderName(now.path.substringBeforeLast('/')), style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint), maxLines = 1, overflow = TextOverflow.StartEllipsis)
-            }
-            RoundButton(Mark.More, stringResource(R.string.chat_file_actions), Palette.foreground) { menu = true }
-        }
-        FlowRow(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+    val more = @Composable { RoundButton(Mark.More, stringResource(R.string.chat_file_actions), Palette.foreground, background = OnDesk, glyph = 18) { menu = true } }
+    Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) {}) { PaperPage(now.path.substringAfterLast('/'), onBack, about = folderName(now.path.substringBeforeLast('/')), file = true, after = more) { Column(Modifier.fillMaxSize()) {
+        FlowRow(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             val style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Faint)
             Row(Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (now.added > 0 || now.removed > 0) BasicText(counts(now.added, now.removed), style = style)
@@ -385,7 +375,7 @@ private fun Reader(
                 Pill(stringResource(if (last) R.string.chat_files_list else R.string.chat_file_next), filled = true) { if (last) onBack() else scope.launch { pager.animateScrollToPage(pager.targetPage + 1) } }
             }
         }
-    }
+    } } }
     if (menu) FileMenu(store, session, now, backs) { menu = false }
 }
 

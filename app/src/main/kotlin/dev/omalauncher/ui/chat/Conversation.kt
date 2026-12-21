@@ -175,7 +175,7 @@ internal fun Conversation(
             head = {
                 Heading(
                     Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
-                    before = { RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground, background = Container, glyph = 18) { store.show(null) } },
+                    before = { RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground, background = OnDesk, glyph = 18) { store.show(null) } },
                     title = {
                         Column(
                             Modifier.clip(RoundedCornerShape(16.dp)).clickable(enabled = session.id != null, onClickLabel = stringResource(R.string.chat_details), role = Role.Button) { details = true }.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 4.dp),
@@ -197,9 +197,9 @@ internal fun Conversation(
                         // Side by side they're one shape, as in the Claude app.
                         val ring = session.who.tellsLimits
                         val more = store.saved.any { it.id == session.id }
-                        if (ring) Box(Modifier.clip(beside(first = true, last = !more)).background(Container)) { LimitsButton(store, session) { limits = true } }
+                        if (ring) Box(Modifier.clip(beside(first = true, last = !more)).background(OnDesk)) { LimitsButton(store, session) { limits = true } }
                         if (ring && more) Spacer(Modifier.size(2.dp))
-                        if (more) Box(Modifier.clip(beside(first = !ring, last = true)).background(Container)) { RoundButton(Mark.More, stringResource(R.string.chat_menu), Palette.foreground, glyph = 18, shape = RectangleShape) { menu = true } }
+                        if (more) Box(Modifier.clip(beside(first = !ring, last = true)).background(OnDesk)) { RoundButton(Mark.More, stringResource(R.string.chat_menu), Palette.foreground, glyph = 18, shape = RectangleShape) { menu = true } }
                     },
                 )
             },

@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -104,17 +103,11 @@ internal fun PlanList(
         }
     }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 128.dp),
+        PaperPage(stringResource(R.string.chat_plans), onBack) { LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 128.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item(key = "title") {
-                Row(Modifier.padding(top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground, onClick = onBack)
-                    BasicText(stringResource(R.string.chat_plans), Modifier.padding(start = 8.dp), style = Sans.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold))
-                }
-            }
             items(schedule.wrong, key = { "wrong" + it.name }) { WrongPlan(store, it) }
             if (schedule.plans.isEmpty() && schedule.wrong.isEmpty()) {
                 item(key = "about") { BasicText(stringResource(R.string.chat_plans_about), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = Sans.copy(color = Faint)) }
@@ -143,7 +136,7 @@ internal fun PlanList(
                 item(key = "h$name") { BasicText(stringResource(name), Modifier.semantics { heading() }.padding(start = 12.dp, top = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Palette.accent)) }
                 items(plans, key = { it.name }) { plan -> PlanRow(store, plan) { viewed = plan.name } }
             }
-        }
+        } }
         Row(
             Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.navigationBars).padding(20.dp).clip(RoundedCornerShape(20.dp)).background(Palette.accent).clickable(role = Role.Button) { edited = newPlan("") }.padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,

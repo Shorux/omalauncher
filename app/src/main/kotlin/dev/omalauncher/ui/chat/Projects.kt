@@ -73,10 +73,10 @@ internal fun ProjectsScreen(
     val shown = open.value?.takeIf { it in groups || !store.listed }
     // Fork: a project grows out of its row, as a chat does (GrowHost).
     val grown = remember { Grown() }
-    GrowHost(grown, shown, { listOf(it) }, { open.value = null }, under = {
+    GrowHost(grown, shown, { listOf(it) }, { open.value = null }, ground = Desk, under = {
         MainPage(stringResource(R.string.chat_tab_projects), onMenu, buttons = {
-            IconButton(ChatIcons.Search, stringResource(R.string.chat_search), beside(first = true, last = order.size <= 1), onClick = onSearch)
-            if (order.size > 1) IconButton(ChatIcons.Filter, stringResource(R.string.chat_project_order), beside(first = false, last = true)) { ordering = true }
+            IconButton(ChatIcons.Search, stringResource(R.string.chat_search), beside(first = true, last = order.size <= 1), background = OnDesk, onClick = onSearch)
+            if (order.size > 1) IconButton(ChatIcons.Filter, stringResource(R.string.chat_project_order), beside(first = false, last = true), background = OnDesk) { ordering = true }
         }) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 20.dp, bottom = 40.dp + TAB_BAR)) {
                 if (store.listed && order.isEmpty()) {
