@@ -67,6 +67,11 @@ class ChatActivity : InstantActivity() {
         super.onStop()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (application is App && level >= TRIM_MEMORY_BACKGROUND) runtime.chats.forget()
+    }
+
     companion object {
         private val OUTSIDE = setOf(Intent.ACTION_ASSIST, Intent.ACTION_PROCESS_TEXT, Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)
 

@@ -882,8 +882,10 @@ open class ChatShots {
             assertFalse(screen.has("Сообщение"))
             assertEquals("the list is where it was", row, screen.y("Отступы в виджете погоды"), 1f)
 
-            // Read by now, it's opened without the line.
-            screen.press("Отступы в виджете погоды")
+            // Read by now, it's opened without the line, and at once: it isn't read again.
+            screen.press("Отступы в виджете погоды", frames = 0)
+            assertTrue(store.current === s && !s.loading && s.items.isNotEmpty())
+            screen.pass()
             assertFalse(screen.has("Новое"))
             screen.back()
             screen.press("Новый чат", frames = 0)
@@ -955,6 +957,11 @@ open class ChatShots {
             assertFalse(screen.has("Прикрепить"))
             screen.picture("462-field-less")
             assertEquals(emptyList<String>(), screen.nameless())
+            // Also past the end of the newest answer, where a short one begins.
+            repeat(14) {
+                screen.scroll(300f)
+                assertTrue("the way down stays, step $it", screen.has("К последнему") && !screen.has("Прикрепить"))
+            }
             screen.press("К последнему", frames = 0)
             screen.film("463-field-again", 8)
             screen.pass()
@@ -2717,6 +2724,7 @@ open class ChatShots {
         behind()
         // There again when the chat is opened anew, and not once something else was said in it.
         store.show(null)
+        store.forget()
         val again = opened()
         assertTrue(again !== s)
         assertEquals("Теперь подними влажность", again.suggested)
@@ -4954,9 +4962,12 @@ open class ChatShots {
             store.shown = false
             net.lost()
             say(s, "no net again")
+            // It doesn't break off before the connection is gone, or it would go on at once.
+            val go2 = File(log.path + ".go").apply { delete() }
             net.found()
             until("on its way") { s.busy }
             up = false
+            go2.writeText("")
             until("waits again") { !s.busy && WORK in net.waits }
             assertEquals(ChatNet.TRIES - 1, net.waits.getValue(WORK).tries)
             assertEquals(0, nm.activeNotifications.size)

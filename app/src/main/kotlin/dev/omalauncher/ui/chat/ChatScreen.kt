@@ -191,6 +191,11 @@ fun ChatScreen(
                 settings = true
             }
         }
+    // Fork: what's in «Created» is known before it's opened, so it comes with its page.
+    LaunchedEffect(store) {
+        delay(3000)
+        store.created.look()
+    }
     // A page over the main screens goes back by itself (GrowHost).
     val grown = remember { Grown() }
     BackHandler {

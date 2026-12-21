@@ -94,10 +94,10 @@ internal fun CreatedScreen(
                     }
                 }
                 when {
-                    all == null -> whole("looking") { Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    all == null -> whole("looking") { Later { Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Pulse(size = 10)
                         BasicText(stringResource(R.string.chat_created_looking), style = Sans.copy(color = Faint))
-                    } }
+                    } } }
                     all.isEmpty() -> whole("none") { EmptyNote(stringResource(R.string.chat_created_none), stringResource(R.string.chat_created_none_about)) }
                     some.isNullOrEmpty() -> whole("none of these") { EmptyNote(stringResource(R.string.chat_created_none_kind), null) }
                 }

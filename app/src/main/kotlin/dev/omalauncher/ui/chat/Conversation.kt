@@ -465,9 +465,12 @@ private fun Transcript(
         session.news = false
     }
     arrivals.of(shown.map(::keyOf), session.loading)
+    // Read while the chat was opening, it comes up rather than being there of a sudden.
+    val read = remember { Animatable(if (session.loading && shown.isEmpty()) 0f else 1f) }
+    LaunchedEffect(shown.isEmpty()) { if (shown.isNotEmpty()) read.animateTo(1f, tween(200)) }
     if (shown.isEmpty()) {
         if (session.loading) {
-            Box(Modifier.fillMaxSize().padding(top = LocalRoom.current.top, bottom = LocalRoom.current.bottom), contentAlignment = Alignment.Center) { BasicText(stringResource(R.string.chat_loading), style = Sans.copy(color = Faint)) }
+            Box(Modifier.fillMaxSize().padding(top = LocalRoom.current.top, bottom = LocalRoom.current.bottom), contentAlignment = Alignment.Center) { Later { BasicText(stringResource(R.string.chat_loading), style = Sans.copy(color = Faint)) } }
         } else {
             Welcome(store, session)
         }
@@ -516,7 +519,16 @@ private fun Transcript(
         }
     }
     // Far in an answer that's longer than the screen is away from its end, too.
-    val away by remember { derivedStateOf { list.firstVisibleItemIndex > 1 || list.firstVisibleItemScrollOffset > list.layoutInfo.seen / 2 } }
+    val away by remember {
+        // How high the newest is, as it still counts when it's gone out of sight: a short one after it isn't the end again.
+        val newest = IntArray(1)
+        derivedStateOf {
+            val info = list.layoutInfo
+            info.visibleItemsInfo.firstOrNull()?.let { if (it.index == 0) newest[0] = it.size }
+            val at = list.firstVisibleItemIndex
+            at > 1 || list.firstVisibleItemScrollOffset + (if (at == 1) newest[0] else 0) > info.seen / 2
+        }
+    }
     SideEffect { back.value = away }
     // An answer longer than the screen is read from its beginning, and it's the end that's shown when it comes.
     val tall by remember {
@@ -534,7 +546,7 @@ private fun Transcript(
     Box(Modifier.fillMaxSize().onGloballyPositioned {
         window[0] = it
         reading.window = it
-    }) {
+    }.graphicsLayer { alpha = read.value }) {
         // From the bottom, so it stays at the newest words while they come, and where the user scrolled to otherwise.
         Rows(list) {
             if (working) item(key = WORKING) { Working(session) }
