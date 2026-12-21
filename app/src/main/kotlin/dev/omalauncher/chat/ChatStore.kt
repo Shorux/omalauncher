@@ -327,6 +327,9 @@ class ChatStore(
 
     val schedule by lazy { ChatSchedule(context, proot, this) }
 
+    /** Fork: what's to be done over all chats, for the screen of tasks. */
+    internal val tasks by lazy { ChatTasks(context, this) }
+
     /** Begins a chat by itself, for [plan]; the last one of it goes on if it's all one chat. */
     internal fun begin(
         plan: ChatPlan,
