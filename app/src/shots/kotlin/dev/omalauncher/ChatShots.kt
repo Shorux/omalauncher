@@ -250,6 +250,7 @@ open class ChatShots {
             "tabs" to ::tabs,
             "motion" to ::motion,
             "motionTalk" to ::motionTalk,
+            "motionBack" to ::motionBack,
             "drawer" to ::drawer,
             "created" to ::created,
             "code" to ::code,
@@ -910,18 +911,31 @@ open class ChatShots {
 
     /** The same within a talk: a message goes from what was tapped, the work's drop widens, the field gives way to reading. */
     private fun motionTalk() {
+        // It hears, and is silent.
+        val claude = File(context.filesDir, "native/libproot.so")
+        claude.parentFile!!.mkdirs()
+        claude.writeText(CLAUDE.replace("LOG", File(context.filesDir, "claude.log").path).replace("silent", "узкой"))
+        assertTrue(claude.setExecutable(true))
         val s = opened()
         s.read(JSONObject().put("type", "prompt_suggestion").put("suggestion", "Проверь на узкой плитке"))
-        LiveScreen(context, out).use { screen ->
-            screen.show { App() }
-            screen.pass()
-            screen.press("Проверь на узкой плитке", frames = 0)
-            screen.film("460-words-fly", 10)
-            screen.pass()
-            s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"$WORK","permissionMode":"auto"}"""))
-            screen.film("461-drop", 10, each = 4)
+        try {
+            LiveScreen(context, out).use { screen ->
+                screen.show { App() }
+                screen.pass()
+                screen.press("Проверь на узкой плитке", frames = 0)
+                screen.film("460-words-fly", 10)
+                screen.film("461-drop", 10, each = 4)
+                assertTrue(s.busy && screen.has("Проверь на узкой плитке"))
+            }
+        } finally {
+            store.open.toList().forEach { it.end() }
+            claude.delete()
         }
-        s.read(JSONObject().put("type", "result").put("result", "Готово"))
+    }
+
+    /** What was said before is read: the field gives way, and what's read stays. */
+    private fun motionBack() {
+        val s = opened()
         s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"$WORK","permissionMode":"auto"}"""))
         stream(s, """{"type":"message_start"}""")
         stream(s, """{"type":"content_block_start","content_block":{"type":"text"}}""")

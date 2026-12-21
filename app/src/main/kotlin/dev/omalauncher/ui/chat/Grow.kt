@@ -234,7 +234,8 @@ internal fun GrowHost(
                     // Its words are never smaller than can be made out; a narrower window shows less of them.
                     val scale = (rect.width / size.width).coerceIn(0.8f, 1f)
                     val left = rect.center.x - scale * size.width / 2
-                    val round = (from?.corner ?: 28.dp).toPx() * (1f - o) + 36.dp.toPx() * (b * 8f).coerceAtMost(1f) * o + 40.dp.toPx() * o * (1f - o)
+                    // To the screen's own corners, which are about as round.
+                    val round = (from?.corner ?: 28.dp).toPx() * (1f - o) + 36.dp.toPx() * o
                     transformOrigin = TransformOrigin(0f, 0f)
                     scaleX = scale
                     scaleY = scale

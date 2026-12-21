@@ -290,7 +290,7 @@ internal class LiveScreen(
         }
         during()
         if (goes) by.onBackPressed() else by.dispatchOnBackCancelled()
-        pass(0)
+        pass(1)
     }
 
     /** How something moves: so many moments of it side by side, [each] frames of 32 ms apart. */
