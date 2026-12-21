@@ -919,7 +919,7 @@ open class ChatShots {
         claude.writeText(CLAUDE.replace("LOG", File(context.filesDir, "claude.log").path).replace("silent", "узкой"))
         assertTrue(claude.setExecutable(true))
         val s = opened()
-        s.read(JSONObject().put("type", "prompt_suggestion").put("suggestion", "Проверь на узкой плитке"))
+        store.keepReady(null, ChatReady("Проверь на узкой плитке", true))
         try {
             LiveScreen(context, out).use { screen ->
                 screen.show { App() }
@@ -930,6 +930,7 @@ open class ChatShots {
                 assertTrue(s.busy && screen.has("Проверь на узкой плитке"))
             }
         } finally {
+            store.ready.toList().forEach { store.keepReady(it, null) }
             store.open.toList().forEach { it.end() }
             claude.delete()
         }
@@ -2734,12 +2735,14 @@ open class ChatShots {
         LiveScreen(context, out).use { screen ->
             screen.show { App() }
             screen.shows("Теперь подними влажность")
+            val talk = screen.y("Сделал: было")
             assertFalse("the hint's own words are gone", screen.has("Сообщение"))
             assertEquals(emptyList<String>(), screen.nameless())
             screen.touch("Поставить подсказку в поле")
             assertEquals("Теперь подними влажность", s.draft.text.toString())
             assertFalse(s.busy)
             assertFalse(screen.has("Поставить подсказку в поле"))
+            assertEquals("the talk moved", talk, screen.y("Сделал: было"), 2f)
             screen.picture("64-suggested-taken")
         }
         s.draft.edit { replace(0, length, "") }
@@ -3735,7 +3738,7 @@ open class ChatShots {
         ) = LiveScreen(context, out).use { screen ->
             screen.show(keyboard) { App() }
             screen.shows("Часть 14")
-            assertTrue("the last words are over the field", screen.y("Часть 14") < screen.y("Сообщение"))
+            assertTrue("the last words are over the field", screen.y("Часть 14") < screen.y(if (s.suggested == null) "Сообщение" else "Сделай и для узкой плитки"))
             screen.picture("$name-end")
             screen.scroll(by)
             screen.shows("К последнему")

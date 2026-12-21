@@ -8,10 +8,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -71,9 +72,10 @@ internal fun Suggested(
     val about = stringResource(R.string.chat_suggested_take)
     val edge = Palette.foreground.copy(alpha = 0.24f)
     val button =
-        InlineTextContent(Placeholder(38.sp, 25.sp, PlaceholderVerticalAlign.TextCenter)) {
+        // It's drawn higher than the room it takes: the field stays as high as with words in it.
+        InlineTextContent(Placeholder(38.sp, 16.sp, PlaceholderVerticalAlign.TextCenter)) {
             Box(
-                Modifier.fillMaxSize().clip(CircleShape).border(1.dp, edge, CircleShape).clickable(role = Role.Button, onClick = onTake).semantics { contentDescription = about },
+                Modifier.fillMaxWidth().requiredHeight(with(LocalDensity.current) { 24.sp.toDp() }).clip(CircleShape).border(1.dp, edge, CircleShape).clickable(role = Role.Button, onClick = onTake).semantics { contentDescription = about },
                 contentAlignment = Alignment.Center,
             ) { Glyph(Mark.Right, Faint, 14) }
         }
