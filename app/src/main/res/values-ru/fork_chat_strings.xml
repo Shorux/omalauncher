@@ -14,7 +14,8 @@
     <string name="chat_retrying">Нет ответа, пробует снова</string>
     <string name="chat_back">Назад</string>
     <string name="chat_loading">Открываю чат…</string>
-    <string name="chat_hello">Что будем делать?</string>
+    <string name="chat_hello">Привет</string>
+    <string name="chat_hello_name">Привет, %1$s</string>
     <string name="chat_copy">Копировать</string>
     <string name="chat_message">Сообщение</string>
     <string name="chat_attach">Прикрепить</string>
@@ -139,6 +140,8 @@
     <string name="chat_deny_and_say">Отклонить и передать</string>
     <string name="chat_less">Свернуть</string>
     <string name="chat_whole">Показать полностью</string>
+    <string name="chat_work_and_more">%1$s и\u00A0другое</string>
+    <string name="chat_sought">«%1$s»</string>
     <string name="chat_worked">Работал %1$s</string>
     <string name="chat_seconds">%1$d с</string>
     <string name="chat_minutes">%1$d мин</string>
@@ -472,7 +475,6 @@
     <string name="chat_step_failed">не вышло</string>
     <string name="chat_step_refused">отклонено</string>
     <string name="chat_steps_failed">не вышло: %1$d</string>
-    <string name="chat_steps_before">Показать ещё %1$d, что раньше</string>
     <string name="chat_step_picture">картинка</string>
     <string name="chat_step_schedule">Меняет расписание</string>
     <string name="chat_files_more">Ещё файлов: %1$d</string>

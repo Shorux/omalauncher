@@ -16,11 +16,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -33,7 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.omalauncher.theme.Palette
 
-/** Fork: the talk has the whole screen; its heading and the field are over it, and its words fade as they go under them. */
+/** Fork: the talk has the whole screen; its heading and the field are over it, and its words go under them. */
 internal data class Room(
     /** As much as what's over the talk covers of it. */
     val top: Dp,
@@ -56,10 +63,12 @@ internal fun Over(
 ) {
     val kept = remember { IntArray(1) }
     val ground = Palette.background
+    val desk = Desk
+    val edge = Palette.foreground.copy(alpha = 0.1f)
     val bottom = WindowInsets.systemBars.union(WindowInsets.ime)
     SubcomposeLayout(modifier) { limits ->
         val wide = Constraints(minWidth = limits.maxWidth, maxWidth = limits.maxWidth, maxHeight = limits.maxHeight)
-        val above = subcompose(Part.Head) { Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }.fadesBelow(ground)) { head() } }.single().measure(wide)
+        val above = subcompose(Part.Head) { Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }.deskOver(desk, edge)) { head() } }.single().measure(wide)
         val below =
             subcompose(Part.Foot) { Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = 1f }.fadesAround(ground, whole, bottom)) { foot() } }
                 .single()
@@ -72,24 +81,43 @@ internal fun Over(
                 .measure(Constraints.fixed(limits.maxWidth, limits.maxHeight))
         layout(limits.maxWidth, limits.maxHeight) {
             under.place(0, 0)
-            above.place(0, 0)
-            // A card as high as the screen isn't faded by the heading.
+            // Its corners lie over a card as high as the screen, too.
+            above.place(0, 0, 1f)
             below.place(0, limits.maxHeight - below.height)
         }
     }
 }
 
-/** How far under the heading words are still faded: the talk's first ones begin below it. */
+/** How far under the heading the talk's first words begin, below its corners. */
 internal val FADE = 20.dp
 
-private fun Modifier.fadesBelow(ground: Color) =
-    drawBehind {
-        drawRect(ground)
-        val fade = FADE.toPx()
-        // Not evenly: a straight one has an edge to the eye where it begins.
-        val brush = Brush.verticalGradient(0f to ground, 0.35f to ground.copy(alpha = 0.8f), 0.7f to ground.copy(alpha = 0.25f), 1f to ground.copy(alpha = 0f), startY = size.height, endY = size.height + fade)
-        drawRect(brush, Offset(0f, size.height), Size(size.width, fade))
-    }.pointerInput(Unit) {}
+/** What the talk lies on as a sheet of paper, with round corners, as in the Claude app: a little darker than it. */
+internal val Desk: Color
+    @Composable get() = lerp(Palette.background, Color.Black, if (Palette.isLight) 0.05f else 0.4f)
+
+/** The talk's words go under its corners, and no further. */
+private fun Modifier.deskOver(
+    desk: Color,
+    edge: Color,
+) = drawBehind {
+    drawRect(desk)
+    val r = CornerRadius(PAPER.toPx())
+    val paper = RoundRect(0f, size.height, size.width, size.height + r.y, topLeftCornerRadius = r, topRightCornerRadius = r)
+    drawPath(
+        Path().apply {
+            fillType = PathFillType.EvenOdd
+            addRect(Rect(0f, size.height, size.width, size.height + r.y))
+            addRoundRect(paper)
+        },
+        desk,
+    )
+    // Only its upper edge: at the sides it goes to the screen's.
+    clipRect(0f, size.height, size.width, size.height + r.y) {
+        drawRoundRect(edge, Offset(0f, size.height + 0.5.dp.toPx()), Size(size.width, r.y * 3), r, Stroke(1.dp.toPx()))
+    }
+}.pointerInput(Unit) {}
+
+private val PAPER = 28.dp
 
 /** Nothing is to be seen between the cards, where only scraps of lines would be; the talk comes out again below the field. */
 private fun Modifier.fadesAround(

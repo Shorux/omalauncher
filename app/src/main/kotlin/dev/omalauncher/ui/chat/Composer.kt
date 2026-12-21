@@ -194,11 +194,11 @@ internal fun Composer(
         if (!whole && !speech.listening) Another(store, session, empty)
         ReadyRow(store, session, idle, onReady)
         speech.error?.let { BasicText(it.replaceFirstChar(Char::uppercase), Modifier.raised().semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp, vertical = 10.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Tone.bad)) }
-        Column((if (whole) Modifier.weight(1f) else Modifier).fillMaxWidth().raised(28.dp).padding(6.dp)) {
+        Column((if (whole) Modifier.weight(1f) else Modifier).fillMaxWidth().raised(28.dp).padding(8.dp)) {
             var lines by remember { mutableIntStateOf(1) }
             val growing = whole || lines >= MANY_LINES
             // Its button has room of its own under it.
-            val around = Modifier.padding(start = 14.dp, end = 14.dp, top = if (growing) 2.dp else 12.dp, bottom = 12.dp)
+            val around = Modifier.padding(start = 12.dp, end = 12.dp, top = if (growing) 2.dp else 10.dp, bottom = 12.dp)
             if (growing) Box(Modifier.align(Alignment.End)) { Words(stringResource(if (whole) R.string.chat_less else R.string.chat_field_whole), Faint, if (whole) Mark.Down else Mark.Up) { onWhole(!whole) } }
             session.quote?.let { Answering(session, it) }
             Attachments(session)

@@ -47,6 +47,11 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.layout.layout
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Animatable
 import android.content.ClipData
@@ -97,6 +102,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
@@ -219,10 +225,11 @@ internal fun RoundButton(
     enabled: Boolean = true,
     size: Int = 48,
     glyph: Int = if (size < 48) 14 else 20,
+    shape: Shape = CircleShape,
     onClick: () -> Unit,
 ) {
     Box(
-        Modifier.size(size.dp).clip(CircleShape).background(background).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = about },
+        Modifier.size(size.dp).clip(shape).background(background).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = about },
         contentAlignment = Alignment.Center,
     ) { Glyph(mark, color, glyph) }
 }
@@ -267,7 +274,7 @@ private fun DrawScope.glyph(
             line(0.5f, 0.12f, 0.82f, 0.44f)
         }
         Mark.Mic -> {
-            drawRoundRect(color, Offset(s * 0.35f, s * 0.04f), Size(s * 0.3f, s * 0.54f), CornerRadius(s * 0.15f))
+            drawRoundRect(color, Offset(s * 0.34f, s * 0.05f), Size(s * 0.32f, s * 0.54f), CornerRadius(s * 0.16f), style = androidx.compose.ui.graphics.drawscope.Stroke(s * 0.1f))
             drawArc(color, 0f, 180f, false, Offset(s * 0.18f, s * 0.14f), Size(s * 0.64f, s * 0.6f), style = androidx.compose.ui.graphics.drawscope.Stroke(s * 0.1f, cap = StrokeCap.Round))
             line(0.5f, 0.76f, 0.5f, 0.95f)
         }
@@ -331,6 +338,11 @@ private class Pull : NestedScrollConnection {
     var by by mutableFloatStateOf(0f)
         private set
 
+    /** How much higher than at first a half sheet was drawn, and could be. */
+    var up by mutableFloatStateOf(0f)
+        private set
+    var room = 0f
+
     var gone by mutableStateOf(false)
         private set
 
@@ -346,7 +358,14 @@ private class Pull : NestedScrollConnection {
     override fun onPreScroll(
         available: Offset,
         source: NestedScrollSource,
-    ) = if (by > 0 && available.y < 0) move(available.y) else Offset.Zero
+    ): Offset {
+        if (available.y >= 0) return Offset.Zero
+        if (by > 0) return move(available.y)
+        val more = minOf(-available.y, room - up)
+        if (more <= 0) return Offset.Zero
+        up += more
+        return Offset(0f, -more)
+    }
 
     override fun onPostScroll(
         consumed: Offset,
@@ -355,16 +374,37 @@ private class Pull : NestedScrollConnection {
     ) = if (source == NestedScrollSource.UserInput && available.y > 0) move(available.y) else Offset.Zero
 
     override suspend fun onPreFling(available: Velocity): Velocity {
+        if (by == 0f && up > 0f && up < room) {
+            settle(if (available.y < -200 || available.y < 600 && up > room * 0.3f) room else 0f)
+            return available
+        }
         if (by == 0f) return Velocity.Zero
-        if (available.y > 1000 || by > height * 0.2f && available.y > -600) leave() else animate(by, 0f, animationSpec = tween(200)) { value, _ -> by = value }
+        if (available.y > 1000 || by > height * 0.2f && available.y > -600) leave(available.y) else animate(by, 0f, animationSpec = SLIDES) { value, _ -> by = value }
         return available
     }
 
-    suspend fun leave() {
-        animate(by, height.toFloat(), animationSpec = tween(180)) { value, _ -> by = value }
+    private suspend fun settle(to: Float) = animate(up, to, animationSpec = SLIDES) { value, _ -> up = value }
+
+    suspend fun grow() {
+        if (up < room) settle(room)
+    }
+
+    suspend fun leave(speed: Float = 0f) {
+        animate(by, height.toFloat(), speed.coerceAtLeast(0f), SLIDES) { value, _ -> by = value.coerceIn(0f, height.toFloat()) }
         gone = true
     }
+
+    private companion object {
+        /** It doesn't swing past its place: there's nothing under a sheet. */
+        val SLIDES = spring(Spring.DampingRatioNoBouncy, 500f, 1f)
+    }
 }
+
+/** Makes a half [Sheet] as high as it can be: something in it was opened. */
+internal val LocalGrow = staticCompositionLocalOf<() -> Unit> { {} }
+
+/** How high a half one is at first. */
+private const val HALF = 0.62f
 
 /** From the bottom, over the whole screen: call it last in a Box that fills it. */
 @Composable
@@ -373,6 +413,10 @@ internal fun Sheet(
     onDismiss: () -> Unit,
     /** As high as it can be, and what's in it scrolls by itself: for a long list. */
     tall: Boolean = false,
+    /** What's in it scrolls by itself, too, but it's no higher than that, and at first leaves the talk in sight; drawn up it's as high as it can be. */
+    half: Boolean = false,
+    /** Under the title. */
+    about: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scrolls = Modifier.verticalScroll(rememberScrollState())
@@ -380,47 +424,64 @@ internal fun Sheet(
     LaunchedEffect(Unit) { focus.clearFocus() }
     BackHandler(onBack = onDismiss)
     val away = remember { Animatable(1f) }
-    LaunchedEffect(Unit) { away.animateTo(0f, tween(280, easing = FastOutSlowInEasing)) }
+    // Compose ends it at once where the phone's animations are off.
+    LaunchedEffect(Unit) { away.animateTo(0f, spring(Spring.DampingRatioNoBouncy, 380f, 0.0005f)) }
     val pull = remember { Pull() }
     val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
     LaunchedEffect(pull.gone) { if (pull.gone) dismiss() }
-    val close = stringResource(R.string.chat_close)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        // Beside the sheet, not around it: what's pressed takes all that's in it as its own words.
+        // Beside the sheet, not around it: what's pressed takes all that's in it as its own words. Its button says the same.
         Box(
             Modifier
                 .fillMaxSize()
-                .drawBehind { drawRect(Color.Black, alpha = 0.4f * (1 - away.value) * (1 - pull.by / pull.height)) }
-                .clickable(interactionSource = null, indication = null, role = Role.Button) { scope.launch { pull.leave() } }
-                .semantics { contentDescription = close },
+                .drawBehind { drawRect(Color.Black, alpha = 0.5f * (1 - away.value) * (1 - pull.by / pull.height)) }
+                .pointerInput(Unit) { detectTapGestures { scope.launch { pull.leave() } } },
         )
         Column(
             Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(top = 24.dp)
+                .then(if (half) Modifier.halfHigh(pull) else Modifier)
                 .onSizeChanged { pull.height = it.height.coerceAtLeast(1) }
                 .graphicsLayer { translationY = away.value * size.height + pull.by }
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(Container.compositeOver(Palette.background))
+                .background(Raised)
                 // Touches stay in it, without it being something to press.
                 .pointerInput(Unit) { detectTapGestures {} }
                 .semantics { paneTitle = title }
                 .nestedScroll(pull)
-                .then(if (tall) Modifier.fillMaxHeight() else scrolls)
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+                .then(if (tall) Modifier.fillMaxHeight() else if (half) Modifier else scrolls)
+                // What scrolls by itself goes on under the system's bar.
+                .then(if (half) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(bottom = 16.dp))
+                .padding(start = 16.dp, end = 16.dp, top = 10.dp),
         ) {
             // By this it's pulled down.
-            Column((if (tall) scrolls else Modifier).fillMaxWidth()) {
-                Box(Modifier.align(Alignment.CenterHorizontally).size(32.dp, 4.dp).clip(CircleShape).background(Palette.foreground.copy(alpha = 0.3f)))
-                BasicText(title, Modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 10.dp).semantics { heading() }, style = Sans.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold), maxLines = 4, overflow = TextOverflow.Ellipsis)
+            Column((if (tall || half) scrolls else Modifier).fillMaxWidth()) {
+                Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).clip(CircleShape).background(Palette.foreground.copy(alpha = 0.3f)))
+                Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp).heightIn(min = 48.dp)) {
+                    Column(Modifier.align(Alignment.Center).padding(horizontal = 52.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        BasicText(title, Modifier.semantics { heading() }, style = Sans.copy(fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center), maxLines = 6, overflow = TextOverflow.Ellipsis)
+                        if (about != null) BasicText(about, style = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint, textAlign = TextAlign.Center))
+                    }
+                    RoundButton(Mark.Close, stringResource(R.string.chat_close), Palette.foreground, glyph = 16) { scope.launch { pull.leave() } }
+                }
             }
-            content()
+            CompositionLocalProvider(LocalGrow provides { scope.launch { pull.grow() } }) { content() }
         }
     }
 }
+
+private fun Modifier.halfHigh(pull: Pull) =
+    layout { it, limits ->
+        val whole = limits.maxHeight
+        val at = (whole * HALF).toInt()
+        val now = (at + pull.up.toInt()).coerceAtMost(whole)
+        val drawn = it.measure(limits.copy(minHeight = 0, maxHeight = now))
+        pull.room = (if (drawn.height < now) drawn.height - at else whole - at).coerceAtLeast(0).toFloat()
+        layout(drawn.width, drawn.height) { drawn.place(0, 0) }
+    }
 
 /** Under the button at the end of a screen's top row: call it last in a Box that fills the screen. */
 @Composable
