@@ -679,6 +679,7 @@ class ChatStore(
         val session = open.firstOrNull { it.id == id }
         session?.end()
         if (session != null) open -= session
+        rested.removeAll { it.id == id }
         if (current === session) current = null
         saved = saved.filter { it.id != id }
         moving++
@@ -1066,7 +1067,14 @@ class ChatStore(
         keepDrafts()
         current = session
         // A new chat nothing was written in isn't kept.
-        open.removeAll { it !== session && (it.unused || it.unsent || it.atRest) && it.draft.text.isBlank() && (it.files.isEmpty() || it.untouched) }
+        val gone = open.filter { it !== session && (it.unused || it.unsent || it.atRest) && it.draft.text.isBlank() && (it.files.isEmpty() || it.untouched) }
+        open.removeAll(gone)
+        // Fork: gone back to, the last few are there at once.
+        for (one in gone) if (one.atRest && !one.unsent) {
+            rested.removeAll { it.id == one.id }
+            rested.addFirst(one)
+        }
+        while (rested.size > RESTED) rested.removeLast()
         // Fork: what came meanwhile is marked in it.
         session?.news = session?.id in unread
         session?.let(::seen)
@@ -1146,8 +1154,9 @@ class ChatStore(
             there.find = find?.let { ChatFind(it) }
             return show(there)
         }
-        // It may have gone on in another window since.
-        val session = ChatSession(context, proot, chat.id, chat.title, chat.cwd, this)
+        // It may have gone on in another window since: one that was read just now reads what's new by itself (follow).
+        val kept = rested.firstOrNull { it.id == chat.id }?.also(rested::remove)?.takeIf { there == null && chat.id !in cut && it.reads(chat.file) }
+        val session = kept?.also { it.title = chat.title } ?: ChatSession(context, proot, chat.id, chat.title, chat.cwd, this)
         if (there != null) {
             val (words, with) = there.unsaid
             session.rewrite(words)
@@ -1159,10 +1168,13 @@ class ChatStore(
         if (chat.id in cut) session.cutOff = true
         cut -= chat.id
         session.find = find?.let { ChatFind(it) }
-        session.load(chat.file)
+        if (kept == null) session.load(chat.file)
         open += session
         show(session)
     }
+
+    /** Fork: read and gone from, the newest first; only a few, as a long one takes much memory. */
+    private val rested = ArrayDeque<ChatSession>()
 
     /** What was written and not sent, with its files, by chat; a new one's is under "". */
     var drafts by mutableStateOf(prefs.all.filterKeys { it.startsWith(DRAFT) }.entries.associate { (key, text) -> key.removePrefix(DRAFT) to text.toString() })
@@ -1798,6 +1810,7 @@ class ChatStore(
         const val SUGGESTED = "suggested:"
         const val READY = "ready"
         const val PINS = "pins"
+        const val RESTED = 3
         const val DRAFT = "draft:"
         const val QUEUED = "queued:"
         const val UNHEARD = "unheard:"

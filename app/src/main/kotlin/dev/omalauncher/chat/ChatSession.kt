@@ -471,6 +471,9 @@ class ChatSession(
     /** Only read here: it's read anew when it's opened, and a long one takes much memory. */
     val atRest get() = id != null && !stays && !loading && editing == null && asks.isEmpty() && tasks.isEmpty() && queued.isEmpty() && held.isEmpty()
 
+    /** What's in it is that transcript, so [follow] tells what's new there. */
+    internal fun reads(transcript: File) = file == transcript && !branched
+
     /** Goes on from [at] in [old], which stays as it is: from the end of an answer of Claude's, or from before a message of the user's. */
     internal fun goOnFrom(
         old: ChatSession,

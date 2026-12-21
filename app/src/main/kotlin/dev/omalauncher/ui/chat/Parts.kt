@@ -47,6 +47,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.CompositionLocalProvider
@@ -169,6 +171,17 @@ internal fun copyText(
     context: Context,
     text: String,
 ) = context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Claude", text))
+
+/** What's said of a wait: most are over before it's worth saying. */
+@Composable
+internal fun Later(content: @Composable () -> Unit) {
+    var on by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(400)
+        on = true
+    }
+    AnimatedVisibility(on, enter = fadeIn(tween(200))) { content() }
+}
 
 @Composable
 internal fun Pill(

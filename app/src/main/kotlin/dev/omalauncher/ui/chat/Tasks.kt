@@ -233,7 +233,8 @@ internal fun TasksScreen(
                 .onSizeChanged { foot = it.height }
                 // Rows are seen beside it, and go away behind it: under it are the tabs.
                 .drawBehind {
-                    goesUnder(ground, (size.height - under.getBottom(this) - FOOT.toPx()).coerceAtLeast(0f))
+                    // All gone at its middle: below that it's narrower, and they'd be seen by its corners.
+                    goesUnder(ground, (size.height - under.getBottom(this) - FOOT.toPx() - 28.dp.toPx()).coerceAtLeast(0f))
                 }.windowInsetsPadding(under.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
         ) {
             // One field at a time: what's typed is to be plain to go to the search.
