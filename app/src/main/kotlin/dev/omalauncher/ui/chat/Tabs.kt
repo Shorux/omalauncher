@@ -253,7 +253,7 @@ private fun RowScope.TabButton(
     }
 }
 
-/** Over a main screen: the menu or the way back, its buttons, and its name; [instead] takes the place of all of it. */
+/** Over a main screen, as over a talk: the menu or the way back, its buttons, and its name; [instead] takes the place of all of it. */
 @Composable
 internal fun MainPage(
     title: String,
@@ -266,9 +266,9 @@ internal fun MainPage(
     if (instead != null) {
         Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)) { instead() }
     } else {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) {
-                RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground, Container, onClick = onBack)
+                RoundButton(Mark.Back, stringResource(R.string.chat_back), Palette.foreground, background = Container, glyph = 18, onClick = onBack)
             } else {
                 IconButton(ChatIcons.Menu, stringResource(R.string.chat_drawer), CircleShape, onClick = onMenu)
             }
@@ -280,10 +280,6 @@ internal fun MainPage(
     val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     Box(Modifier.weight(1f).fillMaxWidth().clip(shape).background(Panel), content = content)
 }
-
-/** The first or the last of a pair, which touch by their flat sides. */
-internal val LeftOne = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 6.dp, bottomEnd = 6.dp)
-internal val RightOne = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 24.dp, bottomEnd = 24.dp)
 
 @Composable
 internal fun IconButton(

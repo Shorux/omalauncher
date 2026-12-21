@@ -264,7 +264,8 @@ internal fun Conversation(
     }
 }
 
-private fun beside(
+/** Buttons side by side are one shape, which these are the ends of. */
+internal fun beside(
     first: Boolean,
     last: Boolean,
 ) = RoundedCornerShape(topStart = if (first) 24.dp else 8.dp, bottomStart = if (first) 24.dp else 8.dp, topEnd = if (last) 24.dp else 8.dp, bottomEnd = if (last) 24.dp else 8.dp)

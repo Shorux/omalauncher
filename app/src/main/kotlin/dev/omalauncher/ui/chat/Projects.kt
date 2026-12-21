@@ -100,8 +100,8 @@ internal fun ProjectsScreen(
             }
         } else {
             MainPage(stringResource(R.string.chat_tab_projects), onMenu, buttons = {
-                IconButton(ChatIcons.Search, stringResource(R.string.chat_search), if (order.size > 1) LeftOne else RoundedCornerShape(24.dp), onClick = onSearch)
-                if (order.size > 1) IconButton(ChatIcons.Filter, stringResource(R.string.chat_project_order), RightOne) { ordering = true }
+                IconButton(ChatIcons.Search, stringResource(R.string.chat_search), beside(first = true, last = order.size <= 1), onClick = onSearch)
+                if (order.size > 1) IconButton(ChatIcons.Filter, stringResource(R.string.chat_project_order), beside(first = false, last = true)) { ordering = true }
             }) {
                 LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 20.dp, bottom = 40.dp + TAB_BAR)) {
                     if (store.listed && order.isEmpty()) {

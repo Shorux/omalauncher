@@ -80,7 +80,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Fork: the drawer of the main screens, after the Claude app's: it slides out over the screen, which goes back a little,
- * gets round corners and darkens. Compose finishes the motion at once where Android's animations are turned off.
+ * gets round corners and darkens. It moves as a [Sheet] does, and Compose finishes the motion at once where Android's animations are turned off.
  */
 @Stable
 internal class Drawer(
@@ -100,7 +100,7 @@ internal class Drawer(
         speed: Float = 0f,
     ) {
         this.open = open
-        scope.launch { at.animateTo(if (open) 1f else 0f, spring(Spring.DampingRatioNoBouncy, 550f), speed) }
+        scope.launch { at.animateTo(if (open) 1f else 0f, spring(Spring.DampingRatioNoBouncy, 380f, 0.0005f), speed) }
     }
 
     fun drag(by: Float) {
