@@ -14,7 +14,8 @@ bgref=$(sed -n 's/.*const val BACKGROUNDS_REF = "\([0-9a-f]*\)".*/\1/p' "$store"
 out=app/src/main/assets/themes
 backgrounds=app/src/main/assets/theme-backgrounds.txt
 files=app/src/main/assets/omarchy-files.txt
-rm -rf "$out" && mkdir -p "$out"
+# Fork: not the launcher's own themes (OwnThemes.kt).
+mkdir -p "$out" && find "$out" -name '*.toml' ! -name 'claude.toml' ! -name 'claude-light.toml' -delete
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/omarchy" "$tmp/backgrounds"

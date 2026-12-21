@@ -406,6 +406,12 @@ git diff            # решить, сохранив и правку автор�
   - Улику поймал сторож `~/.config/omalauncher/background/zavisanie-straj` (снимки в `~/.cache/zavisaniya`). Если Termux
     или автор поменяют `pipe_shadow.c`, заплатку переложить, сохранив правило «в proot не брать замок канала».
 
+- Тема «Claude» (`assets/themes/claude.toml` и `claude-light.toml`, 21.12.2026, цвета выбрал владелец): своя, не из Omarchy. Её папок нет в
+  загрузке Omarchy, а новая загрузка стирает чужое, поэтому их кладёт `theme/OwnThemes.kt` при каждом чтении тем. Новую свою тему добавлять в `OwnThemes.names`
+  и в исключения `scripts/fetch-theme-colors.sh`. Фона-картинки у неё нет: ровный цвет, как у Claude.
+- Шрифты чата (21.12.2026): Inter (`font/chat_sans.ttf`) и Source Serif 4 (`font/chat_serif.ttf`), латиница и кириллица, лицензия OFL, `ChatSans` и `ChatSerif`
+  в `ui/chat/Parts.kt`. Это близкие по виду свободные шрифты: фирменные шрифты и знак Anthropic в форк не брать.
+
 ## Секреты репозитория
 
 `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` (ключ подписи; без него обновления не встанут поверх установленной
