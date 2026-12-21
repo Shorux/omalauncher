@@ -140,6 +140,8 @@
     <string name="chat_deny_and_say">Отклонить и передать</string>
     <string name="chat_less">Свернуть</string>
     <string name="chat_whole">Показать полностью</string>
+    <string name="chat_work_and_more">%1$s и другое</string>
+    <string name="chat_sought">«%1$s»</string>
     <string name="chat_worked">Работал %1$s</string>
     <string name="chat_seconds">%1$d с</string>
     <string name="chat_minutes">%1$d мин</string>

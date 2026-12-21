@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -52,6 +55,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -139,8 +143,21 @@ private fun doneOf(
     tools: List<ChatStep>,
 ): String {
     val some = tools.filter { it.act?.verb != Act.Verb.Plan }.ifEmpty { tools }
-    val parts = some.singleOrNull()?.let { listOf(stepShown(context, it)) } ?: runDone(context, some)
-    return parts.joinToString(", ") { (words, what) -> "$words $what".trim() }
+    val parts = some.singleOrNull()?.let { return doneOf(context, it) } ?: runDone(context, some)
+
+    fun told(of: List<Pair<String, String>>) = of.joinToString(", ") { (words, what) -> "$words $what".trim() }
+    // It's a title: how much there was is under it, and what, below.
+    return if (parts.size > 3) context.getString(R.string.chat_work_and_more, told(parts.take(2))) else told(parts)
+}
+
+/** Without the colors that tell what was looked for from the words around it, that's in quotes. */
+private fun doneOf(
+    context: Context,
+    step: ChatStep,
+): String {
+    val (words, what) = stepShown(context, step)
+    val sought = step.act?.verb == Act.Verb.Search || step.act?.verb == Act.Verb.SearchWeb
+    return if (what.isEmpty()) words else words + " " + if (sought) context.getString(R.string.chat_sought, what) else what
 }
 
 /** All that was done for an answer, as the Claude app shows it: a line down the steps, and each opens where it stands. */
@@ -164,7 +181,7 @@ internal fun WorkSheet(
     Sheet(workTitle(items), onDismiss, half = true, about = listOfNotNull(took, count).joinToString(" · ").ifEmpty { null }) {
         val opened = remember { mutableStateMapOf<String, Boolean>() }
         val list = rememberLazyListState(if (goesOn) (rows.size - 1).coerceAtLeast(0) else 0)
-        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = list, contentPadding = PaddingValues(bottom = 8.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = list, contentPadding = PaddingValues(bottom = 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
             if (work.plan != null) item(key = "plan") { Box(Modifier.padding(bottom = 10.dp)) { Checklist(work.plan.lines, false) } }
             itemsIndexed(rows, key = { _, row -> row.key }) { i, row ->
                 val before = i > 0 && rows[i - 1] !is WorkRow.Other
@@ -177,7 +194,8 @@ internal fun WorkSheet(
                         Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                             when (val item = row.item) {
                                 is ChatItem.Tools -> AgentRun(session, item, onAgent)
-                                is ChatItem.Woke -> WokeLine(item, onTask)
+                                // Its marks on the line of all the others.
+                                is ChatItem.Woke -> Box(Modifier.padding(start = if (item.ended.all { it.said.isEmpty() }) 18.dp else 0.dp, end = 8.dp)) { WokeLine(item, onTask) }
                                 is ChatItem.Note -> Note(item, null, null) { session.undoBack(item) }
                                 else -> Unit
                             }
@@ -233,7 +251,7 @@ private fun DidRow(
         before = before,
         after = after,
         words = {
-            val words = if (done) remember(step, context) { stepShown(context, step).let { (words, what) -> "$words $what".trim() } } else stepLabel(row.act)
+            val words = if (done) remember(step, context) { doneOf(context, step) } else stepLabel(row.act)
             BasicText(words, style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis)
             val small = Sans.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Faint)
             if (step.failed) {
@@ -264,6 +282,8 @@ private fun Stage(
     detail: (@Composable () -> Unit)? = null,
 ) {
     val line = Palette.foreground.copy(alpha = 0.18f)
+    // As high as the words' first line, whatever their size.
+    val first = with(LocalDensity.current) { 23.sp.toDp() }.coerceAtLeast(24.dp)
     val place = remember { BringIntoViewRequester() }
     val grow = LocalGrow.current
     var was by remember { mutableStateOf(open) }
@@ -282,7 +302,7 @@ private fun Stage(
                 .fillMaxWidth()
                 .drawBehind {
                     val x = 24.dp.toPx()
-                    val middle = 23.dp.toPx()
+                    val middle = (11.dp + first / 2).toPx()
                     val gap = 15.dp.toPx()
                     if (before) drawLine(line, Offset(x, 0f), Offset(x, middle - gap), 1.dp.toPx())
                     if (after) drawLine(line, Offset(x, middle + gap), Offset(x, size.height), 1.dp.toPx())
@@ -292,12 +312,12 @@ private fun Stage(
                 .padding(start = 12.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { icon() }
+            Box(Modifier.size(24.dp, first), contentAlignment = Alignment.Center) { icon() }
             Column(Modifier.weight(1f).padding(top = 1.dp), verticalArrangement = Arrangement.spacedBy(2.dp), content = words)
             beside()
             if (onClick != null) {
                 val turn by animateFloatAsState(if (open) 90f else 0f, spring(stiffness = Spring.StiffnessMediumLow))
-                Box(Modifier.size(width = 14.dp, height = 24.dp), contentAlignment = Alignment.Center) { Box(Modifier.rotate(turn)) { Glyph(Mark.Right, Faint, 14) } }
+                Box(Modifier.size(14.dp, first), contentAlignment = Alignment.Center) { Box(Modifier.rotate(turn)) { Glyph(Mark.Right, Faint, 14) } }
             }
         }
         if (detail != null) AnimatedVisibility(open, enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(), exit = shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut()) { detail() }

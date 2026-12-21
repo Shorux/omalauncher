@@ -140,6 +140,8 @@
     <string name="chat_deny_and_say">Deny and tell it</string>
     <string name="chat_less">Show less</string>
     <string name="chat_whole">Show all of it</string>
+    <string name="chat_work_and_more">%1$s and more</string>
+    <string name="chat_sought">“%1$s”</string>
     <string name="chat_worked">Worked %1$s</string>
     <string name="chat_seconds">%1$d s</string>
     <string name="chat_minutes">%1$d min</string>

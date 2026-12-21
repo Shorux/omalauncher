@@ -848,6 +848,7 @@ open class ChatShots {
                 screen.picture("284-sheet-$name")
                 screen.press("Изменён weather.owl", last = true)
                 screen.press("Нашёл размер")
+                screen.shows("Поиск «lineHeight»")
                 screen.picture("285-sheet-opened-$name")
             }
         }
@@ -865,19 +866,6 @@ open class ChatShots {
             screen.drag(0.5f, 0.3f, byY = 0.5f)
             screen.pass()
             assertFalse("and away with the finger", screen.has("Проверить узкую плитку"))
-        }
-        // What comes, comes in; what was there is there.
-        val s = store.current!!
-        LiveScreen(context, out).use { screen ->
-            screen.show { App() }
-            s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"${id(9)}","permissionMode":"auto"}"""))
-            stream(s, """{"type":"message_start"}""")
-            stream(s, """{"type":"content_block_start","content_block":{"type":"text"}}""")
-            stream(s, JSONObject().put("type", "content_block_delta").put("delta", JSONObject().put("type", "text_delta").put("text", "Проверяю ещё раз на широкой плитке.")).toString())
-            screen.pass(4)
-            screen.picture("287-words-come")
-            screen.pass()
-            screen.picture("288-words-came")
         }
         // Where the phone's animations are off nothing moves.
         android.provider.Settings.Global.putFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
@@ -898,6 +886,22 @@ open class ChatShots {
             screen.picture("289-sheet-big")
         }
         org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        // What comes, comes in; what was there is there.
+        val s = store.current!!
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            s.read(JSONObject("""{"type":"system","subtype":"init","session_id":"${id(9)}","permissionMode":"auto"}"""))
+            s.read(JSONObject().put("type", "assistant").put("message", JSONObject().put("content", JSONArray().put(JSONObject().put("type", "tool_use").put("id", "l8").put("name", "Bash").put("input", JSONObject().put("command", "owl-check").put("description", "Проверить широкую плитку"))))))
+            s.read(JSONObject().put("type", "user").put("message", JSONObject().put("content", JSONArray().put(JSONObject().put("type", "tool_result").put("tool_use_id", "l8").put("content", "ok")))))
+            screen.pass()
+            stream(s, """{"type":"message_start"}""")
+            stream(s, """{"type":"content_block_start","content_block":{"type":"text"}}""")
+            stream(s, JSONObject().put("type", "content_block_delta").put("delta", JSONObject().put("type", "text_delta").put("text", "На широкой плитке тоже ровно.")).toString())
+            screen.pass(4)
+            screen.picture("287-words-come")
+            screen.pass()
+            screen.picture("288-words-came")
+        }
         Palette.apply(DARK)
     }
 
@@ -2890,12 +2894,12 @@ open class ChatShots {
             screen.shows("Проверить виджет 1")
             screen.picture("121-work-sheet")
             // What's opened comes up as far as it takes to see it.
-            screen.press("Проверить виджет 5")
-            screen.shows("owl-check 5.owl")
+            screen.press("Проверить виджет 3")
+            screen.shows("owl-check 3.owl")
             screen.picture("129-opened-at-bottom")
             assertFalse("a short line has nothing to wrap", screen.sees("Не переносить"))
-            screen.press("Проверить виджет 5")
-            assertFalse(screen.has("owl-check 5.owl"))
+            screen.press("Проверить виджет 3")
+            assertFalse(screen.has("owl-check 3.owl"))
             screen.press("Закрыть")
             assertFalse("the sheet is gone", screen.has("Проверить виджет 1"))
             screen.shows("Все шесть в порядке")
@@ -3376,7 +3380,7 @@ open class ChatShots {
             screen.show { App() }
             screen.press("Выполнено 60 команд")
             screen.shows("Проверка номер 1")
-            repeat(8) { screen.scroll(-3000f) }
+            repeat(8) { screen.scroll(-3000f, over = true) }
             screen.shows("Проверка номер 60")
         }
     }
@@ -3727,7 +3731,6 @@ open class ChatShots {
             assertFalse("the answer's is there", screen.has("Файла уже нет"))
             drawnPicture(File(home, "ekran.png"), 540, 1200, 0xFF8E5572)
             screen.press("3 действия")
-            screen.press("Прочитан")
             screen.pass()
             settle { listOf("g1", "g2").all { store.seen.there(it, "/root/claude/ekran.png") != null } && store.seen.there("g3", long) != null }
             screen.pass()

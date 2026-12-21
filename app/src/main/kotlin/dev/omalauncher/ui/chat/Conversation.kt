@@ -825,7 +825,7 @@ private fun ColumnScope.Beginnings(
                         replace(0, length, text)
                         placeCursorAtEnd()
                     }
-                }.heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 12.dp),
+                }.padding(horizontal = 18.dp, vertical = 14.dp),
             style = Sans.copy(fontSize = 15.sp, lineHeight = 21.sp),
         )
     }

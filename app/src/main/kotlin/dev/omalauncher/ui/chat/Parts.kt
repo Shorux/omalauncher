@@ -274,7 +274,7 @@ private fun DrawScope.glyph(
             line(0.5f, 0.12f, 0.82f, 0.44f)
         }
         Mark.Mic -> {
-            drawRoundRect(color, Offset(s * 0.35f, s * 0.04f), Size(s * 0.3f, s * 0.54f), CornerRadius(s * 0.15f))
+            drawRoundRect(color, Offset(s * 0.34f, s * 0.05f), Size(s * 0.32f, s * 0.54f), CornerRadius(s * 0.16f), style = androidx.compose.ui.graphics.drawscope.Stroke(s * 0.1f))
             drawArc(color, 0f, 180f, false, Offset(s * 0.18f, s * 0.14f), Size(s * 0.64f, s * 0.6f), style = androidx.compose.ui.graphics.drawscope.Stroke(s * 0.1f, cap = StrokeCap.Round))
             line(0.5f, 0.76f, 0.5f, 0.95f)
         }
@@ -447,14 +447,15 @@ internal fun Sheet(
                 .onSizeChanged { pull.height = it.height.coerceAtLeast(1) }
                 .graphicsLayer { translationY = away.value * size.height + pull.by }
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(Container.compositeOver(Palette.background))
+                .background(Raised)
                 // Touches stay in it, without it being something to press.
                 .pointerInput(Unit) { detectTapGestures {} }
                 .semantics { paneTitle = title }
                 .nestedScroll(pull)
                 .then(if (tall) Modifier.fillMaxHeight() else if (half) Modifier else scrolls)
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp),
+                // What scrolls by itself goes on under the system's bar.
+                .then(if (half) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(bottom = 16.dp))
+                .padding(start = 16.dp, end = 16.dp, top = 10.dp),
         ) {
             // By this it's pulled down.
             Column((if (tall || half) scrolls else Modifier).fillMaxWidth()) {
