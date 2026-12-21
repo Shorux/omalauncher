@@ -1176,6 +1176,9 @@ class ChatStore(
     /** Fork: read and gone from, the newest first; only a few, as a long one takes much memory. */
     private val rested = ArrayDeque<ChatSession>()
 
+    /** Fork: Android is short of memory, and they can be read again. */
+    fun forget() = rested.clear()
+
     /** What was written and not sent, with its files, by chat; a new one's is under "". */
     var drafts by mutableStateOf(prefs.all.filterKeys { it.startsWith(DRAFT) }.entries.associate { (key, text) -> key.removePrefix(DRAFT) to text.toString() })
         private set

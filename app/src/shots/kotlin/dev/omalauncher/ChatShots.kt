@@ -2724,6 +2724,7 @@ open class ChatShots {
         behind()
         // There again when the chat is opened anew, and not once something else was said in it.
         store.show(null)
+        store.forget()
         val again = opened()
         assertTrue(again !== s)
         assertEquals("Теперь подними влажность", again.suggested)
@@ -4961,9 +4962,12 @@ open class ChatShots {
             store.shown = false
             net.lost()
             say(s, "no net again")
+            // It doesn't break off before the connection is gone, or it would go on at once.
+            val go2 = File(log.path + ".go").apply { delete() }
             net.found()
             until("on its way") { s.busy }
             up = false
+            go2.writeText("")
             until("waits again") { !s.busy && WORK in net.waits }
             assertEquals(ChatNet.TRIES - 1, net.waits.getValue(WORK).tries)
             assertEquals(0, nm.activeNotifications.size)
