@@ -240,7 +240,7 @@ private fun RowScope.TabButton(
             Image(tab.iconOn, null, Modifier.size(24.dp).alpha(filled), colorFilter = ColorFilter.tint(Palette.foreground))
             // By the icon's corner, as Material 3 puts a badge.
             if (waits > 0) {
-                Box(Modifier.offset(x = 13.dp, y = (-9).dp).defaultMinSize(minWidth = 17.dp).height(17.dp).clip(CircleShape).background(Tone.waiting).padding(horizontal = 4.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+                Box(Modifier.offset(x = 16.dp, y = (-10).dp).defaultMinSize(minWidth = 17.dp).height(17.dp).clip(CircleShape).background(Tone.waiting).padding(horizontal = 4.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
                     BasicText(if (waits > 99) "99+" else waits.toString(), style = Sans.copy(fontSize = held(11, 1.1f), lineHeight = held(15, 1.1f), fontWeight = FontWeight.Bold, color = Palette.background), maxLines = 1, softWrap = false)
                 }
             }
