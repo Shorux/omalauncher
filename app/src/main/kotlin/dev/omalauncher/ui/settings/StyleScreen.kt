@@ -154,6 +154,7 @@ fun StyleScreen(
     runtime: Runtime,
     onDismiss: () -> Unit,
     onBrowse: () -> Unit,
+    onWallpapers: () -> Unit,
     onAgent: (title: String, command: (bin: String) -> AgentCommand) -> Unit,
 ) {
     val store = runtime.themes
@@ -177,7 +178,7 @@ fun StyleScreen(
                     onRemove = { removing = it },
                 )
             }
-            store.current?.let { theme -> item { WallpaperSection(runtime, theme, onAgent) } }
+            store.current?.let { theme -> item { WallpaperSection(runtime, theme, onAgent, onStore = onWallpapers) } }
             item { Heading(R.string.style_home_screen) }
             item { Flag(R.string.style_icons, R.string.style_monochrome, R.string.style_colored, style, Style.MONOCHROME_ICONS) }
             item { IconPackOption(style) }
