@@ -12,27 +12,25 @@ on a Pixel 9 Pro, mid-step, with timers never firing.
 The shadow is now a dup of the tracee's own file (pidfd_getfd, which
 opens nothing; /proc only on kernels before 5.6), and reaping only
 polls, which reads a pipe's state without the lock.  A shadow is let
-go on POLLHUP or after SHADOW_MAX_AGE_MS as before; a writer whose
-reader left early (`yes | head -1`) now waits out the rest of that
-second instead of the next 50 ms tick.
+go on POLLHUP, when the pipe holds data at two looks in a row (in
+place of "the pipe is full"), or after SHADOW_MAX_AGE_MS, so a writer
+whose reader left early (`yes | head -1`) still ends within a few
+ticks.
 
---- a/src/syscall/pipe_shadow.c	2026-12-21 03:13:56.341036581 +0500
-+++ b/src/syscall/pipe_shadow.c	2026-12-21 03:15:02.161036613 +0500
-@@ -51,36 +51,33 @@
+--- a/src/syscall/pipe_shadow.c	2026-12-21 12:13:01.353221688 +0500
++++ b/src/syscall/pipe_shadow.c	2026-12-21 12:13:03.005221689 +0500
+@@ -51,8 +51,8 @@
   * reader closes early, the writer then blocks in write() instead of
   * dying from EPIPE, and whoever wait()s on it waits forever).  A
   * shadow is therefore released as soon as it can no longer help: all
 - * write ends are gone (POLLHUP), the pipe is too full for a writer to
 - * make progress, or the race it was opened for is long over.
-+ * write ends are gone (POLLHUP), or the race it was opened for is over.
++ * write ends are gone (POLLHUP), the writer has written, or the race
++ * it was opened for is long over.
   *
   * Dropping a shadow is always safe: it is a bonus reference, real
   * readers hold their own.  The only risk of dropping one too early is
-- * losing the race again, hence the checks below rather than a plain
-- * timeout.
-+ * losing the race again, hence POLLHUP besides the timeout.
-  */
- 
+@@ -63,24 +63,23 @@
  #include <stdio.h>    /* snprintf */
  #include <string.h>   /* strncmp */
  #include <strings.h>  /* bzero */
@@ -63,7 +61,15 @@ second instead of the next 50 ms tick.
  #endif
  
  #define MAX_SHADOW_PIPES 32
-@@ -143,32 +140,36 @@
+@@ -105,6 +104,7 @@
+ typedef struct {
+ 	int fd;			/* -1 when the slot is free */
+ 	struct timespec birth;
++	bool had_data;		/* it held data at the last look */
+ } Shadow;
+ 
+ static Shadow shadows[MAX_SHADOW_PIPES];
+@@ -143,32 +143,36 @@
  	     + (now.tv_nsec - since->tv_nsec) / 1000000;
  }
  
@@ -122,7 +128,7 @@ second instead of the next 50 ms tick.
  }
  
  void shadow_new_pipe(pid_t tracee_pid, int read_fd)
-@@ -200,9 +201,9 @@
+@@ -200,13 +204,14 @@
  	if (i == MAX_SHADOW_PIPES)
  		return; /* No room; skip silently. */
  
@@ -135,7 +141,24 @@ second instead of the next 50 ms tick.
  	if (shadow_fd < 0)
  		return;
  
-@@ -242,17 +243,11 @@
+ 	shadows[i].fd = shadow_fd;
++	shadows[i].had_data = false;
+ 	if (clock_gettime(CLOCK_MONOTONIC, &shadows[i].birth) < 0)
+ 		bzero(&shadows[i].birth, sizeof(shadows[i].birth));
+ 	shadows_held++;
+@@ -234,23 +239,29 @@
+ 		 * are closed (no more writers).  poll with timeout 0 is
+ 		 * non-blocking.  */
+ 		pfd.fd     = shadows[i].fd;
+-		pfd.events = 0; /* interested in POLLHUP only */
++		pfd.events = POLLIN; /* besides POLLHUP */
+ 		pfd.revents = 0;
+ 
+-		if (poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLHUP)) {
++		if (poll(&pfd, 1, 0) < 0)
++			pfd.revents = 0;
++		if (pfd.revents & POLLHUP) {
+ 			release_shadow(i);
  			continue;
  		}
  
@@ -148,13 +171,19 @@ second instead of the next 50 ms tick.
 -			release_shadow(i);
 -			continue;
 -		}
--
--		/* Backstop: the race is long over, and slots are few.  */
-+		/* The race is over: past this a shadow would only hold up
-+		 * a writer whose reader is gone, which without proot gets
-+		 * EPIPE at once (`yes | head -1`).  Whether the pipe is
-+		 * full, which would let it go sooner, can't be asked
-+		 * without the pipe's lock (see take_fd).  */
++		/* Data at two looks in a row: the racing writer has
++		 * written, and whoever reads has an end of its own.
++		 * Whether the pipe is full, so that the writer hangs on
++		 * this shadow (`yes | head -1`), can't be asked without
++		 * the pipe's lock (see take_fd), so let go either way.  */
++		if (pfd.revents & POLLIN) {
++			if (shadows[i].had_data) {
++				release_shadow(i);
++				continue;
++			}
++			shadows[i].had_data = true;
++		} else
++			shadows[i].had_data = false;
+ 
+ 		/* Backstop: the race is long over, and slots are few.  */
  		if (elapsed_ms(&shadows[i].birth) >= SHADOW_MAX_AGE_MS)
- 			release_shadow(i);
- 	}
