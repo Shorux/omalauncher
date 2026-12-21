@@ -5120,10 +5120,13 @@ open class ChatShots {
                 assertFalse(screen.has("Недавние"))
                 // Let go beside the sheet, that's a touch that closes it.
                 if (screen.has("Убрать в решённые")) screen.back()
+                // Only what's in sight is there to find: those before it are folded meanwhile.
+                screen.press("Важные · 5")
                 screen.press("Утренняя сводка")
                 assertTrue(screen.has("Собери утреннюю сводку"))
                 screen.picture("${n + 2}-tab-tasks-plan")
                 screen.back()
+                screen.press("Важные · 5")
                 screen.press("Лаунчер, близкий к оригиналу")
                 assertEquals(id(2), store.current?.id)
                 assertFalse(screen.has("Созданное"))
