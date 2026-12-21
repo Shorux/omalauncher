@@ -109,6 +109,10 @@ internal class LiveScreen(
     /** Written there, not only said to TalkBack. */
     fun says(words: String) = nodes().any { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == words } }
 
+    /** What TalkBack finds there: what's hidden from it is still among [nodes]. */
+    fun tells(words: String) =
+        root()!!.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true).any { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { words in it.text } || n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { words in it } }
+
     /** On the screen or past its edge. */
     fun has(words: String) = find(words).isNotEmpty()
 

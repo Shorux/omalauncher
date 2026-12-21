@@ -233,7 +233,7 @@ private fun RowScope.TabButton(
         }
         Box(Modifier.align(Alignment.TopCenter).offset(y = (-36).dp).wrapContentSize(unbounded = true)) {
             androidx.compose.animation.AnimatedVisibility(told, enter = fadeIn(tween(120)), exit = fadeOut(tween(120))) {
-                BasicText(name, Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.foreground).padding(horizontal = 12.dp, vertical = 7.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = Palette.background), maxLines = 1, softWrap = false)
+                BasicText(name, Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.foreground).padding(horizontal = 12.dp, vertical = 7.dp), style = Sans.copy(fontSize = held(14, 1.3f), lineHeight = held(18, 1.3f), fontWeight = FontWeight.Medium, color = Palette.background), maxLines = 1, softWrap = false)
             }
         }
     }

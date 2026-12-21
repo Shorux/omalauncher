@@ -603,7 +603,7 @@ private fun Wheel(
 
 /** Grows with Android's text only so far, where there's no room for more. */
 @Composable
-private fun held(
+internal fun held(
     sp: Int,
     most: Float,
 ) = with(LocalDensity.current) { (sp * fontScale.coerceAtMost(most)).dp.toSp() }

@@ -685,7 +685,7 @@ internal fun BoxScope.BeginButton(
     Modifier
         .align(Alignment.BottomEnd)
         .windowInsetsPadding(WindowInsets.navigationBars)
-        .padding(end = 20.dp, bottom = TAB_BAR + 16.dp)
+        .padding(end = 20.dp, bottom = TAB_BAR + 22.dp)
         .clip(RoundedCornerShape(28.dp))
         .background(Palette.accent)
         .combinedClickable(role = Role.Button, onLongClickLabel = stringResource(R.string.chat_who).takeIf { onHold != null }, onLongClick = onHold, onClick = onClick)

@@ -228,7 +228,7 @@ internal fun DrawerInside(
         Box(
             Modifier.weight(1f).clip(CircleShape).background(Container).clickable(role = Role.Button, onClick = onSearch).heightIn(min = 48.dp).padding(horizontal = 18.dp),
             contentAlignment = Alignment.CenterStart,
-        ) { BasicText(stringResource(R.string.chat_drawer_find), style = Sans.copy(color = Faint), maxLines = 1) }
+        ) { BasicText(stringResource(R.string.chat_drawer_find), style = Sans.copy(fontSize = held(16, 1.4f), lineHeight = held(23, 1.4f), color = Faint), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         IconButton(ChatIcons.Compose, stringResource(R.string.chat_new), CircleShape, color = Palette.background, background = Palette.foreground, onClick = onNew)
     }
 }
@@ -251,7 +251,7 @@ private fun Way(
     horizontalArrangement = Arrangement.spacedBy(16.dp),
 ) {
     Image(icon, null, Modifier.size(24.dp), colorFilter = ColorFilter.tint(Palette.foreground))
-    BasicText(text, style = Sans, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    BasicText(text, Modifier.padding(vertical = 6.dp), style = Sans, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

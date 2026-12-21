@@ -862,14 +862,14 @@ open class ChatShots {
             assertTrue(screen.has("Недавние") && screen.has("Ещё") && screen.has("Компьютеры"))
             assertTrue(screen.has("На устройстве «Мак»") && screen.has("На телефоне"))
             // What's behind it isn't there for TalkBack.
-            assertFalse(screen.has("Созданное"))
+            assertTrue(screen.tells("Недавние") && !screen.tells("Созданное"))
             assertEquals(emptyList<String>(), screen.nameless())
             screen.picture("421-drawer")
-            assertFalse(screen.has("Учебные заметки"))
+            assertFalse(screen.tells("Учебные заметки"))
             screen.press("Показать больше")
-            assertTrue(screen.has("Учебные заметки"))
+            assertTrue(screen.tells("Учебные заметки"))
             screen.back()
-            assertTrue(!screen.has("Недавние") && screen.has("Созданное"))
+            assertTrue(!screen.has("Недавние") && screen.tells("Созданное"))
 
             // By a finger from anywhere, there and back; let go early it returns.
             screen.drag(0.2f, 0.6f, byX = 0.6f) { screen.picture("422-drawer-pulled") }
@@ -908,13 +908,13 @@ open class ChatShots {
 
             // The filters are the same, too.
             screen.press("Меню")
-            screen.press("Вид списка")
+            screen.press("Вид списка", last = true)
             screen.press("Только непрочитанные")
             screen.back()
-            assertTrue(screen.has("Недавние") && screen.has("Лаунчер, близкий к оригиналу") && !screen.has("Заметки к экзамену"))
+            assertTrue(screen.tells("Недавние") && screen.tells("Лаунчер, близкий к оригиналу") && !screen.tells("Заметки к экзамену"))
             store.view.unreadOnly(false)
             screen.pass()
-            screen.press("Сборка на маке")
+            screen.press("Сборка на маке", last = true)
             assertEquals(id(8), store.current?.id)
             assertFalse(screen.has("Недавние"))
             // In a conversation a finger to the side is the conversation's.
@@ -924,7 +924,7 @@ open class ChatShots {
             store.show(null)
             screen.pass()
             screen.press("Меню")
-            screen.press("Новый чат")
+            screen.press("Новый чат", last = true)
             assertNull(store.current!!.id)
             store.show(null)
         }
