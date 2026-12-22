@@ -2781,6 +2781,8 @@ open class ChatShots {
 
         // The field's own button sends it as it is, but not what's only seen in part.
         fun hinted(words: String) = again.read(JSONObject().put("type", "prompt_suggestion").put("suggestion", words))
+        // There's no Claude here: what was sent is in the field again.
+        again.draft.edit { replace(0, length, "") }
         hinted("Проверь отступы на узкой плитке. ".repeat(8).trim())
         LiveScreen(context, out).use { screen ->
             screen.show { App() }
@@ -2793,11 +2795,13 @@ open class ChatShots {
             screen.pass(50)
             screen.shows("Проверь и на широкой плитке")
             screen.picture("64-suggested-sends")
+            val sent = again.said
             screen.touch("Отправить подсказку")
-            screen.pass()
-            assertEquals("Проверь и на широкой плитке", (again.items.last { it is ChatItem.User } as ChatItem.User).text)
-            assertEquals("", again.draft.text.toString())
+            assertEquals(sent + 1, again.said)
             assertEquals(null, again.suggested)
+            settle { !again.busy }
+            screen.pass()
+            assertEquals("Проверь и на широкой плитке", again.draft.text.toString())
         }
         settle { !again.busy }
         store.suggests = false
