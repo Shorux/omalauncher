@@ -79,7 +79,7 @@ internal fun Suggested(
                 contentAlignment = Alignment.Center,
             ) { Glyph(Mark.Right, Faint, 14) }
         }
-    val shown = remember(words) { words.replace(Regex("\\s+"), " ").trim().let { if (it.length > SUGGESTED) it.take(SUGGESTED).trimEnd() + "…" else it } }
+    val shown = remember(words) { inLine(words).let { if (it.length > SUGGESTED) it.take(SUGGESTED).trimEnd() + "…" else it } }
     BasicText(
         buildAnnotatedString {
             append(shown)
@@ -90,6 +90,11 @@ internal fun Suggested(
         inlineContent = mapOf(TAKE to button),
     )
 }
+
+private fun inLine(words: String) = words.replace(Regex("\\s+"), " ").trim()
+
+/** Whether [Suggested] shows all of it, so that it can be sent as it is. */
+internal fun seenWhole(words: String) = inLine(words).length <= SUGGESTED
 
 private const val TAKE = "take"
 
