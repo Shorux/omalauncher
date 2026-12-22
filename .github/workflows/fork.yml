@@ -129,6 +129,15 @@ jobs:
           ./gradlew :app:assembleFossRelease -PforkBuild=${{ github.run_number }} -Pandroid.r8.threadPoolSize=4 \
             -x lintVitalFossRelease -x lintVitalReportFossRelease -x lintVitalAnalyzeFossRelease
 
+      # Имена классов в журнале падений телефона: `gh run download <run> -n mapping`.
+      - uses: actions/upload-artifact@v7
+        if: steps.sync.outputs.build == 'true'
+        continue-on-error: true
+        with:
+          name: mapping
+          path: app/build/outputs/mapping/fossRelease/mapping.txt
+          retention-days: 30
+
       - name: Release
         if: steps.sync.outputs.build == 'true'
         env:

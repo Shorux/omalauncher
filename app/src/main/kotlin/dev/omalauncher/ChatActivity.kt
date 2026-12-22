@@ -5,6 +5,8 @@ import dev.omalauncher.chat.ChatWho
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
+import android.view.MotionEvent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import dev.omalauncher.chat.ChatStore
@@ -34,6 +36,23 @@ class ChatActivity : InstantActivity() {
             ChatScreen(runtime.chats, onEdit = { runtime.edit(it) }, onFolder = { runtime.openFiles(it) }, onLogin = { runtime.terminal(it.login, it.title) }, onExit = ::backInstantly, onInstall = { runtime.openSettings(if (runtime.bootstrap.isInstalled) SettingsPage.Agents else SettingsPage.Linux) }, linux = linux)
         }
     }
+
+    /**
+     * Fork: Compose sorts the texts a selection may go through by where they are, and with some tens of them (a long answer with
+     * tables) that can throw as the finger goes over them. It took the launcher with it, and Claude's work in all chats
+     * (21.12.2026): only the selecting ends now.
+     */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean =
+        try {
+            super.dispatchTouchEvent(ev)
+        } catch (e: IllegalArgumentException) {
+            if (e.message?.startsWith("Comparison method") != true) throw e
+            Log.w("chat", "the texts couldn't be sorted for a selection", e)
+            val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+            runCatching { super.dispatchTouchEvent(cancel) }
+            cancel.recycle()
+            true
+        }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
