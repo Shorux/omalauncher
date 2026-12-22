@@ -261,8 +261,35 @@ class ChatStore(
 
     private val askedAt = HashMap<ChatWho, Long>()
 
+    private var claudeAskedAt = 0L
+
+    /**
+     * Fork: which Claude Code is installed. A chat keeps its own running between messages, so after an update it would go on with
+     * the old one and its models (Opus 5.6 came so, 22.12.2026): those that run here begin anew, with the next message or now.
+     */
+    fun askClaude() {
+        if (ChatWho.Claude !in there || System.currentTimeMillis() - claudeAskedAt < CLAUDE_ASK_MS) return
+        claudeAskedAt = System.currentTimeMillis()
+        thread(name = "chat-claude-version", isDaemon = true) {
+            val said =
+                runCatching {
+                    val p = proot.process("claude --version 2>/dev/null").redirectErrorStream(false).start()
+                    p.inputStream.bufferedReader().readText().also { p.waitFor() }
+                }.getOrNull()?.trim()?.substringBefore(' ')?.takeIf { it.firstOrNull()?.isDigit() == true } ?: return@thread
+            main.post {
+                val was = prefs.getString(CLAUDE_VERSION, null)
+                if (was == said) return@post
+                prefs.edit { putString(CLAUDE_VERSION, said) }
+                if (was == null) return@post
+                Log.i(TAG, "Claude Code $was -> $said: its chats begin anew")
+                open.toList().filter { it.device == null }.forEach { it.beginAnew() }
+            }
+        }
+    }
+
     /** Its models and limits, for a chat that hasn't begun: a running one says them itself, and Claude's are known from the last. */
     fun ask(who: ChatWho) {
+        if (who == ChatWho.Claude) askClaude()
         val command = who.about ?: return
         if (who !in there || System.currentTimeMillis() - (askedAt[who] ?: 0) < ASK_MS) return
         askedAt[who] = System.currentTimeMillis()
@@ -1832,6 +1859,8 @@ class ChatStore(
         val OTHERS_THAN_CLAUDE = ChatWho.entries - ChatWho.Claude
         const val OPTIONS_WITH = "optionsWith:"
         const val ASK_MS = 5 * 60_000L
+        const val CLAUDE_ASK_MS = 30_000L
+        const val CLAUDE_VERSION = "claudeVersion"
         const val UNREAD = "unread"
         const val SCALE = "textScale"
         const val WRAPS = "wraps"

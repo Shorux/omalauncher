@@ -1506,6 +1506,8 @@ class ChatSession(
 
     /** The user begins to write: Claude is there by the time they send it, or ends as after any pause. */
     fun warm() {
+        // Fork: one updated since it began begins anew.
+        if (who == ChatWho.Claude) store.askClaude()
         val id = id ?: return
         // Not at each letter, if it can't be.
         if (warming || !canWarm || System.currentTimeMillis() - warmedAt < WARM_EVERY) return
