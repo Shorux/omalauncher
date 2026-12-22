@@ -2786,13 +2786,21 @@ open class ChatShots {
         hinted("Проверь отступы на узкой плитке. ".repeat(8).trim())
         LiveScreen(context, out).use { screen ->
             screen.show { App() }
-            screen.pass(50)
+            val from = System.currentTimeMillis()
+            settle {
+                screen.pass(2)
+                System.currentTimeMillis() - from > 1200
+            }
             assertTrue(screen.has("Поставить подсказку в поле"))
             assertFalse("what isn't seen whole can't be sent", screen.has("Отправить подсказку"))
             hinted("Проверь и на широкой плитке")
             screen.pass(3)
             assertFalse("a touch meant for the button that stops sends it", screen.has("Отправить подсказку"))
-            screen.pass(50)
+            // By the clock on the wall, which the screen's own runs ahead of.
+            settle {
+                screen.pass(2)
+                screen.has("Отправить подсказку")
+            }
             screen.shows("Проверь и на широкой плитке")
             screen.picture("64-suggested-sends")
             val sent = again.said
