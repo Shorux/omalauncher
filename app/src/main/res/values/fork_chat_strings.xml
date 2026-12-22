@@ -297,6 +297,7 @@
     <string name="chat_suggest">Suggest what to say</string>
     <string name="chat_suggest_about">The next message, from what the chat is about. It stands in the empty field, and its › puts it in, to be sent or changed. It uses a little of the limit, so from 95 % it stops.</string>
     <string name="chat_suggested_take">Put the suggestion in the field</string>
+    <string name="chat_suggested_send">Send the suggestion</string>
     <string name="chat_notify_suggested">Suggestion: %1$s</string>
     <string name="chat_notify_send">Send suggestion</string>
     <string name="chat_you">You</string>

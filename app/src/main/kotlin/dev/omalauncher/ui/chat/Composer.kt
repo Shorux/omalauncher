@@ -30,6 +30,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
@@ -217,6 +218,22 @@ internal fun Composer(
         if (!whole && !speech.listening) Another(store, session, empty)
         val turn = turnIn(session, idle)
         val suggested = session.suggested?.takeIf { turn && store.suggests }
+        // Fork: the button that stops Claude was just there, and a touch meant for it mustn't say anything.
+        val settled by produceState(false, suggested) {
+            value = false
+            if (suggested != null) {
+                delay(SETTLES_MS)
+                value = true
+            }
+        }
+        // What isn't seen whole is put in the field first.
+        val offered = suggested?.takeIf { settled && seenWhole(it) && session.runningOn == null }
+        val take = { words: String ->
+            session.draft.edit {
+                replace(0, length, words)
+                placeCursorAtEnd()
+            }
+        }
         if (turn && store.ready.isNotEmpty()) AnimatedVisibility(!less) { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { ReadyRow(store, session, onReady) } }
         speech.error?.let { BasicText(it.replaceFirstChar(Char::uppercase), Modifier.raised().semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp, vertical = 10.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 19.sp, color = Tone.bad)) }
         Column((if (whole) Modifier.weight(1f) else Modifier).fillMaxWidth().raised(28.dp).padding(8.dp)) {
@@ -253,12 +270,7 @@ internal fun Composer(
                     instead =
                         if (suggested != null) {
                             {
-                                Suggested(suggested) {
-                                    session.draft.edit {
-                                        replace(0, length, suggested)
-                                        placeCursorAtEnd()
-                                    }
-                                }
+                                Suggested(suggested) { take(suggested) }
                             }
                         } else {
                             null
@@ -320,7 +332,15 @@ internal fun Composer(
                         }
                         if (!session.busy || !empty) {
                             val ready = session.sends
-                            RoundButton(Mark.Send, stringResource(R.string.chat_send), if (ready) Palette.background else Faint, background = if (ready) Palette.accent else Container, enabled = ready, size = BUTTON, glyph = 18) { send() }
+                            if (offered != null && !ready) {
+                                // Paler than for the user's own words: those there are Claude's.
+                                RoundButton(Mark.Send, stringResource(R.string.chat_suggested_send), Palette.accent, background = Palette.accent.copy(alpha = 0.2f), size = BUTTON, glyph = 18) {
+                                    take(offered)
+                                    send()
+                                }
+                            } else {
+                                RoundButton(Mark.Send, stringResource(R.string.chat_send), if (ready) Palette.background else Faint, background = if (ready) Palette.accent else Container, enabled = ready, size = BUTTON, glyph = 18) { send() }
+                            }
                         }
                     }
                 }
@@ -332,6 +352,8 @@ internal fun Composer(
 private val LESS = spring(1f, 500f, IntSize.VisibilityThreshold)
 
 private const val KEEP_MS = 800L
+
+private const val SETTLES_MS = 800L
 
 /** Compose takes touches for it from 48 dp around. */
 private const val BUTTON = 40

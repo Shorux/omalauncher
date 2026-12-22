@@ -2778,6 +2778,28 @@ open class ChatShots {
         assertEquals(null, again.suggested)
         assertEquals(null, store.suggestedIn(WORK, (again.items.last { it is ChatItem.User } as ChatItem.User).after))
         settle { !again.busy }
+
+        // The field's own button sends it as it is, but not what's only seen in part.
+        fun hinted(words: String) = again.read(JSONObject().put("type", "prompt_suggestion").put("suggestion", words))
+        hinted("Проверь отступы на узкой плитке. ".repeat(8).trim())
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.pass(50)
+            assertTrue(screen.has("Поставить подсказку в поле"))
+            assertFalse("what isn't seen whole can't be sent", screen.has("Отправить подсказку"))
+            hinted("Проверь и на широкой плитке")
+            screen.pass(3)
+            assertFalse("a touch meant for the button that stops sends it", screen.has("Отправить подсказку"))
+            screen.pass(50)
+            screen.shows("Проверь и на широкой плитке")
+            screen.picture("64-suggested-sends")
+            screen.touch("Отправить подсказку")
+            screen.pass()
+            assertEquals("Проверь и на широкой плитке", (again.items.last { it is ChatItem.User } as ChatItem.User).text)
+            assertEquals("", again.draft.text.toString())
+            assertEquals(null, again.suggested)
+        }
+        settle { !again.busy }
         store.suggests = false
         assertTrue("--prompt-suggestions" !in again.command())
     }

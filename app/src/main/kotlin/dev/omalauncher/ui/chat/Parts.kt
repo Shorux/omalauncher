@@ -342,14 +342,17 @@ internal fun Field(
         keyboardOptions = if (plain) KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri) else KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         decorator = { inner ->
             Box {
-                if (state.text.isEmpty() && instead == null) BasicText(hint, style = Sans.copy(color = Faint), maxLines = if (lines == 1) 1 else 2, overflow = TextOverflow.Ellipsis)
+                if (state.text.isEmpty() && instead == null) BasicText(hint, CURSOR, style = Sans.copy(color = Faint), maxLines = if (lines == 1) 1 else 2, overflow = TextOverflow.Ellipsis)
                 inner()
                 // Over the field's own, for its button to be pressed.
-                if (state.text.isEmpty()) instead?.invoke()
+                if (state.text.isEmpty() && instead != null) Box(CURSOR) { instead() }
             }
         },
     )
 }
+
+/** Fork: the cursor stands before the first letter of what's only a hint, not on it. */
+private val CURSOR = Modifier.padding(start = 3.dp)
 
 /** A sheet at its top goes down with the finger, and away when let go of far enough or fast. */
 private class Pull : NestedScrollConnection {
