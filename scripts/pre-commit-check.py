@@ -13,14 +13,35 @@ staged = subprocess.run(["git", "diff", "--cached", "--name-only", "--diff-filte
 errors = []
 
 
+def read_staged(paths):
+    """Every path's staged text from one git process: one for each file took minutes with --all under proot."""
+    got = subprocess.run(["git", "cat-file", "--batch"], input="".join(":%s\n" % p for p in paths).encode(),
+                         capture_output=True).stdout
+    texts, i = {}, 0
+    for p in paths:
+        end = got.index(b"\n", i)
+        head = got[i:end].split()
+        i = end + 1
+        if len(head) == 3 and head[1] == b"blob":
+            size = int(head[2])
+            texts[p] = got[i:i + size].decode("utf-8", "replace")
+            i += size + 1
+    return texts
+
+
+texts = {}
+
+
 def staged_text(path):
-    got = subprocess.run(["git", "show", ":" + path], capture_output=True)
-    return (got.stdout if got.returncode == 0 else open(path, "rb").read()).decode("utf-8", "replace")
+    if path not in texts:
+        texts.update(read_staged([path]))
+    return texts[path] if path in texts else open(path, "rb").read().decode("utf-8", "replace")
 
 
 # Strings: one name once per values folder (all of its files, as the resources merge).
 NAME = re.compile(r'<(string|plurals|string-array)\s[^>]*?name="([^"]+)"')
 folders = {os.path.dirname(p) for p in staged if re.search(r"/res/values[^/]*/[^/]+\.xml$", p)}
+texts.update(read_staged([os.path.join(d, f) for d in folders if os.path.isdir(d) for f in os.listdir(d) if f.endswith(".xml")]))
 for folder in sorted(folders):
     seen = {}
     for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
@@ -93,6 +114,7 @@ def blank(text):
 DECL = re.compile(r"(?<![\w.])(?:val|var)\s+([A-Za-z_]\w*)")
 kotlin = ([p for p in subprocess.run(["git", "ls-files", "*.kt"], capture_output=True, text=True).stdout.split()]
           if everything else [p for p in staged if p.endswith(".kt")])
+texts.update(read_staged(kotlin))
 for path in kotlin:
     code = blank(staged_text(path))
     blocks, parens = [{}], [0]

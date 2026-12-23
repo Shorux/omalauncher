@@ -38,6 +38,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -232,11 +234,12 @@ internal fun PromptBar(
         }
         state.promptRequest = null
     }
+    val drawerTypes = runtime.widgets.drawerPanel()?.let { runtime.widgets.panelInstance(it) }?.second?.program?.keyboard != false
     LaunchedEffect(panelShown) {
         // Focusing the field can raise the soft keyboard.
         if (panelShown && !speech.listening) {
             focus.requestFocus()
-            if (runtime.widgets.drawerPanel()?.let { runtime.widgets.panelInstance(it) }?.second?.program?.keyboard != false) keyboard?.show() else keyboard?.hide()
+            if (drawerTypes) keyboard?.show() else keyboard?.hide()
         } else if (!panelShown && focused) {
             focusManager.clearFocus()
             keyboard?.hide()
@@ -302,7 +305,7 @@ internal fun PromptBar(
                     maxLines = 5,
                     textStyle = look.style(if (listening) look.accent else look.text, TextSize.Item),
                     cursorBrush = SolidColor(if (inPlace) look.accent else Color.Transparent),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, showKeyboardOnFocus = drawerTypes),
                     keyboardActions = KeyboardActions(onSend = { submit() }),
                     modifier =
                         Modifier
@@ -422,9 +425,18 @@ private fun MicButton(
     val hold by rememberUpdatedState(onHold)
     val release by rememberUpdatedState(onRelease)
     val cancel by rememberUpdatedState(onCancel)
+    val label = stringResource(if (listening) R.string.voice_stop else if (voice) R.string.activity_voice else R.string.permissions_mic)
     Box(
         modifier
             .size(PromptBarHeight)
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+                onClick {
+                    tap()
+                    true
+                }
+            }
             .background(if (listening) Palette.red else Color.Transparent)
             .keyActivated({ tap() }, null, ring = true)
             .pointerInput(Unit) {

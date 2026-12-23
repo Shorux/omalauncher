@@ -9,6 +9,7 @@ import android.app.WallpaperManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -329,8 +330,13 @@ fun HomeScreen(
                 }
             },
     ) {
+        var ownKeyboard by remember { mutableStateOf<KeyboardSink?>(null) }
+        LifecycleResumeEffect(ownKeyboard) {
+            terminals.keyboard = ownKeyboard
+            onPauseOrDispose {}
+        }
         AndroidView(
-            factory = { KeyboardSink(it, runtime.keyboard).also { sink -> terminals.keyboard = sink } },
+            factory = { KeyboardSink(it, runtime.keyboard).also { sink -> ownKeyboard = sink } },
             onRelease = { if (terminals.keyboard === it) terminals.keyboard = null },
             modifier = Modifier.size(1.dp),
         )

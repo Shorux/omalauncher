@@ -1,6 +1,7 @@
 package dev.omalauncher.ui.store
 
 import dev.omalauncher.ui.LocalPanelScrollEnd
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.LinearEasing
@@ -931,7 +932,7 @@ private fun CardLabel(
         }
         description?.let { BasicText(it, style = Mono.copy(color = Palette.foreground, fontSize = TextSize.Small), maxLines = 2, overflow = TextOverflow.Ellipsis) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            BasicText(status, Modifier.weight(1f, fill = false), style = Mono.copy(color = color, fontSize = TextSize.Small), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(status, Modifier.weight(1f), style = Mono.copy(color = color, fontSize = TextSize.Small), maxLines = 1, overflow = TextOverflow.Ellipsis)
             stars?.let { stars ->
                 val label = stringResource(R.string.store_ai_stars, starsText(stars))
                 BasicText(
@@ -1274,6 +1275,7 @@ private fun Detail(
         }
         message?.let { BasicText(it.resolve(), style = Mono.copy(color = Palette.red, fontSize = TextSize.Small)) }
         if (!linux && e.needsLinux) NeedsLinuxNote(market.kind == OwlKind.App)
+        if (market.kind == OwlKind.Wallpaper && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Caption(stringResource(R.string.store_wallpaper_needs_android_13))
         if (appPage) {
             Spacer(Modifier.height(6.dp))
             shots()

@@ -88,6 +88,8 @@ git diff            # решить, сохранив и правку автор�
 - `PhoneBridge(...)` в `Runtime.kt`: у автора `steps: StepCounter`, у нас вместо него `update` и `wellbeing` (шаги из Health Connect);
   новые параметры автора (с 2.0.0 `screen`) дописывать к нашим. С 2.0.0 `Icons.*` у автора — `Painter` (пиксельные значки),
   наши `HoldIcons` — `ImageVector`; `HoldRow` принимает оба.
+- Заплатки `patches/proot` правят одни файлы, а git их спора не видит: слияние чистое, но сборка упадёт. Если автор менял их, скачать proot
+  версии из `scripts/fetch-proot.sh` и наложить все по порядку (`patch -p1`, пакет `patch`), не дожидаясь CI.
 - Проверить, не изменил ли автор сборку: `git diff ORIG_HEAD HEAD -- .github/workflows/release.yml scripts`. Новые шаги
   из его `release.yml` нужно перенести в `fork.yml`.
 
@@ -430,7 +432,7 @@ git diff            # решить, сохранив и правку автор�
   Руками `look/files` не править: их собирает из живых файлов телефона `nabor-vida` (личное заменяет, а оставшееся находит и останавливается). Поменялся вид на телефоне
   и владелец хочет поделиться — `nabor-vida`, посмотреть `git diff look`, отправить с `[skip ci]`.
 
-- Linux больше не замирает целиком посреди работы (21.12.2026). Заплатка `patches/proot/0008-shadow-pipes-without-the-pipe-lock.patch`:
+- Linux больше не замирает целиком посреди работы (21.12.2026). Заплатка `patches/proot/0009-shadow-pipes-without-the-pipe-lock.patch`:
   - Беда была в «теневых каналах» proot от Termux (`pipe_shadow.c`). Proot спрашивал, полон ли канал (`fcntl(F_GETPIPE_SZ)`,
     `FIONREAD`), и для этого брал замок канала, которого ждут без прерывания.
   - Если замок держал тот, кто сам ждал подопечного proot, proot засыпал в `D`, а все его подопечные — в `ptrace_stop`.
@@ -441,6 +443,8 @@ git diff            # решить, сохранив и правку автор�
   - Проверка на телефоне: `python3 scripts/proot-bench/shadow-lock.py` (держит замок и смотрит, работает ли proot).
   - Улику поймал сторож `~/.config/omalauncher/background/zavisanie-straj` (снимки в `~/.cache/zavisaniya`). Если Termux
     или автор поменяют `pipe_shadow.c`, заплатку переложить, сохранив правило «в proot не брать замок канала».
+  - С 2.2.0 у автора своя заплатка о том же, `0008-release-pipe-shadow-before-splice.patch`: отпускает тень до `splice`. Нужны обе: наша
+    убирает замок из проверки, но закрытие тени его всё равно берёт. Наша ложится поверх его, поэтому 0009.
 
 - Тема «Claude» (`assets/themes/claude.toml` и `claude-light.toml`, 21.12.2026, цвета выбрал владелец): своя, не из Omarchy. Её папок нет в
   загрузке Omarchy, а новая загрузка стирает чужое, поэтому их кладёт `theme/OwnThemes.kt` при каждом чтении тем. Новую свою тему добавлять в `OwnThemes.names`

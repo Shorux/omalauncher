@@ -1,5 +1,5 @@
 # Holds a pipe's lock (a splice into a full unix socket) while its shadow in proot lives, and asks proot for work.
-# Before patch 0008 proot waited for that lock and all of Linux stood still; now the worst mkdir takes some ms.
+# Before patch 0009 proot waited for that lock and all of Linux stood still; now the worst mkdir takes some ms.
 # The unix line must say "splice alive True" and "probe waited ещё ждёт", or the lock was not held and it proves nothing.
 import array, ctypes, fcntl, os, socket, threading, time
 libc = ctypes.CDLL(None, use_errno=True)
