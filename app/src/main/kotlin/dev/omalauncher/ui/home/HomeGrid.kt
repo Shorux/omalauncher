@@ -979,19 +979,21 @@ private fun TiledPage(
         }
         if (carried != null) DropPreview(page, grid, arrange)
         val placed = layout.placed(items, grid)
-        for ((item, cell) in placed) {
-            if (item.key == carried || !shown(item.key)) continue
-            val rect = grid.rect(item, cell)
-            androidx.compose.runtime.key(item.key) {
-                // Fork: tiles glide to a new cell (another app making room) instead of jumping.
-                val glide = androidx.compose.animation.core.animateIntOffsetAsState(IntOffset(rect.left, rect.top), label = "tile")
-                render(
-                    item,
-                    Modifier
-                        .offset { glide.value }
-                        .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() }),
-                    selected == item.key || arrange.swapWith == item.key,
-                )
+        CompositionLocalProvider(LocalTileRow provides tileRow(grid.cellH, grid.gap, density)) {
+            for ((item, cell) in placed) {
+                if (item.key == carried || !shown(item.key)) continue
+                val rect = grid.rect(item, cell)
+                androidx.compose.runtime.key(item.key) {
+                    // Fork: tiles glide to a new cell (another app making room) instead of jumping.
+                    val glide = androidx.compose.animation.core.animateIntOffsetAsState(IntOffset(rect.left, rect.top), label = "tile")
+                    render(
+                        item,
+                        Modifier
+                            .offset { glide.value }
+                            .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() }),
+                        selected == item.key || arrange.swapWith == item.key,
+                    )
+                }
             }
         }
         val (sel, selCell) = placed.firstOrNull { it.first.key == selected } ?: (null to null)
