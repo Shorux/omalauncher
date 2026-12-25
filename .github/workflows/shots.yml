@@ -31,7 +31,7 @@ jobs:
       # Made by the release builds (fork.yml); the app doesn't compile without it.
       - uses: actions/cache/restore@v6
         with:
-          path: app/libs
+          path: core/libs
           key: sherpa-onnx-${{ runner.os }}-${{ hashFiles('scripts/fetch-sherpa.sh') }}
           fail-on-cache-miss: true
 
@@ -39,11 +39,11 @@ jobs:
       # without it takes seven minutes more.
       - uses: actions/cache/restore@v6
         with:
-          path: app/src/main/cpp/ghostty-vt
+          path: core/src/main/cpp/ghostty-vt
           key: ghostty-vt-${{ runner.os }}-${{ hashFiles('scripts/fetch-ghostty-vt.sh', 'scripts/fetch-proot.sh') }}
       - uses: actions/cache/restore@v6
         with:
-          path: app/src/main/jniLibs
+          path: core/src/main/jniLibs
           key: proot-${{ runner.os }}-${{ hashFiles('scripts/fetch-proot.sh', 'patches/proot/**') }}
 
       # What the run before compiled, so that only what changed since is compiled again.

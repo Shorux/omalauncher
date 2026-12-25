@@ -11,7 +11,7 @@ import dev.omalauncher.chat.ChatStore
 import dev.omalauncher.ui.chat.ChatScreen
 
 /** Fork: chats with Claude Code (chat/, ui/chat/). */
-class ChatActivity : InstantActivity() {
+class ChatActivity : LauncherActivity() {
     override fun create(savedInstanceState: Bundle?) {
         if (!runtime.bootstrap.wanted) {
             // Called from another app: it's told what's missing rather than nothing.
