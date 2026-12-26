@@ -146,7 +146,8 @@ internal fun VoiceSettings(
                 }
             }
 
-            Setting(stringResource(R.string.voice_assistant)) { AssistantRow() }
+            // Fork: the launcher as the phone's assistant opens the chat, not Voice.
+            if (VOICE_ASSISTS) Setting(stringResource(R.string.voice_assistant)) { AssistantRow() }
 
             if (ScreenAgent.declared(context)) {
                 Setting(stringResource(R.string.voice_screen)) {
@@ -215,6 +216,8 @@ internal fun VoiceSettings(
         }
     }
 }
+
+private const val VOICE_ASSISTS = false
 
 @Composable
 private fun AssistantRow() {
