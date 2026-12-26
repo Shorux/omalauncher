@@ -15,6 +15,7 @@ import dev.omalauncher.ui.setup.FirstRunScreen
 import dev.omalauncher.ui.setup.FirstRun
 import dev.omalauncher.linux.Stage
 import dev.omalauncher.linux.LinuxState
+import dev.omalauncher.linux.launcherBinds
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 import dev.omalauncher.widgets.lang.OwlKind
@@ -306,7 +307,7 @@ open class ChatShots {
         shadowOf(context.packageManager).addIntentFilterForActivity(speaks, android.content.IntentFilter(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { addCategory(android.content.Intent.CATEGORY_DEFAULT) })
         shadowOf(context.applicationContext as Application).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
         context.applicationInfo.nativeLibraryDir = File(context.filesDir, "native").path
-        store = ChatStore(context, Proot(context))
+        store = ChatStore(context, Proot(context, launcherBinds(context)))
         // Only [toldWhole] is about that.
         store.patience = 0
         chat(WORK, "Отступы в виджете погоды", 4) {
@@ -1575,7 +1576,7 @@ open class ChatShots {
                 .putString("queued:" + id(2), JSONArray(listOf("И проверь размер")).toString())
                 .putString("draft:" + id(2), "Черновик")
                 .commit()
-            return ChatStore(context, Proot(context)).also { it.tellCut() }
+            return ChatStore(context, Proot(context, launcherBinds(context))).also { it.tellCut() }
         }
 
         fun said(s: ChatSession) = s.items.filterIsInstance<ChatItem.User>().map { it.text }
@@ -2768,7 +2769,7 @@ open class ChatShots {
         store.keepReady(check, check.copy(send = false), toFront = true)
         assertEquals(listOf("Проверь на узкой плитке", "Сохрани в Git"), store.ready.map { it.text })
         assertEquals(git, store.ready[1])
-        assertEquals(store.ready, ChatStore(context, Proot(context)).ready)
+        assertEquals(store.ready, ChatStore(context, Proot(context, launcherBinds(context))).ready)
         again.read(JSONObject().put("type", "prompt_suggestion").put("suggestion", "Сделай, чтобы отступы сохранялись и после смены темы, и проверь на узкой плитке"))
         shot("67-suggested-long") { App() }
         shot("65-ready-all") { Over { ReadySheet(store, ReadyScreen.All, {}) {} } }
@@ -3309,7 +3310,7 @@ open class ChatShots {
             screen.press("Не предлагать в этом чате")
             screen.pass()
             assertFalse(screen.has(offer))
-            assertTrue("for good", id(9) in ChatStore(context, Proot(context)).stayed)
+            assertTrue("for good", id(9) in ChatStore(context, Proot(context, launcherBinds(context))).stayed)
         }
     }
 
@@ -4437,7 +4438,7 @@ open class ChatShots {
 
     /** Another launcher over the same files, as after its update. */
     private fun anew(count: Int) {
-        store = ChatStore(context, Proot(context))
+        store = ChatStore(context, Proot(context, launcherBinds(context)))
         store.patience = 0
         store.shown = true
         settle { store.listed && store.saved.size == count }
@@ -4838,7 +4839,7 @@ open class ChatShots {
             say(n, "keep silent, new one")
             until("sent") { heard("new one") }
             assertTrue(n.beginning)
-            val after = ChatStore(context, Proot(context))
+            val after = ChatStore(context, Proot(context, launcherBinds(context)))
             // Another chat looked at first doesn't cost them.
             after.refresh()
             settle { after.saved.isNotEmpty() }
@@ -4854,7 +4855,7 @@ open class ChatShots {
             val o = opened()
             say(o, "keep silent here")
             until("sent") { heard("silent here") }
-            val later = ChatStore(context, Proot(context))
+            val later = ChatStore(context, Proot(context, launcherBinds(context)))
             later.refresh()
             settle { later.saved.isNotEmpty() }
             later.openSaved(later.saved.first { it.id == WORK })
@@ -4950,7 +4951,7 @@ open class ChatShots {
             shot("161-list-held") { App() }
 
             // The launcher begins anew meanwhile.
-            val after = ChatStore(context, Proot(context))
+            val after = ChatStore(context, Proot(context, launcherBinds(context)))
             after.net.reach = { false }
             after.net.lost()
             after.net.begin()
@@ -5512,7 +5513,7 @@ open class ChatShots {
 
     /** Begun by the launcher's own buttons: what Claude is told of it isn't in the chat, and what wasn't written in it leaves nothing. */
     private fun topics() {
-        val widgets = Proot(context).hostFile("/root/.config/omalauncher/widgets").apply { mkdirs() }
+        val widgets = Proot(context, launcherBinds(context)).hostFile("/root/.config/omalauncher/widgets").apply { mkdirs() }
         File(widgets, "weather.owl").writeText("widget \"weather\" { }")
         val spec = WidgetSpec(File(widgets, "weather.owl"), "Погода", 0, 0, null)
         store.openNew().draft.edit { append("Начатое") }
@@ -5541,7 +5542,7 @@ open class ChatShots {
         assertTrue("what was written stays", s in store.open)
         // It's told the same after the launcher was closed.
         s.read(JSONObject().put("type", "system").put("subtype", "init").put("session_id", id(9)))
-        assertEquals(edit.topic.about, ChatStore(context, Proot(context)).aboutOf(id(9)))
+        assertEquals(edit.topic.about, ChatStore(context, Proot(context, launcherBinds(context))).aboutOf(id(9)))
 
         // Someone else's widget is only looked at, and that's no choice for other chats.
         val review = reviewSharedWidgetCommand("claude", "/root/shared.owl")
@@ -5556,7 +5557,7 @@ open class ChatShots {
         store.open.clear()
 
         // A file for the user is there as soon as it's named.
-        val file = Proot(context).hostFile("/sdcard/Download/Текст для друга.txt")
+        val file = Proot(context, launcherBinds(context)).hostFile("/sdcard/Download/Текст для друга.txt")
         file.parentFile!!.mkdirs()
         val answers = working()
         file.writeText("Привет")
@@ -6135,7 +6136,7 @@ open class ChatShots {
         settle { store.net.waits.isEmpty() }
         assertEquals(listOf("Когда будет связь", "Ответить"), titles())
         // Gone on otherwise, it's no news, also once the launcher has begun anew.
-        val after = ChatStore(context, Proot(context))
+        val after = ChatStore(context, Proot(context, launcherBinds(context)))
         after.past(WORK)
         assertEquals(1, nm.activeNotifications.size)
         after.past(id(2))
