@@ -1,7 +1,7 @@
 # Translations
 
 How the launcher's text should read in each language. Read this before adding or
-changing anything in `app/src/main/res/values-*/` or `core/src/main/res/values-*/`, or Omaracle's own texts in its repository. `TranslationsTest` checks what
+changing anything in `app/src/main/res/values-*/`. `TranslationsTest` checks what
 a test can: missing strings, placeholders, plural forms, German case and the
 wrong form of address. Whether a sentence reads well is up to you.
 
@@ -46,11 +46,13 @@ wrong form of address. Whether a sentence reads well is up to you.
 | it | Italian | informal: tu |
 | ja | Japanese | polite: です/ます in sentences, plain nouns on labels |
 | ko | Korean | polite: -세요 for requests, -습니다 for statements, plain nouns on labels |
+| nb | Norwegian (Bokmål) | informal: du; "widget" (widgeten, widgeter) and "launcher" stay as they are |
 | nl | Dutch | informal: je |
 | pl | Polish | informal: ty, avoiding gendered past forms |
 | pt | Brazilian Portuguese | você |
 | ro | Romanian | informal: tu |
 | ru | Russian | formal: вы, lower case |
+| sk | Slovak | formal: vy, lower case; "widget" and "launcher" are declined (widgety, launchera) |
 | sv | Swedish | informal: du |
 | th | Thai | neutral and polite, คุณ where needed, no ครับ/ค่ะ |
 | tr | Turkish | informal: sen |

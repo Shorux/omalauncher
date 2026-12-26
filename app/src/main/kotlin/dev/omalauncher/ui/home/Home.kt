@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import android.app.WallpaperManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.flow.Flow
@@ -148,7 +149,10 @@ fun HomeScreen(
     LaunchedEffect(showPage) {
         val page = showPage ?: return@LaunchedEffect
         try {
-            withTimeoutOrNull(2_000) { snapshotFlow { currentSlots.indexOfFirst { page in it } }.first { it >= 0 } }?.let { pager.scrollToPage(it) }
+            withTimeoutOrNull(2_000) { snapshotFlow { currentSlots.indexOfFirst { page in it } }.first { it >= 0 } } ?: return@LaunchedEffect
+            // Compose's pager follows its page's key once it's laid out: scrolled before that, it ends up a page off.
+            withFrameNanos {}
+            pager.scrollToPage(currentSlots.indexOfFirst { page in it }.coerceAtLeast(0))
         } finally {
             if (showPage == page) showPage = null
         }
@@ -191,6 +195,11 @@ fun HomeScreen(
                     }
             }
         }
+    }
+    LaunchedEffect(state.editing) { if (state.editing != null) engine.forgetRemoved() }
+    DisposableEffect(state) {
+        state.onRemovalUndone = { showPage = it }
+        onDispose { state.onRemovalUndone = {} }
     }
     var shownPer by remember { mutableIntStateOf(per) }
     LaunchedEffect(per) {
@@ -310,6 +319,9 @@ fun HomeScreen(
     LaunchedEffect(terminals) {
         snapshotFlow { imeTarget.getBottom(density) == 0 && (terminals.keyboard?.wanted == true || terminals.field != null) }
             .collect { terminals.keyboardLeaving = it }
+    }
+    LaunchedEffect(arrange) {
+        snapshotFlow { arrange.naming && imeTarget.getBottom(density) > 0 }.collect { state.namingFolder = it }
     }
     var origin by remember { mutableStateOf(Offset.Zero) }
     val extraKeys = terminals.active != null && extraKeysWanted()
@@ -633,8 +645,8 @@ private fun HomeTile(
     val dot by remember(item, runtime) {
         derivedStateOf {
             when (item) {
-                is Shortcut -> runtime.hasDot(item)
-                is Folder -> item.apps.any(runtime::hasDot)
+                is Shortcut -> runtime.looks.hasDot(item)
+                is Folder -> item.apps.any(runtime.looks::hasDot)
                 is WidgetItem -> false
                 // Fork: Android's own widgets carry no dot.
                 is dev.omalauncher.widgets.AndroidWidget -> false
@@ -679,8 +691,8 @@ private fun HomeTile(
         is Shortcut ->
             ShortcutTile(
                 shortcut = item,
-                label = runtime.shortcutLabel(item),
-                icon = runtime.shortcutIcon(item, LauncherStyle.monochromeIcons),
+                label = runtime.looks.label(item),
+                icon = runtime.looks.icon(item, LauncherStyle.monochromeIcons),
                 focused = ringed,
                 modifier = tile.onGloballyPositioned { iconBounds[0] = it.boundsInWindow() },
                 onTap = open,
@@ -691,8 +703,8 @@ private fun HomeTile(
         is Folder ->
             FolderTile(
                 folder = item,
-                icons = item.apps.take(4).map { runtime.shortcutIcon(it, LauncherStyle.monochromeIcons) },
-                labels = item.apps.take(4).map { runtime.shortcutLabel(it) },
+                icons = item.apps.take(4).map { runtime.looks.icon(it, LauncherStyle.monochromeIcons) },
+                labels = item.apps.take(4).map { runtime.looks.label(it) },
                 focused = ringed,
                 modifier = tile,
                 onTap = open,

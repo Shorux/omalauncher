@@ -2,6 +2,7 @@ package dev.omalauncher.ui.settings
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.text.style.TextOverflow
+import dev.omalauncher.linux.CorePackages
 import dev.omalauncher.ui.LocalPanelScrollEnd
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -75,7 +76,7 @@ fun PackagesScreen(
     }
 
     fun act(block: suspend () -> Boolean) {
-        scope.launch { if (block()) runtime.refreshApps() }
+        scope.launch { if (block()) runtime.packagesChanged() }
     }
 
     OverlayPanel(stringResource(R.string.packages_title), onDismiss, contentWidth = ReadingWidth, scrollsUnderBars = true) {
@@ -113,7 +114,7 @@ fun PackagesScreen(
             items(list, key = { "${it.repo}/${it.name}" }) { pkg ->
                 PackageRow(
                     pkg = pkg,
-                    core = pkg.name in pacman.core.protected,
+                    core = pkg.name in CorePackages.PROTECTED,
                     state = pacman.states[pkg.name] ?: JobState.Idle,
                     onInstall = { act { pacman.install(pkg) } },
                     onRemove = { act { pacman.remove(pkg.name) } },

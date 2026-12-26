@@ -32,7 +32,7 @@ jobs:
       - uses: actions/cache@v6
         id: sherpa
         with:
-          path: core/libs
+          path: app/libs
           key: sherpa-onnx-${{ runner.os }}-${{ hashFiles('scripts/fetch-sherpa.sh') }}
 
       - name: Build sherpa-onnx
@@ -48,11 +48,11 @@ jobs:
       # without it takes seven minutes more.
       - uses: actions/cache/restore@v6
         with:
-          path: core/src/main/cpp/ghostty-vt
+          path: app/src/main/cpp/ghostty-vt
           key: ghostty-vt-${{ runner.os }}-${{ hashFiles('scripts/fetch-ghostty-vt.sh', 'scripts/fetch-proot.sh') }}
       - uses: actions/cache/restore@v6
         with:
-          path: core/src/main/jniLibs
+          path: app/src/main/jniLibs
           key: proot-${{ runner.os }}-${{ hashFiles('scripts/fetch-proot.sh', 'patches/proot/**') }}
 
       # What the run before compiled, so that only what changed since is compiled again.
@@ -75,7 +75,7 @@ jobs:
           rm -rf app/build/shots app/build/reports/tests app/build/test-results
           # "[only offline undo]" in what the commit says: just those checks.
           only=$(printf '%s' "$SAID" | sed -n 's/.*\[only \([A-Za-z ,]*\)\].*/\1/p' | head -1)
-          ./gradlew :app:testFossDebugUnitTest --tests '*ChatShots*' --tests '*IconShapeTest*' --tests '*OwnThemesTest*' --tests '*SharedValuesTest*' --tests '*GitHubReleaseTest*' --tests '*LauncherUpdatesTest*' --tests '*OmalauncherScriptTest*' --tests '*PhoneFoldersTest*' --tests '*AssistantGrantsTest*' -Pshots -Ponly="$only" --no-configuration-cache
+          ./gradlew :app:testFossDebugUnitTest --tests '*ChatShots*' --tests '*IconShapeTest*' --tests '*OwnThemesTest*' --tests '*SharedValuesTest*' --tests '*GitHubReleaseTest*' --tests '*LauncherUpdatesTest*' --tests '*OmalauncherScriptTest*' --tests '*PhoneFoldersTest*' --tests '*AssistantGrantsTest*' --tests '*UiImportTest*' --tests '*BackInPlaceTest*' --tests '*PutBackTest*' --tests '*EditorDraftTest*' --tests '*VoiceStoreTest*' --tests '*ParallelCompilesTest*' --tests '*DrawnIconsTest*' -Pshots -Ponly="$only" --no-configuration-cache
           # The little app has no pictures: that it compiles is enough.
           git fetch -q --depth 1 origin custom && git diff --quiet FETCH_HEAD HEAD -- claude || ./gradlew :claude:assembleRelease --no-configuration-cache
 

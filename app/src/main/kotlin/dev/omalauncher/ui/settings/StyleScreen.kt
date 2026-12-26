@@ -1,6 +1,5 @@
 package dev.omalauncher.ui.settings
 
-import dev.omalauncher.widgets.AgentCommand
 import dev.omalauncher.ui.LocalPanelScrollEnd
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.omalauncher.R
 import dev.omalauncher.Runtime
+import dev.omalauncher.widgets.AgentCommand
 import dev.omalauncher.linux.LinuxState
 import dev.omalauncher.theme.OmarchyTheme
 import dev.omalauncher.theme.Style

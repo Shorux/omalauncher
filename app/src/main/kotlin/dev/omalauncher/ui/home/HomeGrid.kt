@@ -250,6 +250,11 @@ internal class Arrange {
     /** Fork: the widget just resized keeps its frame without the menu over it, until it's tapped. */
     var resized by mutableStateOf<String?>(null)
 
+    fun backInPlace(
+        from: Int,
+        cell: Cell,
+    ) = page == from && swapWith == null && preview == cell
+
     fun drop() {
         carry = null
         preview = null
@@ -421,6 +426,7 @@ internal fun HomeGrid(
                         var reorderSince = 0L
                         // Fork: apps a widget lands on, and the free cells they move to, as Launcher3 pushes icons aside.
                         var displace = emptyMap<String, Cell>()
+                        var reordered = false
                         while (true) {
                             val waiting = atEdgeSince > 0 || aimSince > 0 || outSince > 0 || reorderSince > 0
                             val event = withTimeoutOrNull(if (waiting) 50L else Long.MAX_VALUE) { awaitPointerEvent(PointerEventPass.Initial) }
@@ -449,6 +455,7 @@ internal fun HomeGrid(
                                         to != aim || aimSince == 0L -> aimSince = now
                                         now - aimSince > REORDER_MS -> {
                                             onReorder(item as Shortcut, apps.filter { it.key != item.key }.getOrNull(to)?.key)
+                                            reordered = true
                                             aimSince = 0L
                                         }
                                     }
@@ -574,6 +581,7 @@ internal fun HomeGrid(
                         val drop = arrange.preview
                         val grouping = arrange.grouping
                         val pushed = displace
+                        val stayed = if (inFolder) sorting != null && aimSince == 0L && !reordered else arrange.backInPlace(from, cell)
                         arrange.drop()
                         when {
                             target != null && grouping && moved -> onGroup(item as Shortcut, target)
@@ -593,7 +601,7 @@ internal fun HomeGrid(
                             }
                         }
                         layout.save()
-                        return moved
+                        return moved && !stayed
                     }
 
                     suspend fun AwaitPointerEventScope.awaitLongPress(

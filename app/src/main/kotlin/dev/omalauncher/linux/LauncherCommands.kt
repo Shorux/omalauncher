@@ -14,13 +14,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-// Agents told about `phone` in 0.20, and AGENTS.md files edited since, still call it that.
-val LAUNCHER_COMMAND =
-    GuestCommand(
-        "omalauncher",
-        shims = mapOf("phone" to "#!/bin/sh\n# omalauncher: phone was the name of omalauncher until 0.20\nexec omalauncher \"$@\"\n"),
-    )
-
 class LauncherCommands(
     private val wellbeing: () -> Wellbeing,
     private val airpods: () -> AirPods,
