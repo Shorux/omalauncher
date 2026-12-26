@@ -357,7 +357,10 @@ private fun EditorBody(
                                     stringResource(R.string.editor_show_in_files) to { runtime.openFiles(fs.parent(path)) },
                                     // Fork: in the chat.
                                     stringResource(R.string.fork_files_ask) to {
-                                        scope.launch { if (!dirty || save()) runtime.chatOn(ChatTopic(files = listOf(path))) }
+                                        fun ask() {
+                                            runtime.chatOn(ChatTopic(files = listOf(path)))
+                                        }
+                                        if (dirty) save(then = ::ask) else ask()
                                     },
                                     stringResource(R.string.editor_open_in_micro) to {
                                         fun openInMicro() {
