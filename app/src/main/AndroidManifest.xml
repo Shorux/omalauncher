@@ -455,6 +455,7 @@
             android:taskAffinity="${applicationId}.voice"
             android:theme="@style/Theme.Omalauncher.Window" />
 
+        <!-- Fork: the phone's assistant is the chat (.AssistChat); with two for ASSIST Android would pick either. -->
         <activity
             android:name=".AssistActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode"
@@ -463,12 +464,7 @@
             android:label="@string/app_name"
             android:launchMode="singleTask"
             android:taskAffinity="${applicationId}.assist"
-            android:theme="@style/Theme.Omalauncher.Dialog">
-            <intent-filter>
-                <action android:name="android.intent.action.ASSIST" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
+            android:theme="@style/Theme.Omalauncher.Dialog" />
 
         <activity
             android:name=".SettingsActivity"
