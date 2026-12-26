@@ -246,7 +246,7 @@ class OmalauncherScriptTest {
     }
 
     private fun commands(): Set<String> =
-        listOf("PhoneCommands", "LauncherCommands").flatMapTo(mutableSetOf("version")) { name ->
+        listOf("PhoneCommands", "LauncherCommands", "ForkCommands").flatMapTo(mutableSetOf("version")) { name ->
             val source = Sources.file("kotlin/dev/omalauncher/linux/$name.kt").readText()
             Regex("""^            "(\w+)" to \{""", RegexOption.MULTILINE).findAll(source).map { it.groupValues[1] }
         } - LauncherCommands.UNLISTED
