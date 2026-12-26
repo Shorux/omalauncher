@@ -475,18 +475,12 @@ class WidgetEngine(
     @MainThread
     fun removeFromHome(item: HomeItem) {
         forgetRemoved()
-        // Fork: Android forgets its widget and its settings with it, so there's nothing to bring back.
-        if (item is AndroidWidget) {
-            appWidgets.remove(item.key)
-            layout.remove(item.key)
-            return
-        }
         val kept = shortcuts.keep(item.key)
         val places = layout.places(kept.keys)
         when (item) {
             is WidgetItem -> removeWidget(item.spec, keepState = true)
             is Shortcut, is Folder -> shortcuts.remove(item.key)
-            is AndroidWidget -> {}
+            is AndroidWidget -> appWidgets.setAside(item.key)
         }
         layout.remove(item.key)
         removed = Removed(item, kept, places)
@@ -503,6 +497,8 @@ class WidgetEngine(
             if (!file.exists() && !trashed(file).renameTo(file)) return stateFiles.dropAside()
             stateFiles.takeBack(file.name)
             returning = file.name
+        } else if (item is AndroidWidget) {
+            if (!appWidgets.takeBack()) return
         } else {
             shortcuts.putBack(back.shortcuts)
         }
@@ -517,6 +513,7 @@ class WidgetEngine(
         if (removed == null) return
         removed = null
         stateFiles.dropAside()
+        appWidgets.dropAside()
     }
 
     private fun trashed(file: File) = File(File(dir, ".removed").apply { mkdirs() }, file.name)

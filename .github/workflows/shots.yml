@@ -75,7 +75,7 @@ jobs:
           rm -rf app/build/shots app/build/reports/tests app/build/test-results
           # "[only offline undo]" in what the commit says: just those checks.
           only=$(printf '%s' "$SAID" | sed -n 's/.*\[only \([A-Za-z ,]*\)\].*/\1/p' | head -1)
-          ./gradlew :app:testFossDebugUnitTest --tests '*ChatShots*' --tests '*IconShapeTest*' --tests '*OwnThemesTest*' --tests '*SharedValuesTest*' --tests '*GitHubReleaseTest*' --tests '*LauncherUpdatesTest*' --tests '*OmalauncherScriptTest*' --tests '*PhoneFoldersTest*' --tests '*AssistantGrantsTest*' --tests '*UiImportTest*' --tests '*BackInPlaceTest*' --tests '*PutBackTest*' --tests '*EditorDraftTest*' --tests '*VoiceStoreTest*' --tests '*ParallelCompilesTest*' --tests '*DrawnIconsTest*' -Pshots -Ponly="$only" --no-configuration-cache
+          ./gradlew :app:testFossDebugUnitTest --tests '*ChatShots*' --tests '*IconShapeTest*' --tests '*OwnThemesTest*' --tests '*SharedValuesTest*' --tests '*GitHubReleaseTest*' --tests '*LauncherUpdatesTest*' --tests '*OmalauncherScriptTest*' --tests '*PhoneFoldersTest*' --tests '*AssistantGrantsTest*' --tests '*UiImportTest*' --tests '*BackInPlaceTest*' --tests '*PutBackTest*' --tests '*AppWidgetsTest*' --tests '*EditorDraftTest*' --tests '*VoiceStoreTest*' --tests '*ParallelCompilesTest*' --tests '*DrawnIconsTest*' -Pshots -Ponly="$only" --no-configuration-cache
           # The little app has no pictures: that it compiles is enough.
           git fetch -q --depth 1 origin custom && git diff --quiet FETCH_HEAD HEAD -- claude || ./gradlew :claude:assembleRelease --no-configuration-cache
 

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -48,7 +49,7 @@ internal fun RemovedBar(
             is WidgetItem -> item.spec.name
             is Shortcut -> runtime.looks.label(item)
             is Folder -> item.name ?: stringResource(R.string.home_folder)
-            is AndroidWidget -> return
+            is AndroidWidget -> remember(item.id) { engine.appWidgets.labelOf(item.id) } ?: stringResource(R.string.fork_hold_android_widgets)
         }
     Row(modifier.widthIn(max = ReadingWidth).padding(PanelGap), verticalAlignment = Alignment.CenterVertically) {
         EditBar {
