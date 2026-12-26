@@ -9,12 +9,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.Manifest
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -60,10 +57,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -89,6 +83,8 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.PopupPositionProvider
+import dev.omalauncher.ui.voice.VoiceIcon
+import dev.omalauncher.ui.voice.MicIcon
 import dev.omalauncher.R
 import dev.omalauncher.Runtime
 import dev.omalauncher.linux.AGENT_ENTRY
@@ -98,7 +94,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.graphics.ColorFilter
 import dev.omalauncher.system.hasPermission
 import dev.omalauncher.ui.ChoicePopup
 import dev.omalauncher.ui.ClearTextButton
@@ -111,10 +106,10 @@ import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.Symbol
 import dev.omalauncher.ui.TextSize
 import dev.omalauncher.ui.keyActivated
+import dev.omalauncher.ui.rememberAskPermission
 import dev.omalauncher.SettingsPage
 import dev.omalauncher.voice.Speech
 import dev.omalauncher.apps.recentApps
-import dev.omalauncher.ui.rememberPixelPainter
 
 enum class PromptRequest { Type, Send, Listen, Release }
 
@@ -198,17 +193,14 @@ internal fun PromptBar(
     }
 
     // A press that had to ask Android for the mic first can't still be held.
-    val permission =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) listen(hold = false)
-        }
+    val askMic = rememberAskPermission(Manifest.permission.RECORD_AUDIO) { granted -> if (granted) listen(hold = false) }
 
     fun talk(hold: Boolean) {
         if (!linux) return offerLinux()
         if (context.hasPermission(Manifest.permission.RECORD_AUDIO)) {
             listen(hold)
         } else {
-            permission.launch(Manifest.permission.RECORD_AUDIO)
+            askMic()
         }
     }
 
@@ -480,53 +472,6 @@ private fun MicButton(
             },
         contentAlignment = Alignment.Center,
     ) { if (voice && !listening) VoiceIcon(color) else MicIcon(if (listening) Palette.background else color) }
-}
-
-@Composable
-internal fun VoiceIcon(color: Color) {
-    if (LauncherStyle.pixelIcons) return Image(rememberPixelPainter("voice"), null, Modifier.size(22.dp), colorFilter = ColorFilter.tint(color))
-    Canvas(Modifier.size(22.dp)) {
-        val u = size.width / 24f
-        // x and half-height of each bar, as in art/icons/voice.svg.
-        for ((x, h) in listOf(4.5f to 2f, 8.25f to 5f, 12f to 8.5f, 15.75f to 5f, 19.5f to 2f)) {
-            drawLine(color, androidx.compose.ui.geometry.Offset(x * u, (12f - h) * u), androidx.compose.ui.geometry.Offset(x * u, (12f + h) * u), 2.4f * u, StrokeCap.Round)
-        }
-    }
-}
-
-@Composable
-internal fun MicIcon(color: Color) {
-    if (LauncherStyle.pixelIcons) return Image(rememberPixelPainter("mic"), null, Modifier.size(22.dp), colorFilter = ColorFilter.tint(color))
-    Canvas(Modifier.size(22.dp)) {
-        val u = size.width / 24f
-        val stroke = Stroke(2 * u, cap = StrokeCap.Round)
-        drawRoundRect(
-            color,
-            topLeft = androidx.compose.ui.geometry.Offset(9f * u, 2f * u),
-            size = androidx.compose.ui.geometry.Size(6f * u, 12f * u),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f * u),
-            style = stroke,
-        )
-        drawArc(
-            color,
-            startAngle = 0f,
-            sweepAngle = 180f,
-            useCenter = false,
-            topLeft = androidx.compose.ui.geometry.Offset(5f * u, 7f * u),
-            size = androidx.compose.ui.geometry.Size(14f * u, 11f * u),
-            style = stroke,
-        )
-        drawPath(
-            Path().apply {
-                moveTo(12f * u, 18f * u)
-                lineTo(12f * u, 22f * u)
-                moveTo(8f * u, 22f * u)
-                lineTo(16f * u, 22f * u)
-            },
-            color,
-            style = stroke,
-        )
-    }
 }
 
 @Composable

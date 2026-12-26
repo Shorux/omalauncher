@@ -15,7 +15,7 @@ concurrency:
 jobs:
   shots:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
 
@@ -28,12 +28,21 @@ jobs:
         with:
           cache-read-only: false
 
-      # Made by the release builds (fork.yml); the app doesn't compile without it.
-      - uses: actions/cache/restore@v6
+      # Made by the release builds (fork.yml); the app doesn't compile without it. Built here when upstream's merge changed its script.
+      - uses: actions/cache@v6
+        id: sherpa
         with:
           path: app/libs
           key: sherpa-onnx-${{ runner.os }}-${{ hashFiles('scripts/fetch-sherpa.sh') }}
-          fail-on-cache-miss: true
+
+      - name: Build sherpa-onnx
+        if: steps.sherpa.outputs.cache-hit != 'true'
+        run: |
+          ndk=$(sed -n 's/^NDK_VERSION=//p' scripts/fetch-proot.sh)
+          [ -d "$ANDROID_HOME/ndk/$ndk" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" >/dev/null
+          cmake=$(sed -n 's/^CMAKE_VERSION=//p' scripts/fetch-sherpa.sh)
+          [ -d "$ANDROID_HOME/cmake/$cmake" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmake;$cmake" >/dev/null
+          JAVA_HOME=$JAVA_HOME_17_X64 scripts/fetch-sherpa.sh
 
       # Not needed here, but the caches of these many runs push out what wasn't used for the longest, and a release
       # without it takes seven minutes more.
@@ -66,7 +75,7 @@ jobs:
           rm -rf app/build/shots app/build/reports/tests app/build/test-results
           # "[only offline undo]" in what the commit says: just those checks.
           only=$(printf '%s' "$SAID" | sed -n 's/.*\[only \([A-Za-z ,]*\)\].*/\1/p' | head -1)
-          ./gradlew :app:testFossDebugUnitTest --tests '*ChatShots*' --tests '*IconShapeTest*' --tests '*OwnThemesTest*' -Pshots -Ponly="$only" --no-configuration-cache
+          ./gradlew :app:testFossDebugUnitTest --tests '*ChatShots*' --tests '*IconShapeTest*' --tests '*OwnThemesTest*' --tests '*SharedValuesTest*' --tests '*GitHubReleaseTest*' --tests '*LauncherUpdatesTest*' --tests '*OmalauncherScriptTest*' --tests '*PhoneFoldersTest*' --tests '*AssistantGrantsTest*' --tests '*UiImportTest*' --tests '*BackInPlaceTest*' --tests '*PutBackTest*' --tests '*EditorDraftTest*' --tests '*VoiceStoreTest*' --tests '*ParallelCompilesTest*' --tests '*DrawnIconsTest*' -Pshots -Ponly="$only" --no-configuration-cache
           # The little app has no pictures: that it compiles is enough.
           git fetch -q --depth 1 origin custom && git diff --quiet FETCH_HEAD HEAD -- claude || ./gradlew :claude:assembleRelease --no-configuration-cache
 

@@ -689,7 +689,7 @@ private fun Element(
         }
         "Text" -> TextNode(p, mod, parent is RowScope && inst.program.level >= 10 || parent is ColumnScope && LocalHug.current)
         "Button" -> {
-            val color = p.color("color") { Palette.accent }
+            val color = p.color("color") { Palette.themeAccent }
             val radius = p.float("radius", 8f * LauncherStyle.cornerScale)
             Box(
                 mod
@@ -706,7 +706,7 @@ private fun Element(
         "Progress" -> {
             val value = p.float("value", 0f)
             val max = p.float("max", 100f)
-            val color = p.color("color") { Palette.accent }
+            val color = p.color("color") { Palette.themeAccent }
             val track = p.color("track") { Palette.surface }
             Spacer(
                 mod.then(if (sized) Modifier else Modifier.fillMaxWidth().height(8.dp)).drawBehind {
@@ -722,7 +722,7 @@ private fun Element(
             val thickness = p.float("thickness", 6f)
             val start = p.float("start", 0f)
             val sweep = p.float("sweep", 360f)
-            val color = p.color("color") { Palette.accent }
+            val color = p.color("color") { Palette.themeAccent }
             val track = p.color("track") { Palette.surface }
             Spacer(
                 mod.then(if (sized) Modifier else Modifier.size(64.dp)).drawBehind {
@@ -737,7 +737,7 @@ private fun Element(
             )
         }
         "Sparkline" -> {
-            val color = p.color("color") { Palette.accent }
+            val color = p.color("color") { Palette.themeAccent }
             val thickness = p.float("thickness", 2f)
             Spacer(
                 mod.then(if (sized) Modifier else Modifier.fillMaxWidth().height(48.dp)).drawBehind {
