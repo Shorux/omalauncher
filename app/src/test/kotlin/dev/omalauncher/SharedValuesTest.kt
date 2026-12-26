@@ -115,6 +115,6 @@ class SharedValuesTest {
     }
 
     private companion object {
-        val PACKAGES_STEP = "packages-2" to "32d4464d9d77b779"
+        val PACKAGES_STEP = "packages-2" to "5dfef18de7d027bb" // Fork: with python, which Agents.kt brings to a Linux from before
     }
 }

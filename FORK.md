@@ -85,9 +85,13 @@ git diff            # решить, сохранив и правку автор�
   `AppHandlers`, `actionWords`) в `apps/AppHits.kt`; код вне `ui/` и `widgets/render/` не должен звать `dev.omalauncher.ui` (`UiImportTest`).
   После слияния с переездом файлов искать старые импорты `grep -rn "^import dev.omalauncher.<старый пакет>.<Имя>$" app/src` во
   всех наборах (main, foss, shots): одноимённое вложенное имя (`HoldIcons.Palette`) прячет промах от проверок «есть ли такое имя».
-- `PhoneBridge(...)` в `Runtime.kt`: у автора `steps: StepCounter`, у нас вместо него `update` и `wellbeing` (шаги из Health Connect);
-  новые параметры автора (с 2.0.0 `screen`) дописывать к нашим. С 2.0.0 `Icons.*` у автора — `Painter` (пиксельные значки),
-  наши `HoldIcons` — `ImageVector`; `HoldRow` принимает оба.
+- С 2.3.0 команды `omalauncher` у автора в `PhoneCommands.kt` и `LauncherCommands.kt`, `PhoneBridge.kt` только передаёт их. Наши `copy`, `update`,
+  `dismiss` — в `ForkCommands.kt`, `tree`, `rm`, `--was` и чат у `notify` — в `PhoneCommands`, `steps` из Health Connect — в `LauncherCommands`
+  (вместо `StepCounter` ему передаётся `wellbeing`). Имена команд Linux (`CHAT_COMMAND`) — в `GuestCommands.kt`, пакеты с нашим `python` — в
+  `CorePackages.kt` (хеш в `SharedValuesTest` свой), руководство агентам — в `AgentGuide.kt`, темы — в `StyleThemes.kt`, строка и меню стиля — в
+  `StyleOptions.kt`, `StyleBarFile.kt`. Автор на сутки вынес половину кода в `core/` и вернул: то слияние (ветка `vliv-1225`) в `custom` не вошло.
+- `LauncherUpdates.kt` (foss) остаётся целиком нашим; авторский `net/GitHubRelease.kt` у нас не используется.
+- С 2.0.0 `Icons.*` у автора — `Painter` (пиксельные значки), наши `HoldIcons` — `ImageVector`; `HoldRow` принимает оба.
 - Заплатки `patches/proot` правят одни файлы, а git их спора не видит: слияние чистое, но сборка упадёт. Если автор менял их, скачать proot
   версии из `scripts/fetch-proot.sh` и наложить все по порядку (`patch -p1`, пакет `patch`), не дожидаясь CI.
 - Проверить, не изменил ли автор сборку: `git diff ORIG_HEAD HEAD -- .github/workflows/release.yml scripts`. Новые шаги
@@ -111,11 +115,11 @@ git diff            # решить, сохранив и правку автор�
 - Папки раскрываются из иконки, под ними размывается экран, док и строка поиска (`FolderDim.kt`); перетаскивание уступает место, виджет раздвигает соседей (`HomeGrid.kt`).
 - Виджеты других приложений: `widgets/AppWidgets.kt`, `ui/home/AndroidWidgets.kt`. В `layout.toml` они не пишутся.
 - `omalauncher tree` (вся папка телефона за раз, с отметками), `omalauncher rm` (файл или пустая папка) и `--was=<отметка>` у `put` и `rm`:
-  писать, только если файл не менялся с тех пор (`PhoneBridge.kt`, `PhoneFolders.kt`). Нужны синхронизации заметок Obsidian через Git.
-- `omalauncher steps [дней]` — шаги по дням из Health Connect (`PhoneBridge.kt`, `Wellbeing.walked`), можно и за прошлые дни. Пишут несколько приложений — общий итог больше, чем у любого из них: package нужного
+  писать, только если файл не менялся с тех пор (`PhoneCommands.kt`, `PhoneFolders.kt`). Нужны синхронизации заметок Obsidian через Git.
+- `omalauncher steps [дней]` — шаги по дням из Health Connect (`LauncherCommands.kt`, `Wellbeing.walked`), можно и за прошлые дни. Пишут несколько приложений — общий итог больше, чем у любого из них: package нужного
   в `~/.config/omalauncher/steps`, и виджеты с командой берут только его; `sources` показывает, кто сколько насчитал.
   С 1.22.0 у автора свой счётчик (`android.steps`, `steps("request")`, `StepCounter`, только в foss) и `omalauncher steps`
-  без аргументов: при слиянии команда остаётся нашей (Health Connect, `[дней]`), `StepCounter` в `PhoneBridge` не передаётся.
+  без аргументов: при слиянии команда остаётся нашей (Health Connect, `[дней]`), `StepCounter` в `LauncherCommands` не передаётся.
 - owl: `android.wellbeing` и `wellbeing("usage"|"steps")` (`runtime/Wellbeing.kt`); `media("play", "пакет")`.
 - Светлая пара темы: если рядом с темой `X` есть `X-light`, в светлом режиме телефона показывается она
   (`theme/LightPair.kt`), или как сказано в «Оформление → режим» (`mode` в style.toml: system, light, dark; строка видна, когда у темы есть пара). Пара к ristretto лежит на телефоне: `~/.config/omarchy/themes/ristretto-light`.
@@ -124,7 +128,7 @@ git diff            # решить, сохранив и правку автор�
 - Значок удалённого приложения сам уходит с главного экрана и из папок (`HomeItems.removePackage`).
 - Меню по долгому нажатию как у Pixel (владелец попросил 04.12.2026): строки со значками и хвостик к иконке, появляется сразу под пальцем и уходит, когда тащишь. Плитки
   и пустое место — `ui/home/HoldMenu.kt` (рисуется поверх дока и строки, место плитки говорит `HoldAnchor`), вид, значки и `Popup` виджетов без своего фона — `ui/HoldCard.kt`, `ui/HoldIcons.kt`.
-  Авторские `HomeMenu`, `EditBar`, `EditAction` в `HomeMenu.kt` не используются, оставлены ради слияний. «Приостановить», «пузырь» и замок есть только у системного лаунчера.
+  Авторский `HomeMenu` в `HomeMenu.kt` не используется, оставлен ради слияний; `EditBar` и `EditAction` нужны его полосе «Убрано · отменить» (`RemovedBar`), и «Убрать» нашего меню идёт через `removeFromHome`, поэтому тоже отменяется (кроме виджетов Android). «Приостановить», «пузырь» и замок есть только у системного лаунчера.
 - Меню, всплывающие списки и открытая папка в тонкой линии вместо толстой рамки акцента (`menuFrame` в `Theme.kt`).
 - Прозрачный виджет (`background: transparent`) рисуется без подложки и рамки.
 - Фон и сон (`linux/KeepAlive.kt`): исполняемые файлы из `~/.config/omalauncher/background` всегда запущены, убитые
@@ -425,7 +429,7 @@ git diff            # решить, сохранив и правку автор�
   Авторский `SetupScreen` (`ui/settings/Setup.kt`) больше не показывается: появилось в нём новое при вливании — перенести в наши экраны.
 - Виджет открывает приложение, которого на телефоне нет: вместо него открывается то, что у этого телефона для того же дела (`apps/StandIn.kt`: календарь, погода,
   музыка, будильник, здоровье…), а если и такого нет, об этом говорится. Круговая папка показывает только установленное, плитка шагов есть с Android 14.
-- Python ставится вместе с Linux (`PACKAGES` в `Bootstrap.kt`) и с OpenCode и Codex (`Agents.kt`): без него нет их мостов, и в чате их не было бы.
+- Python ставится вместе с Linux (`CorePackages.kt`) и с OpenCode и Codex (`Agents.kt`): без него нет их мостов, и в чате их не было бы.
 - Чат до того, как в нём есть кому ответить: карточка хода установки (`Coming`), а Claude без входа (`ChatStore.signed`) предлагает войти; новый чат тогда с другим, если он есть.
 - Набор вида для друзей (`look/`, попросил 04.12.2026): темы, стиль, меню, док и четыре виджета без личного; ставится одной командой, `undo` возвращает прежнее.
   Руками `look/files` не править: их собирает из живых файлов телефона `nabor-vida` (личное заменяет, а оставшееся находит и останавливается). Поменялся вид на телефоне
