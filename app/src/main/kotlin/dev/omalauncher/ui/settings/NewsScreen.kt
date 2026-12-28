@@ -71,6 +71,6 @@ private fun Changes(
 private fun Change(item: NewsItem) {
     Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         BasicText(item.title, style = Mono.copy(fontSize = TextSize.Item, fontWeight = FontWeight.Medium))
-        if (item.about.isNotEmpty()) BasicText(item.about, style = Mono.copy(color = Palette.muted, fontSize = TextSize.Body))
+        if (item.about.isNotEmpty()) BasicText(item.about, style = Mono.copy(color = Palette.foreground.copy(alpha = 0.75f), fontSize = TextSize.Body))
     }
 }
