@@ -17,9 +17,9 @@ place of "the pipe is full"), or after SHADOW_MAX_AGE_MS, so a writer
 whose reader left early (`yes | head -1`) still ends within a few
 ticks.
 
---- a/src/syscall/pipe_shadow.c	2026-12-23 08:40:29.853736521 +0500
-+++ b/src/syscall/pipe_shadow.c	2026-12-23 08:40:29.885736521 +0500
-@@ -51,15 +51,16 @@
+--- a/src/syscall/pipe_shadow.c
++++ b/src/syscall/pipe_shadow.c
+@@ -51,16 +51,16 @@
   * reader closes early, the writer then blocks in write() instead of
   * dying from EPIPE, and whoever wait()s on it waits forever).  A
   * shadow is therefore released as soon as it can no longer help: all
@@ -33,13 +33,14 @@ ticks.
   * losing the race again, hence the checks below rather than a plain
   * timeout.
   *
-- * Probing a shadow, and closing it, takes the lock of the pipe.  The
-+ * Closing a shadow takes the lock of the pipe (probing it doesn't, see
-+ * take_fd).  The
-  * kernel holds this lock while splice(2) waits for data from a
-  * terminal, as cat(1) of coreutils 9.12 does: proot, then every tracee,
-  * would be stuck until something is typed.  So the shadow of a pipe is
-@@ -69,25 +70,24 @@
+- * Both checking and closing a shadow take the lock of the pipe though,
+- * and the kernel holds this lock while splice(2) or sendfile(2) waits
++ * Closing a shadow takes the lock of the pipe though (checking it
++ * doesn't, see take_fd), and the kernel holds this lock while splice(2) or sendfile(2) waits
+  * for the file at the other end: a terminal nobody types on, a socket
+  * without data, or one whose peer doesn't read.  PRoot would sleep in
+  * the kernel until then, and so would all the tracees, including the
+@@ -71,13 +71,12 @@
  #include <stdio.h>    /* snprintf */
  #include <string.h>   /* strncmp */
  #include <strings.h>  /* bzero */
@@ -52,9 +53,10 @@ ticks.
  #include <time.h>     /* clock_gettime(2), CLOCK_MONOTONIC */
 -#include <sys/ioctl.h> /* ioctl(2), FIONREAD */
 +#include <sys/syscall.h> /* syscall(2), SYS_pidfd_open, SYS_pidfd_getfd */
- #include <sys/stat.h>  /* stat(2), fstat(2), S_ISFIFO */
+ #include <sys/stat.h>  /* stat(2), fstat(2), S_IS* */
+ #include <sys/sysmacros.h> /* makedev */
  #include <sys/time.h>  /* setitimer(2), ITIMER_REAL */
- #include <sys/types.h>
+@@ -85,12 +84,12 @@
  
  #include "syscall/pipe_shadow.h"
  
@@ -71,7 +73,7 @@ ticks.
  #endif
  
  #define MAX_SHADOW_PIPES 32
-@@ -112,6 +112,7 @@
+@@ -121,6 +120,7 @@
  typedef struct {
  	int fd;			/* -1 when the slot is free */
  	struct timespec birth;
@@ -79,7 +81,7 @@ ticks.
  } Shadow;
  
  static Shadow shadows[MAX_SHADOW_PIPES];
-@@ -150,32 +151,36 @@
+@@ -159,32 +159,36 @@
  	     + (now.tv_nsec - since->tv_nsec) / 1000000;
  }
  
@@ -138,7 +140,7 @@ ticks.
  }
  
  void shadow_new_pipe(pid_t tracee_pid, int read_fd)
-@@ -207,13 +212,14 @@
+@@ -216,13 +220,14 @@
  	if (i == MAX_SHADOW_PIPES)
  		return; /* No room; skip silently. */
  
@@ -156,7 +158,7 @@ ticks.
  	if (clock_gettime(CLOCK_MONOTONIC, &shadows[i].birth) < 0)
  		bzero(&shadows[i].birth, sizeof(shadows[i].birth));
  	shadows_held++;
-@@ -263,23 +269,29 @@
+@@ -296,23 +301,29 @@
  		 * are closed (no more writers).  poll with timeout 0 is
  		 * non-blocking.  */
  		pfd.fd     = shadows[i].fd;
