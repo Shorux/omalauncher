@@ -9,13 +9,12 @@ def run(kind):
     else:
         l=socket.socket(); l.bind(("127.0.0.1",0)); l.listen(); a=socket.create_connection(l.getsockname()); b,_=l.accept()
     a.setblocking(False); n=0
-    try:
-        while True: n+=a.send(b"x"*4096)
-    except BlockingIOError: pass
-    time.sleep(0.1)
-    try:
-        while True: n+=a.send(b"x")
-    except BlockingIOError: pass
+    # tcp makes room again for a while after it says it's full, megabytes of it: a byte at a time took minutes there.
+    for size in (4096,)*5+(64,1):
+        try:
+            for _ in range(20000): n+=a.send(b"x"*size)
+        except BlockingIOError: pass
+        time.sleep(0.1)
     r0,w0=os.pipe(); m=0
     while True:
         os.write(w0,b"y"*4096); x=libc.splice(r0,None,a.fileno(),None,4096,2)
