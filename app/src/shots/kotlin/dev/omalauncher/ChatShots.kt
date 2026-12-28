@@ -268,6 +268,7 @@ open class ChatShots {
             "behindLong" to ::behindLong,
             "settings" to ::settings,
             "spent" to ::spent,
+            "news" to ::news,
             "links" to ::links,
             "topics" to ::topics,
             "tasks" to ::tasks,
@@ -1218,6 +1219,34 @@ open class ChatShots {
     }
 
     /** As the Claude app looks and moves: the greeting, the heading, a turn's work in a sheet, what comes to the talk. */
+    /** Settings › what's new: after the first build with it, after one that adds something, and after it's been read. */
+    private fun news() {
+        val prefs = dev.omalauncher.storage.LauncherData.prefs(context)
+        prefs.edit().clear().commit()
+
+        fun news(
+            version: String,
+            vararg titles: String,
+        ) = dev.omalauncher.system.ForkNews(context, version, "## 2026-12-28\n" + titles.joinToString("\n") { "- **$it.** О чём" } + "\n## 2026-12-01\n- **Давнее.**")
+        val first = news("1", "А")
+        assertFalse(first.updated)
+        assertEquals(listOf("А"), first.fresh.map { it.title })
+        val second = news("2", "А", "Б")
+        assertTrue(second.updated && second.unseen)
+        assertEquals("not read yet, so both", listOf("А", "Б"), second.fresh.map { it.title })
+        second.seen()
+        assertFalse(news("2", "А", "Б").unseen)
+        val third = news("3", "А", "Б", "В")
+        assertEquals(listOf("В"), third.fresh.map { it.title })
+        assertEquals(listOf("А", "Б", "Давнее"), third.earlier.flatMap { it.items }.map { it.title })
+        prefs.edit().clear().commit()
+        for ((name, colors) in listOf("dark" to THEME_DARK, "light" to THEME_LIGHT)) {
+            Palette.apply(colors)
+            shot("450-news-$name") { dev.omalauncher.ui.settings.NewsScreen(dev.omalauncher.system.ForkNews(context)) {} }
+        }
+        prefs.edit().clear().commit()
+    }
+
     private fun look() {
         val account = File(context.filesDir, "arch/root/.claude.json")
         val themes = listOf("dark" to THEME_DARK, "light" to THEME_LIGHT)

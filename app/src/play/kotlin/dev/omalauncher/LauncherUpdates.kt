@@ -23,7 +23,8 @@ class LauncherUpdates(
     /** Fork: Play installs its own updates. */
     val installs = false
 
-    fun watch() = Unit
+    @Suppress("UNUSED_PARAMETER")
+    fun watch(news: dev.omalauncher.system.ForkNews) = Unit
 
     fun lookNow() = Unit
 

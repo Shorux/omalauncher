@@ -94,6 +94,7 @@ fun SettingsScreen(
     onComputers: () -> Unit,
     onHallOfFame: () -> Unit,
     onBackup: () -> Unit,
+    onNews: () -> Unit,
 ) {
     val context = LocalContext.current
     val linux by runtime.bootstrap.state.collectAsState()
@@ -151,6 +152,8 @@ fun SettingsScreen(
         val needsLinux = stringResource(R.string.settings_needs_linux)
         val rows =
             listOfNotNull(
+                // Fork: marked until it's opened after an update.
+                SettingsRow(R.string.fork_news, stringResource(if (runtime.news.unseen) R.string.fork_news_unseen else R.string.fork_news_about, BuildConfig.VERSION_NAME), onNews).apply { fresh = runtime.news.unseen },
                 SettingsRow(R.string.settings_style, runtime.themes.current?.title ?: stringResource(R.string.settings_style_subtitle), onStyle),
                 SettingsRow(R.string.settings_pages, pluralStringResource(R.plurals.settings_pages_subtitle, runtime.widgets.pages.size, runtime.widgets.pages.size), onPages),
                 SettingsRow(
@@ -215,6 +218,7 @@ private class SettingsRow(
     val onClick: () -> Unit,
 ) {
     var menu: (@Composable (close: () -> Unit) -> Unit)? = null
+    var fresh = false
 }
 
 @Composable
@@ -245,7 +249,7 @@ private fun SettingsRows(rows: List<SettingsRow>) {
                 ) {
                     Column(Modifier.weight(1f)) {
                         BasicText(stringResource(row.title), style = Mono.copy(fontSize = TextSize.Item))
-                        BasicText(row.subtitle, style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small))
+                        BasicText(row.subtitle, style = Mono.copy(color = if (row.fresh) Palette.accent else Palette.muted, fontSize = TextSize.Small))
                     }
                     Box {
                         Symbol(if (row.menu == null) Glyph.ChevronRight else if (open) Glyph.ChevronUp else Glyph.ChevronDown, Palette.accent, fontSize = TextSize.Title)

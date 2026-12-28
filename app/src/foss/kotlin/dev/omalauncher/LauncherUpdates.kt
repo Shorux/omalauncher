@@ -20,6 +20,7 @@ import androidx.core.content.edit
 import dev.omalauncher.storage.LauncherData
 import dev.omalauncher.net.httpGet
 import dev.omalauncher.net.openHttp
+import dev.omalauncher.system.ForkNews
 import dev.omalauncher.system.installerOf
 import dev.omalauncher.system.openUrl
 import dev.omalauncher.system.registerNotExported
@@ -125,15 +126,15 @@ class LauncherUpdates(
         private set
 
     /** Looks for new builds now and then while the phone is in use, and tells of one in a notification. */
-    fun watch() {
+    fun watch(news: ForkNews) {
         if (!installs || watching) return
         watching = true
         if (job?.isActive != true) notice.restarted()
-        // Updated by itself: said once, quietly, in a notification of its own.
-        prefs.getString(AUTO_INSTALLING, null)?.let { was ->
-            prefs.edit { remove(AUTO_INSTALLING) }
-            if (was == BuildConfig.VERSION_NAME) notice.updated(was)
-        }
+        // Said once, quietly, in a notification of its own that opens what's new; without anything new, only when it updated itself.
+        val byItself = prefs.getString(AUTO_INSTALLING, null)
+        if (byItself != null) prefs.edit { remove(AUTO_INSTALLING) }
+        val alone = byItself == BuildConfig.VERSION_NAME
+        if (alone || (news.updated && news.unseen)) notice.updated(BuildConfig.VERSION_NAME, alone, if (news.unseen) news.fresh.map { it.title } else emptyList())
         if (!context.getSystemService(PowerManager::class.java).isInteractive) offSince = System.currentTimeMillis()
         context.registerNotExported(IntentFilter(Intent.ACTION_SCREEN_OFF)) {
             offSince = System.currentTimeMillis()

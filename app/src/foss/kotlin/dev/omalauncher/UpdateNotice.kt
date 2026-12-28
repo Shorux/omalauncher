@@ -42,9 +42,26 @@ class UpdateNotice(
         post(context.getString(R.string.fork_update_out, version), context.getString(R.string.fork_update_current, BuildConfig.VERSION_NAME), R.string.settings_update to send(UPDATE), alert = true)
     }
 
-    /** Fork: it updated itself while the phone lay free: told without a sound, apart from the update's own notification. */
-    fun updated(version: String) =
-        post(context.getString(R.string.fork_update_done, version), context.getString(R.string.fork_update_done_how), null, quiet = true, id = DONE_ID)
+    /**
+     * Fork: told without a sound, apart from the update's own notification. [alone]: it updated itself while the phone lay
+     * free. [what] is new in it; a tap opens that.
+     */
+    fun updated(
+        version: String,
+        alone: Boolean,
+        what: List<String>,
+    ) {
+        val more = what.size - NEWS_TOLD
+        val lines = what.take(NEWS_TOLD) + if (more > 0) listOf(context.getString(R.string.fork_news_more, more)) else emptyList()
+        post(
+            context.getString(if (alone) R.string.fork_update_done else R.string.fork_update_done_asked, version),
+            if (what.isEmpty()) context.getString(R.string.fork_update_done_how) else lines.joinToString("\n"),
+            null,
+            quiet = true,
+            id = DONE_ID,
+            opens = page(SettingsPage.News, 2),
+        )
+    }
 
     fun follow(
         step: UpdateStep?,
@@ -83,6 +100,7 @@ class UpdateNotice(
         alert: Boolean = false,
         quiet: Boolean = false,
         id: Int = ID,
+        opens: PendingIntent = settings(),
     ) {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.fork_update_channel), NotificationManager.IMPORTANCE_DEFAULT))
         // A quiet one has a channel of its own: Android's Builder has no setSilent, and the sound is the channel's.
@@ -94,7 +112,7 @@ class UpdateNotice(
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(Notification.BigTextStyle().bigText(text))
-                .setContentIntent(settings())
+                .setContentIntent(opens)
                 .setOnlyAlertOnce(!alert)
                 .setOngoing(progress != null)
                 .setAutoCancel(quiet)
@@ -107,9 +125,15 @@ class UpdateNotice(
         nm.notify(CHANNEL, id, n.build())
     }
 
-    private fun settings(): PendingIntent {
-        val intent = SettingsActivity.intent(context, SettingsPage.Settings, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+    private fun settings(): PendingIntent = page(SettingsPage.Settings, 0)
+
+    /** Android tells intents apart by [code], not by the page in their extras. */
+    private fun page(
+        page: SettingsPage,
+        code: Int,
+    ): PendingIntent {
+        val intent = SettingsActivity.intent(context, page, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_IMMUTABLE)
     }
 
     private fun send(action: String): PendingIntent =
@@ -123,6 +147,7 @@ class UpdateNotice(
         private const val CHANNEL = "launcher-updates"
         private const val ID = 1
         private const val DONE_ID = 2
+        private const val NEWS_TOLD = 4
         private const val QUIET = "launcher-updated"
         private const val TOLD = "update_told"
     }

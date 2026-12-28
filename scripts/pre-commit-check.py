@@ -144,6 +144,12 @@ if any(p.endswith(("chat-device.py", "chat-device-test.py")) for p in staged):
     if test.returncode:
         errors.append("chat-device-test.py failed:\n" + (test.stdout + test.stderr)[-2000:])
 
+# Only a reminder: many changes are nothing the user would notice.
+NEWS = "app/src/main/assets/fork-news.md"
+merging = os.path.exists(subprocess.run(["git", "rev-parse", "--git-path", "MERGE_HEAD"], capture_output=True, text=True).stdout.strip())
+if not everything and not merging and NEWS not in staged and any(re.match(r"app/src/(main|foss)/", p) for p in staged):
+    print("Заметное человеку изменение? Тогда строкой в %s («Что нового» в настройках, FORK.md)." % NEWS, file=sys.stderr)
+
 if errors:
     print("pre-commit check:\n  " + "\n  ".join(errors), file=sys.stderr)
     print("(git commit --no-verify skips it)", file=sys.stderr)

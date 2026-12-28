@@ -44,4 +44,10 @@
     <string name="fork_hold_store">Widget store</string>
     <string name="fork_hold_theme">Theme and background</string>
     <string name="fork_hold_settings">Launcher settings</string>
+    <string name="fork_news">what\'s new</string>
+    <string name="fork_news_about">changes in the launcher · %1$s</string>
+    <string name="fork_news_unseen">see what the update to %1$s changed</string>
+    <string name="fork_news_fresh">New in %1$s</string>
+    <string name="fork_news_author">From the launcher\'s author</string>
+    <string name="fork_news_more">and %1$d more</string>
 </resources>

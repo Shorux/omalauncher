@@ -95,6 +95,7 @@ private fun SettingsPage(
                 onComputers = { stack.push(SettingsPage.Computers) },
                 onHallOfFame = { stack.push(SettingsPage.HallOfFame) },
                 onBackup = { stack.push(SettingsPage.Backup) },
+                onNews = { stack.push(SettingsPage.News) },
             )
         SettingsPage.Style -> StyleScreen(runtime, onDismiss = close, onBrowse = { stack.push(SettingsPage.Themes) }, onWallpapers = { stack.push(SettingsPage.WallpaperStore) }, onAgent = ::agent)
         SettingsPage.Pages -> {
@@ -133,6 +134,7 @@ private fun SettingsPage(
         SettingsPage.Permissions -> PermissionsScreen(runtime, onDismiss = close)
         SettingsPage.Computers -> LinkedComputersScreen(runtime, onDismiss = close, onLinux = { stack.push(SettingsPage.Linux) })
         SettingsPage.Backup -> BackupScreen(runtime, onDismiss = close)
+        SettingsPage.News -> NewsScreen(runtime.news, onDismiss = close)
         SettingsPage.HallOfFame -> HallOfFameScreen(runtime.hallOfFame, onDismiss = close)
     }
 }

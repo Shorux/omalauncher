@@ -95,4 +95,7 @@ enum class SettingsPage {
     Backup,
 
     WallpaperStore,
+
+    // Fork: what the last update changed.
+    News,
 }

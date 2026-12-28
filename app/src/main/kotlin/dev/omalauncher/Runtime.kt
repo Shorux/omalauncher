@@ -221,6 +221,9 @@ class Runtime(
     // Fork: an update of the launcher ends every Linux program, so it waits for these.
     val launcherUpdates = LauncherUpdates(context) { keepAlive.claudeWorks() || updates.job is JobState.Working || widgets.updating }
 
+    // Fork: settings › what's new.
+    val news = dev.omalauncher.system.ForkNews(context)
+
     val announcements = dev.omalauncher.net.Announcements(context)
     val gitHubStars = dev.omalauncher.net.GitHubStars(context)
     val hallOfFame = dev.omalauncher.ui.settings.HallOfFamePosts(context)
@@ -377,7 +380,7 @@ class Runtime(
     fun start() {
         if (started) return
         started = true
-        launcherUpdates.watch()
+        launcherUpdates.watch(news)
         if (ScreenAgent.declared(context) && !ScreenAgent.enabled(context)) screenApps.forget()
         scope.launch {
             withContext(Dispatchers.IO) {
