@@ -670,7 +670,7 @@ internal fun HomeGrid(
                         if (open == null) arrange.folder = null
                         if (open != null && folderPage != null) {
                             doubleTaps.reset()
-                            val fg = FolderGeometry(size.width, g.height, g.cellW, g.cellH, g.gap, open.apps.size, this)
+                            val fg = FolderGeometry(size.width, g.height, g.pad, g.cellW, g.cellH, g.gap, open.apps.size, this)
                             val hit = open.apps.indices.firstOrNull { fg.app(it).has(start) }
                             if (open.apps.any { it.key == sel }) {
                                 down.consume()
@@ -864,7 +864,7 @@ internal fun HomeGrid(
             androidx.compose.runtime.SideEffect { arrange.folderShown = folderOpen }
             val drawnFolder = openFolder ?: shownFolder
             if (drawnFolder != null) {
-                val fg = FolderGeometry(width * per, grid.height, grid.cellW, grid.cellH, gap, drawnFolder.apps.size, density)
+                val fg = FolderGeometry(width * per, grid.height, grid.pad, grid.cellW, grid.cellH, gap, drawnFolder.apps.size, density)
                 FolderPanel(
                     drawnFolder,
                     fg,

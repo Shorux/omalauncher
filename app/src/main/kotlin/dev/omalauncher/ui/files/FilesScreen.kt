@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import android.net.Uri
 import androidx.core.content.FileProvider
 import dev.omalauncher.storage.PhoneFolders
@@ -45,6 +46,7 @@ import dev.omalauncher.R
 import dev.omalauncher.Runtime
 import dev.omalauncher.linux.GuestEntry
 import dev.omalauncher.linux.shellQuote
+import dev.omalauncher.storage.fileError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -102,6 +104,10 @@ fun FilesScreen(
     val entries by produceState<List<GuestEntry>?>(null, path, showHidden, reload, runtime.phoneFolders.changes) {
         value = withContext(Dispatchers.IO) { runCatching { fs.list(path, showHidden) }.getOrDefault(emptyList()) }
     }
+    LifecycleStartEffect(Unit) {
+        reload++
+        onStopOrDispose {}
+    }
     val shown = remember(entries, query) { entries?.filter { e -> query.isNullOrBlank() || query!!.lowercase() in e.name.lowercase() } }
     val listState = rememberLazyListState()
     LaunchedEffect(path) { listState.scrollToItem(0) }
@@ -140,7 +146,7 @@ fun FilesScreen(
     fun operate(block: () -> Unit) {
         scope.launch {
             val error = withContext(Dispatchers.IO) { runCatching(block).exceptionOrNull() }
-            if (error != null) toast(error.message ?: resources.getString(R.string.files_failed))
+            if (error != null) toast(resources.fileError(error))
             selected.clear()
             reload++
         }
@@ -156,7 +162,7 @@ fun FilesScreen(
         scope.launch {
             val result = withContext(Dispatchers.IO) { runCatching(block) }
             naming = false
-            result.onFailure { toast(it.message ?: resources.getString(R.string.files_failed)) }
+            result.onFailure { toast(resources.fileError(it)) }
             result.onSuccess {
                 if (dialog === asked) dialog = null
                 selected.clear()
@@ -199,7 +205,7 @@ fun FilesScreen(
         try {
             withContext(Dispatchers.IO) { fs.host(entry.path).also { if (!it.exists()) throw IOException(resources.getString(R.string.files_leads_to_nothing)) } }
         } catch (e: IOException) {
-            toast(resources.getString(R.string.files_cant_open, entry.name, e.message))
+            toast(resources.getString(R.string.files_cant_open, entry.name, resources.fileError(e)))
             null
         }
 
