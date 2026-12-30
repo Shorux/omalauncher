@@ -43,7 +43,8 @@ jobs:
           git push -q origin upstream/main:refs/heads/main
           before=$(git rev-parse HEAD)
           git merge --no-edit upstream/main
-          git push -q origin HEAD:custom
+          # Nothing merged, nothing to push: a push made meanwhile would have it rejected and fail the build.
+          [ "$(git rev-parse HEAD)" = "$before" ] || git push -q origin HEAD:custom
           last=$(gh release view -R "$GITHUB_REPOSITORY" --json targetCommitish -q .targetCommitish 2>/dev/null || true)
           if [ "$(git rev-parse HEAD)" != "$last" ] || [ "${{ inputs.build }}" = "true" ]; then
             echo "build=true" >> "$GITHUB_OUTPUT"
