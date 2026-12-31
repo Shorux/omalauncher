@@ -93,6 +93,8 @@ git diff            # решить, сохранив и правку автор�
   (вместо `StepCounter` ему передаётся `wellbeing`). Имена команд Linux (`CHAT_COMMAND`) — в `GuestCommands.kt`, пакеты с нашим `python` — в
   `CorePackages.kt` (хеш в `SharedValuesTest` свой), руководство агентам — в `AgentGuide.kt`, темы — в `StyleThemes.kt`, строка и меню стиля — в
   `StyleOptions.kt`, `StyleBarFile.kt`. Автор на сутки вынес половину кода в `core/` и вернул: то слияние (ветка `vliv-1225`) в `custom` не вошло.
+- С 31.12.2026 установка, запуск, остановка и удаление Linux у автора в `linux/LinuxSession.kt`: `runtime.linux.running`, `.stopped`, `.start()` вместо
+  `linuxRunning`, `linuxStopped`, `startLinux()`. Наше (`keepAlive`, `chats.tellCut`, `chats.schedule`) — в `Runtime.LinuxServices`: `running` и `notRunning`.
 - `LauncherUpdates.kt` (foss) остаётся целиком нашим; авторский `net/GitHubRelease.kt` у нас не используется.
 - С 2.0.0 `Icons.*` у автора — `Painter` (пиксельные значки), наши `HoldIcons` — `ImageVector`; `HoldRow` принимает оба.
 - Заплатки `patches/proot` правят одни файлы, а git их спора не видит: слияние чистое, но сборка упадёт. Если автор менял их, скачать proot

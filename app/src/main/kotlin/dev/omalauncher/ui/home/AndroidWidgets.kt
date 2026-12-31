@@ -57,6 +57,7 @@ import dev.omalauncher.theme.LauncherStyle
 import dev.omalauncher.ui.Mono
 import dev.omalauncher.theme.Palette
 import dev.omalauncher.ui.TextSize
+import dev.omalauncher.ui.laysOutTextBeforeKeys
 import dev.omalauncher.widgets.AndroidWidget
 import dev.omalauncher.widgets.AppWidgets
 import kotlinx.coroutines.Dispatchers
@@ -236,7 +237,7 @@ internal fun AndroidWidgetPicker(runtime: Runtime) {
                         singleLine = true,
                         textStyle = title.copy(fontSize = 16.sp),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(Palette.accent),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.laysOutTextBeforeKeys().fillMaxWidth(),
                     )
                 }
             }

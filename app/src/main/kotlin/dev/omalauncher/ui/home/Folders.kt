@@ -58,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import dev.omalauncher.R
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import dev.omalauncher.ui.laysOutTextBeforeKeys
 import dev.omalauncher.widgets.Folder
 import dev.omalauncher.widgets.HomeItem
 import kotlin.math.ceil
@@ -277,6 +278,7 @@ internal fun FolderPanel(
                     keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                     modifier =
                         Modifier
+                            .laysOutTextBeforeKeys()
                             .fillMaxWidth()
                             .focusRequester(focus)
                             .onFocusChanged {
