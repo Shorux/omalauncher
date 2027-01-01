@@ -118,6 +118,12 @@ internal class ChatHeld(
         /** It compacts some 33,000 tokens before that. Sooner than this costs more than it saves: each time is a whole chat to be read and told. */
         const val SOONER = 250_000
 
+        /** So much before the end it compacts: what's told of it all has to fit, too. */
+        const val SPARE = 33_000
+
+        /** What one chat can be given. */
+        val WINDOWS = listOf(200_000, 400_000, 1_000_000)
+
         /** A model that has room for less has it all. */
         const val LATER = 1_000_000
 

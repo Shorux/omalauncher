@@ -517,6 +517,10 @@
     <string name="chat_dictate_preparing">Готовлюсь…</string>
     <string name="chat_attach_clipboard">Картинка из буфера обмена</string>
     <string name="chat_effort_about">Чем глубже, тем точнее ответ, но он дольше и быстрее тратит лимит.</string>
+    <string name="chat_own_window">Окно контекста</string>
+    <string name="chat_own_window_about">Чем больше, тем дольше Claude помнит подробности, но каждое сообщение в длинном чате тратит больше лимита. Только для этого чата.</string>
+    <string name="chat_own_window_usual">Как во всех чатах</string>
+    <string name="chat_own_window_now">Сейчас в чате %1$s токенов: Claude сожмёт его перед следующим ответом, и часть подробностей пропадёт. Чтобы сохранить их, выбери больше.</string>
     <string name="chat_limits_later">Лимиты появятся, когда Claude запустится.</string>
     <string name="chat_context_is">Это всё, что Claude помнит из чата. Чем больше, тем быстрее уходит лимит.</string>
     <string name="chat_context_free">Места хватает, делать ничего не нужно.</string>

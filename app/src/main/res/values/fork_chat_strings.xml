@@ -501,6 +501,10 @@
     <string name="chat_dictate_preparing">Getting ready…</string>
     <string name="chat_attach_clipboard">Picture from the clipboard</string>
     <string name="chat_effort_about">More of it makes answers better, but slower and the limit go faster.</string>
+    <string name="chat_own_window">Context window</string>
+    <string name="chat_own_window_about">The more, the longer Claude remembers details, but each message of a long chat uses more of the limit. Only for this chat.</string>
+    <string name="chat_own_window_usual">As in all chats</string>
+    <string name="chat_own_window_now">There are %1$s in this chat now: Claude will compact it before the next answer, and some details will go. Choose more to keep them.</string>
     <string name="chat_limits_later">Limits show once Claude runs.</string>
     <string name="chat_context_is">It\'s all Claude remembers of the chat. The more there is, the faster the limit goes.</string>
     <string name="chat_context_free">There\'s room enough, nothing to do.</string>

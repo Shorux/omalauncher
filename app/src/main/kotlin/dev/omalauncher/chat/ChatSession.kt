@@ -241,6 +241,10 @@ class ChatSession(
     var effort by mutableStateOf(kept.effort)
         private set
 
+    /** Fork: how many tokens of this chat Claude Code compacts it at; null is as in all chats ([ChatHeld.window]). */
+    var window by mutableStateOf(store.windowOf(id))
+        private set
+
     /** For the answer to come, see [ChatStore.sayIn]. */
     internal var hush = false
 
@@ -486,6 +490,7 @@ class ChatSession(
         val after = old.lastBefore(end)
         from = old.id ?: old.from
         about = old.about
+        window = old.window.takeIf { with == ChatWho.Claude }
         branched = true
         resumeAt = after.takeIf { at != null }
         who = with
@@ -588,7 +593,7 @@ class ChatSession(
                     if (!first || talk.lastAssistant == null) talk.lastAssistant = page.last
                     if (!busy && process == null && id != null) suggested = store.suggestedIn(id, page.last)
                     val filled = page.filled
-                    val room = store.roomOf(filled?.second ?: model)
+                    val room = window ?: store.roomOf(filled?.second ?: model)
                     if (process == null && filled != null && room > 0) {
                         contextTokens = filled.first
                         contextRoom = room
@@ -1367,6 +1372,22 @@ class ChatSession(
         if (process != null && effort != null) request(json("subtype" to "apply_flag_settings", "settings" to json("effortLevel" to effort)))
     }
 
+    /** Claude Code reads it only as it begins: said to a running one it answers that it's done, and it isn't (2.1.358). */
+    fun chooseWindow(tokens: Int?) {
+        if (tokens == window) return
+        window = tokens
+        store.keepOptions(this)
+        val room = tokens ?: store.roomOf(model)
+        if (contextTokens > 0 && room > 0) {
+            contextRoom = room
+            context100 = (contextTokens * 100L / room).toInt().coerceIn(1, 100)
+        }
+        beginAnew()
+    }
+
+    /** Whether the next message finds it too long for [tokens]: it's compacted before it's answered. */
+    fun compactsAt(tokens: Int?): Boolean = tokens != null && contextTokens > tokens - ChatHeld.SPARE
+
     fun stopTask(task: ChatTask) = request(json("subtype" to "stop_task", "task_id" to task.id))
 
     /** The command Claude waits for goes on in the background, so it reads this at once. */
@@ -1438,7 +1459,8 @@ class ChatSession(
             contextTokens = it.optInt("totalTokens")
             contextRoom = it.optInt("maxTokens")
             fill = ChatFill.of(it)
-            store.learnRoom(it.optString("model"), it.optInt("maxTokens"), who)
+            // This chat's own says nothing of the others'.
+            if (window == null) store.learnRoom(it.optString("model"), it.optInt("maxTokens"), who)
         }
         request(json("subtype" to "get_usage")) { it?.optJSONObject("rate_limits")?.let { limits -> store.limited(limits, who) } }
     }
@@ -1482,7 +1504,9 @@ class ChatSession(
         val roomy = store.limits.none { it.percent >= SUGGEST_UNTIL && (it.resetsAt == 0L || it.resetsAt > now) }
         Log.i(TAG, "starting with suggestions " + if (!suggests) "off" else if (roomy) "forced on" else "as Claude Code decides")
         val claude = "export CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1 CLAUDE_CODE_ENABLE_TODO_TOOLS=1 MCP_CONNECTION_NONBLOCKING=false MCP_TIMEOUT=\${MCP_TIMEOUT:-$CONNECT_MS}" +
-            (if (suggests && roomy) " CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=1" else "") + (if (device == null) "; cd ${shellQuote(cwd)} 2>/dev/null || cd" else "") + "; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
+            (if (suggests && roomy) " CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=1" else "") +
+            // Not --autocompact: an older one on another computer wouldn't begin with it.
+            (window?.let { " CLAUDE_CODE_AUTO_COMPACT_WINDOW=$it" } ?: "") + (if (device == null) "; cd ${shellQuote(cwd)} 2>/dev/null || cd" else "") + "; exec claude -p --input-format stream-json --output-format stream-json --verbose " +
             "--include-partial-messages --replay-user-messages --thinking-display summarized " +
             "--permission-prompt-tool stdio --permission-mode ${mode.flag} " +
             (model?.let { "--model ${shellQuote(it)} " } ?: "") + (effort?.let { "--effort ${shellQuote(it)} " } ?: "") +

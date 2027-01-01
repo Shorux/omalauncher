@@ -443,9 +443,13 @@ class ChatStore(
             // A task's own aren't what the user chose last.
             if (session.plan == null && session.topic?.readOnly != true) putString(if (session.who == ChatWho.Claude) OPTIONS else OPTIONS_WITH + session.who.name, options)
             session.id?.let { putString(OPTIONS + it, options) }
+            session.id?.let { id -> session.window?.let { putInt(WINDOW + id, it) } ?: remove(WINDOW + id) }
             session.about?.let { about -> session.id?.let { putString(ABOUT + it, about) } }
         }
     }
+
+    /** Fork: where the chat [id] is compacted, if the user chose it for it alone. */
+    internal fun windowOf(id: String?): Int? = id?.let { prefs.getInt(WINDOW + it, 0) }?.takeIf { it > 0 }
 
     internal fun aboutOf(id: String) = prefs.getString(ABOUT + id, null)
 
@@ -714,7 +718,7 @@ class ChatStore(
         mark(id, true)
         cut -= id
         drafts = drafts - id
-        prefs.edit { for (key in listOf(OPTIONS, SUGGESTED, DRAFT, QUEUED, UNHEARD)) remove(key + id) }
+        prefs.edit { for (key in listOf(OPTIONS, WINDOW, SUGGESTED, DRAFT, QUEUED, UNHEARD)) remove(key + id) }
         schedule.dropGoOn(id)
         net.drop(id)
         face.forget(id)
@@ -1852,6 +1856,7 @@ class ChatStore(
         const val ONE_BY_ONE_MS = 2_000L
         const val WORKING = "working"
         const val OPTIONS = "options:"
+        const val WINDOW = "window:"
         const val ABOUT = "about:"
         const val LIMITS = "limits"
 

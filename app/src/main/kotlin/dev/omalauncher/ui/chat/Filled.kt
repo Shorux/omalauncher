@@ -44,7 +44,7 @@ import java.text.NumberFormat
 internal fun contextValue(session: ChatSession) = stringResource(R.string.chat_context_value, tokens(session.contextTokens), session.context100, tokens(session.contextRoom))
 
 @Composable
-private fun tokens(count: Int) =
+internal fun tokens(count: Int) =
     when {
         count < 1_000 -> "$count"
         count < 999_500 -> stringResource(R.string.chat_tokens_thousands, (count + 500) / 1000)

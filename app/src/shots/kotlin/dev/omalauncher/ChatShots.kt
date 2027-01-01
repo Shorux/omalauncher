@@ -228,6 +228,7 @@ open class ChatShots {
             "sharedIn" to ::sharedIn,
             "named" to ::named,
             "ready" to ::ready,
+            "window" to ::window,
             "said" to ::said,
             "ranInChat" to ::ranInChat,
             "telegram" to ::telegram,
@@ -2844,6 +2845,46 @@ open class ChatShots {
         settle { !again.busy }
         store.suggests = false
         assertTrue("--prompt-suggestions" !in again.command())
+    }
+
+    /** One chat is compacted elsewhere than the others. */
+    private fun window() {
+        val key = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
+        store.refresh()
+        settle { store.saved.isNotEmpty() }
+        val s = filledTo(460_000)
+        assertFalse(key in s.command())
+        LiveScreen(context, out).use { screen ->
+            screen.show { App() }
+            screen.press("Модель: ")
+            screen.pass()
+            screen.press("400 тыс.", last = true)
+            screen.pass()
+            assertEquals(400_000, s.window)
+            assertTrue("$key=400000" in s.command())
+            assertEquals(100, s.context100)
+            screen.shows("Сейчас в чате 460 тыс. токенов")
+            screen.picture("305-window")
+            Palette.apply(LIGHT)
+            screen.pass()
+            screen.picture("306-window-light")
+            Palette.apply(DARK)
+            assertEquals(emptyList<String>(), screen.nameless())
+            screen.press("1 млн", last = true)
+            screen.pass()
+            assertEquals(46, s.context100)
+            assertFalse("it has room enough", screen.has("Сейчас в чате 460 тыс. токенов"))
+        }
+        // It's this chat's alone, and is kept.
+        assertEquals(1_000_000, store.windowOf(WORK))
+        assertNull(store.windowOf(id(2)))
+        store.show(null)
+        store.forget()
+        val again = opened()
+        assertEquals(1_000_000, again.window)
+        again.chooseWindow(null)
+        assertFalse(key in again.command())
+        assertNull(store.windowOf(WORK))
     }
 
     private fun filesBack() {

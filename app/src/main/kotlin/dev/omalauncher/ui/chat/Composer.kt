@@ -86,6 +86,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.omalauncher.R
+import dev.omalauncher.chat.ChatHeld
 import dev.omalauncher.chat.ChatMode
 import dev.omalauncher.chat.ChatQueued
 import dev.omalauncher.chat.ChatSession
@@ -555,6 +556,19 @@ internal fun Options(
     Whos(store, session, other ?: session.who, Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp)) { who -> if (begun) other = who.takeIf { it != session.who } else session.chooseWho(who) }
     other?.let { return@Sheet GoOnWith(store, session, it, onDismiss = onDismiss) }
     Models(store, session.model, true, session.effort, session::chooseModel, session.who, session::chooseEffort)
+    if (session.who == ChatWho.Claude) Window(session)
+}
+
+/** Fork: how much of this chat Claude keeps before it compacts it, as its app on a computer lets one choose. */
+@Composable
+private fun Window(session: ChatSession) {
+    SheetHeading(stringResource(R.string.chat_own_window))
+    Meaning(stringResource(R.string.chat_own_window_about))
+    FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Chip(stringResource(R.string.chat_own_window_usual), session.window == null) { session.chooseWindow(null) }
+        for (one in ChatHeld.WINDOWS) Chip(tokens(one), session.window == one) { session.chooseWindow(one) }
+    }
+    if (session.compactsAt(session.window)) BasicText(stringResource(R.string.chat_own_window_now, tokens(session.contextTokens)), Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Tone.waiting))
 }
 
 /** Who answers, where there's more than one to choose from. */
