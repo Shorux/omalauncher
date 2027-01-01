@@ -75,6 +75,14 @@ fun seedUnfolded(
     }
 }
 
+fun coveredByPlaced(
+    tiles: Map<String, Cell?>,
+    placed: Set<String>,
+): Set<String> {
+    val taken = tiles.filterKeys { it in placed }.values.filterNotNull()
+    return tiles.filter { (key, cell) -> key !in placed && cell != null && taken.any { it.overlaps(cell) } }.keys
+}
+
 class WidgetLayout(
     context: Context,
 ) {
@@ -308,6 +316,34 @@ class WidgetLayout(
     fun remove(name: String) {
         for (c in cellsOf.values) c.remove(name)
         for (p in pagesOf.values) p.remove(name)
+        pageStamp++
+        save()
+    }
+
+    class Places(
+        val keys: Set<String>,
+        val cells: Map<Screen, Map<String, Cell>>,
+        val pages: Map<Screen, Map<String, Int>>,
+    )
+
+    fun places(keys: Set<String>) =
+        Places(
+            keys,
+            cellsOf.mapValues { (_, cells) -> cells.filterKeys { it in keys } },
+            pagesOf.mapValues { (_, pages) -> pages.filterKeys { it in keys } },
+        )
+
+    fun putBack(places: Places) {
+        for (screen in Screen.entries) {
+            val cells = cellsOf.getValue(screen)
+            val pages = pagesOf.getValue(screen)
+            for (key in places.keys) {
+                cells.remove(key)
+                pages.remove(key)
+            }
+            cells.putAll(places.cells.getValue(screen))
+            pages.putAll(places.pages.getValue(screen))
+        }
         pageStamp++
         save()
     }

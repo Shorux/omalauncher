@@ -1,5 +1,5 @@
 # Holds a pipe's lock (a splice into a full unix socket) while its shadow in proot lives, and asks proot for work.
-# Before patch 0008 proot waited for that lock and all of Linux stood still; now the worst mkdir takes some ms.
+# Before patch 0009 proot waited for that lock and all of Linux stood still; now the worst mkdir takes some ms.
 # The unix line must say "splice alive True" and "probe waited ещё ждёт", or the lock was not held and it proves nothing.
 import array, ctypes, fcntl, os, socket, threading, time
 libc = ctypes.CDLL(None, use_errno=True)
@@ -9,13 +9,12 @@ def run(kind):
     else:
         l=socket.socket(); l.bind(("127.0.0.1",0)); l.listen(); a=socket.create_connection(l.getsockname()); b,_=l.accept()
     a.setblocking(False); n=0
-    try:
-        while True: n+=a.send(b"x"*4096)
-    except BlockingIOError: pass
-    time.sleep(0.1)
-    try:
-        while True: n+=a.send(b"x")
-    except BlockingIOError: pass
+    # tcp makes room again for a while after it says it's full, megabytes of it: a byte at a time took minutes there.
+    for size in (4096,)*5+(64,1):
+        try:
+            for _ in range(20000): n+=a.send(b"x"*size)
+        except BlockingIOError: pass
+        time.sleep(0.1)
     r0,w0=os.pipe(); m=0
     while True:
         os.write(w0,b"y"*4096); x=libc.splice(r0,None,a.fileno(),None,4096,2)

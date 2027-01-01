@@ -1,5 +1,12 @@
 package dev.omalauncher.widgets.render
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.res.stringResource
+import dev.omalauncher.widgets.runtime.MainTurnLimit
+import dev.omalauncher.widgets.lang.OwlKind
+import dev.omalauncher.ui.TextSize
+import dev.omalauncher.ui.LauncherDirection
+import dev.omalauncher.R
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.CompositionLocalProvider
@@ -199,6 +206,7 @@ fun WidgetContent(
     insets: WindowInsets? = null,
 ) {
     val program = inst.program
+    if (inst.stopped) return StoppedWidget(inst, if (insets != null) modifier.windowInsetsPadding(insets) else modifier)
     SideEffect { inst.setTile(cells?.first, cells?.second, null, null) }
     ScreenRadius(inst)
     val density = LocalDensity.current.density
@@ -226,6 +234,24 @@ fun WidgetContent(
             CompositionLocalProvider(LocalLongPress provides program.isFace, LocalRipple provides program.isFace) {
                 Nodes(program.root, inst.root, inst, this)
             }
+        }
+    }
+}
+
+@Composable
+private fun StoppedWidget(
+    inst: WidgetInstance,
+    modifier: Modifier,
+) = LauncherDirection {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BasicText(inst.program.name, style = Mono.copy(color = Palette.red))
+        BasicText(MainTurnLimit.MESSAGE, style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small))
+        if (inst.program.kind != OwlKind.Wallpaper) {
+            BasicText(
+                stringResource(R.string.home_retry),
+                Modifier.frame(1.dp, Palette.accent, radius = 8.dp).clickable { inst.resume() }.padding(horizontal = 10.dp, vertical = 6.dp),
+                style = Mono.copy(color = Palette.accent),
+            )
         }
     }
 }
@@ -328,6 +354,7 @@ private fun ScreenNodes(
     keys: Boolean = false,
 ) {
     val nodes = inst.program.screen ?: return
+    if (inst.stopped) return StoppedWidget(inst, modifier)
     ScreenRadius(inst)
     if (inst.program.animated) FrameClock(inst, LocalScreenHidden.current)
     OwnDirection(inst.program.rtl && !keys) {
@@ -355,29 +382,33 @@ private fun FrameClock(
         inst.startClock(start)
         var frame = 0L
         var unread = 0
-        var due = start
+        val pacer = TickPacer(start)
         var last = start
+
+        suspend fun holdUntil(moving: suspend () -> Unit) {
+            inst.holdClock()
+            moving()
+            rate = inst.frameRate()
+            val now = withFrameNanos { it }
+            start += now - last
+            pacer.restart(now)
+            last = now
+            inst.startClock(start)
+        }
+
+        val uncovered: suspend () -> Unit = { snapshotFlow { covered() }.first { !it } }
         while (true) {
-            if (covered()) snapshotFlow { covered() }.first { !it }
+            if (covered()) {
+                if (inst.program.kind == OwlKind.Wallpaper) holdUntil(uncovered) else uncovered()
+            }
             if (unread >= 3 && !inst.runsEachFrame) {
                 inst.awaitTimeRead()
                 unread = 0
             }
-            if (rate == 0.0) {
-                inst.holdClock()
-                snapshotFlow { inst.standsStill }.first { !it }
-                rate = inst.frameRate()
-                val now = withFrameNanos { it }
-                start += now - last
-                due = now
-                last = now
-                inst.startClock(start)
-            }
+            if (rate == 0.0) holdUntil { snapshotFlow { inst.standsStill }.first { !it } }
             val tick = (1e9 / rate).toLong()
             withFrameNanos { now ->
-                if (due - now > tick) due = now
-                if (now < due - tick / 4) return@withFrameNanos
-                due = if (now - due > tick) now + tick else due + tick
+                if (!pacer.ticks(now, tick)) return@withFrameNanos
                 if (inst.slow && frame++ % 2 != 0L) return@withFrameNanos
                 unread = if (inst.timeRead) 0 else unread + 1
                 inst.timeRead = false
@@ -458,10 +489,18 @@ private val SIZING = setOf("width", "height", "size", "fill", "weight")
 /** Compose can't represent a bigger one in a scrolling Column, and fails the layout. */
 private const val MAX_DP = 4000.0
 
+private const val MAX_LINES = 10_000
+
+private const val MAX_SHOWN_TEXT = 200_000
+
+private const val MAX_MIN_LINES = 1000
+
 private const val STOPPED_MS = 40L
 
 /** Compose throws on a negative or NaN padding. */
 private fun inset(n: Double) = (if (n >= 0) n.coerceAtMost(MAX_DP) else 0.0).dp
+
+internal fun spacing(n: Double) = (if (n.isNaN()) 0.0 else n.coerceIn(-MAX_DP, MAX_DP)).dp
 
 private sealed interface Slice {
     class One(
@@ -501,7 +540,7 @@ private fun forSlice(
     val slice by remember(node, env, at) {
         derivedStateOf {
             val items = Builtins.iterable(list.value)
-            val bases = items.mapIndexed { i, v -> node.key?.let { inst.eval(it, env.child(v, Num(i.toDouble())), "for key").toString() } ?: "$i" }
+            val bases = items.mapIndexed { i, v -> node.key?.let { inst.guarded("for key") { inst.eval(it, env.child(v, Num(i.toDouble())), "for key").toString() } } ?: "$i" }
             Slice.Many(node, items, lazyKeys(at, bases))
         }
     }
@@ -607,7 +646,7 @@ private fun Element(
     val pull = el.handlers["onPull"]?.let { pullToRefresh(it, env, inst) } ?: Modifier
     when (el.kind) {
         "Column" -> {
-            val gap = (p.observe("gap")?.num() ?: 4.0).dp
+            val gap = spacing(p.observe("gap")?.num() ?: 4.0)
             val arrangement = vertical(p.observe("justify")?.toString(), gap)
             val alignment =
                 when (p.observe("align")?.toString()) {
@@ -632,7 +671,7 @@ private fun Element(
             }
         }
         "Row", "Flow" -> {
-            val gap = (p.observe("gap")?.num() ?: 8.0).dp
+            val gap = spacing(p.observe("gap")?.num() ?: 8.0)
             val vertical =
                 when (p.observe("align")?.toString()) {
                     "top", "start" -> Alignment.Top
@@ -664,7 +703,7 @@ private fun Element(
         }
         "Text" -> TextNode(p, mod, parent is RowScope && inst.program.level >= 10 || parent is ColumnScope && LocalHug.current)
         "Button" -> {
-            val color = p.color("color") { Palette.accent }
+            val color = p.color("color") { Palette.themeAccent }
             val radius = p.float("radius", 8f * LauncherStyle.cornerScale)
             Box(
                 mod
@@ -675,13 +714,13 @@ private fun Element(
                     }.padding(horizontal = 10.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                BasicText(p.observe("text")?.text().orEmpty(), style = WidgetMono, maxLines = 1, overflow = TextOverflow.Ellipsis, color = ColorProducer { color() })
+                BasicText(p.observe("text") { it.text() }.orEmpty(), style = WidgetMono, maxLines = 1, overflow = TextOverflow.Ellipsis, color = ColorProducer { color() })
             }
         }
         "Progress" -> {
             val value = p.float("value", 0f)
             val max = p.float("max", 100f)
-            val color = p.color("color") { Palette.accent }
+            val color = p.color("color") { Palette.themeAccent }
             val track = p.color("track") { Palette.surface }
             Spacer(
                 mod.then(if (sized) Modifier else Modifier.fillMaxWidth().height(8.dp)).drawBehind {
@@ -697,7 +736,7 @@ private fun Element(
             val thickness = p.float("thickness", 6f)
             val start = p.float("start", 0f)
             val sweep = p.float("sweep", 360f)
-            val color = p.color("color") { Palette.accent }
+            val color = p.color("color") { Palette.themeAccent }
             val track = p.color("track") { Palette.surface }
             Spacer(
                 mod.then(if (sized) Modifier else Modifier.size(64.dp)).drawBehind {
@@ -712,7 +751,7 @@ private fun Element(
             )
         }
         "Sparkline" -> {
-            val color = p.color("color") { Palette.accent }
+            val color = p.color("color") { Palette.themeAccent }
             val thickness = p.float("thickness", 2f)
             Spacer(
                 mod.then(if (sized) Modifier else Modifier.fillMaxWidth().height(48.dp)).drawBehind {
@@ -742,7 +781,7 @@ private fun Element(
             )
         }
         "Image" -> {
-            val src = p.observe("src").textOrNull().orEmpty()
+            val src = p.observe("src") { it.textOrNull() }.orEmpty()
             DisposableEffect(inst, src) {
                 inst.imageShown(src, true)
                 onDispose { inst.imageShown(src, false) }
@@ -768,19 +807,19 @@ private fun Element(
                 is WidgetImage.Raster -> {
                     val bitmap = image.bitmap
                     val tint = p.observe("tint")?.let { p.color(it) } ?: Palette.foreground.takeIf { bitmap.config == ImageBitmapConfig.Alpha8 }
-                    Image(bitmap, p.observe("label")?.toString(), mod, contentScale = scale, colorFilter = tint?.let { ColorFilter.tint(it) })
+                    Image(bitmap, p.observe("label") { it.toString() }, mod, contentScale = scale, colorFilter = tint?.let { ColorFilter.tint(it) })
                 }
                 is WidgetImage.Pixels -> {
                     val tint = p.observe("tint")?.let { p.color(it) } ?: Palette.foreground
-                    Image(remember(image.art) { PixelPainter(image.art) }, p.observe("label")?.toString(), mod, contentScale = scale, colorFilter = ColorFilter.tint(tint))
+                    Image(remember(image.art) { PixelPainter(image.art) }, p.observe("label") { it.toString() }, mod, contentScale = scale, colorFilter = ColorFilter.tint(tint))
                 }
                 is WidgetImage.Vector -> {
                     val tint = p.observe("tint")?.let { p.color(it) }
-                    Image(remember(image) { PicturePainter(image) }, p.observe("label")?.toString(), mod, contentScale = scale, colorFilter = tint?.let { ColorFilter.tint(it) })
+                    Image(remember(image) { PicturePainter(image) }, p.observe("label") { it.toString() }, mod, contentScale = scale, colorFilter = tint?.let { ColorFilter.tint(it) })
                 }
                 is WidgetImage.Animated -> {
                     val tint = p.observe("tint")?.let { p.color(it) }
-                    AnimatedWidgetImage(image, p.observe("label")?.toString(), mod, scale, tint)
+                    AnimatedWidgetImage(image, p.observe("label") { it.toString() }, mod, scale, tint)
                 }
                 null -> {}
             }
@@ -800,14 +839,15 @@ private fun Element(
         "Input" -> InputNode(p, mod, sized)
         "Terminal" -> {
             val command = p.observe("command")
+            val commandText = p.observe("command") { it.toString() }
             val fontSize = p.observe("fontSize")?.num()
             if (command != Null) {
-                val term = remember(el, command, fontSize) { inst.terminal(el, command?.toString(), fontSize) }
+                val term = remember(el, command, fontSize) { inst.terminal(el, commandText, fontSize) }
                 TerminalView(term, mod.then(if (sized) Modifier else Modifier.fillMaxSize()))
             }
         }
         "Browser" -> {
-            val url = p.observe("url")?.takeIf { it != Null }?.toString()
+            val url = p.observe("url") { it.textOrNull() }
             // Script off unless the node asks: it's what makes a page able to do anything on its own.
             val js = p.observe("js")?.truthy == true
             // A NaN or negative zoom throws as the page's text size is worked out.
@@ -1315,6 +1355,14 @@ internal fun weight(v: Value?) = v?.num()?.takeIf { it.isFinite() }?.let { FontW
 /** Compose throws on a NaN size or spacing as text is laid out. */
 internal fun textUnit(v: Value?) = v?.num()?.takeIf { it.isFinite() }?.coerceIn(-1000.0, 1000.0)?.sp
 
+internal fun fitting(text: AnnotatedString): AnnotatedString {
+    var lines = 0
+    for (i in text.indices) {
+        if (i == MAX_SHOWN_TEXT || text[i] == '\n' && ++lines == MAX_LINES) return text.subSequence(0, i)
+    }
+    return text
+}
+
 @Composable
 private fun TextNode(
     p: Props,
@@ -1329,7 +1377,7 @@ private fun TextNode(
             "small", "label" -> 11.sp
             else -> WIDGET_TEXT_SIZE
         }
-    val defaultColor: () -> Color = if (style == "muted" || style == "label") ({ Palette.muted }) else ({ Palette.foreground })
+    val defaultColor: () -> Color = if (style == "muted" || style == "label") ({ Palette.themeMuted }) else ({ Palette.foreground })
     val color = p.color("color", defaultColor)
     val rtl = p.inst.program.rtl
     val textStyle =
@@ -1348,13 +1396,13 @@ private fun TextNode(
             textDirection = if (rtl) TextDirection.Content else TextDirection.Unspecified,
         )
     val pieces = p.observe("spans")
-    val maxLines = p.observe("maxLines")?.num()?.toInt()?.coerceAtLeast(1) ?: if (style == "huge" || style == "title") 1 else Int.MAX_VALUE
+    val maxLines = p.observe("maxLines")?.num()?.toInt()?.coerceIn(1, MAX_LINES) ?: if (style == "huge" || style == "title") 1 else MAX_LINES
     BasicText(
-        if (pieces != null) spans(pieces, p.inst) else AnnotatedString(p.observe("text")?.text().orEmpty()),
+        fitting(if (pieces != null) p.observe("spans") { spans(it, p.inst) } ?: AnnotatedString("") else AnnotatedString(p.observe("text") { it.text() }.orEmpty())),
         if (p.has("width") || p.has("weight") || p.has("fill") || hug) mod else mod.fillMaxWidth(),
         style = textStyle,
         maxLines = maxLines,
-        minLines = p.observe("minLines")?.num()?.toInt()?.coerceIn(1, maxLines) ?: 1,
+        minLines = p.observe("minLines")?.num()?.toInt()?.coerceIn(1, minOf(maxLines, MAX_MIN_LINES)) ?: 1,
         overflow = TextOverflow.Ellipsis,
         color = ColorProducer { color() },
     )
@@ -1416,7 +1464,7 @@ private fun PopupNode(
         onDismissRequest = { el.handlers["onDismiss"]?.run(env, emptyList()) },
         properties = PopupProperties(focusable = true),
     ) {
-        val gap = (p.observe("gap")?.num() ?: 4.0).dp
+        val gap = spacing(p.observe("gap")?.num() ?: 4.0)
         val align =
             when (p.observe("align")?.toString()) {
                 "center" -> Alignment.CenterHorizontally

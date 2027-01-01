@@ -34,11 +34,15 @@ data class AndroidWidget(
 class AppWidgets(
     private val context: Context,
     private val layout: WidgetLayout,
+    private val giveBack: (AppWidgetHost, Int) -> Unit = AppWidgetHost::deleteAppWidgetId,
 ) {
     val manager: AppWidgetManager = AppWidgetManager.getInstance(context)
     val host = AppWidgetHost(context.applicationContext, HOST_ID)
     private val prefs = context.getSharedPreferences("appwidgets", Context.MODE_PRIVATE)
     val items = mutableStateListOf<AndroidWidget>()
+
+    /** Taken off home a moment ago, with where it was in [items]: Android keeps it and its settings until [dropAside]. */
+    private var aside: Pair<Int, AndroidWidget>? = null
 
     /** The page a picker was asked for from, while it shows. */
     var picking by mutableStateOf<Int?>(null)
@@ -55,6 +59,12 @@ class AppWidgets(
                 val id = o.getInt("id")
                 items += AndroidWidget(PREFIX + id, o.optInt("page", 1), id, o.optInt("w", 2) to o.optInt("h", 2))
             }
+        }
+        // The launcher ended before it was given back.
+        val left = prefs.getInt(ASIDE, NONE)
+        if (left != NONE) {
+            if (items.none { it.id == left }) discard(left)
+            prefs.edit().remove(ASIDE).apply()
         }
     }
 
@@ -118,7 +128,7 @@ class AppWidgets(
     }
 
     fun discard(id: Int) {
-        runCatching { host.deleteAppWidgetId(id) }
+        runCatching { giveBack(host, id) }
     }
 
     fun remove(key: String) {
@@ -127,6 +137,39 @@ class AppWidgets(
         items.remove(item)
         save()
     }
+
+    fun setAside(key: String) {
+        dropAside()
+        val i = items.indexOfFirst { it.key == key }
+        if (i < 0) return
+        val item = items.removeAt(i)
+        aside = i to item
+        prefs.edit().putInt(ASIDE, item.id).apply()
+        save()
+    }
+
+    /** False when its app is gone since. */
+    fun takeBack(): Boolean {
+        val (i, item) = aside ?: return false
+        if (manager.getAppWidgetInfo(item.id) == null) {
+            dropAside()
+            return false
+        }
+        aside = null
+        items.add(i.coerceAtMost(items.size), item)
+        save()
+        prefs.edit().remove(ASIDE).apply()
+        return true
+    }
+
+    fun dropAside() {
+        val (_, item) = aside ?: return
+        aside = null
+        discard(item.id)
+        prefs.edit().remove(ASIDE).apply()
+    }
+
+    fun labelOf(id: Int): String? = manager.getAppWidgetInfo(id)?.let { info -> runCatching { info.loadLabel(context.packageManager) }.getOrNull() }
 
     fun move(
         key: String,
@@ -206,5 +249,7 @@ class AppWidgets(
         private const val RECONFIGURE = 0x6f6d
         private const val HOST_ID = 0x6f6d61
         private const val ITEMS = "items"
+        private const val ASIDE = "aside"
+        private const val NONE = -1
     }
 }

@@ -9,7 +9,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.setValue
 import dev.omalauncher.ui.settings.SettingsPages
 
-class SettingsActivity : InstantActivity() {
+class SettingsActivity : LauncherActivity() {
     private val stack = mutableStateListOf<SettingsPage>()
 
     private var homePage by mutableIntStateOf(1)
@@ -95,4 +95,7 @@ enum class SettingsPage {
     Backup,
 
     WallpaperStore,
+
+    // Fork: what the last update changed.
+    News,
 }

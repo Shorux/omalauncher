@@ -44,4 +44,10 @@
     <string name="fork_hold_store">Магазин виджетов</string>
     <string name="fork_hold_theme">Тема и фон</string>
     <string name="fork_hold_settings">Настройки лаунчера</string>
+    <string name="fork_news">что нового</string>
+    <string name="fork_news_about">изменения лаунчера · %1$s</string>
+    <string name="fork_news_unseen">лаунчер обновился до %1$s, посмотри изменения</string>
+    <string name="fork_news_fresh">Новое в %1$s</string>
+    <string name="fork_news_author">От автора лаунчера</string>
+    <string name="fork_news_more">и ещё %1$d</string>
 </resources>

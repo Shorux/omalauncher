@@ -1,5 +1,6 @@
 package dev.omalauncher.ui.files
 
+import dev.omalauncher.widgets.lang.sha256Hex
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,7 +14,7 @@ class EditorTextTest {
     @get:Rule val tmp = TemporaryFolder()
 
     @Test fun missingFileIsEmpty() {
-        assertEquals(EditorFile.Text("", crlf = false), readEditorFile(tmp.root.resolve("new.txt")))
+        assertEquals(EditorFile.Text("", crlf = false, version = sha256Hex(ByteArray(0))), readEditorFile(tmp.root.resolve("new.txt")))
     }
 
     @Test fun crlfComesBackOnSave() {
@@ -57,5 +58,21 @@ class EditorTextTest {
         assertTrue(isProse("COMMIT_EDITMSG"))
         assertTrue(isProse("notes.md"))
         assertFalse(isProse("hyprland.conf"))
+    }
+
+    @Test fun aFileOfTooManyLinesIsLeftToMicro() {
+        assertEquals(EditorFile.TooBig, readEditorFile(tmp.newFile("lines").apply { writeText("\n".repeat(EDITOR_MAX_LINES)) }))
+        assertTrue(readEditorFile(tmp.newFile("fewer").apply { writeText("\n".repeat(EDITOR_MAX_LINES - 1)) }) is EditorFile.Text)
+    }
+
+    @Test fun aVeryLongLineStaysWrapped() {
+        assertTrue(fitsUnwrapped("a\n" + "b".repeat(EDITOR_MAX_UNWRAPPED)))
+        assertFalse(fitsUnwrapped("a\n" + "b".repeat(EDITOR_MAX_UNWRAPPED + 1)))
+    }
+
+    @Test fun rowsOfTheSamePathGetKeysOfTheirOwn() {
+        val keys = uniqueKeys(listOf("/a", "/b", "/a", "/a"))
+        assertEquals(listOf("/a", "/b"), keys.take(2))
+        assertEquals(4, keys.toSet().size)
     }
 }

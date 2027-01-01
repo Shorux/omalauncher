@@ -11,12 +11,6 @@ const val BTN_MIDDLE = 0x112
 const val AXIS_SOURCE_WHEEL = 0
 const val AXIS_SOURCE_FINGER = 1
 
-internal const val MOD_SHIFT = 1
-internal const val MOD_LOCK = 2
-internal const val MOD_CTRL = 4
-internal const val MOD_ALT = 8
-internal const val MOD_SUPER = 64
-
 class Input(
     private val server: WaylandServer,
 ) {
@@ -58,7 +52,7 @@ class Input(
 
     fun typeCodePoint(codePoint: Int) {
         val map = keymap ?: return
-        val (code, changed) = map.slotFor(codePoint)
+        val (code, changed) = map.slotFor(codePoint) ?: return
         if (changed) keyboards.forEach(::sendKeymap)
         key(code, true)
         key(code, false)
@@ -145,7 +139,6 @@ class Input(
     private fun sendModifiers(k: KeyboardResource) {
         k.send(k.event(4).uint(server.nextSerial()).uint(depressedMods).uint(0).uint(lockedMods).uint(0))
     }
-
 
     fun pointerMotion(
         surface: Surface?,

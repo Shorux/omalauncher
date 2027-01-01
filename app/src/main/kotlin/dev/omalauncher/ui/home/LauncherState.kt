@@ -33,6 +33,8 @@ class LauncherState {
 
     var shared by mutableStateOf<String?>(null)
 
+    var namingFolder by mutableStateOf(false)
+
     var homeMenuOpen by mutableStateOf(false)
 
     val homeCovered: Boolean
@@ -76,6 +78,7 @@ class LauncherState {
     var requestedPage by mutableStateOf<Int?>(null)
 
     var onHomeAgain: () -> Unit = {}
+    var onRemovalUndone: (page: Int) -> Unit = {}
 
     /** Fork: how far a folder on home is open, 0 to 1; what's drawn over home dims with it. */
     var folderShown: () -> Float by mutableStateOf({ 0f })

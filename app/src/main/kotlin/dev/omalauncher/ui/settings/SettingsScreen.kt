@@ -8,7 +8,6 @@ import androidx.annotation.StringRes
 import androidx.annotation.WorkerThread
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,7 +47,6 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.omalauncher.system.AppLanguage
@@ -68,7 +66,6 @@ import dev.omalauncher.ui.BelowAnchorEnd
 import dev.omalauncher.ui.BracketAction
 import dev.omalauncher.ui.ChoicePopup
 import dev.omalauncher.ui.Glyph
-import dev.omalauncher.ui.JobLog
 import dev.omalauncher.ui.Mono
 import dev.omalauncher.ui.OverlayPanel
 import dev.omalauncher.ui.ConfirmDialog
@@ -97,6 +94,7 @@ fun SettingsScreen(
     onComputers: () -> Unit,
     onHallOfFame: () -> Unit,
     onBackup: () -> Unit,
+    onNews: () -> Unit,
 ) {
     val context = LocalContext.current
     val linux by runtime.bootstrap.state.collectAsState()
@@ -113,11 +111,12 @@ fun SettingsScreen(
         localNetworkMissing = LocalNetwork.missing(context)
         onPauseOrDispose {}
     }
+    val openHomeSettings = { runCatching { context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
     val askHome =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             notHome = homeRoleMissing()
             // Android stops asking after earlier refusals: the choice is then in its home app settings.
-            if (notHome) context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            if (notHome) openHomeSettings()
         }
     // Fork: home as on a new phone, and back.
     val before = runtime.homeBefore
@@ -154,6 +153,8 @@ fun SettingsScreen(
         val needsLinux = stringResource(R.string.settings_needs_linux)
         val rows =
             listOfNotNull(
+                // Fork: marked until it's opened after an update.
+                SettingsRow(R.string.fork_news, stringResource(if (runtime.news.unseen) R.string.fork_news_unseen else R.string.fork_news_about, BuildConfig.VERSION_NAME), onNews).apply { fresh = runtime.news.unseen },
                 SettingsRow(R.string.settings_style, runtime.themes.current?.title ?: stringResource(R.string.settings_style_subtitle), onStyle),
                 SettingsRow(R.string.settings_pages, pluralStringResource(R.plurals.settings_pages_subtitle, runtime.widgets.pages.size, runtime.widgets.pages.size), onPages),
                 SettingsRow(
@@ -176,7 +177,7 @@ fun SettingsScreen(
                 SettingsRow(R.string.link_computers_title, linkedComputersStatus(runtime), onComputers),
                 if (notHome) {
                     SettingsRow(R.string.settings_home_app, stringResource(R.string.settings_home_app_subtitle)) {
-                        askHome.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
+                        runCatching { askHome.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME)) }.onFailure { openHomeSettings() }
                     }
                 } else {
                     null
@@ -191,7 +192,7 @@ fun SettingsScreen(
                 SettingsRow(R.string.settings_permissions, stringResource(R.string.settings_permissions_subtitle), onPermissions),
                 SettingsRow(R.string.backup_title, stringResource(R.string.backup_subtitle), onBackup),
                 SettingsRow(R.string.settings_android, stringResource(R.string.settings_android_subtitle)) {
-                    context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 },
                 // Fork: ui/setup/.
                 SettingsRow(R.string.home_reset, stringResource(R.string.home_reset_about)) { if (!before.busy) resetting = true },
@@ -200,7 +201,7 @@ fun SettingsScreen(
             )
         Column(Modifier.verticalScroll(rememberScrollState()).padding(LocalPanelScrollEnd.current)) {
             UpdatesBox(runtime, installed)
-            if (installed) SetupUpdates(runtime)
+            if (installed) SetupUpdates(runtime.bootstrap, runtime::retryUpdates)
             SettingsRows(rows)
             CommunityChips(runtime, onHallOfFame)
         }
@@ -218,6 +219,7 @@ private class SettingsRow(
     val onClick: () -> Unit,
 ) {
     var menu: (@Composable (close: () -> Unit) -> Unit)? = null
+    var fresh = false
 }
 
 @Composable
@@ -248,7 +250,7 @@ private fun SettingsRows(rows: List<SettingsRow>) {
                 ) {
                     Column(Modifier.weight(1f)) {
                         BasicText(stringResource(row.title), style = Mono.copy(fontSize = TextSize.Item))
-                        BasicText(row.subtitle, style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small))
+                        BasicText(row.subtitle, style = Mono.copy(color = if (row.fresh) Palette.accent else Palette.muted, fontSize = TextSize.Small))
                     }
                     Box {
                         Symbol(if (row.menu == null) Glyph.ChevronRight else if (open) Glyph.ChevronUp else Glyph.ChevronDown, Palette.accent, fontSize = TextSize.Title)
@@ -257,27 +259,6 @@ private fun SettingsRows(rows: List<SettingsRow>) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SetupUpdates(runtime: Runtime) {
-    val state by runtime.bootstrap.updates.collectAsState()
-    val failed = state as? JobState.Failed
-    val working = state as? JobState.Working
-    if (failed == null && working == null) return
-    Column(
-        Modifier.padding(bottom = 8.dp).card(),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicText(
-                if (working != null) stringResource(R.string.settings_system_updating, stringResource(working.action).lowercase()) else stringResource(R.string.settings_system_update_failed),
-                Modifier.weight(1f),
-                style = Mono.copy(color = if (failed != null) Palette.red else Palette.accent),
-            )
-            if (failed != null) BracketAction(stringResource(R.string.settings_retry), Palette.accent, onClick = runtime::retryUpdates)
-        }
-        JobLog(state)
     }
 }
 
@@ -337,7 +318,7 @@ private fun UpdatesBox(
                     }
             }
         }
-        if (linux) LinuxUpdatesRows(runtime)
+        if (linux) LinuxUpdatesRows(runtime.updates, runtime::updateSystem)
         if (linux && widgets) BasicText(stringResource(R.string.settings_widget_updates), Modifier.padding(top = 8.dp), style = Mono.copy(fontSize = TextSize.Item))
         if (widgets) WidgetUpdatesRows(engine, markets, ready, held)
         if (launcherShown && (linux || widgets)) BasicText(stringResource(R.string.settings_launcher_updates), Modifier.padding(top = 8.dp), style = Mono.copy(fontSize = TextSize.Item))
@@ -347,31 +328,11 @@ private fun UpdatesBox(
         } else if (launcherShown) {
             // Play restarts the launcher, which would cut a running system or widget update off halfway.
             val launcherReady = launcher.available && !busy
-            val line = launcher.version?.let { stringResource(R.string.settings_launcher_update_github, BuildConfig.VERSION_NAME, it) } ?: stringResource(R.string.settings_launcher_update_available)
+            val line = launcher.version?.let { stringResource(R.string.settings_app_update_github, stringResource(R.string.app_name), BuildConfig.VERSION_NAME, it) } ?: stringResource(R.string.settings_launcher_update_available)
             if (launcher.available) UpdateLines(listOf(line), launcherReady) { launcher.start(playScreen) }
             if (launcher.failed) BasicText(stringResource(R.string.settings_launcher_update_failed), style = Mono.copy(color = Palette.red, fontSize = TextSize.Small))
         }
     }
-}
-
-@Composable
-private fun LinuxUpdatesRows(runtime: Runtime) {
-    val updates = runtime.updates
-    val pending = updates.pending
-    val job = updates.job
-    val working = job is JobState.Working
-    val lines =
-        when {
-            working -> listOf(stringResource(R.string.settings_updating))
-            updates.checking -> listOf(stringResource(R.string.settings_checking))
-            pending == null -> listOf(stringResource(R.string.settings_not_checked))
-            pending.error != null -> listOf(stringResource(pending.error))
-            pending.count == 0 -> listOf(stringResource(R.string.settings_up_to_date, ago(pending.checkedAt)))
-            else -> pending.tools.map { "${it.name} ${it.current} → ${it.latest}" } + pending.packages
-        }
-    val ready = (pending?.count ?: 0) > 0 && !working && !updates.checking
-    UpdateLines(lines, ready) { runtime.updateSystem() }
-    JobLog(job)
 }
 
 private class MarketUpdate(
@@ -416,35 +377,6 @@ private fun WidgetUpdatesRows(
         BasicText(stringResource(R.string.settings_updates_held, names), style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small))
     }
     engine.updateError?.let { BasicText(it, style = Mono.copy(color = Palette.red, fontSize = TextSize.Small), maxLines = 3) }
-}
-
-@Composable
-private fun UpdateLines(
-    lines: List<String>,
-    ready: Boolean,
-    onUpdate: () -> Unit,
-) {
-    val shown = if (lines.size > MAX_LINES) lines.take(MAX_LINES - 1) + stringResource(R.string.settings_more_lines, lines.size - MAX_LINES + 1) else lines
-    val style = Mono.copy(color = if (ready) Palette.accent else Palette.muted, fontSize = TextSize.Small)
-    Row {
-        Column(Modifier.weight(1f).padding(top = 4.dp)) {
-            for (line in shown) BasicText(line, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (ready) BracketAction(stringResource(R.string.settings_update), Palette.accent, onClick = onUpdate)
-    }
-}
-
-private const val MAX_LINES = 10
-
-@Composable
-private fun ago(millis: Long): String {
-    val minutes = (System.currentTimeMillis() - millis) / 60_000
-    return when {
-        minutes < 1 -> stringResource(R.string.settings_just_now)
-        minutes < 60 -> stringResource(R.string.settings_minutes_ago, minutes)
-        minutes < 48 * 60 -> stringResource(R.string.settings_hours_ago, minutes / 60)
-        else -> stringResource(R.string.settings_days_ago, minutes / (24 * 60))
-    }
 }
 
 @Composable

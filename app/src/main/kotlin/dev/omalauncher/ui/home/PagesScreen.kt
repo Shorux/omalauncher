@@ -55,6 +55,7 @@ import androidx.compose.ui.zIndex
 import dev.omalauncher.R
 import dev.omalauncher.Runtime
 import dev.omalauncher.theme.LauncherStyle
+import dev.omalauncher.widgets.Folder
 import dev.omalauncher.widgets.HomeItem
 import dev.omalauncher.widgets.WidgetItem
 import dev.omalauncher.widgets.WidgetSpec
@@ -119,7 +120,7 @@ internal fun PagesScreen(
                     }
                     val lifted = dragged == page || grabbed != null && grabbed == pages.indexOf(page)
                     PageRow(
-                        page = page,
+                        isHome = page == homePageIn(pages, LauncherStyle.homePage),
                         items = engine.itemsOn(page),
                         owner = engine.layout.owner(engine.itemsOn(page)) as? WidgetItem,
                         lifted = lifted,
@@ -222,7 +223,7 @@ private val RowGap = 8.dp
 @Composable
 private fun pageContents(items: List<HomeItem>): String {
     val widgets = items.filterIsInstance<WidgetItem>().map { it.spec.name }
-    val apps = items.size - widgets.size
+    val apps = items.sumOf { if (it is Folder) it.apps.size else if (it is WidgetItem) 0 else 1 }
     val appCount = if (apps > 0) pluralStringResource(R.plurals.pages_apps, apps, apps) else null
     return (widgets + listOfNotNull(appCount)).joinToString(", ").ifEmpty { stringResource(R.string.pages_empty) }
 }
@@ -230,7 +231,7 @@ private fun pageContents(items: List<HomeItem>): String {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PageRow(
-    page: Int,
+    isHome: Boolean,
     items: List<HomeItem>,
     owner: WidgetItem?,
     lifted: Boolean,
@@ -258,8 +259,8 @@ private fun PageRow(
                 BasicText(
                     when {
                         spec?.error != null -> stringResource(R.string.pages_doesnt_compile)
+                        isHome -> stringResource(R.string.pages_home)
                         spec != null -> stringResource(R.string.pages_face)
-                        page == 1 -> stringResource(R.string.pages_home)
                         else -> ""
                     },
                     style = Mono.copy(color = if (spec?.error != null) Palette.red else Palette.muted, fontSize = TextSize.Small),

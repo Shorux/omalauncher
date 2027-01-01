@@ -1,7 +1,5 @@
 package dev.omalauncher.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -48,6 +46,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -90,6 +90,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import dev.omalauncher.linux.JobState
+import dev.omalauncher.system.copyText
 import dev.omalauncher.theme.LauncherStyle
 import dev.omalauncher.theme.Palette
 
@@ -161,7 +162,8 @@ fun PanelFrame(
             actions()
             if (onClose != null) {
                 val focus = closeFocus?.let { Modifier.focusRequester(it) } ?: Modifier
-                Symbol(Glyph.Close, Palette.red, focus.clickable(onClick = onClose).padding(8.dp), TextSize.Title)
+                val label = stringResource(R.string.home_news_close)
+                Symbol(Glyph.Close, Palette.red, focus.clickable(onClick = onClose).semantics { contentDescription = label }.padding(8.dp), TextSize.Title)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -297,13 +299,19 @@ fun Modifier.card(
 @Composable
 fun CodeBlock(text: String) =
     LeftToRight {
-        BasicText(remember(text) { text.cutLongLines() }, Modifier.fillMaxWidth().background(Palette.surface).horizontalScroll(rememberScrollState()).keyScrolled().padding(6.dp), style = MonoLtr.copy(fontSize = TextSize.Small))
+        BasicText(remember(text) { text.cutToFit() }, Modifier.fillMaxWidth().background(Palette.surface).horizontalScroll(rememberScrollState()).keyScrolled().padding(6.dp), style = MonoLtr.copy(fontSize = TextSize.Small))
     }
 
 private const val MAX_CODE_LINE = 10_000
 
-private fun String.cutLongLines(): String =
-    if (lineSequence().none { it.length > MAX_CODE_LINE }) this else lineSequence().joinToString("\n") { if (it.length > MAX_CODE_LINE) it.take(MAX_CODE_LINE) + "…" else it }
+private const val MAX_CODE_LINES = 20_000
+
+internal fun String.cutToFit(): String =
+    if (lineSequence().none { it.length > MAX_CODE_LINE } && lineSequence().drop(MAX_CODE_LINES).none()) {
+        this
+    } else {
+        lineSequence().joinToString("\n", limit = MAX_CODE_LINES, truncated = "…") { if (it.length > MAX_CODE_LINE) it.take(MAX_CODE_LINE) + "…" else it }
+    }
 
 val BelowAnchorStart: PopupPositionProvider = BelowAnchor(end = false)
 
@@ -501,7 +509,7 @@ fun JobLog(
         val context = LocalContext.current
         Row {
             BracketAction(stringResource(R.string.home_job_copy), Palette.accent) {
-                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("log", log.joinToString("\n")))
+                context.copyText("log", log.joinToString("\n"))
             }
             BracketAction(toggle, Palette.muted) { expanded = false }
         }

@@ -250,6 +250,11 @@ internal class Arrange {
     /** Fork: the widget just resized keeps its frame without the menu over it, until it's tapped. */
     var resized by mutableStateOf<String?>(null)
 
+    fun backInPlace(
+        from: Int,
+        cell: Cell,
+    ) = page == from && swapWith == null && preview == cell
+
     fun drop() {
         carry = null
         preview = null
@@ -421,6 +426,7 @@ internal fun HomeGrid(
                         var reorderSince = 0L
                         // Fork: apps a widget lands on, and the free cells they move to, as Launcher3 pushes icons aside.
                         var displace = emptyMap<String, Cell>()
+                        var reordered = false
                         while (true) {
                             val waiting = atEdgeSince > 0 || aimSince > 0 || outSince > 0 || reorderSince > 0
                             val event = withTimeoutOrNull(if (waiting) 50L else Long.MAX_VALUE) { awaitPointerEvent(PointerEventPass.Initial) }
@@ -449,6 +455,7 @@ internal fun HomeGrid(
                                         to != aim || aimSince == 0L -> aimSince = now
                                         now - aimSince > REORDER_MS -> {
                                             onReorder(item as Shortcut, apps.filter { it.key != item.key }.getOrNull(to)?.key)
+                                            reordered = true
                                             aimSince = 0L
                                         }
                                     }
@@ -574,6 +581,7 @@ internal fun HomeGrid(
                         val drop = arrange.preview
                         val grouping = arrange.grouping
                         val pushed = displace
+                        val stayed = if (inFolder) sorting != null && aimSince == 0L && !reordered else arrange.backInPlace(from, cell)
                         arrange.drop()
                         when {
                             target != null && grouping && moved -> onGroup(item as Shortcut, target)
@@ -593,7 +601,7 @@ internal fun HomeGrid(
                             }
                         }
                         layout.save()
-                        return moved
+                        return moved && !stayed
                     }
 
                     suspend fun AwaitPointerEventScope.awaitLongPress(
@@ -662,7 +670,7 @@ internal fun HomeGrid(
                         if (open == null) arrange.folder = null
                         if (open != null && folderPage != null) {
                             doubleTaps.reset()
-                            val fg = FolderGeometry(size.width, g.height, g.cellW, g.cellH, g.gap, open.apps.size, this)
+                            val fg = FolderGeometry(size.width, g.height, g.pad, g.cellW, g.cellH, g.gap, open.apps.size, this)
                             val hit = open.apps.indices.firstOrNull { fg.app(it).has(start) }
                             if (open.apps.any { it.key == sel }) {
                                 down.consume()
@@ -856,7 +864,7 @@ internal fun HomeGrid(
             androidx.compose.runtime.SideEffect { arrange.folderShown = folderOpen }
             val drawnFolder = openFolder ?: shownFolder
             if (drawnFolder != null) {
-                val fg = FolderGeometry(width * per, grid.height, grid.cellW, grid.cellH, gap, drawnFolder.apps.size, density)
+                val fg = FolderGeometry(width * per, grid.height, grid.pad, grid.cellW, grid.cellH, gap, drawnFolder.apps.size, density)
                 FolderPanel(
                     drawnFolder,
                     fg,
@@ -979,19 +987,21 @@ private fun TiledPage(
         }
         if (carried != null) DropPreview(page, grid, arrange)
         val placed = layout.placed(items, grid)
-        for ((item, cell) in placed) {
-            if (item.key == carried || !shown(item.key)) continue
-            val rect = grid.rect(item, cell)
-            androidx.compose.runtime.key(item.key) {
-                // Fork: tiles glide to a new cell (another app making room) instead of jumping.
-                val glide = androidx.compose.animation.core.animateIntOffsetAsState(IntOffset(rect.left, rect.top), label = "tile")
-                render(
-                    item,
-                    Modifier
-                        .offset { glide.value }
-                        .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() }),
-                    selected == item.key || arrange.swapWith == item.key,
-                )
+        CompositionLocalProvider(LocalTileRow provides tileRow(grid.cellH, grid.gap, density)) {
+            for ((item, cell) in placed) {
+                if (item.key == carried || !shown(item.key)) continue
+                val rect = grid.rect(item, cell)
+                androidx.compose.runtime.key(item.key) {
+                    // Fork: tiles glide to a new cell (another app making room) instead of jumping.
+                    val glide = androidx.compose.animation.core.animateIntOffsetAsState(IntOffset(rect.left, rect.top), label = "tile")
+                    render(
+                        item,
+                        Modifier
+                            .offset { glide.value }
+                            .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() }),
+                        selected == item.key || arrange.swapWith == item.key,
+                    )
+                }
             }
         }
         val (sel, selCell) = placed.firstOrNull { it.first.key == selected } ?: (null to null)

@@ -49,9 +49,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +65,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +93,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -101,7 +106,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.omalauncher.R
 import dev.omalauncher.Runtime
 import dev.omalauncher.ScreenAgent
-import dev.omalauncher.SettingsPage
 import dev.omalauncher.linux.JobState
 import dev.omalauncher.linux.LinuxState
 import dev.omalauncher.theme.LauncherStyle
@@ -113,8 +117,7 @@ import dev.omalauncher.ui.Icons
 import dev.omalauncher.ui.JobLog
 import dev.omalauncher.ui.Mono
 import dev.omalauncher.ui.TextSize
-import dev.omalauncher.ui.home.MicIcon
-import dev.omalauncher.ui.home.VoiceIcon
+import dev.omalauncher.ui.pick
 import dev.omalauncher.voice.Parakeet
 import dev.omalauncher.voice.Speaker
 import dev.omalauncher.voice.Speech
@@ -127,13 +130,13 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun VoiceScreen(
-    runtime: Runtime,
+    host: Runtime,
     opens: Int,
     shown: Boolean,
 ) {
     val context = LocalContext.current
-    val session = runtime.voice
-    val speaker = runtime.speaker
+    val session = host.voice
+    val speaker = host.speaker
     val speech = remember { Speech(context.applicationContext) { speaker.locale } }
     LifecycleResumeEffect(Unit) {
         Parakeet.keep(context, speaker.locale)
@@ -144,7 +147,7 @@ fun VoiceScreen(
     var picking by remember { mutableStateOf(false) }
     var tuning by remember { mutableStateOf(false) }
     var showSteps by remember { mutableStateOf(false) }
-    val draft = rememberTextFieldState()
+    val draft = rememberSaveable(saver = DraftSaver) { TextFieldState() }
     var attaching by remember { mutableStateOf(false) }
     var bottomHeight by remember { mutableIntStateOf(0) }
     val field = remember { FocusRequester() }
@@ -195,7 +198,14 @@ fun VoiceScreen(
 
     fun switchTyping() {
         if (!typing) {
-            speech.cancel()
+            val words = speech.cancelKeepingWords()
+            if (words.isNotEmpty()) {
+                draft.edit {
+                    if (length > 0) append(" ")
+                    append(words)
+                    placeCursorAtEnd()
+                }
+            }
             session.type(true)
         } else {
             session.type(false)
@@ -219,7 +229,7 @@ fun VoiceScreen(
     val bitmaps = remember(session) { HashMap<String, ImageBitmap>() }
     val viewed = remember(session) { HashMap<String, ImageBitmap>() }
     val installing = session.installing
-    val linux by runtime.bootstrap.state.collectAsState()
+    val linux by host.bootstrap.state.collectAsState()
     val ready = session.agent != null && installing == null && (canHear || typing)
     val yellow = Palette.named("yellow") ?: Palette.accent
     // The keyboard coming up mustn't turn a phone held upright into landscape.
@@ -244,6 +254,7 @@ fun VoiceScreen(
                         style = Mono.copy(color = Palette.accent, fontSize = TextSize.Title),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        autoSize = TextAutoSize.StepBased(minFontSize = TextSize.Small, maxFontSize = TextSize.Title),
                     )
                     if (picking) {
                         val install = stringResource(R.string.agents_install)
@@ -267,7 +278,7 @@ fun VoiceScreen(
                             sublabel = { agent ->
                                 when {
                                     agent in installed -> null
-                                    runtime.agents.states[agent.bin] is JobState.Working -> installingNow
+                                    host.agents.states[agent.bin] is JobState.Working -> installingNow
                                     else -> install
                                 }
                             },
@@ -292,10 +303,12 @@ fun VoiceScreen(
                     }
                 }
                 if (ready) {
-                    TopIcon(Icons.Gear, stringResource(R.string.voice_voice)) {
-                        // Listening while samples play would hear them.
-                        speech.cancel()
-                        tuning = true
+                    Box {
+                        TopIcon(Icons.Gear, stringResource(R.string.voice_voice)) {
+                            // Listening while samples play would hear them.
+                            speech.cancel()
+                            tuning = true
+                        }
                     }
                 }
             }
@@ -320,7 +333,7 @@ fun VoiceScreen(
                     runCatching { context.startActivity(settings) }.onFailure { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }
             } else if (session.agent == null) {
-                Missing(Modifier.weight(1f).fillMaxWidth(), stringResource(R.string.voice_no_agent), stringResource(R.string.voice_agents)) { runtime.openSettings(SettingsPage.Agents) }
+                Missing(Modifier.weight(1f).fillMaxWidth(), stringResource(R.string.voice_no_agent), stringResource(R.string.voice_agents)) { host.pickAgents() }
             } else {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val most = if (typing) 96f else 250f
@@ -367,14 +380,14 @@ fun VoiceScreen(
                 Column(Modifier.fillMaxWidth().onSizeChanged { bottomHeight = it.height }) {
                     if (session.busy && session.approvals.isEmpty()) StepsStrip(session, agentName, showSteps, yellow) { showSteps = !showSteps }
                     val trouble = session.notice ?: speech.error
-                    val silent = if (!typing) speaker.problem else null
+                    val silent = if (!typing) speaker.problem?.let { stringResource(it) } else null
                     (trouble ?: silent)?.let { BasicText(it, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), style = Mono.copy(color = if (trouble != null) Palette.red else Palette.muted, fontSize = TextSize.Small)) }
                     val agent = session.agent
                     if (agent != null && session.notice != null && session.needsLogin) {
                         BracketAction(stringResource(R.string.voice_log_in), Palette.accent, Modifier.padding(start = 8.dp)) {
                             speech.cancel()
                             session.loggingIn()
-                            runtime.terminal(agent.command, agent.name, agent)
+                            host.logIn(agent)
                         }
                     }
 
@@ -411,7 +424,7 @@ fun VoiceScreen(
                                     onDismiss = { attaching = false },
                                     onPick = {
                                         if (it == picture) {
-                                            pickPicture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                            pickPicture.pick(context, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                         } else {
                                             paste()
                                         }
@@ -428,7 +441,8 @@ fun VoiceScreen(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             if (canHear) {
-                                Box(Modifier.size(44.dp).clip(LauncherStyle.shape(22.dp)).clickable { switchTyping() }, contentAlignment = Alignment.Center) { MicIcon(Palette.accent) }
+                                val talkLabel = stringResource(R.string.permissions_mic)
+                                Box(Modifier.size(44.dp).clip(LauncherStyle.shape(22.dp)).clickable { switchTyping() }.semantics { contentDescription = talkLabel }, contentAlignment = Alignment.Center) { MicIcon(Palette.accent) }
                             }
                             AttachButton()
                             val style = Mono.copy(color = Palette.foreground, fontSize = TextSize.Item)
@@ -491,7 +505,7 @@ fun VoiceScreen(
 
         viewing?.let { path -> ImageViewer(path, viewed) { viewing = null } }
         if (tuning) {
-            VoiceSettings(session, speaker) {
+            VoiceSettings(host) {
                 tuning = false
                 speaker.stop()
             }
@@ -500,7 +514,7 @@ fun VoiceScreen(
 }
 
 @Composable
-private fun VoiceStatus(
+internal fun VoiceStatus(
     session: VoiceSession,
     speech: Speech,
     speaker: Speaker,

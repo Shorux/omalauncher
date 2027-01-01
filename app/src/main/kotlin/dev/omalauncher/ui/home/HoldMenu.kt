@@ -229,12 +229,7 @@ private fun holdActions(
     if (item is Folder) list += HoldAction(rememberVectorPainter(HoldIcons.Edit), stringResource(R.string.fork_hold_rename)) { state.nameFolder(item.key) }
     list +=
         HoldAction(Icons.Close, stringResource(if (item is Folder) R.string.fork_hold_remove_folder else R.string.fork_hold_remove), danger = item is Folder) {
-            when (item) {
-                is WidgetItem -> engine.removeWidget(item.spec)
-                is Shortcut, is Folder -> engine.shortcuts.remove(item.key)
-                is AndroidWidget -> engine.appWidgets.remove(item.key)
-            }
-            engine.layout.remove(item.key)
+            engine.removeFromHome(item)
         }
     // Android asks to confirm.
     if (app != null && !app.system) list += HoldAction(rememberVectorPainter(HoldIcons.Delete), stringResource(R.string.fork_hold_uninstall), danger = true) { runtime.androidApps.uninstall(app) }

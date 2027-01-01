@@ -25,11 +25,6 @@ data class Package(
     val installed: Boolean,
 )
 
-private val OPTIONAL_PACKAGES = setOf("btop")
-
-/** `-Rns base` would take pacman and bash with it; pacman refuses to remove what something else requires. */
-val PROTECTED_PACKAGES = CORE_PACKAGES - OPTIONAL_PACKAGES + setOf("base", "archlinuxarm-keyring")
-
 /** The local database names a package's directory `name-pkgver-pkgrel`, where neither version part may contain a dash. */
 internal fun packageName(dir: String) = dir.substringBeforeLast('-').substringBeforeLast('-')
 
@@ -100,12 +95,12 @@ class Pacman(
     @WorkerThread
     private fun localNamesNow(): Set<String> = localDb.list().orEmpty().mapTo(HashSet(), ::packageName)
 
-    suspend fun withoutRemoved(packages: List<String>): List<String> = localNames().let { local -> packages.filter { it !in OPTIONAL_PACKAGES || it in local } }
+    suspend fun withoutRemoved(packages: List<String>): List<String> = localNames().let { local -> packages.filter { it !in CorePackages.OPTIONAL || it in local } }
 
     suspend fun installed(): List<Package> = withContext(Dispatchers.IO) { installedIn(localDb) }
 
     @WorkerThread
-    fun addedByUser(): List<String> = installedIn(localDb).map { it.name } - PROTECTED_PACKAGES
+    fun addedByUser(): List<String> = installedIn(localDb).map { it.name } - CorePackages.PROTECTED
 
     @WorkerThread
     fun notInstalled(names: Collection<String>): List<String> {
@@ -201,8 +196,8 @@ class Pacman(
          * Deletes the local database entries a killed pacman left without a `desc` (#273), and returns their names.
          * pacman writes `desc` only after unpacking a package (an upgrade drops the old version's entry before), so
          * an app killed meanwhile (an update, Android, a force stop) left the folder with just `mtree`, and every later
-         * transaction failed with "invalid or corrupted package". The package then counts as not installed; installing
-         * it again needs `--overwrite '*'` for the files already there. Only while no pacman runs.
+         * transaction failed with "invalid or corrupted package". The package then counts as not installed until
+         * [withPacman] installs it again. Only while no pacman runs.
          */
         fun dropUnfinished(localDb: File): List<String> =
             localDb
