@@ -61,6 +61,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -562,13 +564,26 @@ internal fun Options(
 /** Fork: how much of this chat Claude keeps before it compacts it, as its app on a computer lets one choose. */
 @Composable
 private fun Window(session: ChatSession) {
+    // What's said of a choice comes up under it, past the sheet's edge: seen only when brought up.
+    var chosen by remember { mutableIntStateOf(0) }
+    val said = remember { BringIntoViewRequester() }
+    fun choose(window: Int?) {
+        session.chooseWindow(window)
+        chosen++
+    }
     SheetHeading(stringResource(R.string.chat_own_window))
     Meaning(stringResource(R.string.chat_own_window_about))
     FlowRow(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chip(stringResource(R.string.chat_own_window_usual), session.window == null) { session.chooseWindow(null) }
-        for (one in ChatHeld.WINDOWS) Chip(tokens(one), session.window == one) { session.chooseWindow(one) }
+        Chip(stringResource(R.string.chat_own_window_usual), session.window == null) { choose(null) }
+        for (one in ChatHeld.WINDOWS) Chip(tokens(one), session.window == one) { choose(one) }
     }
-    if (session.compactsAt(session.window)) BasicText(stringResource(R.string.chat_own_window_now, tokens(session.contextTokens)), Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Tone.waiting))
+    if (!session.compactsAt(session.window)) return
+    LaunchedEffect(chosen) {
+        if (chosen == 0) return@LaunchedEffect
+        withFrameNanos {}
+        said.bringIntoView()
+    }
+    BasicText(stringResource(R.string.chat_own_window_now, tokens(session.contextTokens)), Modifier.bringIntoViewRequester(said).semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp, vertical = 8.dp), style = Sans.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Tone.waiting))
 }
 
 /** Who answers, where there's more than one to choose from. */
