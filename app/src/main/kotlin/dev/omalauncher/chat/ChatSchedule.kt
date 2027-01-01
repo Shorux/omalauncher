@@ -370,7 +370,7 @@ class ChatSchedule(
             intent: Intent,
         ) {
             val runtime = (context.applicationContext as? App)?.runtime ?: return
-            if (runtime.linuxStopped) return
+            if (runtime.linux.stopped) return
             awake(context)
             // In a new process Linux comes up first, and then looks at what's due.
             runtime.start()

@@ -179,7 +179,7 @@ class UpdatedReceiver : BroadcastReceiver() {
     ) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val runtime = (context.applicationContext as? App)?.runtime ?: return
-        if (runtime.linuxStopped) return
+        if (runtime.linux.stopped) return
         context.getSystemService(android.os.PowerManager::class.java).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "omalauncher:updated").acquire(90_000L)
         runtime.start()
     }
