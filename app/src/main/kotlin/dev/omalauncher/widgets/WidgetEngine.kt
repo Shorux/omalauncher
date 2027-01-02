@@ -20,6 +20,7 @@ import androidx.compose.runtime.snapshotFlow
 import dev.omalauncher.system.FolderWatches
 import dev.omalauncher.system.AppLanguage
 import dev.omalauncher.BuildConfig
+import dev.omalauncher.net.httpGet
 import dev.omalauncher.storage.LauncherData
 import dev.omalauncher.Runtime
 import dev.omalauncher.linux.Agent
@@ -38,6 +39,7 @@ import dev.omalauncher.widgets.lang.Program
 import dev.omalauncher.widgets.lang.Source
 import dev.omalauncher.widgets.lang.textsLanguage
 import dev.omalauncher.widgets.market.Shared
+import dev.omalauncher.widgets.runtime.Services
 import dev.omalauncher.widgets.runtime.WidgetInstance
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -131,13 +133,19 @@ class WidgetEngine(
     /** android.media and android.modes' Do Not Disturb switch need notification access. */
     val media get() = services.media
 
-    val market = Market(this, OwlKind.Widget)
+    val market = Market(this, OwlKind.Widget, StoreDrawings(File(context.cacheDir, "store-drawn"), BuildConfig.VERSION_CODE) { httpGet(Market.BASE + it) })
     val faceMarket = Market(this, OwlKind.Face)
     val appMarket = Market(this, OwlKind.App)
     val panelMarket = Market(this, OwlKind.Panel)
     val wallpaperMarket = Market(this, OwlKind.Wallpaper)
 
     val markets get() = listOf(market, faceMarket, appMarket, panelMarket, wallpaperMarket)
+
+    private fun samplePhone(name: String): Services? {
+        if (!BuildConfig.DEBUG) return null
+        val sample = (runCatching { Json.parse(File(checks.dir, "$name.phone").readText()) }.getOrNull() as? Obj)?.fields ?: return null
+        return SamplePhone(services, sample)
+    }
 
     fun market(kind: OwlKind) = markets.firstOrNull { it.kind == kind } ?: market
 
@@ -653,6 +661,13 @@ class WidgetEngine(
                         event: Int,
                         path: String?,
                     ) {
+                        if (path != null && path.endsWith(".record") && BuildConfig.DEBUG) {
+                            val file = File(checks.dir, path)
+                            val screens = runCatching { file.readLines() }.getOrDefault(emptyList()).map { it.substringBefore('#').trim() }.filter { it.isNotEmpty() }
+                            file.delete()
+                            scope.launch { previews.record(path.removeSuffix(".record"), screens) }
+                            return
+                        }
                         if (path != null && path.endsWith(".themes") && BuildConfig.DEBUG) {
                             val file = File(checks.dir, path)
                             val screens = runCatching { file.readLines() }.getOrDefault(emptyList()).map { it.substringBefore('#').trim() }.filter { it.isNotEmpty() }
@@ -770,7 +785,7 @@ class WidgetEngine(
             val inst =
                 WidgetInstance(
                     program,
-                    services,
+                    samplePhone(name) ?: services,
                     { message -> checks.error(spec.file, message, append = true) },
                     stateFiles.saved(name),
                     stateFiles.sealed(name),

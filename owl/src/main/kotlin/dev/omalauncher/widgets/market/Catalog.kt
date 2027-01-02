@@ -44,6 +44,7 @@ data class CatalogEntry(
     /** Launchers from before this field show [elo] and [stars], which stay Claude's. */
     val ratings: Map<String, Int> = emptyMap(),
     val goesWith: List<EntryRef> = emptyList(),
+    val previewData: PreviewRef? = null,
 ) {
     val files get() = listOf(FacePage(path, sha256)) + pages
 
@@ -75,6 +76,12 @@ data class EntryRef(
 data class FacePage(
     val path: String,
     val sha256: String,
+)
+
+data class PreviewRef(
+    val path: String,
+    val sha256: String,
+    val screens: Int = 0,
 )
 
 private val NO_LINUX = listOf("http GET ", "http POST ", "browser GET ", "image GET ", "sound GET ", "font GET ", Compiler.IF_LINUX)
@@ -167,6 +174,10 @@ object Catalog {
             goesWith =
                 (f["with"] as? Lst)?.items.orEmpty().mapNotNull { v -> (v as? Str)?.v?.let(EntryRef::of) }
                     .filter { it.id.substringBefore('/') == author },
+            previewData =
+                (f["previewData"] as? Obj)?.fields?.let { d ->
+                    PreviewRef((d["path"] as? Str)?.v ?: return@let null, (d["sha256"] as? Str)?.v ?: return@let null, d["screens"]?.num()?.toInt()?.coerceAtLeast(0) ?: 0)
+                },
         )
     }
 
@@ -293,6 +304,7 @@ object Catalog {
                 sb.append("\n      ]")
             }
             if (e.goesWith.isNotEmpty()) sb.append(",\n      \"with\": [${e.goesWith.joinToString(", ") { q(it.folder) }}]")
+            e.previewData?.let { sb.append(",\n      \"previewData\": {\"path\": ${q(it.path)}, \"sha256\": ${q(it.sha256)}${if (it.screens > 0) ", \"screens\": ${it.screens}" else ""}}") }
             sb.append("\n    }")
         }
         sb.append("\n  ]\n}\n")

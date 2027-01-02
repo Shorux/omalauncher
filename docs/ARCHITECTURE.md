@@ -165,6 +165,25 @@ a device with a release build before changing one.
   installed and what has updates from `derivedStateOf`. Asking
   `installedVersion` for each entry while composing checks files on disk with
   every key typed in the search.
+- **A store widget's preview drawn on the phone** (`StoreDrawings`,
+  `ui/store/StoreDrawer.kt`): an entry whose catalog line has `previewData`
+  (the folder's `preview.json`: the tile's size in dp and what the widget's
+  sources and states held) is compiled and drawn once from those values, in the
+  user's colors, and saved as a PNG in `cacheDir/store-drawn`. Such a
+  `WidgetInstance` fetches and runs nothing. The cards only ever show pictures:
+  real widgets in the scrolling grid dropped 4% of the frames on a Pixel 9a,
+  pictures none. One widget is drawn at a time, off screen, and only while the
+  grid rests. Anything that fails, a Terminal or Browser widget, and every
+  entry without `previewData` shows the store's own picture as before.
+  `preview.json` can hold the widget's other screens too (`"screens"`, each
+  with only the values that changed since the tile), which the detail page
+  draws the same way. A debug build records the file: writing
+  `.check/<file>.record` with the lines of `screens.txt` makes
+  `WidgetPreviews.record()` draw every screen live and again from the recorded
+  values into `.preview/record/`, next to `<file>.json`, so the two can be
+  compared before the file goes to the store. `.check/<file>.phone` gives that
+  widget made-up phone data (`SamplePhone`: location, notifications, apps and
+  so on) instead of the phone's own, because the recording is published.
 - **The store's grid** (`StoreFilter`, `ui/store/StoreList.kt`) prefetches
   with `LazyGridPrefetchStrategy()`, not Compose's default cache window. The
   cache window composes the cards around the visible ones again inside the
@@ -236,8 +255,9 @@ uses a patched Mesa 26.2.8 (`scripts/mesa/0001-egl-wayland-keep-zink-on-shm.patc
 the compositor only offers `wl_shm`, stock Mesa clears zink after the Wayland
 DRM path fails, and the shm buffer stays black while frames still count.
 `MESA_LOADER_DRIVER_OVERRIDE=zink` keeps zink set so kopper presents through
-Vulkan WSI. The patched libraries live under `/usr/local/omalauncher-mesa`,
-off the default linker path. Frames still arrive as wl_shm buffers
+Vulkan WSI. The patched libraries are downloaded from the
+`mesa-zink-<version>` GitHub release, checked against their sha256, and live under
+`/usr/local/omalauncher-mesa`, off the default linker path. Frames still arrive as wl_shm buffers
 (`MESA_VK_WSI_DEBUG=sw`), so the compositor is the same either way.
 
 `linux/Gpu.kt` only switches guest apps to the GPU (`Proot.graphicsEnv`)
@@ -359,14 +379,21 @@ in it.
 ## Speech
 
 `voice/Speech.kt` turns speech into text for Voice, the prompt bar and
-widgets' dictation. It listens with Parakeet (`Parakeet.kt`) when the user has
-downloaded it in the voice settings and the language is one of its 25;
-otherwise with the phone's recognizer: Google's on-device one first, then the
-default `RecognitionService`, then a "speak now" screen. Parakeet is NVIDIA's
-Parakeet TDT 0.6B v3 run by sherpa-onnx on the CPU: the launcher records the
-microphone itself, Silero VAD splits phrases and each is decoded whole, with
-the unfinished phrase decoded again for the live text. `ParakeetModel.kt`
-downloads its 670 MB (resumable, SHA-256 checked) into `noBackupFilesDir`.
+widgets' dictation. It listens with a model the user has downloaded in the
+voice settings when it knows the language (`OwnSpeech.used`): TinyASR
+(`TinyAsrModel.kt`) before Parakeet (`ParakeetModel.kt`). Otherwise it uses the
+phone's recognizer: Google's on-device one first, then the default
+`RecognitionService`, then a "speak now" screen.
+
+- **TinyASR** is Telegram's, one download of 70 to 90 MB per language, for the
+  languages sherpa-onnx has converted. It's the one the settings offer first.
+- **Parakeet** is NVIDIA's Parakeet TDT 0.6B v3: 670 MB for 25 European
+  languages, which it tells apart itself.
+
+Both run in sherpa-onnx on the CPU (`OwnRecognizer.kt`): the launcher records
+the microphone itself, Silero VAD splits phrases and each is decoded whole,
+with the unfinished phrase decoded again for the live text. `ModelFiles.kt`
+downloads a model (resumable, SHA-256 checked) into `noBackupFilesDir`.
 sherpa-onnx isn't on Maven: `scripts/fetch-sherpa.sh` builds its AAR from
 source into the gitignored `app/libs`, linked against onnxruntime's Android
 release. The model loads on a tap with the microphone
